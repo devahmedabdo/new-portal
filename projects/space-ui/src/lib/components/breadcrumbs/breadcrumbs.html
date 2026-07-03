@@ -1,0 +1,7 @@
+<div class="flex-center">
+  <sa-icon class="text-neutral-500"  icon="home" [size]="20"></sa-icon>
+  @for (t of titles (); track $index;let l = $last) {
+    <sa-icon class="text-neutral-500" icon="right" [size]="20"></sa-icon>
+    <span [routerLink]="[t.link || []]" class="{{!l ? (t.link ? 'hover:text-success-500 cursor-pointer': '') + ' text-neutral-500': ''}}">{{t.name | lang}}</span>
+  }
+</div>

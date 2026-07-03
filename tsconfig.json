@@ -12,6 +12,11 @@
     "isolatedModules": true,
     "experimentalDecorators": true,
     "importHelpers": true,
+    "paths": {
+      "space-ui": [
+        "./dist/space-ui"
+      ]
+    },
     "target": "ES2022",
     "module": "preserve"
   },
@@ -22,5 +27,13 @@
     "typeCheckHostBindings": true,
     "strictTemplates": true
   },
-  "files": []
+  "files": [],
+  "references": [
+    {
+      "path": "./projects/space-ui/tsconfig.lib.json"
+    },
+    {
+      "path": "./projects/space-ui/tsconfig.spec.json"
+    }
+  ]
 }

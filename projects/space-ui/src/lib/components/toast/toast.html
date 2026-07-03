@@ -1,0 +1,14 @@
+<div class="bg-white {{classes()}} p-4 w-72 grid items-start grid-cols-[auto_1fr] gap-3 border border-neutral-200 rounded-xl ">
+  <sa-icon class="text-{{type()}}-500 p-1" [reflect_in_rtl]="false" [size]="18" [icon]="icon() || icons()[type()]"></sa-icon>
+  <div class="flex flex-col">
+    <div class="flex justify-between gap-2 items-start">
+      <span class="font-semibold text-base">{{header() ? (header()!|lang) : headers()[type()]|lang}}</span>
+      <sa-icon icon="x" [size]="20" class="text-neutral-500 hover:bg-neutral-50 duration-300 p-1 hover:text-error-500 cursor-pointer" (click)="close.emit($event)"></sa-icon>
+    </div>
+    <div class="text-start text-neutral-500">
+      {{message()!|lang}}
+    </div>
+  </div>
+  <div class="col-span-2 after:blur-md after:rounded-full after:opacity-45 after:inset-0 after:absolute relative duration-300 h-2 rounded-full bg-{{type()}}-500 after:bg-{{type()}}-500"
+    [style.width.%]="progress()"></div>
+</div>

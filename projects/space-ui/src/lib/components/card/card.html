@@ -1,0 +1,16 @@
+<div class="p-4 bg-white border relative border-neutral-200 rounded-2xl {{classes()}}">
+  <div class="duration-300" [ngClass]="{'opacity-30':loading()}">
+    @if(title()){
+      <div class="flex items-center justify-between gap-2 mb-4">
+        <span class="font-medium text-base">{{title()}}</span>
+        @if(title_icon()){
+          <sa-icon [icon]="title_icon()!" ></sa-icon>
+        }
+      </div>      
+    }
+    <ng-content></ng-content>
+  </div>
+  @if(loading()) {
+  <sa-loading [circles]="false" class="absolute inset-0" [btn]="true"> </sa-loading>
+  }
+</div>

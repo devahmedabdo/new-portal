@@ -1,0 +1,22 @@
+<button  
+ [ngStyle]="colorVars()"
+
+[disabled]="disabled()" [type]="role()" class="sa-btn bg-white border border-neutral-200 h-9 leading-normal rounded-lg select-none p-2 font-medium duration-300 
+{{classes()}} {{variant()}} flex gap-1 min-w-max items-center justify-center relative overflow-hidden" 
+  (click)="handleClick($event)">
+  @if(loading()){
+    <sa-loading class="absolute inset-0"  [btn]="true" [circles]="loading_circles()" size="size-1.5" classes="!h-full !text-current !gap-1"></sa-loading>
+  }
+  @if(notify()){
+    <span class="block size-2 rounded-full absolute inset-1 {{notify_class()}}"></span>
+  }
+  <div class="flex items-center gap-1">
+    @if(icon()){
+      <sa-icon [size]="icon_size()" [icon]="icon()!"></sa-icon>
+    }
+    <ng-content></ng-content>
+    @if(icon_in_last()){
+      <sa-icon [size]="icon_in_last_size()" [icon]="icon_in_last()!"></sa-icon>
+    }
+  </div>
+</button>

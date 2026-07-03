@@ -1,0 +1,25 @@
+<sa-btns-group class="inline-block" [saTooltip]="tooltip()">
+  <!-- previos -->
+  <sa-btn variant="" (clicked)="change_page.emit(pagination()![this.page_key()] - 1)" [disabled]="pagination()![this.page_key()] - 1 <= 0" icon="left"></sa-btn>
+  <input type="text" #page_input [value]="pagination()![this.page_key()]" (keydown)="on_keydown($event)" (blur)="quick_jump()"
+    class="focus-visible:outline-none appearance-none border-y text-center border-neutral-200 px-2 font-medium min-w-10" [style]="input_width()">
+  <!-- next -->
+  <sa-btn variant="" icon="right" (clicked)="change_page.emit(pagination()![this.page_key()] + 1)" [disabled]="pagination()![this.page_key()] + 1 > total_pages()"></sa-btn>
+  <!-- limit -->
+  <sa-btn variant="" icon_in_last="down" (clicked)="limit_popup.open()">
+    <sa-popup #limit_popup [height]="300" [width]="200">
+      <span popup-trigger>
+        {{pagination()![this.limit_key()]}}
+      </span>
+      @for (limit of limits(); track $index;let l = $last) {
+      <menu-item [devider]="l" [select]="true" [selected]="limit == pagination()![this.limit_key()]" (clicked)="change_limit.emit(limit)">
+        {{limit}} {{lang.result_in_page_text}}
+      </menu-item>
+      }
+    </sa-popup>
+
+  </sa-btn>
+</sa-btns-group>
+@if(side_line()){
+<div class="inline-block mx-2 h-[18px] bg-neutral-200 w-0.5"> </div>
+}

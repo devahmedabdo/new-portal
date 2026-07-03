@@ -1,0 +1,7 @@
+svg{
+  &.reflect {
+    &:lang(ar) {
+      transform: rotateY(180deg);
+    }
+  }
+}

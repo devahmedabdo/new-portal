@@ -1,0 +1,21 @@
+<div class="text-error-500 text-xs font-medium">
+  @if(!api_error()){
+        @if(control()?.touched && control()?.invalid){
+            @for (error of errors_messages| keyvalue; track $index) {
+                @if(control()?.errors?.[error.key]){
+                    @if(external_message()){
+                      {{external_message()}}
+                    }@else {
+                      {{error.value.message|lang }}
+                      @if(error.value.extra){
+                       {{ (control()?.errors?.[error.key]?.[error.value.extra] || '')}}
+                      }
+                    } 
+                }
+            }
+        }
+  }@else {
+    {{api_error()}}
+  } 
+
+</div>

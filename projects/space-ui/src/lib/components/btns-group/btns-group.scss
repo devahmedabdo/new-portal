@@ -1,0 +1,49 @@
+.btns-group {
+  sa-btn {
+    > button.sa-btn {
+      border-radius: 0px;
+      &:disabled {
+        border-color: var(--neutral-200) transparent !important;
+        border-inline-start: none !important ;
+      }
+      &.active{
+        color: var(--color-500);
+        background-color: var(--color-50);
+        @apply dark:text-[#fff]
+      }
+    }
+    &:not(:last-of-type) {
+      > button.sa-btn {
+        border-inline-end-width: 0px;
+      }
+    }
+    &:not(:first-of-type) {
+      > button.sa-btn {
+        &.primary {
+          border-inline-start-color: var(--color-400) !important;
+        }
+      }
+    }
+
+    &:first-of-type {
+      > button {
+        border-start-start-radius: var(--radius) !important;
+        border-end-start-radius: var(--radius) !important;
+        &:disabled {
+          border-color: var(--neutral-200) !important ;
+          border-inline-start: 1px solid var(--neutral-200)  !important ;
+        }
+      }
+    }
+    &:last-of-type {
+      > button {
+        &:disabled {
+          border-color: var(--neutral-200) !important ;
+        }
+        border-start-end-radius: var(--radius) !important;
+        border-end-end-radius: var(--radius) !important;
+      }
+    }
+  }
+}
+ 

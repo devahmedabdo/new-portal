@@ -1,0 +1,38 @@
+.selected-box {
+  &::-webkit-scrollbar {
+    width: 4px;
+    background-color: var(--neutral-50);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--neutral-300);
+    border-radius: 8px;
+  }
+}
+.select-dropdown {
+  box-shadow: 0 4px 5px #00000026;
+  max-height: var(--sa-menu-height, 400px);
+  width: var(--sa-width);
+  
+   cdk-virtual-scroll-viewport { 
+    // height: var(--sa-menu-height, 400px);
+    max-height: var(--sa-menu-height, 400px);
+    min-height: 200px;
+    // max-height: var(--sa-menu-height);
+    overflow: auto; 
+    &::-webkit-scrollbar {
+      width: 8px;
+      background-color: transparent;
+    }
+    &::-webkit-scrollbar-thumb {
+      background-color: var(--neutral-300);
+      border-radius: 8px;
+    }
+  }
+}
+
+.cdk-overlay-connected-position-bounding-box {
+  direction: inherit;
+}

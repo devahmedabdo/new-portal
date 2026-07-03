@@ -1,0 +1,74 @@
+ 
+/* ─── Bottom ─── */
+@keyframes slide-enter-bottom {
+  from { transform: translateY(100%); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+@keyframes slide-leave-bottom {
+  from { transform: translateY(0);    opacity: 1; }
+  to   { transform: translateY(100%); opacity: 0; }
+}
+
+/* ─── End (LTR = right, RTL = left) ─── */
+@keyframes slide-enter-end-ltr {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes slide-leave-end-ltr {
+  from { transform: translateX(0);    opacity: 1; }
+  to   { transform: translateX(100%); opacity: 0; }
+}
+@keyframes slide-enter-end-rtl {
+  from { transform: translateX(-100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+@keyframes slide-leave-end-rtl {
+  from { transform: translateX(0);     opacity: 1; }
+  to   { transform: translateX(-100%); opacity: 0; }
+}
+
+/* ─── Left / Right ─── */
+@keyframes slide-enter-left {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+@keyframes slide-enter-right {
+  from { transform: translateX(-100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+
+ 
+/* ═══════════════════════════════
+   Utility classes
+   ═══════════════════════════════ */
+
+.slide-enter-bottom {
+  animation: slide-enter-bottom var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1)  ;
+}
+.slide-leave-bottom {
+  animation: slide-leave-bottom var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1)  ;
+}
+
+/* LTR */
+.slide-enter-end {
+  animation: slide-enter-end-ltr var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1)  ;
+}
+.slide-leave-end {
+  animation: slide-leave-end-ltr var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+/* RTL override */
+ html[dir="rtl"] .slide-enter-end {
+  animation-name: slide-enter-end-rtl;
+}
+ html[dir="rtl"] .slide-leave-end {
+  animation-name: slide-leave-end-rtl;
+}
+
+.slide-enter-left {
+  animation: slide-enter-left var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+.slide-enter-right {
+  animation: slide-enter-right var(--animation-time, 300ms) cubic-bezier(0.4, 0, 0.2, 1);
+}
+ 

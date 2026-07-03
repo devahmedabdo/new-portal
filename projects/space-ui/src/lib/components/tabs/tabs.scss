@@ -1,0 +1,13 @@
+:host {
+  width: 100%;
+  display: block;
+  position: relative;
+
+}
+
+.tabs-nav-container{
+  &::-webkit-scrollbar {
+  display: none;   
+  }
+
+}

@@ -1,0 +1,8 @@
+.sa-mention {
+  // The mirror highlight span — visible through the transparent textarea text
+  mark.mention-highlight {
+    @apply bg-success-50 rounded-lg text-transparent scale-95
+    
+  }
+}
+ 

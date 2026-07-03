@@ -1,0 +1,25 @@
+<div class="flex gap-2 overflow-auto tabs-nav-container relative border-b border-neutral-200" #tabs_container_ref (scroll)="scrollStart.checkEnd();scrollEnd.checkEnd()">
+  @for (tab of tabs(); track $index; let i = $index) {
+  <button
+    class="{{i === active_index() ? 'text-success-500 border-success-500':'border-transparent hover:border-neutral-200'}} flex-center px-2 py-4 border-b-2 font-medium duration-300 whitespace-nowrap"
+    (click)="selectTab(i,tab)">
+    {{ tab.label() }}
+    @if(tab.badge()){
+    <span class="text-xs rounded-full p-1 inline-block h-fit text-[#fff] min-w-8 {{i === active_index() ? 'bg-success-500':'bg-neutral-500'}}">{{ tab.badge() }}</span>
+    }
+  </button>
+  }
+</div>
+<app-scroll classes="bg-white size-10  flex items-center justify-center" class="absolute z-20 start-0 h-14 top-2" #scrollStart [start]="true" [parent]="tabs_container()! "></app-scroll>
+<app-scroll classes="bg-white size-10  flex items-center justify-center" class="absolute z-20 end-0 h-14 top-2" #scrollEnd [parent]="tabs_container()! "></app-scroll>
+<div class="py-4 overflow-hidden">
+  <div class="duration-300 flex transition-transform ease-in-out" [style.transform]="'translateX('+(is_rtl() ? '':'-') + (active_index() * 100) + '%)'">
+    @for (tab of tabs(); track $index; let i = $index) {
+    <div attr.item="{{i}}" class="duration-300 flex-shrink-0 w-full {{tab.classes()}} {{ i === active_index() ? 'opacity-100 h-auto' : 'opacity-0 h-0' }}">
+      @if((active_index() == i && render_if_active())||!render_if_active()){
+      <ng-container *ngTemplateOutlet="tab.content()"></ng-container>
+      }
+    </div>
+    }
+  </div>
+</div>

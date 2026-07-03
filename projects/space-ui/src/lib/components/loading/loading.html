@@ -1,0 +1,40 @@
+@if(circles()){
+<div role="status" aria-label="Loading" aria-live="polite" class="loading-circles flex {{classes()}} justify-center items-center gap-2">
+  @for (item of [1,2,3]; track $index) {
+  <div [style]="'--d:'+item" class="aspect-square rounded-full bg-current {{size() }} {{colorClass()}}"></div>
+  }
+</div> 
+@if(text()){
+<span class="mt-2 font-medium">{{text()}}</span>
+}
+<ng-container [ngTemplateOutlet]="content"></ng-container>
+
+}@else{
+<div role="status" aria-label="Loading" aria-live="polite" class="flex-col gap-2 flex items-center justify-center {{colorClass()}} {{classes()}} h-full">
+  <ng-container [ngTemplateOutlet]="loading_circle "   [ngTemplateOutletContext]="{ size: btn() ? 32 : 96 }"> </ng-container>
+  @if(text()){
+  <span class="mt-2 font-medium">{{text()}}</span>
+  }
+<ng-container [ngTemplateOutlet]="content"></ng-container>
+</div>
+}
+<ng-template let-size="size" #loading_circle>
+  <svg xmlns="http://www.w3.org/2000/svg" [attr.width]="size" [attr.height]="size" viewBox="0 0 200 200">
+    <radialGradient id="a12{{random}}" cx=".66" fx=".66" cy=".3125" fy=".3125" gradientTransform="scale(1.5)">
+      <stop offset="0" stop-color="currentColor"></stop>
+      <stop offset=".3" stop-color="currentColor" stop-opacity=".9"></stop>
+      <stop offset=".6" stop-color="currentColor" stop-opacity=".6"></stop>
+      <stop offset=".8" stop-color="currentColor" stop-opacity=".3"></stop>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"></stop>
+    </radialGradient>
+    <circle transform-origin="center" fill="none" [attr.stroke]="'url(#a12'+ random+')'" stroke-width="15" stroke-linecap="round" stroke-dasharray="200 1000" stroke-dashoffset="0" cx="100" cy="100"
+      r="70">
+      <animateTransform type="rotate" attributeName="transform" calcMode="spline" dur="1" values="360;0" keyTimes="0;1" keySplines="0 0 1 1" repeatCount="indefinite"></animateTransform>
+    </circle>
+    <circle transform-origin="center" fill="none" opacity=".2" stroke="currentColor" stroke-width="15" stroke-linecap="round" cx="100" cy="100" r="70"></circle>
+  </svg>
+</ng-template>
+
+<ng-template  #content>
+    <ng-content></ng-content>
+</ng-template>

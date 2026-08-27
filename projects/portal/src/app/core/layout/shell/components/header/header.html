@@ -1,0 +1,19 @@
+<div *transloco="let t" class="md:px-3">
+  <header
+    class="flex items-center justify-between gap-2 rounded-b-xl border border-edge border-t-0 bg-panel p-3"
+  >
+    @if (isMobile()) {
+      <sa-btn icon="menu" class="shrink-0" variant="" (clicked)="openSidebar()"></sa-btn>
+    }
+
+    <!-- Pushed to the end on desktop, where nothing precedes it. -->
+    <div class="flex min-w-0 grow items-center md:justify-end gap-2">
+      <app-notifications class="shrink-0"></app-notifications>
+      <user-actions class="shrink-0"></user-actions>
+    </div>
+
+    @if (isMobile()) {
+      <img src="brand/logo-mini.svg" [attr.alt]="t('app.brandName')" class="size-9 shrink-0" />
+    }
+  </header>
+</div>

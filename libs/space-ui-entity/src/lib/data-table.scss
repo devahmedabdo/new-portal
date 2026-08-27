@@ -1,0 +1,176 @@
+@reference "../../../space-ui/src/lib/styles/tokens.css";
+.sa-table-host {
+  width: 100%;
+  display: block;
+  position: relative;
+}
+.sa-table {
+  width: 100%;
+  overflow: auto;
+  padding-bottom: 12px;
+  &::-webkit-scrollbar {
+    height: 6px;
+    background-color: var(--panel-secondary);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--edge-strong);
+    border-radius: 8px;
+  }
+
+  &.loading::after {
+    position: absolute;
+    top: 0;
+    height: 4px;
+    background-color: var(--success-300);
+    content: "";
+    left: 0px;
+    border-radius: 8px;
+    width: 0%;
+    z-index: 4;
+    animation: loadingBar 1s linear infinite;
+    @keyframes loadingBar {
+      0% {
+        left: 0%;
+        right: 100%;
+        width: 0%;
+      }
+
+      10% {
+        left: 0%;
+        right: 75%;
+        width: 25%;
+      }
+
+      90% {
+        right: 0%;
+        left: 75%;
+        width: 25%;
+      }
+
+      100% {
+        left: 100%;
+        right: 0%;
+        width: 0%;
+      }
+    }
+  }
+  table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    color: var(--ink);
+    min-width: max-content;
+    background-color: var(--panel);
+    border-radius: var(--radius);
+    border: 1px solid var(--edge);
+    thead {
+      th {
+        padding: 10px 8px;
+        background-color: var(--panel-hover);
+        text-align: start;
+        font-weight: 400;
+        &:first-of-type {
+          border-start-start-radius: var(--radius);
+        }
+        &:last-of-type {
+          border-start-end-radius: var(--radius);
+        }
+      }
+    }
+
+    
+    tbody {
+      tr {
+        cursor: pointer;
+        background-color: var(--color-white);
+        td {
+          padding: 16px 8px;
+          // background-color: var(--panel);
+          &:not(.small-td) {
+            min-width: 165px;
+          }
+        } 
+        td.sticky {
+          background-color: var(--color-white);
+        }
+        &.disabeld {
+          background-color: var(--panel-hover);
+        }
+        &:hover {
+          background-color: var(--panel-secondary);
+          td.sticky {
+            background-color: var(--panel-secondary);
+          }
+          cursor: pointer;
+        }
+
+        &.selected {
+          @apply bg-success-50 dark:bg-success-950;
+          @apply hover:bg-success-100 dark:hover:bg-success-900;
+          td.sticky {
+            @apply bg-success-50 dark:bg-success-950;
+          }
+          &:hover {
+            td.sticky {
+              @apply bg-success-100 dark:bg-success-900;
+            }
+          }
+        }
+        &.warning {
+          @apply bg-warning-50 dark:bg-warning-950;
+          @apply hover:bg-warning-100 dark:hover:bg-warning-900;
+          td.sticky {
+            @apply bg-warning-50 dark:bg-warning-950;
+          }
+          &:hover {
+            td.sticky {
+              @apply bg-warning-100 dark:bg-warning-900;
+            }
+          }
+        }
+      }
+
+      tr:not(:last-of-type) td {
+        // border-bottom: 1px solid var(--edge);
+      }
+    }
+
+    tfoot {
+      border-top: 1px solid var(--edge);
+    }
+  }
+}
+cdk-virtual-scroll-viewport {
+  &::-webkit-scrollbar {
+    width: 8px;
+    background-color: var(--panel-secondary);
+  }
+  &::-webkit-scrollbar-button {
+    display: none;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--edge-strong);
+    border-radius: 8px;
+  }
+}
+
+/*
+ * Padding for the projected row cells.
+ *
+ * Row cells come from the page's `#rowTpl` and are stamped by
+ * `ngTemplateOutlet`, so they carry the PAGE's encapsulation attribute rather
+ * than this component's. The scoped `.sa-table … tbody td` rule above never
+ * matches them, which is why every list was repeating `px-4 py-3` on each cell
+ * by hand. (The `min-width` beside it is dead for the same reason; it is left
+ * alone rather than switched on, since no list has needed it.)
+ *
+ * `::ng-deep` is the one selector that reaches projected content, and rooting
+ * it at `:host` keeps it scoped to this table. `small-td` is excluded so the
+ * drag-handle and checkbox columns keep their own metrics.
+ */
+:host ::ng-deep tbody > tr > td:not(.small-td) {
+  padding: 12px 16px;
+}

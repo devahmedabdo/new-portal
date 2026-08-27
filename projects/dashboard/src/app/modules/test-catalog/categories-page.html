@@ -1,0 +1,42 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="categoryRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.testCategoriesCreate" (clicked)="categoryRoute.open('new')">
+        {{ t('lis.categories.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ row.name | localized }}</td>
+      <td>
+        @if (row.color) {
+          <span class="inline-flex items-center gap-2">
+            <span class="inline-block size-4 rounded border border-edge"
+              [style.background-color]="row.color"></span>
+            <span class="font-mono text-xs text-ink-secondary" dir="ltr">{{ row.color }}</span>
+          </span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

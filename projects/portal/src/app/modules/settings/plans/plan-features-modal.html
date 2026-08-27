@@ -1,0 +1,88 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('hd.settings.plans.editServices')"
+    [subtitle]="plan.name?.ar"
+    size="lg"
+    variant="top"
+  >
+    <form [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!--
+        `plan-features` is `select/plans/features` through the cache — the same
+        catalogue the sales form picks add-ons from.
+      -->
+      <sa-select #features formControlName="id" api="plan-features" [required]="true"
+        [show_search]="true" (get_value)="catalogue.set($event ?? [])"
+        [label]="t('hd.settings.plans.fields.service')">
+        @for (feature of features.data(); track feature.id) {
+          <!-- Already on the plan: shown, but not choosable a second time. -->
+          <sa-option [value]="feature.id" [label]="feature.name"
+            [disabled]="taken().has(feature.id + '')"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control formControlName="extra_price" type="number" [min]="0"
+        [label]="t('hd.settings.plans.fields.extraPrice')"
+        [hint]="t('hd.settings.plans.fields.extraPriceHint')"></sa-control>
+
+      <div class="flex items-end gap-2 sm:col-span-2">
+        <sa-control class="grow" formControlName="counter" type="number" [min]="0"
+          [label]="t('hd.settings.plans.fields.counter')"
+          [hint]="t('hd.settings.plans.fields.counterHint')"></sa-control>
+
+        <sa-btn type="button" variant="primary" color="success" icon="plus"
+          [disabled]="form.invalid" (clicked)="addLine()">
+          {{ t('hd.settings.plans.addService') }}
+        </sa-btn>
+      </div>
+    </form>
+
+    @if (lines().length) {
+      <div class="mt-4 max-h-80 overflow-auto rounded-lg border border-edge">
+        <table class="w-full text-sm">
+          <thead class="sticky top-0 bg-panel">
+            <tr class="border-b border-edge text-ink-secondary">
+              <th class="px-3 py-2 text-start font-medium">
+                {{ t('hd.settings.plans.fields.service') }}
+              </th>
+              <th class="px-3 py-2 text-start font-medium">
+                {{ t('hd.settings.plans.fields.extraPrice') }}
+              </th>
+              <th class="px-3 py-2 text-start font-medium">
+                {{ t('hd.settings.plans.fields.counter') }}
+              </th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('common.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of lines(); track line.id) {
+              <tr class="border-b border-edge last:border-0">
+                <td class="px-3 py-2">{{ line.name }}</td>
+                <td class="px-3 py-2 text-ink-secondary">{{ line.extra_price ?? 0 }}</td>
+                <td class="px-3 py-2 text-ink-secondary">{{ line.counter ?? 0 }}</td>
+                <td class="px-3 py-2">
+                  <div class="flex gap-1">
+                    <sa-btn icon="edit" variant="" classes="!text-warning-500 dark:!text-warning-400"
+                      (clicked)="editLine($index)"></sa-btn>
+                    <sa-btn icon="delete" variant="" classes="!text-error-500 dark:!text-error-400"
+                      (clicked)="removeLine($index)"></sa-btn>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="mt-4 rounded-lg border border-dashed border-edge py-6 text-center text-sm text-ink-muted">
+        {{ t('hd.settings.plans.noServices') }}
+      </p>
+    }
+
+    <div modalFooter class="flex items-center justify-between gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn variant="primary" color="success" icon="save" [loading]="saving()" (clicked)="save()">
+        {{ t('common.save') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

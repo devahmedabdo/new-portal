@@ -1,0 +1,26 @@
+<div *transloco="let t" class="flex items-center gap-1">
+  <sa-icon class="text-ink-secondary" icon="home" [size]="20"></sa-icon>
+
+  @for (item of host?.items(); track item.labelKey ?? item.label) {
+    <!--
+      The separator goes before each crumb, not after all but the last: the
+      home icon is itself the first crumb, so a trailing separator both left
+      nothing between home and the crumb after it, and vanished entirely on the
+      single-crumb pages that make up most of this app.
+    -->
+    <sa-icon class="text-ink-secondary" icon="right" [size]="20"></sa-icon>
+
+    @if (item.link) {
+      <a [routerLink]="item.link" class="hover:text-success-500 dark:hover:text-success-300">
+        {{ item.labelKey ? t(item.labelKey) : item.label }}
+      </a>
+    } @else {
+      <span>{{ item.labelKey ? t(item.labelKey) : item.label }}</span>
+    }
+  }
+
+  @if (host?.dynamicLabel(); as label) {
+    <sa-icon class="text-ink-secondary" icon="right" [size]="20"></sa-icon>
+    <span class="crumb-current">{{ label }}</span>
+  }
+</div>

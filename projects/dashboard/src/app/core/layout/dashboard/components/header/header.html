@@ -1,0 +1,29 @@
+<header class="flex bg-panel  items-center p-4 justify-between border-b border-edge">
+  <!-- <merchant></merchant> -->
+   <!-- <breadcrumbs></breadcrumbs> -->
+  <div class="flex items-center gap-2">
+    <sa-btn icon="menu" class="md:hidden" variant="" (clicked)="toggleSidebar(!pinned())" classes=""></sa-btn>
+    <sa-btn  variant="" (clicked)="toggleVariants()" classes="">Per</sa-btn>
+    <sa-btn  variant="" routerLink="/icon" classes="">icon</sa-btn>
+    <app-theme></app-theme>
+    <app-lang></app-lang>
+
+    <app-notifications></app-notifications>
+    @if(!isMobile()){
+    <user-actions></user-actions>
+    }
+  </div>
+  <!-- @if(!isMobile()){
+  }
+   -->
+  <!-- <button class="border block md:hidden" (click)="toggleSidebar(!pinned())">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M15 6L18 9M18 9L15 12M18 9L9 9M9 18L6 15M6 15L9 12M6 15H15" stroke="#737373" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  </button> -->
+  <!-- <button>asdasd</button>
+  <button>asdawd </button> -->
+   @if(isMobile()){
+     <sa-icon class="size-10 md:hidden shrink-0 flex items-center justify-center rounded-lg border border-edge" icon="retm"></sa-icon>
+    }
+</header>

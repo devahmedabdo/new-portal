@@ -1,0 +1,118 @@
+ :host {
+      display: block;
+    }
+
+    .report-sheet {
+      font-family: 'Tajawal', 'Segoe UI', system-ui, sans-serif;
+      color: #1a1a1a;
+      padding: 24px;
+    }
+
+    .report-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      margin-bottom: 16px;
+      border-bottom: 2px solid #1f6feb;
+      padding-bottom: 12px;
+    }
+
+    .report-logo {
+      width: 56px;
+      height: 56px;
+      object-fit: contain;
+      border-radius: 8px;
+      flex-shrink: 0;
+    }
+
+    .report-headings {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .report-org {
+      font-size: 12px;
+      font-weight: 600;
+      color: #6b7280;
+    }
+
+    .report-title {
+      margin: 4px 0 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: #1f6feb;
+    }
+
+    .report-filters {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .report-chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      background: #eef4ff;
+      border: 1px solid #d7e3fb;
+      border-radius: 9999px;
+      padding: 3px 11px;
+      font-size: 10.5px;
+      line-height: 1.5;
+    }
+
+    .report-chip .chip-label {
+      color: #6b7280;
+      font-weight: 600;
+    }
+
+    .report-chip .chip-value {
+      color: #1f6feb;
+      font-weight: 700;
+    }
+
+    .report-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .report-table th {
+      background: #1f6feb;
+      color: #fff;
+      font-weight: 700;
+      text-align: start;
+      padding: 8px 10px;
+      border: 1px solid #1f6feb;
+    }
+
+    .report-table td {
+      padding: 6px 10px;
+      border: 1px solid #e5e7eb;
+      text-align: start;
+    }
+
+    .report-table tbody tr:nth-child(even) td {
+      background: #f9fafb;
+    }
+
+    /* Totals live in the tbody (not a tfoot) so print renders them ONCE on
+       the last page — a tfoot repeats on every page. */
+    .report-table tr.report-totals td {
+      font-weight: 700;
+      background: #eef4ff;
+      border-top: 2px solid #1f6feb;
+    }
+
+    @media print {
+      .report-sheet {
+        padding: 0;
+      }
+      .report-table th,
+      .report-table tr.report-totals td,
+      .report-chip {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }

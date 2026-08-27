@@ -1,0 +1,126 @@
+<!--
+  `w-75!` has one key of its own below, and must keep it.
+
+  NgClass keys its state by the whole key string and, when a key flips off,
+  removes every class inside it — with no reference counting. While `w-75!`
+  lived in both `'fixed w-75!'` and `'pinned w-75!'`, unpinning on mobile
+  stripped the width that the still-true mobile key was also asking for, and the
+  drawer collapsed to the `w-15.25` rail behind it.
+-->
+<nav *transloco="let t" class="z-20 p-3 group top-0 w-15.25 h-dvh flex flex-col  duration-300 bg-panel border-e border-edge overflow-hidden select-none" [ngClass]="{
+   'fixed':isMobile(),
+   'sticky':!isMobile(),
+   'pinned':pinned() ,
+   'w-75!':isMobile() || pinned(),
+   'translate-x-full':isMobile() && !pinned() && rtl(),
+   '-translate-x-full':isMobile() && !pinned() && !rtl()
+   }">
+  <!-- logo -->
+  @if(!isMobile()){
+  <div class="flex gap-3 items-center relative">
+    <sa-icon  [size]="20" class="size-9 shrink-0 flex items-center justify-center rounded-lg border border-edge" icon="store"></sa-icon>
+    <div class="grow whitespace-nowrap  opacity-0 group-[.pinned]:opacity-100 duration-300">
+      <span class="font-medium">{{'Space System'|lang:'سبيس سيستم'}}</span> <br>
+      <span class="text-ink-muted">لادارة افضل</span>
+    </div>
+  </div>
+  <!-- <div class="flex justify-end">
+      <button (click)="pin(!pinned())" class="block p-0.5 rounded duration-300 cursor-pointer " [ngClass]="{
+              'text-success-500 dark:text-on-brand dark:bg-success-500 bg-success-50':pinned(),
+              'text-ink-secondary hover:bg-panel-secondary ':!pinned()}">
+        <sa-icon [size]="20" class="block duration-300" icon="unpinned-sidebar" [ngClass]="{'rotate-45':pinned()  && rtl(), '-rotate-45':pinned()  && !rtl()}"></sa-icon>
+      </button>
+    </div> -->
+  <button (click)="pin(!pinned())"
+    class="block p-0.5 duration-300 bg-panel border border-edge cursor-pointer text-ink-secondary hover:bg-panel-secondary fixed top-15.25 rounded-full translate-x-1/2  " [ngClass]="{
+            'inset-s-75':pinned(),
+            ' inset-s-15.25 ':!pinned()}">
+    <sa-icon [size]="20" class="block duration-300" icon="left" [ngClass]="{'rotate-180':!pinned()}"></sa-icon>
+  </button>
+  }
+  @if(isMobile()){
+  <sa-btn (clicked)="pin(false)" icon="x" class="w-fit block ms-auto" variant=""></sa-btn>
+  }
+  <ul class="flex  grow flex-col gap-2 mt-3 max-h-[calc(100dvh-184px)] md:max-h-[calc(100dvh-132px)] overflow-auto">
+    @for (item of sidebar(); track $index) {
+    <li>
+      <!-- title of group -->
+      @if(item.name){
+      <span class="px-3 block mb-3 text-xs text-ink-muted whitespace-nowrap opacity-0 group-[.pinned]:opacity-100 duration-300"> {{item.name|localized}}</span>
+      }
+      @for (menu of item.items; track $index) {
+      @if(pinned()){
+      <!-- groups -->
+      <a class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}}"
+        [routerLink]="(menu.submenu || []).length ? []:[menu.link]" (click)="open(menu)" [routerLinkActiveOptions]="{exact:true}" [routerLinkActive]="(menu.submenu || []).length ? []:active_classes">
+        <sa-icon [size]="20" [icon]="menu.icon!"></sa-icon>
+        <span class="grow text-start text-sm font-medium whitespace-nowrap  opacity-0 group-[.pinned]:opacity-100 ">
+          {{menu.name|localized}}
+        </span>
+        <div class="flex items-center gap-1">
+          @if(menu.badge){
+          <span class="text-on-brand bg-error-500 rounded-full px-1 text-xs">{{menu.badge.value}}</span>
+          }
+          @if(menu.submenu?.length){
+          <sa-icon [size]="20" class="duration-300" [ngClass]="{'-rotate-180':menu.name.en == opened()}" icon="down"></sa-icon>
+          }
+        </div>
+      </a>
+      <ul [style.grid-template-rows]="menu.name.en == opened() && (show() || pinned()) ? '1fr' : '0fr'" class="grid transition-[grid-template-rows] duration-300  overflow-hidden bg-panel-secondary rounded ">
+        <div class="overflow-hidden">
+          @for (subLink of menu.submenu; track $index) {
+          <li>
+            <a class="flex items-center p-2 duration-300 hover:bg-panel-hover justify-between" routerLinkActive="!text-success-500 dark:text-success-400" routerLink="{{subLink.link}}">
+              <span class="whitespace-nowrap">
+                {{subLink.name|localized}}
+              </span>
+              @if(subLink.badge?.type == 'number'){
+              <span class="text-on-brand! text-xs bg-success-500 px-1 rounded-full">{{subLink.badge?.value}}</span>
+              }
+            </a>
+          </li>
+          }
+
+        </div>
+      </ul>
+      }@else{
+
+      <sa-popup position="horizontal_r">
+        <a popup-trigger [saTooltipDelay]="500" [saTooltip]="menu.name|localized" saTooltipPosition="r" [saTooltipSkip]="pinned()"
+          class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}}"
+          [routerLink]="(menu.submenu || []).length ? []:[menu.link]" (click)="open(menu,$event);" [routerLinkActiveOptions]="{exact:true}"
+          [routerLinkActive]="(menu.submenu || []).length ? []:active_classes">
+          <sa-icon [size]="20" [icon]="menu.icon!"></sa-icon>
+        </a>
+        @for (subLink of menu.submenu; track $index) {
+        <menu-item routerLinkActive="!text-success-500 dark:text-success-400" routerLink="{{subLink.link}}">
+          <span>
+            {{subLink.name|localized}}
+
+          </span>
+          @if(subLink?.badge?.type == 'number'){
+          <span end-badge class="text-on-brand! text-xs bg-success-500 px-1 rounded-full">{{subLink.badge?.value}}</span>
+          }
+        </menu-item>
+
+        }
+
+      </sa-popup> 
+      }
+      }
+    </li>
+    }
+  </ul>
+  @if(!isMobile()){
+  <merchant (click)="pinned.set(true)" [ngClass]="{
+   'opacity-0':!pinned() && !show(),
+   }" class="p-3 duration-300"></merchant>
+  }
+  @if(isMobile()){
+  <user-actions [in_header]="false" class="p-3"></user-actions>
+  }
+</nav>
+@if(isMobile() && pinned()){
+<div class="fixed  backdrop-brightness-80 z-10 inset-0 backdrop-blur-xl " animate.enter="fade-enter" animate.leave="fade-leave" (click)="pin(false)">
+</div>
+}

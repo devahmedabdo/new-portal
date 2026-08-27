@@ -1,8 +1,0 @@
-<div [ngStyle]="colorVars()"
-  class="select-none flex items-start  p-2 gap-2 bg-[var(--color-50)] text-[var(--color-700)] dark:border-[var(--color-700)] dark:text-[var(--color-300)]   border-[var(--color-100)] {{classes()}} {{full_rounded() ? 'rounded-full': 'rounded-lg'}}">
-  @if (icon()) {
-  <sa-icon class="text-[var(--color-600)] dark:text-[var(--color-500)]" [size]="16" [icon]="icon()!"></sa-icon>
-  }
-  <ng-content></ng-content>
-
-</div>

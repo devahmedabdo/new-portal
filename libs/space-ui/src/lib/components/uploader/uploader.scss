@@ -1,0 +1,23 @@
+/*
+ * The drop zone grows with its contents, so the dashed border is drawn on the
+ * zone itself rather than on a fixed-size box.
+ */
+.sa-uploader-zone {
+  border: 1px dashed var(--color-edge);
+  transition: border-color 0.2s, background-color 0.2s;
+
+  &:not(.is-disabled) {
+    cursor: pointer;
+
+    &:hover,
+    &.is-dragging {
+      border-color: var(--color-success-500);
+      background-color: var(--color-panel-hover);
+    }
+  }
+
+  &.is-disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+}

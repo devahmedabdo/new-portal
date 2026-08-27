@@ -1,0 +1,38 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus" *appHasPerm="PERM.alertsCreate" (clicked)="open('new')">
+        {{ t('hd.settings.alerts.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <span class="block text-ink">{{ row.title | localized }}</span>
+        <!-- <span class="block truncate text-xs text-ink-secondary">
+          {{ row.description | localized }}
+        </span> -->
+      </td>
+      <td  >
+        {{ row.system != null ? t('hd.settings.alerts.system.' + row.system) : '—' }}
+      </td>
+      <td  >
+        <!-- {{ row.type != null ? t('hd.settings.alerts.type.' + row.type) : '—' }} -->
+        <sa-badge [color]="row.type">
+          {{ row.type}}
+        </sa-badge>
+      </td>
+      <td>
+        <sa-badge [color]="(row.service_codes?.length) ? 'primary' : 'neutral'">
+          {{ audience(row) }}
+        </sa-badge>
+      </td>
+      <td  >
+        {{ row.published_at ? (row.published_at | date: 'yyyy-MM-dd') : t('hd.settings.alerts.draft') }}
+      </td>
+      <td>
+        <sa-btn icon="delete" variant="" classes="!text-error-500 dark:!text-error-400" *appHasPerm="PERM.alertsDelete" (clicked)="remove(row); $event.stopPropagation()"></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

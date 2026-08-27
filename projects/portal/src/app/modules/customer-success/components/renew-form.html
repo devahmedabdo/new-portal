@@ -1,0 +1,121 @@
+<ng-container *transloco="let t">
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="grid gap-4">
+      <div class="grid gap-4 md:grid-cols-2">
+        <!--
+          `plans` is `select/plans` — the cache resolves the path, so this page
+          never names the endpoint. `auto_fetch` is what makes the list arrive
+          without the dropdown being opened, which is what the preselect needs,
+          and `get_value` keeps the full plan objects for the add-on table and
+          the total below.
+        -->
+        <sa-select
+          formControlName="plan_id"
+          api="plans"
+          [auto_fetch]="true"
+          [required]="true"
+          [show_search]="true"
+          (get_value)="plans.set($event ?? [])"
+          [label]="t('hd.cs.actions.fields.plan')"
+        >
+          @for (option of plans(); track option.id) {
+            <sa-option [value]="option.id" [label]="(option.name | localized) || option.label || ''"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select formControlName="period" [required]="true" [label]="t('hd.cs.actions.fields.period')">
+          @for (period of periods; track period) {
+            <sa-option [value]="period" [label]="t('hd.cs.actions.period.' + period)"></sa-option>
+          }
+        </sa-select>
+
+        @if (form.get('period')!.value === CUSTOM) {
+          <sa-datepicker
+            formControlName="end_date" class="md:col-span-2"
+            [range]="false"
+            [required]="true"
+            [label]="t('hd.cs.actions.fields.endDate')"
+          >
+            <!--
+              The windows a grace extension is actually granted for. They set
+              the date rather than replacing the field, so the calendar still
+              shows the day being agreed to and it can be nudged afterwards.
+            -->
+            <div datepicker-footer class="flex w-full gap-1 py-2">
+              @for (range of dayRanges; track range.days) {
+                <button
+                  type="button"
+                  class="flex grow items-center justify-center rounded-lg bg-success-50 px-2 py-1 text-sm text-success-600 duration-300 hover:bg-success-100 dark:bg-success-950 dark:text-success-300 dark:hover:bg-success-900"
+                  (click)="setDays(range.days)"
+                >
+                  {{ t(range.labelKey) }}
+                </button>
+              }
+            </div>
+          </sa-datepicker>
+        }
+      </div>
+
+      @if (features().length) {
+        <div class="overflow-x-auto rounded-lg border border-edge">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-edge text-ink-secondary">
+                <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.actions.fields.addOn') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.actions.fields.unitPrice') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.actions.fields.max') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.actions.fields.count') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.bills.lineTotal') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (feature of features(); track feature.id) {
+                <tr class="border-b border-edge last:border-0">
+                  <td class="px-3 py-2 text-ink">{{ (feature.name | localized) || feature.module }}</td>
+                  <td class="px-3 py-2 text-ink-secondary">{{ +(feature.extra_price ?? 0) }}</td>
+                  <td class="px-3 py-2 text-ink-secondary">{{ feature.counter ?? 0 }}</td>
+                  <td class="px-3 py-2">
+                    <input
+                      type="number"
+                      min="0"
+                      class="w-20 rounded bg-panel-hover px-2 py-1 text-sm text-ink outline-none"
+                      [max]="feature.counter ?? 0"
+                      [value]="countOf(feature)"
+                      (input)="setCount(feature, $any($event.target).value)"
+                    />
+                  </td>
+                  <td class="px-3 py-2 text-ink-secondary">{{ lineTotal(feature) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <sa-uploader
+        formControlName="receipt"
+        accept="image/*,.pdf"
+        [max_size]="5"
+        [label]="t('hd.cs.actions.fields.receipt')"
+        [hint]="t('hd.cs.actions.fields.receiptHint')"
+      ></sa-uploader>
+
+      <sa-control
+        type="textarea"
+        [rows]="3"
+        formControlName="comment"
+        [label]="t('hd.cs.actions.fields.comment')"
+      ></sa-control>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3">
+        <span class="text-sm text-ink-secondary">{{ t('hd.cs.bills.total') }}</span>
+        <span class="text-lg font-semibold text-success-600 dark:text-success-400">
+          {{ total() }} {{ t('hd.cs.bills.currency') }}
+        </span>
+      </div>
+
+    </form>
+  }
+</ng-container>

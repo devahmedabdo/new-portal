@@ -1,0 +1,173 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('hd.sales.certifyTitle')"
+    [subtitle]="detail()?.client?.name"
+    size="lg"
+    variant="top"
+  >
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else if (detail(); as req) {
+      @if (loadFailed()) {
+        <p class="mb-4 text-sm text-warning-600 dark:text-warning-400">
+          {{ t('hd.sales.detailFailed') }}
+        </p>
+      }
+
+      <div class="flex flex-col gap-5">
+        <!-- who signs up -->
+        <section>
+          <h3 class="mb-2 text-sm font-semibold">{{ t('hd.sales.sections.client') }}</h3>
+          <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.name') }}</dt>
+              <dd class="text-base">{{ req.client?.name || '—' }}</dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.email') }}</dt>
+              <dd class="text-base text-start">{{ req.client?.email || '—' }}</dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.phone') }}</dt>
+              <dd class="text-base text-start">{{ req.client?.phone || '—' }}</dd>
+            </div>
+          </dl>
+        </section>
+
+        <!-- the business behind them -->
+        <section class="border-t border-edge pt-4">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('hd.sales.sections.establishment') }}</h3>
+          <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.tradeName') }}</dt>
+              <dd class="text-base">{{ req.trade_name || '—' }}</dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.city') }}</dt>
+              <dd class="text-base">{{ req.city || '—' }}</dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.taxNumber') }}</dt>
+              <dd class="text-base text-start">{{ req.tax_number || '—' }}</dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.activity') }}</dt>
+              <dd class="text-base">{{ (req.activity?.name | localized) || '—' }}</dd>
+            </div>
+            @if (req.referral_code) {
+              <div class="flex justify-between gap-2 sm:block">
+                <dt class="text-ink-secondary">{{ t('hd.sales.fields.referralCode') }}</dt>
+                <dd class="text-base">{{ req.referral_code }}</dd>
+              </div>
+            }
+            @if (req.note) {
+              <div class="sm:col-span-2">
+                <dt class="text-ink-secondary">{{ t('hd.sales.fields.note') }}</dt>
+                <dd class="text-base whitespace-pre-line">{{ req.note }}</dd>
+              </div>
+            }
+          </dl>
+        </section>
+
+        <!-- what they are buying -->
+        <section class="border-t border-edge pt-4">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('hd.sales.sections.subscription') }}</h3>
+          <dl class="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.plan') }}</dt>
+              <dd class="text-base">
+                {{ (req.plan?.name | localized) || req.plan?.label || '—' }}
+              </dd>
+            </div>
+            <div class="flex justify-between gap-2 sm:block">
+              <dt class="text-ink-secondary">{{ t('hd.sales.fields.expireDate') }}</dt>
+              <dd class="text-base">{{ req.expire_date ? (req.expire_date | date: 'yyyy-MM-dd') : '—' }}</dd>
+            </div>
+          </dl>
+
+          <!-- The plan's add-ons, with what this request took of each. -->
+          @if (addOns().length) {
+            <div class="mt-3 overflow-x-auto">
+              <table class="w-full text-sm">
+                <thead>
+                  <tr class="border-b border-edge text-ink-secondary">
+                    <th class="px-2 py-1.5 text-start font-medium">
+                      {{ t('hd.sales.fields.feature') }}
+                    </th>
+                    <th class="px-2 py-1.5 text-start font-medium">
+                      {{ t('hd.sales.fields.count') }}
+                    </th>
+                    <th class="px-2 py-1.5 text-start font-medium">
+                      {{ t('hd.sales.fields.unitPrice') }}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of addOns(); track line.key) {
+                    <tr class="border-b border-edge last:border-0">
+                      <td class="px-2 py-1.5">
+                        {{ (line.name | localized) || line.key }}
+                      </td>
+                      <td class="px-2 py-1.5 text-ink-secondary">{{ line.count }}</td>
+                      <td class="px-2 py-1.5 text-ink-secondary">{{ line.amount }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <!-- whether the money arrived -->
+        <section class="border-t border-edge pt-4">
+          <h3 class="mb-2 text-sm font-semibold">{{ t('hd.sales.sections.payment') }}</h3>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-sm">
+              <span class="text-ink-secondary">{{ t('hd.sales.fields.isPaid') }}</span>
+              <sa-badge [color]="isPaid ? 'success' : 'warning'" [full_rounded]="true">
+                {{ isPaid ? t('common.yes') : t('common.no') }}
+              </sa-badge>
+            </div>
+            <div class="text-lg font-semibold text-success-600 dark:text-success-400">
+              {{ t('hd.sales.total') }}: {{ req.total ?? '—' }}
+            </div>
+          </div>
+
+          @if (req.receipt) {
+            <!--
+              A link, not an inline preview: the file may be a PDF, and the API
+              returns an absolute url that the viewer opens on its own.
+            -->
+            <a
+              class="mt-3 inline-flex items-center gap-1 text-sm text-success-600 underline dark:text-success-400"
+              [href]="req.receipt"
+              target="_blank"
+              rel="noopener"
+            >
+              {{ t('hd.sales.fields.receipt') }}
+            </a>
+          } @else {
+            <p class="mt-3 text-sm text-ink-secondary">{{ t('hd.sales.noReceipt') }}</p>
+          }
+        </section>
+      </div>
+    }
+
+    <div modalFooter class="flex items-center justify-end gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+      @if (pending) {
+        <sa-btn
+          *appHasPerm="PERM.salesApprove"
+          variant="primary"
+          color="success"
+          icon="badge-check"
+          [disabled]="loading()"
+          [loading]="certifying()"
+          (clicked)="certify()"
+        >
+          {{ t('hd.sales.certify') }}
+        </sa-btn>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

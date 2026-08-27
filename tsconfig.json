@@ -10,11 +10,47 @@
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "isolatedModules": true,
+    "moduleResolution": "bundler",
     "experimentalDecorators": true,
     "importHelpers": true,
+    "baseUrl": ".",
     "paths": {
-      "space-ui": [
-        "./dist/space-ui"
+    
+      "@space-ui/ui": [
+        "libs/space-ui/src/public-api.ts"
+      ],
+      "@space-ui/form": [
+        "libs/space-ui-form/src/public-api.ts"
+      ],
+      "@space-core-http": [
+        "libs/space-core-http/src/public-api.ts"
+      ],
+      "@space-core-permissions": [
+        "libs/space-core-permissions/src/public-api.ts"
+      ],
+      "@space-ui/modal": [
+        "libs/space-ui-modal/src/public-api.ts"
+      ],
+      "@space-core-auth": [
+        "libs/space-core-auth/src/public-api.ts"
+      ],
+      "@space-core-export": [
+        "libs/space-core-export/src/public-api.ts"
+      ],
+      "@space-core-print": [
+        "libs/space-core-print/src/public-api.ts"
+      ],
+      "@space-core-storage": [
+        "libs/space-core-storage/src/public-api.ts"
+      ],
+      "@space-ui-entity": [
+        "libs/space-ui-entity/src/public-api.ts"
+      ],
+      "@space-core-translate": [
+        "libs/space-core-translate/src/public-api.ts"
+      ],
+      "@space-core-bootstrap": [
+        "libs/space-core-bootstrap/src/public-api.ts"
       ]
     },
     "target": "ES2022",
@@ -30,10 +66,88 @@
   "files": [],
   "references": [
     {
-      "path": "./projects/space-ui/tsconfig.lib.json"
+      "path": "./projects/dashboard/tsconfig.app.json"
     },
     {
-      "path": "./projects/space-ui/tsconfig.spec.json"
+      "path": "./projects/dashboard/tsconfig.spec.json"
+    },
+    {
+      "path": "./projects/portal/tsconfig.app.json"
+    },
+    {
+      "path": "./projects/portal/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-ui-form/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-ui-form/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-http/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-http/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-permissions/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-permissions/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-ui/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-ui/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-ui-modal/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-ui-modal/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-ui-entity/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-ui-entity/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-auth/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-auth/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-storage/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-storage/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-export/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-export/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-print/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-print/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-translate/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-translate/tsconfig.spec.json"
+    },
+    {
+      "path": "./libs/space-core-bootstrap/tsconfig.lib.json"
+    },
+    {
+      "path": "./libs/space-core-bootstrap/tsconfig.spec.json"
     }
   ]
 }

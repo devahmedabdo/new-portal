@@ -1,0 +1,117 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('lis.invoices.detail')" [subtitle]="invoice()?.code ?? ''"
+    size="lg" variant="top" [busy]="busy()">
+
+    @if (loading() && !summary()) {
+      <sa-loading></sa-loading>
+    } @else if (summary(); as s) {
+
+      @if (serverError(); as message) {
+        <sa-alert color="error" class="mb-4">{{ message }}</sa-alert>
+      }
+
+      <!-- Money, exactly as the server computed it -->
+      <div class="mb-4 rounded-lg border border-edge">
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between px-4 py-2">
+            <dt class="text-ink-secondary">{{ t('lis.invoices.fields.subtotal') }}</dt>
+            <dd>{{ s.subtotal | money }}</dd>
+          </div>
+          <div class="flex justify-between px-4 py-2">
+            <dt class="text-ink-secondary">{{ t('lis.invoices.fields.discount') }}</dt>
+            <dd class="text-warning-700 dark:text-warning-300">− {{ s.discountAmount | money }}</dd>
+          </div>
+          <div class="flex justify-between px-4 py-2">
+            <dt class="text-ink-secondary">{{ t('lis.invoices.fields.insuranceCoverage') }}</dt>
+            <dd class="text-warning-700 dark:text-warning-300">− {{ s.insuranceCoverage | money }}</dd>
+          </div>
+          <div class="flex justify-between px-4 py-2">
+            <dt class="text-ink-secondary">{{ t('lis.invoices.fields.patientShare') }}</dt>
+            <dd>{{ s.patientShare | money }}</dd>
+          </div>
+          <div class="flex justify-between px-4 py-2 font-medium">
+            <dt>{{ t('lis.invoices.fields.total') }}</dt>
+            <dd>{{ s.total | money }}</dd>
+          </div>
+          <div class="flex justify-between px-4 py-2">
+            <dt class="text-ink-secondary">{{ t('lis.invoices.fields.paid') }}</dt>
+            <dd class="text-success-700 dark:text-success-300">{{ s.paidAmount | money }}</dd>
+          </div>
+          <div class="flex items-center justify-between px-4 py-2 font-medium">
+            <dt>{{ t('lis.invoices.fields.remaining') }}</dt>
+            <dd class="flex items-center gap-2">
+              <span [class]="s.remainingAmount > 0 ? 'text-error-700 dark:text-error-300' : ''">{{ s.remainingAmount | money }}</span>
+              <app-status-badge kind="invoice" [value]="s.status"></app-status-badge>
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      @if (payable()) {
+        <!-- Take a payment: one record per method, so a split is two saves -->
+        <section class="mb-4">
+          <h4 class="mb-2 text-sm font-medium text-ink">{{ t('lis.payments.take') }}</h4>
+          <div class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+            <sa-control type="number" [label]="t('lis.payments.fields.amount')"
+              [ngModel]="paymentAmount()" [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="paymentAmount.set($event)"></sa-control>
+
+            <sa-select [label]="t('lis.payments.fields.method')"
+              [ngModel]="paymentMethod()" [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="paymentMethod.set($event)">
+              @for (method of methods; track method) {
+                <sa-option [value]="method" [label]="t('lis.paymentMethod.' + method)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control [label]="t('lis.payments.fields.reference')"
+              [ngModel]="paymentReference()" [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="paymentReference.set($event)"></sa-control>
+
+            <sa-btn *appHasPerm="PERM.paymentsCreate" variant="primary" color="success"
+              icon="money" [loading]="busy()" (clicked)="pay()">
+              {{ t('lis.payments.record') }}
+            </sa-btn>
+          </div>
+          <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.payments.splitHint') }}</p>
+        </section>
+
+        <!-- Discount: previewed locally, computed for real on the server -->
+        <section>
+          <h4 class="mb-2 text-sm font-medium text-ink">{{ t('lis.invoices.applyDiscount') }}</h4>
+          <div class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+            <sa-select [label]="t('lis.invoices.fields.discountType')"
+              [ngModel]="discountType()" [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="discountType.set($event)">
+              @for (type of discountTypes; track type) {
+                <sa-option [value]="type" [label]="t('lis.discountType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" [label]="t('lis.invoices.fields.discountValue')"
+              [ngModel]="discountValue()" [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="discountValue.set($event)"
+              [hint]="discountPreview() ? ('− ' + (discountPreview() | money)) : ''"></sa-control>
+
+            <sa-btn *appHasPerm="PERM.invoicesUpdate" variant="edge" icon="percent"
+              [loading]="busy()" (clicked)="applyDiscount()">
+              {{ t('common.save') }}
+            </sa-btn>
+          </div>
+        </section>
+      } @else {
+        <sa-alert color="neutral">{{ t('lis.invoices.notPayable') }}</sa-alert>
+      }
+    }
+
+    <div modalFooter class="flex w-full items-center gap-2">
+      @if (payable()) {
+        <sa-btn *appHasPerm="PERM.invoicesUpdate" color="error" icon="x" [loading]="busy()"
+          (clicked)="cancelInvoice()">
+          {{ t('lis.invoices.cancel') }}
+        </sa-btn>
+      }
+      <sa-btn class="ms-auto" (clicked)="close()">{{ t('common.back') }}</sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

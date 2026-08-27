@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="openVisit($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses; track status) {
+              <sa-option [value]="status" [label]="t('lis.visit.' + status)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="priority" [label]="t('lis.visits.fields.priority')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (priority of priorities; track priority) {
+              <sa-option [value]="priority" [label]="t('lis.priority.' + priority)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.visitsCreate" (clicked)="visitRoute.open('new')">
+        {{ t('lis.visits.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ patientOf(row)?.name || '—' }}</td>
+      <td>
+        <app-status-badge kind="priority" [value]="row.priority"></app-status-badge>
+      </td>
+      <td>
+        <app-status-badge kind="visit" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="text-ink-secondary">{{ row.createdAt | date:'short' }}</td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

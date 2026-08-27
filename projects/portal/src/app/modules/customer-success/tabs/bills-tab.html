@@ -1,0 +1,67 @@
+<ng-container *transloco="let t">
+  <sa-card>
+
+      <div class="mb-4  flex items-center gap-2">
+        @if (pager(); as pager) {
+          <sa-pagination
+            page_key="current"
+            limit_key="per"
+            total_key="total"
+            [limits]="[pager['per']]"
+            [pagination]="pager"
+            (change_page)="load($event)"
+          ></sa-pagination>
+        }
+        <sa-btn icon="reload" variant="" [loading]="loading()" (clicked)="load(currentPage())"></sa-btn>
+      </div>
+
+    @if (loading() && !bills().length) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error" icon="circle-error">{{ t('errors.generic') }}</sa-alert>
+    } @else if (bills().length) {
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-edge text-ink-secondary">
+              <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.fields.plan') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.bills.period') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.bills.total') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('hd.cs.bills.status') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('common.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (bill of bills(); track bill.uuid) {
+              <tr
+                class="cursor-pointer border-b border-edge duration-200 last:border-0 hover:bg-panel-hover"
+                (click)="open(bill)"
+              >
+                <td class="px-3 py-2 text-ink">{{ bill.plan?.name | localized }}</td>
+                <td class="px-3 py-2 text-ink-secondary">
+                  <span class="block">{{ bill.from ? (bill.from | date: 'yyyy-MM-dd') : '—' }}</span>
+                  <span class="block text-xs">{{ bill.to ? (bill.to | date: 'yyyy-MM-dd') : '—' }}</span>
+                </td>
+                <td class="px-3 py-2 text-ink">
+                  {{ bill.total ?? 0 }} {{ t('hd.cs.bills.currency') }}
+                </td>
+                <td class="px-3 py-2">
+                  <sa-badge [color]="color(bill)" [full_rounded]="true">
+                    {{ t('hd.cs.bills.state.' + bill.status) }}
+                  </sa-badge>
+                </td>
+                <td class="px-3 py-2">
+                  <!-- Only a bill under review has a decision to make. -->
+                  <sa-btn variant="" [icon]="isPending(bill) ? 'edit-table' : 'eye'"
+                    (clicked)="$event.stopPropagation(); open(bill)"></sa-btn>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="py-6 text-center text-ink-muted">{{ t('hd.cs.bills.empty') }}</p>
+    }
+  </sa-card>
+</ng-container>

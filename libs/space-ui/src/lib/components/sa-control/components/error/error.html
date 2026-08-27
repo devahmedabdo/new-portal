@@ -1,0 +1,25 @@
+<div class="text-error-500 dark:text-error-400 text-xs font-medium">
+  @if(api_error()){
+    {{api_error()}}
+  }@else if(control()?.errors?.['server']){
+    <!--
+      What the API itself said about this field. `applyServerErrors` parks a
+      422 message here already worded, so there is nothing to map it to — the
+      keyed messages below only cover the validators the client runs.
+    -->
+    {{control()?.errors?.['server']}}
+  }@else if(control()?.touched && control()?.invalid){
+    @for (error of errors_messages| keyvalue; track $index) {
+        @if(control()?.errors?.[error.key]){
+            @if(external_message()){
+              {{external_message()}}
+            }@else {
+              {{error.value.message|lang }}
+              @if(error.value.extra){
+               {{ (control()?.errors?.[error.key]?.[error.value.extra] || '')}}
+              }
+            } 
+        }
+    }
+  }
+</div>

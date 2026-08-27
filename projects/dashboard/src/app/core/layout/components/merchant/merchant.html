@@ -1,0 +1,28 @@
+<sa-popup position="horizontal_l" header_class="w-full">
+  <div popup-trigger class="rounded hover:bg-panel-hover flex items-center gap-2 p-1 w-full">
+    <div class="rounded-[10px] shrink-0 bg-error-50 dark:bg-error-950 text-error-900 dark:text-error-200 size-9 text-xs flex items-center justify-center">
+      D
+    </div>
+    <div class="grow font-medium whitespace-nowrap">
+      <span>رمز الشركة</span> <br>
+      <span class="text-ink-secondary text-xs">dawood</span>
+    </div>
+    <sa-icon [size]="20" icon="right"></sa-icon>
+  </div>
+  @for (merchant of merchants; track $index;let l = $last) {
+  <menu-item [divider]="l">
+    <sa-selection >
+      {{merchant}}
+    </sa-selection>
+    <div end-selection [ngStyle]="{
+        '--text':  letterHexColors[merchant[0].toUpperCase()].text  ,
+        '--bg':   letterHexColors[merchant[0].toUpperCase()].bg   ,
+          }" class="size-5 text-[var(--text)] bg-[var(--bg)] rounded-full text-xs flex justify-center items-center">
+      {{merchant[0].toUpperCase()}}
+    </div>
+  </menu-item>
+  }
+  <menu-item icon="plus">
+    {{'Add new Account' |lang:'إضافة حساب جديد'}}
+  </menu-item>
+</sa-popup>

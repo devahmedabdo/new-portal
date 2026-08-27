@@ -1,0 +1,31 @@
+<div class="bg-panel border relative border-edge rounded-2xl {{classes()}}">
+  <div class="duration-300" [ngClass]="{'opacity-30':loading()}">
+    @if(title() || description() || title_icon()){
+      <div class="flex items-start border-b border-edge gap-3 p-4 ">
+        @if(title_icon()){
+          <sa-tone [color]="color()" classes="flex size-9 shrink-0 items-center justify-center rounded-xl">
+            <sa-icon [icon]="title_icon()!" [size]="20"></sa-icon>
+          </sa-tone>
+        }
+        <div class="min-w-0 grow">
+          @if(title()){
+            <span class="block font-medium text-base">{{title()}}</span>
+          }
+          @if(description()){
+            <p class="mt-0.5 text-sm text-ink-secondary">{{description()}}</p>
+          }
+        </div>
+        <div class="flex shrink-0 items-center gap-2 empty:hidden">
+          <ng-content select="[title-end]"></ng-content>
+        </div>
+      </div>
+    }
+    <div class="p-4">
+      <ng-content></ng-content>
+
+    </div>
+  </div>
+  @if(loading()) {
+  <sa-loading  class="absolute inset-0" [small]="true"> </sa-loading>
+  }
+</div>

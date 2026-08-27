@@ -1,0 +1,51 @@
+<div class="report-sheet" [attr.dir]="rtl() ? 'rtl' : 'ltr'">
+  <header class="report-head">
+    @if (logo(); as src) {
+      <img class="report-logo" [src]="src" [alt]="orgName()" />
+    }
+    <div class="report-headings">
+    <div class="report-org">{{ orgName() }}</div>
+    <h1 class="report-title">{{ title() }}</h1>
+    @if (filters().length) {
+      <div class="report-filters">
+        @for (filter of filters(); track $index) {
+          <span class="report-chip">
+            @if (filter.label) {
+              <span class="chip-label">{{ filter.label }}:</span>
+            }
+            <span class="chip-value">{{ filter.value }}</span>
+          </span>
+        }
+      </div>
+    }
+    </div>
+  </header>
+
+  <table class="report-table">
+    <thead>
+      <tr>
+        @for (header of headers(); track $index) {
+          <th>{{ header }}</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of rows(); track $index) {
+        <tr>
+          @for (cell of row; track $index) {
+            <td>{{ cell }}</td>
+          }
+        </tr>
+      }
+      <!-- Totals as the final body row (not a tfoot) so print shows it once,
+           on the last page, instead of repeating it on every page. -->
+      @if (totalsRow(); as totals) {
+        <tr class="report-totals">
+          @for (cell of totals; track $index) {
+            <td>{{ cell }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>

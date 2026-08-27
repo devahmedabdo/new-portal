@@ -1,0 +1,31 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.users.add') : t('lis.users.edit')" size="lg" variant="top">
+    <form   [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control formControlName="ar" [required]="true"
+          [label]="t('lis.users.fields.nameAr')"></sa-control>
+        <sa-control formControlName="en" [required]="true"
+          [label]="t('lis.users.fields.nameEn')"></sa-control>
+      </div>
+
+      <sa-control formControlName="username" autocomplete="off" [required]="true"
+        [label]="t('lis.users.fields.username')"></sa-control>
+
+      <sa-control type="password" formControlName="password" autocomplete="new-password"
+        [required]="isNew" [label]="t('lis.users.fields.password')"
+        [hint]="isNew ? '' : t('lis.users.fields.passwordKeep')"></sa-control>
+
+      <sa-select #roles api="roles" formControlName="roleId" [required]="true"
+        class="sm:col-span-2" [label]="t('lis.users.fields.role')">
+        @for (option of roles.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.name|localized"></sa-option>
+        }
+      </sa-select>
+    </form>
+
+    @if (editable()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

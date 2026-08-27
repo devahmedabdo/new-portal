@@ -1,0 +1,87 @@
+<ng-container *transloco="let t">
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else if (loadError(); as message) {
+    <sa-alert color="error" icon="circle-error">{{ message }}</sa-alert>
+  } @else if (ticket(); as ticket) {
+    <div class="flex flex-col gap-4">
+      <!-- summary -->
+      <sa-card [title]="t('hd.tickets.detailTitle') + ' #' + ticket.id" title_icon="coupon">
+        @if (ticket.raise_tech) {
+          <sa-alert color="warning" icon="circle-warning" classes="mb-4 items-center!">
+            {{ t('hd.tickets.raisedToTech') }}
+          </sa-alert>
+        }
+
+        <p class="mb-4 whitespace-pre-wrap">{{ ticket.description }}</p>
+
+        <dl class="grid gap-3 sm:grid-cols-2">
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.tickets.fields.section') }}</dt>
+            <dd class="text-base">{{ ticket.section?.name }}@if (ticket.sub_section?.name) { › {{ ticket.sub_section?.name }} }</dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.tickets.fields.client') }}</dt>
+            <dd class="text-base">{{ ticket.service?.code || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.tickets.fields.priority') }}</dt>
+            <dd class="text-base"><app-ticket-badge kind="priority" [value]="ticket.priority"></app-ticket-badge></dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.tickets.fields.status') }}</dt>
+            <dd class="text-base"><app-ticket-badge kind="status" [value]="ticket.status"></app-ticket-badge></dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-ink-secondary">{{ t('hd.tickets.fields.assignee') }}</dt>
+            <dd class="text-base">{{ assigneeNames() || '—' }}</dd>
+          </div>
+        </dl>
+      </sa-card>
+
+      <!-- activity timeline -->
+      <sa-card [title]="t('hd.tickets.timeline')" title_icon="clock">
+        <app-activity-log [entries]="entries()"></app-activity-log>
+      </sa-card>
+
+      <!-- comment / change state -->
+      <sa-card [title]="t('hd.tickets.updateTitle')" title_icon="edit">
+        <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+          <sa-control type="textarea" formControlName="comment" [rows]="4"
+            [label]="t('hd.tickets.comment')" [placeholder]="t('hd.tickets.commentPlaceholder')"></sa-control>
+
+          <div class="grid gap-4 sm:grid-cols-2">
+            <sa-select formControlName="status" [label]="t('hd.tickets.fields.status')"
+              [placeholder]="t('hd.tickets.noChange')">
+              @for (status of statuses; track status) {
+                <sa-option [value]="status" [label]="t('hd.tickets.status.' + status)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-select formControlName="priority" [label]="t('hd.tickets.fields.priority')"
+              [placeholder]="t('hd.tickets.noChange')">
+              @for (priority of priorities; track priority) {
+                <sa-option [value]="priority" [label]="t('hd.tickets.priority.' + priority)"></sa-option>
+              }
+            </sa-select>
+          </div>
+
+          <sa-select #userSelect formControlName="assignee" api="users" [multiple]="true" [show_search]="true"
+            [label]="t('hd.tickets.fields.assignee')">
+             @for (user of userSelect.data(); track user.id) {
+                <sa-option [value]="user.id" [label]="user.name"></sa-option>
+              }
+          </sa-select>
+
+          <sa-selection formControlName="notify_customer" type="checkbox">
+            {{ t('hd.tickets.notifyCustomer') }}
+          </sa-selection>
+
+          <sa-btn type="submit" class="ms-auto" color="success" [loading]="saving()" variant="primary" >
+            {{ t('hd.tickets.commentSend') }}
+          </sa-btn>
+        </form>
+      </sa-card>
+    </div>
+  }
+</ng-container>

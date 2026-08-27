@@ -1,0 +1,19 @@
+<div class="{{header_class()}} cursor-pointer" cdkOverlayOrigin #internal_trigger="cdkOverlayOrigin" (click)="open()">
+  <ng-content select="[popup-trigger]"></ng-content>
+</div>
+<ng-template   cdkConnectedOverlay [cdkConnectedOverlayOrigin]="trigger()! || internal_trigger" [cdkConnectedOverlayOpen]="isOpen()" (overlayOutsideClick)="overlayOutsideClick($event)"
+  [cdkConnectedOverlayPositions]="positions[position()]" cdkConnectedOverlayPush="true" [cdkConnectedOverlayHasBackdrop]="has_backdrop()" [cdkConnectedOverlayBackdropClass]="backdrop_class()"
+  [cdkConnectedOverlayViewportMargin]="8"  cdkConnectedOverlayPanelClass="sa-popup-panel">
+
+  <div class="popups bg-panel border border-edge rounded-lg p-1"   (animationend)="onAnimationEnd()" (mouseleave)="mouseleaved.emit(true)" (click)="auto_close() ? close():''" (mouseenter)="mouseenterd.emit(true)" 
+   animate.enter="u-enter" animate.leave="u-leave">
+    <div class="relative overflow-auto flex flex-col gap-1  {{classes()}}" [style]="'width:'+width()+'px;' + (height() ? 'max-height:'+height()+'px':'')">
+        @if(title()){
+          <span class="p-1 text-sm text-ink-secondary">{{title()}}</span>
+        }
+      <ng-content></ng-content>
+    </div>
+  </div>
+</ng-template>
+ 
+ 

@@ -1,0 +1,127 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('lis.referenceProfiles.add') : t('lis.referenceProfiles.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('lis.referenceProfiles.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('lis.referenceProfiles.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('lis.referenceProfiles.fields.code')"
+        [hint]="t('lis.referenceProfiles.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="description"
+        [label]="t('lis.referenceProfiles.fields.description')"
+      ></sa-control>
+
+      <!-- ----- conditions ------------------------------------------------- -->
+      <div class="sm:col-span-2">
+        <hr class="my-2 border-edge" />
+        <h4 class="mb-1 text-sm font-medium text-ink">
+          {{ t('lis.referenceProfiles.conditionsTitle') }}
+        </h4>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('lis.referenceProfiles.conditionsHint') }}
+        </p>
+      </div>
+
+      <sa-select formControlName="gender" [label]="t('lis.referenceProfiles.fields.gender')">
+        <sa-option value="" [label]="t('lis.referenceProfiles.anyValue')"></sa-option>
+        <sa-option value="male" [label]="t('lis.gender.male')"></sa-option>
+        <sa-option value="female" [label]="t('lis.gender.female')"></sa-option>
+      </sa-select>
+
+      <sa-select formControlName="pregnant" [label]="t('lis.referenceProfiles.fields.pregnant')">
+        <sa-option value="" [label]="t('lis.referenceProfiles.anyValue')"></sa-option>
+        <sa-option value="true" [label]="t('lis.referenceProfiles.pregnantYes')"></sa-option>
+        <sa-option value="false" [label]="t('lis.referenceProfiles.pregnantNo')"></sa-option>
+      </sa-select>
+
+      <!--
+        Bands are lower-inclusive and upper-exclusive, so 0–15 and 15–20 tile
+        without overlapping. The unit is required by the server.
+      -->
+      <div class="grid grid-cols-3 gap-2 sm:col-span-2">
+        <sa-control
+          type="number"
+          formControlName="ageFrom"
+          [label]="t('lis.referenceProfiles.fields.ageFrom')"
+        ></sa-control>
+        <sa-control
+          type="number"
+          formControlName="ageTo"
+          [label]="t('lis.referenceProfiles.fields.ageTo')"
+        ></sa-control>
+        <sa-select formControlName="ageUnit" [label]="t('lis.referenceProfiles.fields.ageUnit')">
+          @for (unit of ageUnits; track unit) {
+            <sa-option [value]="unit" [label]="t('lis.ageUnit.' + unit)"></sa-option>
+          }
+        </sa-select>
+      </div>
+
+      <sa-select formControlName="trimester" [label]="t('lis.referenceProfiles.fields.trimester')">
+        <sa-option value="" [label]="t('lis.referenceProfiles.anyValue')"></sa-option>
+        @for (n of trimesters; track n) {
+          <sa-option
+            [value]="n"
+            [label]="t('lis.referenceProfiles.trimesterN', { n: n })"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="menopausalStatus"
+        [label]="t('lis.referenceProfiles.fields.menopausalStatus')"
+      >
+        <sa-option value="" [label]="t('lis.referenceProfiles.anyValue')"></sa-option>
+        @for (status of menopausalStatuses; track status) {
+          <sa-option
+            [value]="status"
+            [label]="t('lis.menopausalStatus.' + status)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="cyclePhase"
+        class="sm:col-span-2"
+        [label]="t('lis.referenceProfiles.fields.cyclePhase')"
+      >
+        <sa-option value="" [label]="t('lis.referenceProfiles.anyValue')"></sa-option>
+        @for (phase of cyclePhases; track phase) {
+          <sa-option [value]="phase" [label]="t('lis.cyclePhase.' + phase)"></sa-option>
+        }
+      </sa-select>
+
+      <!-- What the typed conditions actually mean, in the same chips the list shows. -->
+      <div class="sm:col-span-2">
+        <span class="mb-2 block text-xs text-ink-secondary">
+          {{ t('lis.referenceProfiles.appliesTo') }}
+        </span>
+        <app-conditions-summary [conditions]="preview()"></app-conditions-summary>
+      </div>
+
+      <sa-alert color="neutral" class="sm:col-span-2">
+        {{ t('lis.referenceProfiles.valuesElsewhere') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

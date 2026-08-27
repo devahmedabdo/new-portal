@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses; track status) {
+              <sa-option [value]="status" [label]="t('lis.claim.' + status)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="insuranceCompany" [label]="t('lis.claims.fields.company')">
+          <sa-select #companies api="insurance-companies" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of companies.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code ?? row._id }}</td>
+      <td class="text-ink">{{ nameOf(row.insuranceCompany) || '—' }}</td>
+      <td>{{ nameOf(row.patient) || '—' }}</td>
+      <td class="font-medium">{{ row.amount | money }}</td>
+      <td>
+        <app-status-badge kind="claim" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="text-ink-secondary">{{ row.createdAt | date:'short' }}</td>
+      <td>
+        <sa-btn *appHasPerm="PERM.insuranceUpdate" icon="edit" variant="edge"
+          (clicked)="changeStatus(row, $event)">
+          {{ t('lis.claims.changeStatus') }}
+        </sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

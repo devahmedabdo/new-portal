@@ -1,0 +1,46 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="state" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of states; track state) {
+              <sa-option [value]="state" [label]="t('lis.exportState.' + state)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end icon="reload" (clicked)="refresh()">{{ t('common.retry') }}</sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.jobId }}</td>
+      <td>{{ row.module ?? '—' }}</td>
+      <td>
+        <sa-badge [color]="stateColor(row.state)">{{ t('lis.exportState.' + row.state) }}</sa-badge>
+      </td>
+      <td>
+        <span class="text-xs text-ink-secondary">{{ row.progress ?? 0 }}%</span>
+      </td>
+      <td class="text-ink-secondary">{{ row.createdAt ? (row.createdAt | date:'short') : '—' }}</td>
+      <td>
+        @if (canDownload(row)) {
+          <sa-btn icon="cloud-download" variant="primary" (clicked)="download(row, $event)">
+            {{ t('lis.exports.download') }}
+          </sa-btn>
+        } @else if (row.state !== 'failed') {
+          <sa-btn icon="clock" variant="edge" (clicked)="watch(row, $event)">
+            {{ t('lis.exports.watch') }}
+          </sa-btn>
+        } @else {
+          <span class="text-xs text-error-700 dark:text-error-300">{{ row.failedReason ?? '—' }}</span>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

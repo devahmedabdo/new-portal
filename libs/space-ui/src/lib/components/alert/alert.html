@@ -1,0 +1,10 @@
+<sa-tone [color]="color()" [variant]="variant()" [bordered]="bordered()"
+  classes="select-none flex items-start p-2 gap-2 {{full_rounded() ? 'rounded-full': 'rounded-lg'}} {{classes()}}">
+  @if (icon()) {
+  <sa-icon class="shrink-0" [size]="16" [icon]="icon()!"></sa-icon>
+  }
+  <ng-content></ng-content>
+  @if (icon_in_last()) {
+  <sa-icon class="shrink-0 ms-auto" [size]="16" [icon]="icon_in_last()!"></sa-icon>
+  }
+</sa-tone>

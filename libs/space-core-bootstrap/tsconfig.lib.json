@@ -1,0 +1,71 @@
+/* To learn more about Typescript configuration file: https://www.typescriptlang.org/docs/handbook/tsconfig-json.html. */
+/* To learn more about Angular compiler options: https://angular.dev/reference/configs/angular-compiler-options. */
+/*
+ * ng-packagr build config for this library ONLY.
+ *
+ * `rootDir` pins the output layout to this lib's own `src`; without it TS
+ * computes a common source directory of `../..` and warns that the layout is
+ * ambiguous. For that to hold, nothing outside `src` may enter the program —
+ * hence the `paths` below resolve sibling libs to their BUILT packages in
+ * `dist/`, not to their sources. Build order therefore matters; see the
+ * `build:libs` script in package.json.
+ *
+ * The apps do NOT use this file. They compile every lib from source through
+ * the root tsconfig's paths, which is why `ng serve` still picks up lib edits
+ * without a rebuild.
+ */
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/lib",
+    "declaration": true,
+    "declarationMap": true,
+    "types": [],
+    "rootDir": "src",
+    "baseUrl": "../..",
+    "paths": {
+      "@space-ui/ui": [
+        "dist/space-ui"
+      ],
+      "@space-ui/form": [
+        "dist/space-ui-form"
+      ],
+      "@space-ui/modal": [
+        "dist/space-ui-modal"
+      ],
+      "@space-ui-entity": [
+        "dist/space-ui-entity"
+      ],
+      "@space-core-http": [
+        "dist/space-core-http"
+      ],
+      "@space-core-permissions": [
+        "dist/space-core-permissions"
+      ],
+      "@space-core-translate": [
+        "dist/space-core-translate"
+      ],
+      "@space-core-storage": [
+        "dist/space-core-storage"
+      ],
+      "@space-core-auth": [
+        "dist/space-core-auth"
+      ],
+      "@space-core-export": [
+        "dist/space-core-export"
+      ],
+      "@space-core-print": [
+        "dist/space-core-print"
+      ],
+      "@space-core-bootstrap": [
+        "dist/space-core-bootstrap"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "**/*.spec.ts"
+  ]
+}

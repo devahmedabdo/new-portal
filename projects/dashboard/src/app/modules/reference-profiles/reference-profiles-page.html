@@ -1,0 +1,69 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="profileRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.referenceProfilesCreate"
+        (clicked)="profileRoute.open('new')"
+      >
+        {{ t('lis.referenceProfiles.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">
+        {{ row.name | localized }}
+        @if (row.code) {
+          <sa-badge classes="ms-2" color="neutral">{{ row.code }}</sa-badge>
+        }
+      </td>
+      <td>
+        <app-conditions-summary [conditions]="row.conditions"></app-conditions-summary>
+      </td>
+      <td>
+        <app-status-badge kind="activation" [value]="profileActivation(row)"></app-status-badge>
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td>
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.referenceProfilesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); profileRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.referenceProfilesUpdate"
+            variant=""
+            [icon]="row.isActive ? 'lock' : 'unlock'"
+            [saTooltip]="
+              row.isActive
+                ? t('lis.referenceProfiles.deactivate')
+                : t('lis.referenceProfiles.activate')
+            "
+            (clicked)="$event.stopPropagation(); toggleActivation(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.referenceProfilesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

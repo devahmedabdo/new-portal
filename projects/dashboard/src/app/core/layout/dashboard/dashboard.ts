@@ -1,0 +1,31 @@
+import { Component, inject } from '@angular/core';
+import { RouterOutlet } from '@angular/router';
+import { Header } from './components/header/header';
+import { Sidebar } from './components/sidebar/sidebar';
+import { SidebarServices } from './components/sidebar/services/sidebar';
+import { NgClass } from '@angular/common';
+import { ViewportService } from '@space-core-bootstrap';
+
+@Component({
+  selector: 'app-dashboard',
+  imports: [RouterOutlet, Header, Sidebar, NgClass],
+  templateUrl: './dashboard.html',
+  styleUrl: './dashboard.scss'
+})
+export class Dashboard {
+  sidebar_s = inject(SidebarServices)
+  viewport_s = inject(ViewportService)
+  pinned = this.sidebar_s.pinned
+  isMobile = this.viewport_s.isMobile
+  activate() {
+    console.log('activate')
+    if (this.isMobile()) {
+      console.log('mobile')
+      this.sidebar_s.pinned.set(false)
+    }
+  }
+  close(e: Event) {
+    e.stopPropagation()
+    this.sidebar_s.pinned.set(false)
+  }
+}

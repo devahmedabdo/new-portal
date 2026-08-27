@@ -1,0 +1,158 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.tests.add') : t('lis.tests.edit')" size="xl" variant="top">
+    <form appForm [formGroup]="form">
+      <sa-tabs>
+        <!-- ----- the catalogue entry itself ----- -->
+        <tab [label]="t('lis.tests.tabs.details')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select #categories api="test-categories" formControlName="category" [required]="true"
+              class="sm:col-span-2" [label]="t('lis.tests.fields.category')">
+              @for (option of categories.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control formControlName="ar" [required]="true"
+                [label]="t('lis.tests.fields.nameAr')"></sa-control>
+              <sa-control formControlName="en" [required]="true"
+                [label]="t('lis.tests.fields.nameEn')"></sa-control>
+            </div>
+
+            <sa-control formControlName="code"
+              [label]="t('lis.tests.fields.code')"
+              [hint]="t('lis.common.codeGenerated')"></sa-control>
+
+            <sa-select formControlName="sampleType" [required]="true"
+              [label]="t('lis.tests.fields.sampleType')">
+              @for (type of sampleTypes; track type) {
+                <sa-option [value]="type" [label]="t('lis.sampleType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" formControlName="sampleVolume"
+              [label]="t('lis.tests.fields.sampleVolume')"></sa-control>
+
+            <sa-control type="number" formControlName="turnaroundTime"
+              [label]="t('lis.tests.fields.turnaround')"
+              [hint]="t('lis.tests.fields.turnaroundHint')"></sa-control>
+
+            <sa-control type="number" formControlName="defaultPrice"
+              [label]="t('lis.tests.fields.defaultPrice')"></sa-control>
+
+            <div formGroupName="method" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control formControlName="ar" [label]="t('lis.tests.fields.methodAr')"></sa-control>
+              <sa-control formControlName="en" [label]="t('lis.tests.fields.methodEn')"></sa-control>
+            </div>
+          </div>
+        </tab>
+
+        <!-- ----- parameters + reference ranges ----- -->
+        <tab [label]="t('lis.tests.tabs.parameters')" [badge]="parameters.length">
+          <div class="pt-4">
+            <sa-alert color="primary" class="mb-4">{{ t('lis.tests.rangesHint') }}</sa-alert>
+
+            <div formArrayName="parameters" class="grid gap-4">
+              @for (parameter of parameters.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="rounded-lg border border-edge p-4">
+                  <div class="grid gap-4 sm:grid-cols-4">
+                    <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+                      <sa-control formControlName="ar" [required]="true"
+                        [label]="t('lis.tests.fields.parameterNameAr')"></sa-control>
+                      <sa-control formControlName="en" [required]="true"
+                        [label]="t('lis.tests.fields.parameterNameEn')"></sa-control>
+                    </div>
+
+                    <sa-control formControlName="code" [required]="true"
+                      [label]="t('lis.tests.fields.parameterCode')"></sa-control>
+
+                    <sa-control formControlName="unit" [label]="t('lis.tests.fields.unit')"></sa-control>
+
+                    <sa-select formControlName="valueType" [required]="true"
+                      [label]="t('lis.tests.fields.valueType')">
+                      @for (type of valueTypes; track type) {
+                        <sa-option [value]="type" [label]="t('lis.valueType.' + type)"></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control type="number" formControlName="order"
+                      [label]="t('lis.tests.fields.order')"></sa-control>
+                  </div>
+
+                  <!-- Reference ranges: the bands the backend flags against -->
+                  <div formArrayName="referenceRanges" class="mt-4">
+                    <p class="mb-2 text-sm font-medium text-ink">{{ t('lis.tests.referenceRanges') }}</p>
+
+                    @for (range of rangesOf($any(parameter)).controls; track $index; let r = $index) {
+                      <div [formGroupName]="r" class="mb-2 grid items-end gap-2 rounded-lg bg-panel-secondary p-3 sm:grid-cols-8">
+                        <sa-select formControlName="gender" [label]="t('lis.tests.fields.rangeGender')">
+                          @for (gender of referenceGenders; track gender) {
+                            <sa-option [value]="gender" [label]="t('lis.referenceGender.' + gender)"></sa-option>
+                          }
+                        </sa-select>
+                        <sa-control type="number" formControlName="ageFrom"
+                          [label]="t('lis.tests.fields.ageFrom')"></sa-control>
+                        <sa-control type="number" formControlName="ageTo"
+                          [label]="t('lis.tests.fields.ageTo')"></sa-control>
+                        <sa-control type="number" formControlName="normalFrom"
+                          [label]="t('lis.tests.fields.normalFrom')"></sa-control>
+                        <sa-control type="number" formControlName="normalTo"
+                          [label]="t('lis.tests.fields.normalTo')"></sa-control>
+                        <sa-control type="number" formControlName="criticalLow"
+                          [label]="t('lis.tests.fields.criticalLow')"></sa-control>
+                        <sa-control type="number" formControlName="criticalHigh"
+                          [label]="t('lis.tests.fields.criticalHigh')"></sa-control>
+                        <sa-btn icon="delete" color="error"
+                          (clicked)="removeRange($any(parameter), r)"></sa-btn>
+                      </div>
+                    } @empty {
+                      <p class="mb-2 flex items-center gap-2 text-xs text-ink-secondary">
+                        <sa-icon icon="circle-info" [size]="16"></sa-icon>
+                        {{ t('lis.tests.noRanges') }}
+                      </p>
+                    }
+
+                    <div class="flex flex-wrap gap-2">
+                      <sa-btn icon="plus" (clicked)="addRange($any(parameter))">
+                        {{ t('lis.tests.addRange') }}
+                      </sa-btn>
+                      @if (!isNew) {
+                        <sa-btn icon="save" variant="primary" (clicked)="saveParameter(i)">
+                          {{ t('lis.tests.saveParameter') }}
+                        </sa-btn>
+                      }
+                      @if (parameterId(i)) {
+                        <!--
+                          Profile-based intervals, the mechanism that supersedes
+                          the gender+age bands above. Needs a saved parameter:
+                          the values are a separate resource keyed by its id.
+                        -->
+                        <sa-btn icon="scale" (clicked)="openReferences(i)">
+                          {{ t('lis.referenceProfiles.params.title') }}
+                        </sa-btn>
+                      }
+                      <sa-btn icon="delete" color="error" class="ms-auto"
+                        (clicked)="removeParameter(i)">
+                        {{ t('lis.tests.removeParameter') }}
+                      </sa-btn>
+                    </div>
+                  </div>
+                </div>
+              } @empty {
+                <p class="rounded-lg border border-dashed border-edge px-3 py-6 text-center text-sm text-ink-secondary">
+                  {{ t('lis.tests.noParameters') }}
+                </p>
+              }
+            </div>
+
+            <sa-btn class="mt-4" icon="plus" variant="primary" (clicked)="addParameter()">
+              {{ t('lis.tests.addParameter') }}
+            </sa-btn>
+          </div>
+        </tab>
+      </sa-tabs>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

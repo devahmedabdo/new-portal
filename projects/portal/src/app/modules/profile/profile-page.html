@@ -1,0 +1,86 @@
+<div *transloco="let t" class="flex flex-col gap-4">
+  <!-- who you are -->
+  <sa-card [title]="t('hd.profile.sections.details')" title_icon="user-card">
+    <div class="mb-5 flex items-center gap-3">
+      @if (avatarUrl(); as url) {
+        <img
+          [src]="url"
+          [alt]="user()?.name || ''"
+          class="size-14 shrink-0 rounded-full object-cover"
+        />
+      } @else {
+        <sa-tone
+          color="primary"
+          classes="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold"
+        >
+          {{ initials() }}
+        </sa-tone>
+      }
+
+      <div class="min-w-0">
+        <p class="truncate font-medium">{{ user()?.name }}</p>
+        <p dir="ltr" class="truncate text-start text-sm text-ink-secondary">
+          {{ user()?.email }}
+        </p>
+      </div>
+    </div>
+
+    @if (detailsError(); as message) {
+      <sa-alert class="mb-4 block" color="error" icon="circle-error">{{ message }}</sa-alert>
+    }
+
+    <form [formGroup]="details" (ngSubmit)="submitDetails()" class="flex flex-col gap-4">
+      <div class="grid gap-4 md:grid-cols-2">
+        <sa-control formControlName="name" icon="user" [required]="true"
+          [label]="t('hd.profile.fields.name')"></sa-control>
+        <sa-control formControlName="username" icon="user-card"
+          [label]="t('hd.profile.fields.username')"></sa-control>
+        <sa-control formControlName="email" type="email" icon="mail" [required]="true"
+          class="md:col-span-2" [label]="t('hd.profile.fields.email')"></sa-control>
+      </div>
+
+      <div class="flex justify-end">
+        <sa-btn type="submit" variant="primary" color="success" icon="save"
+          [disabled]="details.invalid || details.pristine" [loading]="savingDetails()">
+          {{ t('common.save') }}
+        </sa-btn>
+      </div>
+    </form>
+  </sa-card>
+
+  <!-- how you sign in -->
+  <sa-card [title]="t('hd.profile.sections.password')" title_icon="lock-password">
+    @if (passwordError(); as message) {
+      <sa-alert class="mb-4 block" color="error" icon="circle-error">{{ message }}</sa-alert>
+    }
+
+    <form [formGroup]="password" (ngSubmit)="submitPassword()" class="flex flex-col gap-4">
+      <div class="grid gap-4 md:grid-cols-2">
+        <sa-control formControlName="current_password" type="password" icon="lock-password"
+          [required]="true" class="md:col-span-2" autocomplete="current-password"
+          [label]="t('hd.profile.fields.currentPassword')"></sa-control>
+
+        <sa-control formControlName="password" type="password" icon="lock-password"
+          [required]="true" autocomplete="new-password"
+          [hint]="t('hd.profile.fields.passwordHint')"
+          [label]="t('hd.profile.fields.newPassword')"></sa-control>
+
+        <!--
+          The mismatch is a property of the pair, so the group carries the
+          error and it is shown against the field the user would fix.
+        -->
+        <sa-control formControlName="password_confirmation" type="password" icon="lock-password"
+          [required]="true" autocomplete="new-password"
+          [external_message]="password.errors?.['passwordMismatch'] ? t('hd.profile.passwordMismatch') : ''"
+          [label]="t('hd.profile.fields.confirmPassword')"></sa-control>
+      </div>
+
+      <div class="flex justify-end">
+        <sa-btn type="submit" variant="primary" color="success" icon="lock-password"
+          [disabled]="password.invalid" [loading]="savingPassword()">
+          {{ t('hd.profile.changePassword') }}
+        </sa-btn>
+      </div>
+    </form>
+  </sa-card>
+</div>

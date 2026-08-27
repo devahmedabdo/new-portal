@@ -1,0 +1,66 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('hd.settings.roles.add') : t('hd.settings.roles.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <div class="grid gap-4 sm:grid-cols-2" formGroupName="title">
+        <sa-control formControlName="ar" [required]="true"
+          [label]="t('hd.settings.common.nameAr')"></sa-control>
+        <sa-control formControlName="en" [required]="true"
+          [label]="t('hd.settings.common.nameEn')"></sa-control>
+      </div>
+
+      <status-changer formControlName="status"
+        [label]="t('common.status')"></status-changer>
+
+      <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <span class="flex items-center gap-2 text-sm font-medium text-ink">
+          {{ t('hd.settings.roles.permissions') }}
+          <sa-badge color="primary">{{ grantedCount() }}</sa-badge>
+        </span>
+        <span class="flex items-center gap-1">
+          <sa-btn variant="" (clicked)="selectAll(true)">{{ t('hd.settings.roles.selectAll') }}</sa-btn>
+          <sa-btn variant="" (clicked)="selectAll(false)">{{ t('hd.settings.roles.clearAll') }}</sa-btn>
+        </span>
+      </div>
+
+      @if (loadingCatalogue()) {
+        <sa-loading></sa-loading>
+      } @else {
+        <div class="grid gap-3 sm:grid-cols-2">
+          @for (group of groups(); track $index) {
+            <div class="rounded-lg border border-edge p-3">
+              <div class="mb-2 flex items-center gap-2 border-b border-edge pb-2">
+                <sa-selection type="checkbox" size="s"
+                  [ngModel]="allChecked(group)"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="toggleGroup(group, $event)">
+                  <span class="font-medium">{{ group.title }}</span>
+                </sa-selection>
+              </div>
+
+              <div class="flex flex-col gap-1">
+                @for (item of group.items; track item.id) {
+                  <sa-selection type="checkbox" size="s"
+                    [ngModel]="has(item.id)"
+                    [ngModelOptions]="{ standalone: true }"
+                    (ngModelChange)="toggle(item.id, $event)">
+                    <span class="text-sm">{{ item.title || item.name }}</span>
+                  </sa-selection>
+                }
+              </div>
+            </div>
+          } @empty {
+            <p class="col-span-full rounded-lg border border-dashed border-edge py-6 text-center text-sm text-ink-muted">
+              {{ t('hd.settings.roles.noCatalogue') }}
+            </p>
+          }
+        </div>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,21 @@
+/*
+ * The dotted spine joining one entry to the next — the visual signature of the
+ * old log. Drawn on every entry but the last, from the bottom of that entry's
+ * icon chip down to the following one.
+ *
+ * `inset-inline-start` (not `left`) so it stays under the chip in RTL, which is
+ * the portal's only direction.
+ */
+.sa-activity-log > .entry:not(:last-of-type) {
+  z-index: 0;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset-inline-start: 24px;
+    top: 3rem;
+    height: 100%;
+    z-index: -10;
+    border-inline-start: 1px dotted var(--edge-strong);
+  }
+}

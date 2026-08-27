@@ -1,0 +1,10 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('hd.sales.resendTitle')" [subtitle]="row.client.name" size="sm" variant="top">
+    <form appForm [formGroup]="form">
+      <sa-control formControlName="email" type="email" [required]="true"
+        [label]="t('hd.sales.fields.email')" [hint]="t('hd.sales.resendHint')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

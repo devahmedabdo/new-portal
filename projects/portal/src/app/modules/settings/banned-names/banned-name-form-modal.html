@@ -1,0 +1,11 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('hd.settings.bannedNames.add')" size="sm" variant="top">
+    <form appForm [formGroup]="form">
+      <sa-control formControlName="name" [required]="true"
+        [label]="t('hd.settings.bannedNames.fields.name')"
+        [hint]="t('hd.settings.bannedNames.fields.nameHint')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

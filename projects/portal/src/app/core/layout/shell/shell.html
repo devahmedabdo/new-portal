@@ -1,0 +1,19 @@
+<div class="flex w-full bg-panel-secondary">
+  <app-sidebar class="z-50 block"></app-sidebar>
+
+  <div
+    class="min-w-0 grow"
+    [ngClass]="{ 'overflow-hidden h-svh': isMobile() && pinned() }"
+  >
+    <app-header></app-header>
+
+    <!-- 74px = the header card plus its inset. Content scrolls, chrome does not. -->
+    <div class="h-[calc(100dvh-74px)] overflow-auto" (click)="collapseOnMobile()">
+      <div class="mx-auto p-4 md:px-8" style="max-width: var(--max-container, 1225px)">
+        <!-- One head for every screen; each route declares its own via `data`. -->
+        <app-page-head></app-page-head>
+        <router-outlet (activate)="onActivate()" />
+      </div>
+    </div>
+  </div>
+</div>

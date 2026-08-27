@@ -1,0 +1,78 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isAmendment() ? t('lis.results.amend') : t('lis.results.enter')"
+    [subtitle]="item.test.name | localized" size="lg" variant="top" [busy]="saving()">
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else {
+      @if (isAmendment()) {
+        <sa-alert color="warning" class="mb-4">{{ t('lis.results.amendHint') }}</sa-alert>
+      }
+      @if (serverError(); as message) {
+        <sa-alert color="error" class="mb-4">{{ message }}</sa-alert>
+      }
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-ink-secondary">
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.parameter') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.value') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.normalRange') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.lastFlag') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (entry of entries(); track entry.parameter._id) {
+              <tr>
+                <td class="px-3 py-2 text-ink">
+                  {{ entry.parameter.name | localized }}
+                  <span class="ms-1 font-mono text-xs text-ink-secondary">{{ entry.parameter.code }}</span>
+                </td>
+                <td class="px-3 py-2 w-40">
+                  <sa-control [ngModel]="entry.value" [ngModelOptions]="{ standalone: true }"
+                    (ngModelChange)="setValue(entry.parameter._id, $event)"
+                    autocomplete="off"
+                    [placeholder]="entry.parameter.unit ?? ''"></sa-control>
+                </td>
+                <td class="px-3 py-2 text-ink-secondary">
+                  {{ rangeLabel(entry.parameter) || '—' }}
+                  @if (isSnapshot(entry.parameter)) {
+                    <!-- The interval the last value was actually judged against. -->
+                    <span class="block text-[11px] text-ink-secondary/70">
+                      {{ t('lis.referenceProfiles.snapshot.title') }}
+                    </span>
+                  }
+                </td>
+                <td class="px-3 py-2">
+                  <app-status-badge kind="flag"
+                    [value]="previousFlags().get(entry.parameter._id)"></app-status-badge>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="px-3 py-8 text-center text-ink-secondary">
+                  {{ t('lis.results.noParameters') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <sa-control type="textarea" [rows]="2" class="mt-4" [ngModel]="notes()"
+        [ngModelOptions]="{ standalone: true }" (ngModelChange)="notes.set($event)"
+        [label]="t('lis.results.fields.notes')"></sa-control>
+
+      <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.results.flagHint') }}</p>
+    }
+
+    <div modalFooter class="flex gap-2">
+      <sa-btn (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn variant="primary" color="success" [loading]="saving()" [disabled]="!canSave()"
+        (clicked)="submit()">
+        {{ t('common.save') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

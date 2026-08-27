@@ -1,0 +1,9 @@
+@reference "../../styles/tokens.css";
+
+.sa-mention {
+  // The mirror highlight span — visible through the transparent textarea text
+  mark.mention-highlight {
+    @apply bg-success-50  dark:bg-success-900 text-transparent scale-95
+
+  }
+}

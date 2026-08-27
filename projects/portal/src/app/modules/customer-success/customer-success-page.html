@@ -1,0 +1,72 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <!-- Queue switch: three endpoints, one table. -->
+      <!-- <div toolbar-end class="flex items-center gap-1 rounded-lg border border-edge bg-panel p-1">
+        @for (q of queues; track q) {
+          <button type="button"
+            class="rounded px-3 py-1.5 text-sm duration-300 {{
+              queue() === q
+                ? 'bg-success-50 font-medium text-success-600 dark:bg-success-950 dark:text-success-300'
+                : 'text-ink-secondary hover:bg-panel-hover'
+            }}"
+            (click)="select(q)">
+            {{ t('hd.cs.queue.' + q) }}
+          </button>
+        }
+
+      </div> -->
+      <sa-btns-group toolbar-end>
+        @for (q of queues; track q) {
+        <sa-btn [variant]=" queue() === q ? 'semi-primary':'edge'" [color]=" queue() === q ? 'success':''"  (clicked)="select(q)">
+          {{ t('hd.cs.queue.' + q) }}
+        </sa-btn>
+        }
+
+      </sa-btns-group>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <span class="block text-ink">{{ row.client?.name || '—' }}</span>
+        @if (row.created_at) {
+        <span class="block text-xs text-ink-secondary">
+          {{ t('hd.cs.since') }} {{ row.created_at | date: 'yyyy-MM-dd' }}
+        </span>
+        }
+      </td>
+
+      <td class="text-ink-secondary">
+        {{ row.periodic_at ? (row.periodic_at | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <td>
+        @if (row.connection?.last?.created_at) {
+        <span class="block text-ink-secondary">
+          {{ row.connection.last.created_at | date: 'yyyy-MM-dd' }}
+        </span>
+        <span class="block text-xs text-ink-muted">{{ row.connection.last.name }}</span>
+        } @else {
+        <span class="text-ink-muted">—</span>
+        }
+      </td>
+
+      <td>
+        @if (row.connection?.next?.created_at) {
+        <span class="flex items-center gap-1.5" [class.text-error-600]="overdue(row)" [class.dark:text-error-400]="overdue(row)">
+          @if (overdue(row)) {
+          <span class="size-2 shrink-0 rounded-full bg-error-500"></span>
+          }
+          {{ row.connection.next.created_at | date: 'yyyy-MM-dd' }}
+        </span>
+        } @else {
+        <span class="text-ink-muted">—</span>
+        }
+      </td>
+
+      <td class="text-ink-secondary">
+        {{ row.expire_at ? (row.expire_at | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

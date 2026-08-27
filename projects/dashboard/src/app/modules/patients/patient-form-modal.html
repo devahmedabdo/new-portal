@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.patients.add') : t('lis.patients.edit')" size="lg" variant="top">
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+
+      <sa-control formControlName="name" class="sm:col-span-2" [required]="true"
+        [label]="t('lis.patients.fields.name')"></sa-control>
+
+      <sa-select formControlName="gender" [required]="true" [label]="t('lis.patients.fields.gender')">
+        @for (gender of genders; track gender) {
+          <sa-option [value]="gender" [label]="t('lis.gender.' + gender)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker formControlName="dateOfBirth" [range]="false" [required]="true"
+        [label]="t('lis.patients.fields.dateOfBirth')"></sa-datepicker>
+
+      <sa-control type="tel" formControlName="phone" [required]="true"
+        [label]="t('lis.patients.fields.phone')"></sa-control>
+
+      <sa-control formControlName="nationalId" [label]="t('lis.patients.fields.nationalId')"></sa-control>
+
+      <sa-select formControlName="bloodGroup" [label]="t('lis.patients.fields.bloodGroup')">
+        <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+        @for (group of bloodGroups; track group) {
+          <sa-option [value]="group" [label]="group"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select #insurance api="insurance-companies" formControlName="insuranceCompany"
+        [label]="t('lis.patients.fields.insuranceCompany')">
+        @for (option of insurance.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control formControlName="insuranceCardNumber"
+        [label]="t('lis.patients.fields.insuranceCardNumber')"></sa-control>
+
+      <sa-control type="textarea" [rows]="3" formControlName="notes" class="sm:col-span-2"
+        [label]="t('lis.patients.fields.notes')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

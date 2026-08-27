@@ -1,0 +1,79 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="branchRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.branchesCreate"
+        (clicked)="branchRoute.open('new')"
+      >
+        {{ t('lis.branches.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">
+        {{ row.name | localized }}
+        @if (row.isDefault) {
+          <sa-badge classes="ms-2" color="primary">{{ t('lis.branches.default') }}</sa-badge>
+        }
+      </td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink-secondary">
+        <span class="block">{{ row.phone || '—' }}</span>
+        <span class="block text-xs">{{ row.address || '' }}</span>
+      </td>
+      <td>
+        <app-status-badge kind="activation" [value]="branchActivation(row)"></app-status-badge>
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td>
+        <!-- Row actions stop propagation: the row itself opens the edit modal. -->
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.branchesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); branchRoute.open(row._id)"
+          ></sa-btn>
+
+          @if (!row.isDefault) {
+            <sa-btn
+              *appHasPerm="PERM.branchesUpdate"
+              variant=""
+              icon="badge-check"
+              [saTooltip]="t('lis.branches.setDefault')"
+              (clicked)="$event.stopPropagation(); setDefault(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.branchesUpdate"
+            variant=""
+            [icon]="row.isActive ? 'lock' : 'unlock'"
+            [saTooltip]="row.isActive ? t('lis.branches.deactivate') : t('lis.branches.activate')"
+            (clicked)="$event.stopPropagation(); toggleActivation(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.branchesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [disabled]="!!row.isSystem"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

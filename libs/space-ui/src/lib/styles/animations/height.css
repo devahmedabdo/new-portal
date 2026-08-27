@@ -1,0 +1,38 @@
+.height-enter {
+  display: grid;
+  animation: heightEnter var(--animation-time, 300ms) ease-out forwards;
+}
+
+.height-leave {
+  display: grid;
+  animation: heightLeave var(--animation-time, 300ms) ease-out forwards;
+}
+
+.height-enter,
+.height-leave {
+  >* {
+    overflow: hidden;
+    min-height: 0;
+  }
+}
+
+
+@keyframes heightEnter {
+  from {
+    grid-template-rows: 0fr;
+  }
+
+  to {
+    grid-template-rows: 1fr;
+  }
+}
+
+@keyframes heightlLeave {
+  from {
+    grid-template-rows: 1fr;
+  }
+
+  to {
+    grid-template-rows: 0fr;
+  }
+}

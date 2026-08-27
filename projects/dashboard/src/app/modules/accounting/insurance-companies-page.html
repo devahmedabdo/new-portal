@@ -1,0 +1,44 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="companyRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="coverageType" [label]="t('lis.insurance.fields.coverageType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="percentage" [label]="t('lis.discountType.percentage')"></sa-option>
+            <sa-option value="fixed" [label]="t('lis.discountType.fixed')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.insuranceCreate" (clicked)="companyRoute.open('new')">
+        {{ t('lis.insurance.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ row.name }}</td>
+      <td>
+        <sa-badge color="primary">
+          {{ row.coverageType === 'percentage' ? row.coverageValue + '%' : row.coverageValue }}
+        </sa-badge>
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,41 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('hd.settings.users.add') : t('hd.settings.users.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <sa-control formControlName="name" [required]="true"
+        [label]="t('hd.settings.users.fields.name')"></sa-control>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-control formControlName="username" [required]="true"
+          [label]="t('hd.settings.users.fields.username')" autocomplete="off"></sa-control>
+        <sa-control formControlName="email" type="email" [required]="true"
+          [label]="t('hd.settings.users.fields.email')" autocomplete="off"></sa-control>
+      </div>
+
+      <sa-control formControlName="password" type="password" [required]="isNew"
+        [label]="t('hd.settings.users.fields.password')"
+        [hint]="isNew ? t('hd.settings.users.fields.passwordHint') : t('hd.settings.users.fields.passwordKeep')"
+        autocomplete="new-password"></sa-control>
+
+      <!--
+        auto_fetch because this modal also edits: without it the roles arrive
+        only when the dropdown is opened, and an existing user's role would
+        show blank until then.
+      -->
+      <sa-select #roles formControlName="role_id" api="roles" [auto_fetch]="true"
+        [required]="true" [show_search]="true" [label]="t('hd.settings.users.fields.role')">
+        @for (role of roles.data(); track role.id) {
+          <sa-option [value]="role.id" [label]="role.title"></sa-option>
+        }
+      </sa-select>
+
+      <status-changer formControlName="status"
+        [label]="t('common.status')"></status-changer>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

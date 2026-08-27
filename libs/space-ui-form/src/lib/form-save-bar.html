@@ -1,0 +1,50 @@
+<ng-container *transloco="let t">
+  @if (mode() === 'embedded') {
+  <!-- A modal footer wants one button. The change-stack, the undo and the
+       "no changes" label belong to a page that stays open while you edit; a
+       modal is dismissed to abandon it, so they are only noise here. -->
+  <sa-btn icon="save" color="success" variant="primary" (clicked)="store.save()" [loading]="store.saving()" [disabled]="!dirty()"> {{ t('form.save') }}</sa-btn>
+  } @else {
+  <!-- Inline controls: the host `<app-toolbar>` owns the chrome and the
+         float-on-scroll positioning, so these render IN the header toolbar
+         (and float WITH it as one unit) — not as a second floating bar. -->
+  @if (dirty()) {
+  <!-- The change count opens the human-readable change-stack popover. -->
+    <sa-btn #countBtn icon="chevronDown" (clicked)="toggleStack()" > {{ t('form.nChanges', { count: store.changeCount() }) }}</sa-btn>
+    <sa-btn icon="back" (clicked)="store.undo()" > {{ t('form.undo') }}</sa-btn>
+
+  <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="overlayOrigin()" [cdkConnectedOverlayOpen]="stackOpen()" [cdkConnectedOverlayPositions]="overlayPositions()"
+    [cdkConnectedOverlayHasBackdrop]="true" cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop" (backdropClick)="stackOpen.set(false)">
+    <div class="animate-pop-in w-72 max-w-[92vw] rounded-xl border border-edge bg-popover p-1.5 shadow-card">
+      <div class="flex items-center justify-between px-2.5 pb-1.5 pt-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-ink-muted">
+        <span>{{ t('form.whatChanged') }}</span>
+        <button type="button" class="rounded-md px-1.5 py-0.5 text-[11px] font-semibold normal-case text-danger-text hover:bg-danger-light" (click)="discardAll()">
+          {{ t('form.discardAll') }}
+        </button>
+      </div>
+      <div class="max-h-72 overflow-y-auto">
+        @for (change of changes(); track change.path) {
+        <div class="group flex items-start gap-2 rounded-lg px-2.5 py-1.5 hover:bg-panel-hover">
+          <div class="min-w-0 flex-1">
+            <div class="truncate text-[12.5px] font-medium text-ink">{{ change.label }}</div>
+            <div class="flex items-center gap-1 text-[11.5px] text-ink-muted">
+              <span class="truncate line-through">{{ change.fromDisplay }}</span>
+              <span class="inline-block shrink-0 rtl:-scale-x-100" aria-hidden="true">→</span>
+              <span class="truncate text-ink-secondary">{{ change.toDisplay }}</span>
+            </div>
+          </div>
+          <sa-btn icon="back" (clicked)="revert(change.path)" [loading]="store.saving()" [disabled]="!dirty()" [attr.aria-label]="t('form.revert')"> {{ t('form.save') }}</sa-btn>
+        </div>
+        }
+      </div>
+    </div>
+  </ng-template>
+  } @else {
+  <span class="text-[13px] font-medium text-ink-secondary">
+    {{ t('form.noChanges') }}
+  </span>
+  }
+  <sa-btn icon="save" (clicked)="store.save()" [loading]="store.saving()" [disabled]="!dirty()"> {{ t('form.save') }}</sa-btn>
+
+  }
+</ng-container>

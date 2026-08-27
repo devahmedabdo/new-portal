@@ -1,0 +1,73 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <sa-card classes="mb-4">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <sa-datepicker class="w-56" [range]="false" [ngModel]="date()"
+        [ngModelOptions]="{ standalone: true }" (selected)="pickDate($any($event))"
+        [label]="t('lis.dailyClosing.fields.date')"></sa-datepicker>
+
+      <div class="flex gap-2">
+        <sa-btn icon="reload" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+        <sa-btn *appHasPerm="PERM.dailyClosingCreate" variant="primary" color="warning"
+          icon="save" [loading]="closing()" (clicked)="close()">
+          {{ t('lis.dailyClosing.close') }}
+        </sa-btn>
+      </div>
+    </div>
+  </sa-card>
+
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else if (error(); as message) {
+    <sa-alert color="error">{{ message }}</sa-alert>
+  } @else if (summary(); as s) {
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-card [title]="t('lis.dailyClosing.fields.invoiced')">
+        <p class="text-2xl font-medium text-ink">{{ s.totalInvoiced | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.collected')">
+        <p class="text-2xl font-medium text-success-700 dark:text-success-300">{{ s.totalCollected | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.discount')">
+        <p class="text-2xl font-medium text-warning-700 dark:text-warning-300">{{ s.totalDiscount | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.insurance')">
+        <p class="text-2xl font-medium text-warning-700 dark:text-warning-300">{{ s.totalInsurance | money }}</p>
+      </sa-card>
+    </div>
+
+    <sa-card classes="mt-4" [title]="t('lis.dailyClosing.reconciliation')">
+      <dl class="divide-y divide-edge text-sm">
+        <div class="flex justify-between py-2">
+          <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.outstanding') }}</dt>
+          <dd [class]="outstanding() > 0 ? 'text-error-700 dark:text-error-300' : ''">{{ outstanding() | money }}</dd>
+        </div>
+        @if (s.visitsCount !== undefined) {
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.visits') }}</dt>
+            <dd>{{ s.visitsCount }}</dd>
+          </div>
+        }
+        <div class="flex justify-between py-2">
+          <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.date') }}</dt>
+          <dd>{{ s.date | date:'mediumDate' }}</dd>
+        </div>
+      </dl>
+
+      @if (s.byMethod?.length) {
+        <h4 class="mb-2 mt-4 text-sm font-medium text-ink">{{ t('lis.dailyClosing.byMethod') }}</h4>
+        <ul class="divide-y divide-edge rounded-lg border border-edge">
+          @for (row of s.byMethod; track row.method) {
+            <li class="flex items-center justify-between px-3 py-2 text-sm">
+              <sa-badge color="neutral">{{ t('lis.paymentMethod.' + row.method) }}</sa-badge>
+              <span class="font-medium">{{ row.amount | money }}</span>
+            </li>
+          }
+        </ul>
+      }
+    </sa-card>
+  }
+</ng-container>

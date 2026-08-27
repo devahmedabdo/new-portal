@@ -1,0 +1,93 @@
+<div class="flex flex-col gap-2">
+  @if (label()) {
+    <control-label
+      [hint]="hint()"
+      [label]="label()"
+      [required]="required()"
+      [tooltip]="tooltip()"
+      [for]="'uploader' + random"
+      [tooltip_position]="tooltip_position()!"
+    ></control-label>
+  }
+
+  <!--
+    The zone is a button so keyboard users reach it; the native input stays in
+    the DOM (hidden) because it is what actually opens the file dialog.
+  -->
+  @if (isEmpty() || canAddMore()) {
+    <button
+      type="button"
+      class="sa-uploader-zone flex w-full flex-col items-center justify-center gap-2 rounded-[10px] bg-panel-hover px-4 py-6 text-center {{ classes() }}"
+      [class.is-dragging]="dragging()"
+      [class.is-disabled]="disabledState()"
+      [disabled]="disabledState()"
+      [id]="'uploader' + random"
+      (click)="openPicker()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave()"
+      (drop)="onDrop($event)"
+    >
+      <sa-icon icon="cloud-upload" [size]="24" class="text-ink-muted"></sa-icon>
+      <span class="text-sm">
+        <span class="font-medium text-success-600 underline dark:text-success-400">
+          {{ lang.browse }}
+        </span>
+        <span class="text-ink-secondary"> {{ lang.dropHint }}</span>
+      </span>
+    </button>
+  }
+
+  @if (picked().length) {
+    <div class="flex flex-wrap gap-2">
+      @for (item of picked(); track item.file.name + item.file.size; let i = $index) {
+        <div class="relative flex items-center gap-2 rounded-lg border border-edge bg-panel p-2">
+          @if (item.preview) {
+            <img class="h-14 w-14 rounded object-cover" [src]="item.preview" alt="" />
+          } @else {
+            <span class="flex h-14 w-14 items-center justify-center rounded bg-panel-hover">
+              <sa-icon icon="file" [size]="22" class="text-ink-muted"></sa-icon>
+            </span>
+          }
+
+          <span class="min-w-0">
+            <span class="block max-w-40 truncate text-sm text-ink">{{ item.file.name }}</span>
+            <span class="block text-xs text-ink-muted">{{ sizeLabel(item.file) }}</span>
+          </span>
+
+          @if (!disabledState()) {
+            <button
+              type="button"
+              class="text-ink-muted duration-200 hover:text-error-500 dark:hover:text-error-400"
+              [attr.aria-label]="lang.remove"
+              (click)="remove(i)"
+            >
+              <sa-icon icon="x" [size]="16"></sa-icon>
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <input
+    #fileInput
+    type="file"
+    class="hidden"
+    [accept]="accept()"
+    [multiple]="multiple()"
+    [disabled]="disabledState()"
+    (change)="onSelected($event)"
+  />
+
+  @if (!!api_error() || (formControlRef()?.invalid && formControlRef()?.touched)) {
+    <control-error
+      [external_message]="external_message()"
+      [control]="formControlRef()!"
+      [api_error]="api_error()"
+    ></control-error>
+  }
+
+  <p class="text-xs font-medium text-ink-muted empty:hidden">
+    <ng-content select="[control-helper]"></ng-content>
+  </p>
+</div>

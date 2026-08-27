@@ -1,0 +1,46 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="userRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.usersCreate" (clicked)="userRoute.open('new')">
+        {{ t('lis.users.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">{{ row.name | localized }}</td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.username }}</td>
+      <td>{{ (role(row)?.name | localized) || '—' }}</td>
+      <td class="text-ink-secondary">{{ row.lastLoginAt ? (row.lastLoginAt | date:'short') : '—' }}</td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="text-ink-secondary">
+        <!-- No branches means tenant-wide, which is a wider scope, not a blank. -->
+        @if (row.branchIds?.length) {
+          <sa-badge color="neutral">{{ row.branchIds.length }}</sa-badge>
+        } @else {
+          {{ t('lis.branches.assign.tenantWide') }}
+        }
+      </td>
+      <td>
+        <sa-btn *appHasPerm="PERM.usersUpdate" variant="" icon="store"
+          [saTooltip]="t('lis.branches.assign.action')"
+          (clicked)="$event.stopPropagation(); editBranches(row)"></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

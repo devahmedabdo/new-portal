@@ -1,0 +1,23 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('hd.settings.marketplace.changeStatus')" size="md" variant="top">
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <p class="text-sm text-ink-secondary">{{ data.name }}</p>
+
+      <sa-select formControlName="status" [required]="true"
+        [label]="t('hd.settings.marketplace.fields.newStatus')">
+        @for (status of options; track status) {
+          <sa-option [value]="status"
+            [label]="t('hd.settings.marketplace.status.' + status)"></sa-option>
+        }
+      </sa-select>
+
+      @if (needsReason) {
+        <sa-control type="textarea" [rows]="3" formControlName="reason" [required]="true"
+          [label]="t('hd.settings.marketplace.fields.reason')"
+          [hint]="t('hd.settings.marketplace.fields.reasonHint')"></sa-control>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

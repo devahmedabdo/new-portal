@@ -1,0 +1,222 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('hd.settings.marketplace.detailTitle')" size="lg" variant="top">
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error" icon="circle-error">{{ t('errors.generic') }}</sa-alert>
+    } @else if (app(); as app) {
+      <div class="grid gap-4">
+        @if (app.status === CANCELLED) {
+          <sa-alert color="error" icon="circle-error">
+            <span class="font-semibold">{{ t('hd.settings.marketplace.cancelledTitle') }}</span>
+            @if (app.reason) {
+              <span class="mt-1 block text-sm">
+                {{ t('hd.settings.marketplace.fields.reason') }}: {{ app.reason }}
+              </span>
+            }
+          </sa-alert>
+        }
+
+        <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          @if (app.name) {
+            <div>
+              <dt class="text-ink-secondary">{{ t('hd.settings.marketplace.fields.name') }}</dt>
+              <dd class="text-base">{{ app.name.ar }} | {{ app.name.en }}</dd>
+            </div>
+          }
+          @if (app.build_name) {
+            <div>
+              <dt class="text-ink-secondary">{{ t('hd.settings.marketplace.fields.developer') }}</dt>
+              <dd class="text-base">{{ app.build_name.ar }} | {{ app.build_name.en }}</dd>
+            </div>
+          }
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.settings.marketplace.fields.status') }}</dt>
+            <dd class="text-base"><app-marketplace-status-badge [value]="app.status"></app-marketplace-status-badge></dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.settings.common.createdAt') }}</dt>
+            <dd class="text-base">{{ app.created_at ? (app.created_at | date: 'yyyy-MM-dd') : '—' }}</dd>
+          </div>
+          @if (app.type?.name) {
+            <div>
+              <dt class="text-ink-secondary">{{ t('hd.settings.marketplace.fields.category') }}</dt>
+              <dd class="text-base">{{ app.type?.name }}</dd>
+            </div>
+          }
+          <div>
+            <dt class="text-ink-secondary">{{ t('hd.settings.marketplace.fields.visibility') }}</dt>
+            <dd class="text-base">
+              {{
+                app.is_public
+                  ? t('hd.settings.marketplace.visibility.public')
+                  : t('hd.settings.marketplace.visibility.private')
+              }}
+            </dd>
+          </div>
+        </dl>
+
+        @if (app.access?.length) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.access') }}</span>
+            <div class="mt-1 flex flex-wrap gap-2">
+              @for (scope of app.access; track scope) {
+                <span class="rounded-lg bg-panel-hover px-2 py-1 text-xs text-ink-secondary">{{ scope }}</span>
+              }
+            </div>
+          </div>
+        }
+
+        @if (app.description?.ar) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.description') }}</span>
+            <p class="mt-1 whitespace-pre-line text-sm text-ink">{{ app.description?.ar }}</p>
+          </div>
+        }
+
+        @if (app.install_desc?.ar) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.install') }}</span>
+            <p class="mt-1 whitespace-pre-line text-sm text-ink">{{ app.install_desc?.ar }}</p>
+            <div class="mt-2 flex flex-wrap gap-2">
+              @if (app.install_url) {
+                <a
+                  class="rounded-lg bg-panel-hover px-2 py-1 text-xs text-success-600 dark:text-success-400"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [href]="app.install_url"
+                >
+                  {{ t('hd.settings.marketplace.links.install') }}
+                </a>
+              }
+              @if (app.callback_url) {
+                <a
+                  class="rounded-lg bg-panel-hover px-2 py-1 text-xs text-success-600 dark:text-success-400"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [href]="app.callback_url"
+                >
+                  {{ t('hd.settings.marketplace.links.callback') }}
+                </a>
+              }
+            </div>
+          </div>
+        }
+
+        @if (links().length) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.links') }}</span>
+            <div class="mt-1 flex flex-wrap gap-2">
+              @for (link of links(); track link.url) {
+                <a
+                  class="rounded-lg bg-panel-hover px-2 py-1 text-xs text-success-600 dark:text-success-400"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [href]="link.url"
+                  >{{ t(link.labelKey) }}</a
+                >
+              }
+            </div>
+          </div>
+        }
+
+        @if (app.image?.length) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.screenshots') }}</span>
+            <div class="mt-1 flex flex-wrap gap-2">
+              @for (src of app.image; track src) {
+                <a target="_blank" rel="noopener noreferrer" [href]="src">
+                  <img class="h-32 w-32 rounded-lg border border-edge object-cover" [src]="src" alt="" />
+                </a>
+              }
+            </div>
+          </div>
+        }
+
+        @if (app.hooks?.length) {
+          <div>
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.hooks') }}</span>
+            <div class="mt-1 flex flex-wrap gap-2">
+              @for (hook of app.hooks; track hook.callback_url) {
+                <a
+                  class="rounded-lg bg-panel-hover px-2 py-1 text-xs text-success-600 dark:text-success-400"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [href]="hook.callback_url"
+                  >{{ hook.name }}</a
+                >
+              }
+            </div>
+          </div>
+        }
+
+        @if (app.perms?.length) {
+          <div class="overflow-x-auto">
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.fields.permissions') }}</span>
+            <table class="mt-1 w-full text-sm">
+              <thead>
+                <tr class="border-b border-edge text-ink-secondary">
+                  <th class="px-3 py-2 text-start font-medium">
+                    {{ t('hd.settings.marketplace.fields.permission') }}
+                  </th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('hd.settings.marketplace.fields.module') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (perm of app.perms; track perm.id) {
+                  <tr class="border-b border-edge last:border-0">
+                    <td class="px-3 py-2 text-ink">{{ perm.title }}</td>
+                    <td class="px-3 py-2 text-ink-secondary">{{ perm.grouping }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        @if (app.logs?.length) {
+          <div class="overflow-x-auto">
+            <span class="text-xs text-ink-secondary">{{ t('hd.settings.marketplace.history') }}</span>
+            <table class="mt-1 w-full text-sm">
+              <thead>
+                <tr class="border-b border-edge text-ink-secondary">
+                  <th class="px-3 py-2 text-start font-medium">{{ t('hd.settings.common.createdAt') }}</th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('hd.settings.marketplace.fields.note') }}</th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('hd.settings.marketplace.fields.status') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (log of app.logs; track $index) {
+                  <tr class="border-b border-edge last:border-0">
+                    <td class="px-3 py-2 text-ink-secondary">
+                      {{ log.created_at ? (log.created_at | date: 'yyyy-MM-dd') : '—' }}
+                    </td>
+                    <td class="px-3 py-2 text-ink">{{ log.note || '—' }}</td>
+                    <td class="px-3 py-2">
+                      <app-marketplace-status-badge [value]="log.status"></app-marketplace-status-badge>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+    }
+
+    <div modalFooter class="flex justify-end">
+      @if (canAccept()) {
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="circle-check"
+          [loading]="accepting()"
+          *appHasPerm="PERM.marketplaceManage"
+          (clicked)="accept()"
+        >
+          {{ t('hd.settings.marketplace.accept') }}
+        </sa-btn>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

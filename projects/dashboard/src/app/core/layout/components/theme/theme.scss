@@ -1,0 +1,23 @@
+.theme-btn {
+  sa-icon {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transition: var(--mid-time);
+    transform: translate(-50%, -50%) scale(1);
+    &[icon="sun"] {
+      transform: translate(-50%, -50%) scale(0);
+      opacity: 0;
+    }
+  }
+}
+.dark  sa-icon {
+  &[icon="sun"] {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+  &[icon="moon"] {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0;
+  }
+}

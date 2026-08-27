@@ -1,0 +1,26 @@
+<!-- overflow-hidden also blocks margin collapse, so the measured height
+     includes the row's top margin and the collapse closes fully. -->
+     <div class="mt-3 flex justify-between flex-wrap items-center gap-2 " *transloco="let t">
+   
+       <div class="flex flex-wrap items-center gap-2">
+         <!-- Contributed controls: capability providers attach their own buttons
+              via provideToolbarItem — the toolbar knows none by name. -->
+         @for (item of startItems; track item.component) {
+         <ng-container [ngComponentOutlet]="item.component" />
+         }
+   
+         <!-- Page-specific controls (filter menu, custom buttons) -->
+         <ng-content />
+   
+         <!-- End slot (search sits last, per the design) -->
+         @for (item of endItems; track item.component) {
+         <ng-container [ngComponentOutlet]="item.component" />
+         }
+       </div>
+   
+       <div class="flex items-center gap-2">
+         <ng-content select="[toolbar-end]" />
+   
+       </div>
+   
+     </div> 

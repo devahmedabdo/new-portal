@@ -1,0 +1,27 @@
+<div class="{{ classes() }}" (mouseenter)="onMouseEnter()" (mouseleave)="onMouseLeave()" (focus)="onFocus()" (blur)="onBlur()" tabindex="0">
+  <!-- Overlay origin anchor -->
+  <div cdkOverlayOrigin #internal_trigger="cdkOverlayOrigin">
+    @if (custom_trigger()) {
+    <ng-content select="[custom-trigger]"></ng-content>
+    } @else {
+    <sa-icon [size]="20" icon="circle-info"></sa-icon>
+    }
+  </div>
+
+  <!-- Tooltip overlay -->
+  <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="internal_trigger" [cdkConnectedOverlayOpen]="isOpen()" [cdkConnectedOverlayPositions]="positions[position()]"
+    cdkConnectedOverlayPush="true" (positionChange)="overlayX.set($event.connectionPair.overlayX)">
+    <div role="tooltip" aria-live="polite" (mouseenter)="onOverlayMouseEnter()" (mouseleave)="onOverlayMouseLeave()" class="bg-panel-inverse max-w-96  rounded-lg py-2 px-3 relative"
+      animate.enter="d-enter" animate.leave="d-leave">
+      <!-- Text — innerHTML kept but consumer is responsible for safe content -->
+      <div class="text-on-brand dark:text-neutral-900" [innerHTML]="text()"></div>
+      <ng-content></ng-content>
+      <!-- Caret arrow -->
+      <div class="absolute top-full" [ngClass]="caretClass()">
+        <svg width="10" height="5" viewBox="0 0 10 5" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M6.6 3.86667C5.8 4.93333 4.2 4.93333 3.4 3.86667L0.5 0L9.5 6.05683e-07L6.6 3.86667Z" fill="var(--panel-inverse)" />
+        </svg>
+      </div>
+    </div>
+  </ng-template>
+</div>

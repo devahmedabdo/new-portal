@@ -1,0 +1,50 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('lis.branches.add') : t('lis.branches.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('lis.branches.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('lis.branches.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('lis.branches.fields.code')"
+        [hint]="t('lis.common.codeGenerated')"
+      ></sa-control>
+
+      <sa-control formControlName="phone" [label]="t('lis.branches.fields.phone')"></sa-control>
+
+      <sa-control
+        formControlName="address"
+        class="sm:col-span-2"
+        [label]="t('lis.branches.fields.address')"
+      ></sa-control>
+
+      @if (isNew) {
+        <!--
+          Create only. Promoting an existing branch goes through `set-default`,
+          which clears the previous holder — a plain update cannot, so it would
+          leave the lab with two defaults.
+        -->
+        <sa-selection formControlName="isDefault" type="switch" class="sm:col-span-2">
+          {{ t('lis.branches.fields.isDefault') }}
+        </sa-selection>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,48 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('hd.settings.alerts.add') : t('hd.settings.alerts.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <div class="grid gap-4 md:grid-cols-2" formGroupName="title">
+        <sa-control formControlName="ar" [required]="true"
+          [label]="t('hd.settings.alerts.fields.titleAr')"></sa-control>
+        <sa-control formControlName="en" [required]="true"
+          [label]="t('hd.settings.alerts.fields.titleEn')"></sa-control>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2" formGroupName="description">
+        <sa-control type="textarea" [rows]="3" formControlName="ar" [required]="true"
+          [label]="t('hd.settings.alerts.fields.bodyAr')"></sa-control>
+        <sa-control type="textarea" [rows]="3" formControlName="en" [required]="true"
+          [label]="t('hd.settings.alerts.fields.bodyEn')"></sa-control>
+      </div>
+
+      <div class="grid gap-4 md:grid-cols-2">
+        <sa-select formControlName="system" [required]="true"
+          [label]="t('hd.settings.alerts.fields.system')">
+          @for (system of systems; track system) {
+            <sa-option [value]="system" [label]="t('hd.settings.alerts.system.' + system)"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select formControlName="type" [required]="true"
+          [label]="t('hd.settings.alerts.fields.type')">
+          @for (type of types; track type) {
+            <sa-option [value]="type" [label]="t('hd.settings.alerts.type.' + type)"></sa-option>
+          }
+        </sa-select>
+
+        <sa-datepicker class="md:col-span2" formControlName="published_at" [range]="false" [can_clear]="true"
+          [label]="t('hd.settings.alerts.fields.publishAt')"></sa-datepicker>
+      </div>
+
+      <sa-tags formControlName="service_codes"
+        [label]="t('hd.settings.alerts.fields.serviceCodes')"
+        [hint]="t('hd.settings.alerts.fields.serviceCodesHint')"></sa-tags>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded"></app-form-save-bar>
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,36 @@
+<ng-container *transloco="let t">
+  <sa-breadcrumb></sa-breadcrumb>
+  <sa-page-title></sa-page-title>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="templateRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.reportTemplatesCreate" (clicked)="templateRoute.open('new')">
+        {{ t('lis.reportTemplates.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">{{ row.name | localized }}</td>
+      <td>
+        @if (row.isDefault) {
+          <sa-badge color="success" icon="check-mark">{{ t('lis.reportTemplates.default') }}</sa-badge>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td class="text-ink-secondary">{{ row.tests?.length ?? 0 }}</td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td>
+        @if (!row.isDefault) {
+          <sa-btn *appHasPerm="PERM.reportTemplatesUpdate" icon="check-mark" variant="edge"
+            (clicked)="setDefault(row, $event)">
+            {{ t('lis.reportTemplates.makeDefault') }}
+          </sa-btn>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

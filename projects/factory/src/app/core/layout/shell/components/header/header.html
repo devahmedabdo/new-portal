@@ -1,0 +1,22 @@
+<div *transloco="let t" class="md:px-3">
+  <header
+    class="flex items-center justify-between gap-2 rounded-b-xl border border-edge border-t-0 bg-panel p-3"
+  >
+    @if (isMobile()) {
+      <sa-btn icon="menu" class="shrink-0" variant="" (clicked)="openSidebar()"></sa-btn>
+    }
+
+    <!-- Pushed to the end on desktop, where nothing precedes it. -->
+    <div class="flex min-w-0 grow items-center md:justify-end gap-2">
+      <app-user-menu class="shrink-0"></app-user-menu>
+    </div>
+
+    @if (isMobile()) {
+      <sa-icon
+        class="size-9 shrink-0 flex items-center justify-center rounded-lg border border-edge"
+        icon="warehouse"
+        [attr.aria-label]="t('app.brandName')"
+      ></sa-icon>
+    }
+  </header>
+</div>

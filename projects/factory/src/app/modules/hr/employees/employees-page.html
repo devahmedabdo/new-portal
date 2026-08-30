@@ -1,0 +1,155 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="employeeRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="departmentId" [label]="t('factory.hr.fields.department')">
+          <sa-select #departments api="departments" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of departments.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="sectionId" [label]="t('factory.hr.fields.section')">
+          <sa-select #sections api="sections" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of sections.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="positionId" [label]="t('factory.hr.fields.position')">
+          <sa-select #positions api="positions" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of positions.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- Terminated people stay in the list, so this is how you get the crew. -->
+        <ng-template
+          filterField="employmentStatus"
+          [label]="t('factory.employees.fields.employmentStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of enums().employmentStatuses; track status) {
+              <sa-option
+                [value]="status"
+                [label]="t('factory.employmentStatus.' + status)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="employmentType"
+          [label]="t('factory.employees.fields.employmentType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().employmentTypes; track type) {
+              <sa-option [value]="type" [label]="t('factory.employmentType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="delete"
+        *appHasPerm="PERM.employeesViewDeleted"
+        routerLink="/hr/employees/deleted"
+      >
+        {{ t('factory.deleted.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.employeesCreate"
+        (clicked)="employeeRoute.open('new')"
+      >
+        {{ t('factory.employees.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <!-- A plain string: a person has one name, not a translation pair. -->
+      <td class="px-4 py-3 text-ink">
+        {{ row.name }}
+        @if (row.userId) {
+          <sa-badge classes="ms-2" color="neutral">{{ t('factory.employees.hasLogin') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3">{{ (row.department?.name | localized) || '—' }}</td>
+      <td class="px-4 py-3">{{ (row.section?.name | localized) || '—' }}</td>
+      <td class="px-4 py-3">{{ (row.position?.name | localized) || '—' }}</td>
+      <!-- Without a shift, attendance cannot be recorded for a worked day. -->
+      <td class="px-4 py-3">
+        @if (row.shift) {
+          {{ row.shift.name | localized }}
+        } @else {
+          <sa-badge color="warning">{{ t('factory.employees.noShift') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.hireDate ? (row.hireDate | date: 'mediumDate') : '—' }}
+      </td>
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.employmentStatus)" [full_rounded]="true">
+          {{ t('factory.employmentStatus.' + row.employmentStatus) }}
+        </sa-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.employeesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); employeeRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.employeesUpdate"
+            variant=""
+            icon="user"
+            [saTooltip]="t('factory.employees.linkUser')"
+            (clicked)="$event.stopPropagation(); linkUser(row)"
+          ></sa-btn>
+
+          <!--
+            Terminate is the real end-of-employment action; delete is for a
+            record created by mistake and is refused once anything references it.
+          -->
+          @if (row.employmentStatus === 'terminated') {
+            <sa-btn
+              *appHasPerm="PERM.employeesUpdate"
+              variant=""
+              color="success"
+              icon="reload"
+              [saTooltip]="t('factory.employees.reinstate')"
+              (clicked)="$event.stopPropagation(); reinstate(row)"
+            ></sa-btn>
+          } @else {
+            <sa-btn
+              *appHasPerm="PERM.employeesUpdate"
+              variant=""
+              color="warning"
+              icon="logout"
+              [saTooltip]="t('factory.employees.terminate')"
+              (clicked)="$event.stopPropagation(); terminate(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

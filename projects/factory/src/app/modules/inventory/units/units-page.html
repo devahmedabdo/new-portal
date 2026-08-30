@@ -1,0 +1,98 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="unitRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="dimension" [label]="t('factory.units.fields.dimension')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="weight" [label]="t('factory.dimension.weight')"></sa-option>
+            <sa-option value="length" [label]="t('factory.dimension.length')"></sa-option>
+            <sa-option value="area" [label]="t('factory.dimension.area')"></sa-option>
+            <sa-option value="volume" [label]="t('factory.dimension.volume')"></sa-option>
+            <sa-option value="count" [label]="t('factory.dimension.count')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isBase" [label]="t('factory.units.fields.isBase')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.units.baseOnly')"></sa-option>
+            <sa-option value="false" [label]="t('factory.units.derivedOnly')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="delete"
+        *appHasPerm="PERM.unitsViewDeleted"
+        routerLink="/inventory/units/deleted"
+      >
+        {{ t('factory.deleted.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.unitsCreate"
+        (clicked)="unitRoute.open('new')"
+      >
+        {{ t('factory.units.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.isBase) {
+          <sa-badge classes="ms-2" color="primary">{{ t('factory.units.base') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.symbol || '—' }}</td>
+      <td class="px-4 py-3">{{ t('factory.dimension.' + row.dimension) }}</td>
+      <!-- A base unit is worth 1 of itself; showing "1" beside the badge would
+           read as a number somebody chose, so it stays a dash. -->
+      <td class="px-4 py-3 font-mono text-xs">
+        {{ row.isBase ? '—' : row.factorToBase }}
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.precision }}</td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.unitsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); unitRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.unitsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

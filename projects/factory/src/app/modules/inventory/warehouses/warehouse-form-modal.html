@@ -1,0 +1,78 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.warehouses.add') : t('factory.warehouses.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="type"
+        [required]="true"
+        [label]="t('factory.warehouses.fields.type')"
+      >
+        @for (type of types(); track type) {
+          <sa-option [value]="type" [label]="t('factory.warehouseType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="address"
+        [label]="t('factory.warehouses.fields.address')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="phone"
+        autocomplete="tel"
+        [label]="t('factory.warehouses.fields.phone')"
+      ></sa-control>
+
+      <!-- Informational: naming a manager grants no permissions here. -->
+      <sa-select
+        #managers
+        api="users"
+        formControlName="managerId"
+        class="sm:col-span-2"
+        [label]="t('factory.warehouses.fields.manager')"
+        [hint]="t('factory.warehouses.fields.managerHint')"
+      >
+        @for (option of managers.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-selection type="switch" formControlName="isDefault" class="sm:col-span-2">
+        {{ t('factory.warehouses.fields.isDefaultHint') }}
+      </sa-selection>
+
+      <sa-selection type="switch" formControlName="allowNegativeStock" class="sm:col-span-2">
+        {{ t('factory.warehouses.fields.allowNegativeHint') }}
+      </sa-selection>
+
+      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
+        {{ t('factory.common.fields.usableHint') }}
+      </sa-selection>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

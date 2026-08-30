@@ -1,0 +1,21 @@
+/**
+ * On mobile the sidebar is a fixed drawer laid over the page, and its link list
+ * scrolls. The 8px track then runs down the drawer's inner edge right beside
+ * the border, where it reads as a seam rather than a scrollbar. Hiding it costs
+ * nothing — the list still scrolls, and a drawer that slid in over the content
+ * is obviously scrollable without one.
+ *
+ * The `mobile` class comes from the host's `isMobile()` binding rather than a
+ * media query on purpose: `isMobile()` is also true for a touch device that
+ * reports a wide viewport, which a `max-width` query would miss.
+ *
+ * Only the nav's own list is targeted. The submenu `<ul>`s nested inside it are
+ * `overflow-hidden` and never show a bar.
+ */
+.mobile > ul {
+  scrollbar-width: none; // Firefox
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}

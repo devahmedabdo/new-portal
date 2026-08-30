@@ -1,0 +1,114 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="userRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <!-- "Who holds this role?" — the question to answer before deleting one. -->
+        <ng-template filterField="roleId" [label]="t('factory.users.fields.role')">
+          <sa-select #roles api="roles" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of roles.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="delete"
+        *appHasPerm="PERM.usersViewDeleted"
+        routerLink="/users/deleted"
+      >
+        {{ t('factory.users.deletedTitle') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.usersCreate"
+        (clicked)="userRoute.open('new')"
+      >
+        {{ t('factory.users.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.isSystem) {
+          <sa-badge classes="ms-2" color="neutral">{{ t('factory.common.system') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.username }}</td>
+      <td class="px-4 py-3">{{ (role(row)?.name | localized) || '—' }}</td>
+      <!--
+        Read-only. The link is owned by the employee record, so it is changed
+        from there; this only says whether this login belongs to somebody.
+      -->
+      <td class="px-4 py-3">
+        @if (row.employee; as employee) {
+          <a
+            class="text-primary-600 hover:underline"
+            [routerLink]="['/hr/employees']"
+            [queryParams]="{ employee: employee._id }"
+            (click)="$event.stopPropagation()"
+          >{{ employee.name }}</a>
+        } @else {
+          <span class="text-neutral-400">—</span>
+        }
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.phone || '—' }}</td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.lastLoginAt ? (row.lastLoginAt | date: 'short') : '—' }}
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.usersUpdate"
+            variant=""
+            icon="edit"
+            [disabled]="!!row.isSystem"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); userRoute.open(row._id)"
+          ></sa-btn>
+
+          <!--
+            A system user CAN have their password reset: the seeded account is
+            meant to be handed over, and `PATCH /users/:id/password` is not the
+            locked-record path. Only edit and delete are refused.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.usersUpdate"
+            variant=""
+            icon="lock-password"
+            [saTooltip]="t('factory.users.setPassword')"
+            (clicked)="$event.stopPropagation(); setPassword(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.usersDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [disabled]="!!row.isSystem"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

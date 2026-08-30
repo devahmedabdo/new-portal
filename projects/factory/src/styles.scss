@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@source "../../../libs/space-ui/src";
+@source "../../../libs/space-ui-table/src";
+@source "../../../libs/space-ui-entity/src";
+@source "../../../libs/space-ui-modal/src";
+@source "../../../libs/space-ui-form/src";
+@source "../../../libs/space-core-http/src";
+@source "../../../libs/space-core-permissions/src";
+@import "tokens";
+@import "normalize";
+// Supports weights 100-900
+@import '@fontsource-variable/noto-kufi-arabic/wght.css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+body {
+  font-family: 'Noto Kufi Arabic Variable', sans-serif;
+}
+
+@layer base {
+  hr {
+    color: var(--neutral-200);
+  }
+}
+
+input {
+
+  &:-webkit-autofill,
+  &:-webkit-autofill:hover,
+  &:-webkit-autofill:focus,
+  &:-webkit-autofill:active {
+    // Overrides the autofill background using an inset box-shadow,
+    // since background-color is ignored by the browser here.
+    // -webkit-box-shadow: 0 0 0 1000px #681414 inset !important;
+    box-shadow: 0 0 0 0px var(--neutral-50) inset !important;
+
+    // Forces your own text color instead of the browser default.
+    -webkit-text-fill-color: var(--neutral-900) !important;
+    // caret-color: #000;
+
+    // Delays the browser's own style application almost indefinitely,
+    // so it never visibly "flashes" before your override kicks in.
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+
+  // Optional: also suppress Firefox's autofill highlight
+  &:autofill {
+    filter: none;
+  }
+}
+
+*::-webkit-scrollbar {
+  background-color: transparent;
+  width: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-neutral-300);
+}

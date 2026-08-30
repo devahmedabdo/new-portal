@@ -1,0 +1,213 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.employees.add') : t('factory.employees.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- ===== identity ================================================== -->
+      <!-- One name, not a translation pair: this is a person, not a config record. -->
+      <sa-control
+        formControlName="name"
+        [required]="true"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.name')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="nationalId"
+        autocomplete="off"
+        [label]="t('factory.employees.fields.nationalId')"
+        [hint]="t('factory.employees.fields.nationalIdHint')"
+      ></sa-control>
+
+      <sa-select formControlName="gender" [label]="t('factory.employees.fields.gender')">
+        @for (gender of enums().genders; track gender) {
+          <sa-option [value]="gender" [label]="t('factory.gender.' + gender)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="birthDate"
+        [range]="false"
+        [label]="t('factory.employees.fields.birthDate')"
+      ></sa-datepicker>
+
+      <sa-control
+        formControlName="phone"
+        autocomplete="tel"
+        [label]="t('factory.employees.fields.phone')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="email"
+        autocomplete="email"
+        [label]="t('factory.employees.fields.email')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="address"
+        class="sm:col-span-2"
+        [label]="t('factory.employees.fields.address')"
+      ></sa-control>
+
+      <!-- ===== placement ================================================ -->
+      <h4 class="mt-2 text-sm font-medium text-ink sm:col-span-2">
+        {{ t('factory.employees.placementSection') }}
+      </h4>
+
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.employees.placementRule') }}
+      </sa-alert>
+
+      <sa-select
+        #departments
+        api="departments"
+        formControlName="departmentId"
+        [required]="true"
+        class="sm:col-span-2"
+        [label]="t('factory.hr.fields.department')"
+        [hint]="t('factory.employees.fields.departmentHint')"
+      >
+        @for (option of departments.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- Only this department's sections; picking another department clears it. -->
+      <sa-select
+        formControlName="sectionId"
+        [label]="t('factory.hr.fields.section')"
+        [hint]="
+          hasDepartment()
+            ? t('factory.employees.fields.sectionHint')
+            : t('factory.employees.fields.pickDepartmentFirst')
+        "
+      >
+        @for (option of sections(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- This department's jobs PLUS every company-wide one. -->
+      <sa-select
+        formControlName="positionId"
+        [label]="t('factory.hr.fields.position')"
+        [hint]="
+          hasDepartment()
+            ? t('factory.employees.fields.positionHint')
+            : t('factory.employees.fields.pickDepartmentFirst')
+        "
+      >
+        @for (option of positions(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="managerId"
+        [label]="t('factory.employees.fields.lineManager')"
+        [hint]="t('factory.employees.fields.lineManagerHint')"
+      >
+        @for (manager of managers(); track manager._id) {
+          <sa-option [value]="manager._id" [label]="manager.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Not just a field: it opens a dated period on the shift timeline, and
+        without one a present day cannot be recorded at all.
+      -->
+      <sa-select
+        #shifts
+        api="shifts"
+        formControlName="shiftId"
+        [label]="t('factory.hr.fields.shift')"
+        [hint]="t('factory.employees.fields.shiftHint')"
+      >
+        @for (option of shifts.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- ===== employment =============================================== -->
+      <h4 class="mt-2 text-sm font-medium text-ink sm:col-span-2">
+        {{ t('factory.employees.employmentSection') }}
+      </h4>
+
+      <sa-datepicker
+        formControlName="hireDate"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.employees.fields.hireDate')"
+      ></sa-datepicker>
+
+      <sa-select
+        formControlName="employmentType"
+        [label]="t('factory.employees.fields.employmentType')"
+      >
+        @for (type of enums().employmentTypes; track type) {
+          <sa-option [value]="type" [label]="t('factory.employmentType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select formControlName="salaryType" [label]="t('factory.employees.fields.salaryType')">
+        @for (type of enums().salaryTypes; track type) {
+          <sa-option [value]="type" [label]="t('factory.salaryType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        type="number"
+        formControlName="baseSalary"
+        [label]="t('factory.employees.fields.baseSalary')"
+      ></sa-control>
+
+      <sa-control formControlName="bankName" [label]="t('factory.employees.fields.bankName')"></sa-control>
+      <sa-control
+        formControlName="bankAccount"
+        [label]="t('factory.employees.fields.bankAccount')"
+      ></sa-control>
+
+      <!--
+        Ending employment is the Terminate action, not a status field here: that
+        route also clears the person from the units they headed and earns its own
+        line in the audit log.
+      -->
+      @if (!isNew) {
+        <p class="text-xs text-ink-secondary sm:col-span-2">
+          {{ t('factory.employees.terminateSeparate') }}
+        </p>
+      }
+
+      <!-- ===== emergency contact ======================================== -->
+      <h4 class="mt-2 text-sm font-medium text-ink sm:col-span-2">
+        {{ t('factory.employees.emergencySection') }}
+      </h4>
+
+      <div formGroupName="emergencyContact" class="grid gap-4 sm:col-span-2 sm:grid-cols-3">
+        <sa-control formControlName="name" [label]="t('factory.employees.emergency.name')"></sa-control>
+        <sa-control formControlName="phone" [label]="t('factory.employees.emergency.phone')"></sa-control>
+        <sa-control
+          formControlName="relation"
+          [label]="t('factory.employees.emergency.relation')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.employees.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

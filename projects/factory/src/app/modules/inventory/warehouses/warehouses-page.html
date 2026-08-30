@@ -1,0 +1,118 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="warehouseRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="type" [label]="t('factory.warehouses.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of types(); track type) {
+              <sa-option [value]="type" [label]="t('factory.warehouseType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isDefault" [label]="t('factory.warehouses.fields.isDefault')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.warehouses.defaultOnly')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="delete"
+        *appHasPerm="PERM.warehousesViewDeleted"
+        routerLink="/inventory/warehouses/deleted"
+      >
+        {{ t('factory.deleted.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.warehousesCreate"
+        (clicked)="warehouseRoute.open('new')"
+      >
+        {{ t('factory.warehouses.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.isDefault) {
+          <sa-badge classes="ms-2" color="primary">{{ t('factory.warehouses.default') }}</sa-badge>
+        }
+        <!-- Policy for a module that does not exist yet; badged so it is not a
+             surprise when stock movements start honouring it. -->
+        @if (row.allowNegativeStock) {
+          <sa-badge classes="ms-2" color="warning">
+            {{ t('factory.warehouses.negativeAllowedShort') }}
+          </sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3">{{ t('factory.warehouseType.' + row.type) }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.address || '—' }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.phone || '—' }}</td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.warehousesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); warehouseRoute.open(row._id)"
+          ></sa-btn>
+
+          @if (!row.isDefault) {
+            <sa-btn
+              *appHasPerm="PERM.warehousesUpdate"
+              variant=""
+              icon="badge-check"
+              [saTooltip]="t('factory.warehouses.makeDefault')"
+              (clicked)="$event.stopPropagation(); makeDefault(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.warehousesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'play'"
+            [saTooltip]="
+              row.isActive ? t('factory.warehouses.deactivate') : t('factory.warehouses.activate')
+            "
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.warehousesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,120 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="itemRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="type" [label]="t('factory.items.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option [value]="type" [label]="t('factory.itemType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="categoryId" [label]="t('factory.items.fields.category')">
+          <sa-select #categories api="item-categories" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of categories.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="baseUomId" [label]="t('factory.items.fields.baseUom')">
+          <sa-select #units api="units" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of units.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="tracking" [label]="t('factory.items.fields.tracking')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (mode of enums().tracking; track mode) {
+              <sa-option [value]="mode" [label]="t('factory.tracking.' + mode)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="delete"
+        *appHasPerm="PERM.itemsViewDeleted"
+        routerLink="/inventory/items/deleted"
+      >
+        {{ t('factory.deleted.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.itemsCreate"
+        (clicked)="itemRoute.open('new')"
+      >
+        {{ t('factory.items.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        <!-- The number a mill actually identifies a paper product by. -->
+        @if (row.paperSpec?.gsm) {
+          <span class="ms-2 text-xs text-ink-secondary">{{ row.paperSpec.gsm }} g/m²</span>
+        }
+      </td>
+      <td class="px-4 py-3">{{ (row.category?.name | localized) || '—' }}</td>
+      <td class="px-4 py-3">{{ t('factory.itemType.' + row.type) }}</td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.baseUom?.symbol || row.baseUom?.code || '—' }}
+      </td>
+      <td class="px-4 py-3">
+        @if (row.tracking && row.tracking !== 'none') {
+          <sa-badge color="primary">{{ t('factory.tracking.' + row.tracking) }}</sa-badge>
+        } @else {
+          <span class="text-neutral-400">—</span>
+        }
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.itemsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); itemRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.itemsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

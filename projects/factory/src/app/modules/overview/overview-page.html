@@ -1,0 +1,86 @@
+<ng-container *transloco="let t">
+  <header class="mb-6">
+    <h1 class="text-xl font-semibold text-ink">
+      {{ t('factory.overview.greeting', { name: userName() }) }}
+    </h1>
+    <p class="text-sm text-ink-secondary">{{ t('factory.overview.subtitle') }}</p>
+  </header>
+
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    @for (tile of tiles(); track tile.key) {
+      <a
+        [routerLink]="[tile.link]"
+        class="flex items-start gap-3 rounded-xl border border-neutral-200 bg-white p-5 transition-colors hover:border-neutral-300"
+      >
+        <span
+          class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-neutral-50 text-neutral-600"
+        >
+          <sa-icon [icon]="tile.icon" [size]="20"></sa-icon>
+        </span>
+        <span class="min-w-0">
+          <span class="block text-2xl font-semibold text-ink">
+            @if (loading()) {
+              &hellip;
+            } @else {
+              {{ tile.value === null ? '—' : tile.value }}
+            }
+          </span>
+          <span class="block text-xs text-ink-secondary">{{ t(tile.labelKey) }}</span>
+        </span>
+      </a>
+    }
+  </div>
+
+  <section class="mt-6 rounded-xl border border-neutral-200 bg-white p-5">
+    <h2 class="mb-1 text-sm font-medium text-ink">{{ t('factory.overview.quickTitle') }}</h2>
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.overview.quickHint') }}</p>
+
+    <div class="flex flex-wrap gap-2">
+      <!-- `?user=new` and `?role=new` are each list page's own deep link into
+           its create modal. -->
+      <sa-btn
+        *appHasPerm="PERM.itemsCreate"
+        icon="plus"
+        variant="primary"
+        color="success"
+        routerLink="/inventory/items"
+        [queryParams]="{ item: 'new' }"
+      >
+        {{ t('factory.items.add') }}
+      </sa-btn>
+
+      <sa-btn
+        *appHasPerm="PERM.warehousesCreate"
+        icon="warehouse"
+        routerLink="/inventory/warehouses"
+        [queryParams]="{ warehouse: 'new' }"
+      >
+        {{ t('factory.warehouses.add') }}
+      </sa-btn>
+
+      <sa-btn
+        *appHasPerm="PERM.usersCreate"
+        icon="user-add"
+        routerLink="/users"
+        [queryParams]="{ user: 'new' }"
+      >
+        {{ t('factory.users.add') }}
+      </sa-btn>
+
+      <sa-btn
+        *appHasPerm="PERM.rolesCreate"
+        icon="lock-password"
+        routerLink="/roles"
+        [queryParams]="{ role: 'new' }"
+      >
+        {{ t('factory.roles.add') }}
+      </sa-btn>
+    </div>
+  </section>
+
+  <!-- The ERP is built in dependency order; saying so beats an empty screen. -->
+  <section class="mt-4 rounded-xl border border-dashed border-neutral-200 p-5">
+    <h2 class="mb-1 text-sm font-medium text-ink">{{ t('factory.overview.roadmapTitle') }}</h2>
+    <p class="text-xs text-ink-secondary">{{ t('factory.overview.roadmapHint') }}</p>
+  </section>
+</ng-container>

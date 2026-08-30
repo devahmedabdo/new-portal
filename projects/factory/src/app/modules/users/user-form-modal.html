@@ -1,0 +1,70 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.users.add') : t('factory.users.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.users.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.users.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="username"
+        autocomplete="off"
+        [required]="true"
+        [label]="t('factory.users.fields.username')"
+        [hint]="t('factory.users.fields.usernameHint')"
+      ></sa-control>
+
+      @if (isNew) {
+        <sa-control
+          type="password"
+          formControlName="password"
+          autocomplete="new-password"
+          [required]="true"
+          [label]="t('factory.users.fields.password')"
+          [hint]="t('factory.users.fields.passwordHint')"
+          [appFormFieldRegister]="form.get('password')"
+          [displayWith]="passwordDisplay"
+        ></sa-control>
+      } @else {
+        <!-- Rotating a password is its own endpoint; the list has the action. -->
+        <p class="self-center text-xs text-ink-secondary">
+          {{ t('factory.users.fields.passwordSeparate') }}
+        </p>
+      }
+
+      <sa-control
+        formControlName="phone"
+        autocomplete="tel"
+        [label]="t('factory.users.fields.phone')"
+      ></sa-control>
+
+      <sa-select
+        #roles
+        api="roles"
+        formControlName="roleId"
+        [required]="true"
+        [label]="t('factory.users.fields.role')"
+      >
+        @for (option of roles.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+    </form>
+
+    @if (editable()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

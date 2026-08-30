@@ -1,0 +1,56 @@
+<div *transloco="let t" class="flex min-h-dvh items-center justify-center bg-neutral-50 p-6">
+  <div class="w-full max-w-md">
+    <div class="rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm">
+      <app-brand class="mb-6"></app-brand>
+
+      <h1 class="text-2xl font-bold text-ink">{{ t('auth.login') }}</h1>
+      <p class="mt-1 mb-6 text-sm text-neutral-500">{{ t('auth.loginSubtitle') }}</p>
+
+      @if (errorMessage(); as message) {
+        <sa-alert [color]="throttled() ? 'warning' : 'error'" class="mb-4 block">
+          {{ message }}
+        </sa-alert>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+        <sa-control
+          icon="user"
+          formControlName="username"
+          autocomplete="username"
+          [required]="true"
+          [label]="t('auth.username')"
+        ></sa-control>
+
+        <sa-control
+          icon="lock-password"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          [required]="true"
+          [label]="t('auth.password')"
+        ></sa-control>
+
+        <sa-btn
+          type="submit"
+          variant="primary"
+          color="success"
+          class="w-full"
+          classes="w-full"
+          [loading]="loading()"
+        >
+          {{ t('auth.login') }}
+        </sa-btn>
+
+        <hr class="border-neutral-200" />
+
+        <sa-btn type="button" class="w-full" classes="w-full" variant="link" (clicked)="lang.toggle()">
+          {{ lang.lang() === 'ar' ? 'English' : 'العربية' }}
+        </sa-btn>
+      </form>
+    </div>
+
+    <p class="mt-4 text-center text-xs text-neutral-400">
+      {{ t('app.brandName') }} &middot; {{ currentYear }}
+    </p>
+  </div>
+</div>

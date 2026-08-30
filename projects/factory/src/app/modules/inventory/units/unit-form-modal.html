@@ -1,0 +1,92 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.units.add') : t('factory.units.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="symbol"
+        autocomplete="off"
+        [label]="t('factory.units.fields.symbol')"
+        [hint]="t('factory.units.fields.symbolHint')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="dimension"
+        [required]="true"
+        [label]="t('factory.units.fields.dimension')"
+        [hint]="t('factory.units.fields.dimensionHint')"
+      >
+        @for (dimension of dimensions(); track dimension) {
+          <sa-option [value]="dimension" [label]="t('factory.dimension.' + dimension)"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        `isBase` is derived, never chosen — the server accepts exactly one value
+        per dimension. The note says which case applies and why.
+      -->
+      <div class="self-center">
+        @if (checking()) {
+          <p class="text-xs text-ink-secondary">{{ t('common.loading') }}</p>
+        } @else if (!hasDimension()) {
+          <p class="text-xs text-ink-secondary">{{ t('factory.units.pickDimension') }}</p>
+        } @else if (baseState() === 'becomes') {
+          <sa-alert color="primary">{{ t('factory.units.willBecomeBase') }}</sa-alert>
+        } @else if (baseState() === 'isBase') {
+          <sa-alert color="primary">{{ t('factory.units.isBaseNote') }}</sa-alert>
+        } @else if (baseState() === 'blocked') {
+          <p class="text-xs text-ink-secondary">
+            {{ t('factory.units.baseIsNote', { code: peerCode() }) }}
+          </p>
+        }
+      </div>
+
+      <!-- Meaningless on the base unit, which is worth 1 of itself. -->
+      @if (!isBase()) {
+        <sa-control
+          type="number"
+          formControlName="factorToBase"
+          [required]="true"
+          [label]="t('factory.units.fields.factorToBase')"
+          [hint]="t('factory.units.fields.factorToBaseHint', { code: peerCode() })"
+        ></sa-control>
+      }
+
+      <sa-control
+        type="number"
+        formControlName="precision"
+        [required]="true"
+        [label]="t('factory.units.fields.precision')"
+        [hint]="t('factory.units.fields.precisionHint')"
+      ></sa-control>
+
+      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
+        {{ t('factory.common.fields.usableHint') }}
+      </sa-selection>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

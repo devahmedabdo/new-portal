@@ -1,0 +1,42 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.itemCategories.add') : t('factory.itemCategories.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="description"
+        class="sm:col-span-2"
+        [label]="t('factory.itemCategories.fields.description')"
+      ></sa-control>
+
+      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
+        {{ t('factory.itemCategories.usableHint') }}
+      </sa-selection>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -189,9 +189,18 @@ test('a LAN host: pairing through admin.js, the lab and its API through the gate
   const { admin } = require('../server/admin');
   const { pairWithHost } = require('../server/pairing-client');
 
+  const crypto = require('node:crypto');
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-host-'));
   const GATEWAY = 8543;
-  const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
+  // A throwaway platform key, trusted by an API told it is not production.
+  const platform = crypto.generateKeyPairSync('ed25519');
+  const env = {
+    ...process.env,
+    OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026',
+    OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests',
+    SPACE_LAB_API_NODE_ENV: 'development',
+    LICENSE_EXTRA_KEYS: JSON.stringify({ 'test-1': platform.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') }),
+  };
   const setupOut = await new Promise((resolve) => {
     const child = fork(path.join(__dirname, '..', 'server', 'setup.js'), [
       `--data-dir=${dataDir}`, `--server-root=${SERVER_ROOT}`, `--mongod=${MONGOD}`, '--mongo-port=27317', '--api-port=5399',
@@ -205,7 +214,7 @@ test('a LAN host: pairing through admin.js, the lab and its API through the gate
   });
   assert.equal(setupOut.code, 0, setupOut.out);
 
-  const server = fork(path.join(__dirname, '..', 'server', 'main.js'), [`--data-dir=${dataDir}`], { silent: true });
+  const server = fork(path.join(__dirname, '..', 'server', 'main.js'), [`--data-dir=${dataDir}`], { silent: true, env });
   let serverOut = '';
   server.stdout.on('data', (c) => (serverOut += c));
   server.stderr.on('data', (c) => (serverOut += c));
@@ -215,6 +224,27 @@ test('a LAN host: pairing through admin.js, the lab and its API through the gate
   });
   try {
     const base = `https://127.0.0.1:${GATEWAY}`;
+
+    // No licence: no PC may pair.
+    const early = await admin(['pair', `--data-dir=${dataDir}`]);
+    await assert.rejects(pairWithHost({ url: base, code: early.code }), (error) => error.reason === 'device-limit');
+
+    // A licence for this installation, through the API on this PC.
+    const api = 'http://127.0.0.1:5399';
+    const login = await (await fetch(`${api}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceCode: 'hosttest', username: 'owner', password: 'OwnerPass!2026' }) })).json();
+    const auth = { Authorization: `Bearer ${login.access_token}`, 'Content-Type': 'application/json' };
+    const request = await (await fetch(`${api}/license/activation-request`, { headers: auth })).json();
+    const core = require(path.join(SERVER_ROOT, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'license', 'license-core.js'));
+    const license = core.signLicense({
+      schema: 1, licenseId: crypto.randomUUID(), kid: 'test-1', laboratory: request.laboratory, edition: 'offline-host', features: 'all',
+      limits: { maxDevices: 2 }, issuedAt: new Date().toISOString(), notBefore: new Date(Date.now() - 86400000).toISOString(),
+      expiresAt: new Date(Date.now() + 30 * 86400000).toISOString(), graceDays: 7, binding: { installation: request.installation },
+    }, platform.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    const installed = await (await fetch(`${api}/license`, { method: 'POST', headers: auth, body: JSON.stringify({ license: JSON.stringify(license) }) })).json();
+    assert.equal(installed.state, 'valid', JSON.stringify(installed));
+    // The supervisor reads it at its next health check, or when restarted; a message asks now.
+    await until(() => readStatus(dataDir)?.license?.state === 'valid', 30_000);
+
     const issued = await admin(['pair', `--data-dir=${dataDir}`, '--label=test']);
     assert.match(issued.code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     const paired = await pairWithHost({ url: base, code: issued.code, deviceName: 'TEST-CLIENT' });

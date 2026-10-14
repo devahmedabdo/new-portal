@@ -305,6 +305,15 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         permission: PERM.labProfileView,
       },
       {
+        // An offline laboratory's licence: its state, the activation request, installing one.
+        id: '/license',
+        name: { ar: 'الترخيص', en: 'Licence' },
+        link: '/license',
+        icon: 'badge-check',
+        permission: PERM.labProfileView,
+        deployment: 'offline',
+      },
+      {
         // The lab's own number: linking it, the wording, and every send.
         // Two gates: the PLAN must include WhatsApp, and the role must see it.
         id: 'sidebar.whatsapp',

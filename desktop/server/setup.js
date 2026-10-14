@@ -7,7 +7,7 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const { DEFAULTS, backupEntry, initEntry, loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
 const { ManagedMongo } = require('./mongo');
-const { ensureKeyFile, ensureSecrets } = require('./secrets');
+const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secrets');
 
 /**
  * Sets a PC up as an offline laboratory server, once — what the installer runs:
@@ -115,6 +115,7 @@ async function setup(argv, log = console.log) {
 
   const secrets = ensureSecrets(where.secretsFile, log);
   ensureKeyFile(where.keyFile, log);
+  ensureInstallationKey(where.installationKey, log);
   const driver = require(path.join(config.serverRoot, 'node_modules', 'mongodb'));
   const mongo = new ManagedMongo({
     binary: config.mongod.binary,

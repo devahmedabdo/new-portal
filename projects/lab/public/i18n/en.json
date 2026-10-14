@@ -4729,6 +4729,68 @@
         "unmapped": "Unmapped code",
         "notOrdered": "Not ordered on the visit"
       }
+    },
+    "license": {
+      "title": "Licence",
+      "hint": "This laboratory runs on its own server. Its licence decides whether results, visits and invoices can be written; whatever it says, everything stays readable, printable and exportable.",
+      "states": {
+        "valid": "Licensed",
+        "grace": "Expired — in the grace period",
+        "expired": "Expired",
+        "not-yet-valid": "Not valid yet",
+        "other-laboratory": "Issued for another laboratory",
+        "other-installation": "Issued for another server",
+        "clock-rolled-back": "This PC’s clock is behind",
+        "missing": "No licence installed",
+        "malformed": "Not a licence file",
+        "unsupported-schema": "A licence this version cannot read",
+        "unknown-key": "Not signed by a known key",
+        "bad-signature": "Altered or forged"
+      },
+      "explain": {
+        "usable": "everyone can work as usual.",
+        "readOnly": "the laboratory is read-only: everyone can sign in, read, print and export, and nothing new is saved until a valid licence is installed."
+      },
+      "fields": {
+        "laboratory": "Laboratory",
+        "edition": "Edition",
+        "expiresAt": "Valid until",
+        "features": "Features",
+        "maxDevices": "PCs on the network",
+        "installation": "This server"
+      },
+      "editions": {
+        "offline-standalone": "One PC",
+        "offline-host": "Server for the laboratory’s network"
+      },
+      "daysRemaining": "{{n}} days left",
+      "noEnd": "No end date",
+      "allFeatures": "All features",
+      "someFeatures": "{{n}} features",
+      "unlimited": "No limit",
+      "installed": "Licence installed",
+      "renew": {
+        "title": "Getting or renewing the licence",
+        "step1": "Download this server’s activation request. It names the laboratory and this server, and holds no patient data.",
+        "download": "Download the activation request",
+        "step2": "Send it to your supplier. You will receive a licence file (.slic).",
+        "step3": "Install the licence file here. It works only for this laboratory on this server.",
+        "install": "Install a licence file"
+      },
+      "refused": {
+        "other-laboratory": "Refused: this licence is for another laboratory.",
+        "other-installation": "Refused: this licence was issued for another server. Send this server’s activation request.",
+        "bad-signature": "Refused: the file has been altered or was not issued by your supplier.",
+        "unknown-key": "Refused: the file was not signed by a key this server knows.",
+        "malformed": "Refused: this is not a licence file.",
+        "unsupported-schema": "Refused: this licence needs a newer version of the server.",
+        "expired": "Refused: this licence has already expired.",
+        "not-yet-valid": "Refused: this licence is not valid yet.",
+        "clock-rolled-back": "Refused: this PC’s clock is behind. Correct the date and time, then try again.",
+        "missing": "Refused: the file is empty.",
+        "grace": "Refused.",
+        "valid": "Refused."
+      }
     }
   },
   "notification": {

@@ -46,6 +46,8 @@ export type SubscriptionStatus = 'trial' | 'active' | 'grace' | 'expired' | 'sus
  * subscription row answers with less.
  */
 export interface InitResponse {
+  /** 'offline': a laboratory's own server, licensed instead of subscribed. */
+  deployment?: 'cloud' | 'offline';
   tenant?: {
     _id: string;
     name: LocalizedText;

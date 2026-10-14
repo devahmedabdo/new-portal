@@ -21,6 +21,12 @@ export interface SidebarLink {
    * `permission`, never instead of it. Optimistic until `/init` answers.
    */
   feature?: string;
+  /**
+   * Shown on this deployment only (`/init`'s `deployment`): the licence page
+   * exists on an offline laboratory's server, never in the cloud. Hidden until
+   * `/init` says which.
+   */
+  deployment?: 'offline';
   submenu?: SidebarLink[];
 }
 

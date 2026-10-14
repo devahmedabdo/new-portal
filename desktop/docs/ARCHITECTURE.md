@@ -250,6 +250,49 @@ driven by a test; the same `admin.js` is tested un-elevated); the firewall rule 
 administrator rights — run by the installer, Phase 7); host discovery on the network (not built:
 the address is typed, which the requirements keep mandatory anyway).
 
+## Licensing (Phase 5)
+
+An offline server's subscription is its **licence**. Nothing on a laboratory's PC can make one:
+the platform's Ed25519 private key lives only on the issuing machine (Q3, below), and the server
+carries only public keys, by key id.
+
+| | |
+|---|---|
+| The licence (`apps/lab/src/offline/license/license-core.ts`) | `{ payload, signature }` — Ed25519 over canonical JSON (keys sorted, no spaces). The payload names the laboratory (the tenant `_id` reserved in the cloud, D13, and its code), the edition (`offline-standalone` / `offline-host`), features (`all` or a list), limits (`maxDevices`, `users`, `branches`), `notBefore`, `expiresAt` (or none), `graceDays`, the signing key's `kid` (rotation), and the **installation** it is bound to: the SHA-256 of the installation key's public half. |
+| The installation key | Ed25519, made by `setup.js` in the server's secrets (`secretsinstallation-key.pem`, administrators and the service only). Its fingerprint is what a licence is bound to, so a licence file copied to another PC is `other-installation`. |
+| Activation, by file | `GET /license/activation-request` returns the laboratory and the installation's public key, **signed by that key** — no patient data, no secret. The laboratory sends it; the supplier runs `tools/license/license-tool.ts issue`, which refuses a request not signed by the installation it names and appends every licence to `issued-licences.jsonl` beside the private key; the laboratory installs the `.slic` from the Licence page or `POST /license`. |
+| Enforcement | `LicenseService` is the `ENTITLEMENT_SOURCE` that `SubscriptionService.resolve()` answers from first, so every guard that reads a subscription in the cloud reads the licence offline, unchanged. `valid` and `grace` are full use; **anything else is read-only, never a lockout**: sign-in, reading, printing and export keep working, and so does renewing (`@AllowReadOnly` on the licence routes). A narrower feature list closes those features exactly as a cloud plan does. |
+| The host's PCs | The supervisor reads `GET /license` before starting the gateway and at every health check; `maxDevices` caps pairing. An unusable licence, or the standalone edition, allows no pairing. Already-paired PCs keep reading. |
+| The clock | The furthest time the server has seen is kept in `offline_license_state` (moved forward at most once a minute, never back). A clock more than six hours behind it is `clock-rolled-back`: read-only until the date is corrected. |
+| The screen | `/license` in the lab app (sidebar entry shown only when `/init` says `deployment: 'offline'`): state and what it means, the licence's terms, this server's fingerprint, and the two renewal steps. A refused file says why — the server answers 422 with `errors.license` = the state. |
+
+**What a signature does not do.** It stops anyone forging or altering a licence. It does not stop
+someone with administrator rights on the PC from editing the server's JavaScript to skip the check
+— nothing that runs on a machine its user controls can — nor a clock set back before first use,
+nor a database edited by hand. The licence is a contract's evidence and honest people's protection,
+not DRM; the design keeps it from ever costing a laboratory its own records.
+
+**Deployment step this needs:** `license-keys.ts` ships **empty**, so every licence is refused and
+every offline server stays read-only until the issuing key is generated (`license-tool.ts keygen`)
+on the issuing machine and its public half is pasted there. That is the safe way to be
+unconfigured; it must be done before the first offline installation ships.
+
+### Proved (Phase 5)
+
+| Check | Result |
+|---|---|
+| `license-core.spec.ts`: canonical JSON, signing and verifying, every refusal (altered, unknown key, wrong schema, malformed), every state (valid, grace, expired, not yet valid, other laboratory, other installation, clock wound back), activation requests forged and genuine | 12/12 |
+| `test/offline-license.e2e.js`, a real offline server: unlicensed is read-only (sign-in and reads work, a write is 402), the activation request verifies and names the laboratory, a licence for another installation and an altered one are refused with their reason, the right one installs while read-only and writes resume, `/init` says offline and writable, a narrower licence closes a feature (402) and the full one reopens it, every change is audited | 16/16 |
+| `license-tool.ts`: `keygen`, `issue` from a real activation request, `verify`; an activation request edited after signing refused; the issue log written | run by hand |
+| `desktop/test/server.test.js`, live LAN host, now licensed with a throwaway key through `LICENSE_EXTRA_KEYS` (non-production only) | passes |
+| `license-page.smoke.spec.ts`: licensed, unlicensed (read-only, renewal shown), a refused file's reason | 3/3 |
+| Backend jest, all suites | 70 suites, 737 tests |
+| Lab vitest | 647 of 652; the 5 failures predate this work (Transloco provider in four older specs) |
+
+**Not yet proved:** the elevated host settings path still cannot be driven by a test; licence
+expiry crossing into grace while a laboratory works (the states are unit-tested with a fixed
+clock; the 30-second cache means a session sees the change within half a minute).
+
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.
@@ -257,8 +300,10 @@ the address is typed, which the requirements keep mandatory anyway).
   commercial installer is acceptable needs your legal review (or MongoDB's OEM programme). The
   fallback is an installer that requires MongoDB to be installed first. Also: which version runs on
   the production server today?
-- **Q3 — Licence private key.** In the admin API as a mounted secret (online activation possible)
-  or only in an offline signing tool (file activation only). Needed by Phase 5.
+- **Q3 — Licence private key.** Built with the safer default: only in an offline signing tool
+  (`tools/license/license-tool.ts`), activation by file. Online activation — the key as a
+  mounted secret in the admin API — can be added later beside it without changing the licence
+  format; say if you want it.
 - **Q4 — Tenant id.** Decided: D13.
 - **Q5 — Audit retention.** `audit_logs` expire after 90 days (TTL index). Keep, or retain longer
   offline (and therefore in the cloud after a migration)?
@@ -274,7 +319,7 @@ the address is typed, which the requirements keep mandatory anyway).
 | 2 | Shell hardening (the table above); lab app keeps the port in its API address, logs out only when the server refuses a refresh, and no longer logs out on a 403 from a retried request | Done 2026-10-14 |
 | 3 | Offline runtime: single-process API mode (D11), the one-laboratory setup, `/health`, encrypted backups with verified restore, the server supervisor and its setup, the standalone profile with a fixed port and the lab app's CSP | Done 2026-10-14 (service registration and MongoDB distribution with Phase 7 / Q2) |
 | 4 | Host and clients: the host gateway, its certificate, pairing with pinned keys and device tokens, the firewall rule, the desktop app's host and client profiles | Done 2026-10-14 (first-run wizard and connection indicators moved to Phase 8, with the installer's flows) |
-| 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Needs Q3, Q4 |
+| 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Done 2026-10-14 (Q3 default: offline signing tool; the issuing key is generated at deployment) |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | |
 | 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |
 | 8 | Full verification and documentation | |

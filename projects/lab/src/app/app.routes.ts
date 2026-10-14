@@ -548,6 +548,14 @@ export const routes: Routes = [
           import('./modules/lab-profile/lab-profile-page').then((m) => m.LabProfilePage),
       },
       {
+        // An offline laboratory's licence. In the cloud there is no such page:
+        // the server answers 404 and the menu never offers it.
+        path: 'license',
+        canMatch: [permissionGuard(PERM.labProfileView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.license.title', link: ['/license'] }] }),
+        loadComponent: () => import('./modules/license/license-page').then((m) => m.LicensePage),
+      },
+      {
         // Every send, newest first.
         // The plan feature (`integrations.whatsapp`) is deliberately NOT a route
         // guard: the menu hides the entry, the server answers 402 and the page

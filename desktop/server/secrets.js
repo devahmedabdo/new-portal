@@ -3,7 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomBytes } = require('node:crypto');
+const { generateKeyPairSync, randomBytes } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 
 /**
@@ -86,4 +86,21 @@ function ensureKeyFile(file, log = () => undefined) {
   if (problem) log(`secrets: could not restrict ${file}: ${problem}`);
 }
 
-module.exports = { ensureSecrets, ensureKeyFile, restrict };
+/**
+ * This installation's Ed25519 key. A licence is bound to its fingerprint, and
+ * the activation request is signed with it — so a licence issued for this
+ * server cannot be used on another. Made once; never regenerated (that would
+ * orphan the licence).
+ *
+ * @param {string} file
+ * @param {(line: string) => void} [log]
+ */
+function ensureInstallationKey(file, log = () => undefined) {
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }), { flag: 'wx' });
+  const problem = restrict(file);
+  if (problem) log(`secrets: could not restrict ${file}: ${problem}`);
+}
+
+module.exports = { ensureSecrets, ensureKeyFile, ensureInstallationKey, restrict };

@@ -1,0 +1,69 @@
+<ng-container *transloco="let t">
+  <div class="grid max-w-4xl gap-4">
+    <sa-alert color="neutral">{{ t('lis.license.hint') }}</sa-alert>
+
+    <sa-card [title]="t('lis.license.title')" [loading]="loading()">
+      @if (status(); as s) {
+        <div class="grid gap-4">
+          <sa-alert [color]="tone()">
+            <strong>{{ t('lis.license.states.' + s.state) }}</strong>
+            — {{ t('lis.license.explain.' + (usable() ? 'usable' : 'readOnly')) }}
+          </sa-alert>
+
+          @if (s.license; as l) {
+            <dl class="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.laboratory') }}</dt>
+              <dd>{{ l.laboratory.name }} ({{ l.laboratory.code }})</dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.edition') }}</dt>
+              <dd>{{ t('lis.license.editions.' + l.edition) }}</dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.expiresAt') }}</dt>
+              <dd>
+                @if (l.expiresAt) {
+                  {{ l.expiresAt | date: 'longDate' }}
+                  @if (s.daysRemaining !== null && s.state === 'valid') {
+                    <span class="text-ink-secondary">— {{ t('lis.license.daysRemaining', { n: s.daysRemaining }) }}</span>
+                  }
+                } @else {
+                  {{ t('lis.license.noEnd') }}
+                }
+              </dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.features') }}</dt>
+              <dd>{{ featureCount() === null ? t('lis.license.allFeatures') : t('lis.license.someFeatures', { n: featureCount() }) }}</dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.maxDevices') }}</dt>
+              <dd>{{ l.limits.maxDevices ?? t('lis.license.unlimited') }}</dd>
+            </dl>
+          }
+
+          <p class="text-ink-secondary text-sm">
+            {{ t('lis.license.fields.installation') }}:
+            <bdi class="font-mono">{{ s.installation }}</bdi>
+          </p>
+        </div>
+      }
+    </sa-card>
+
+    <sa-card [title]="t('lis.license.renew.title')" *appHasPerm="PERM.labProfileUpdate">
+      <ol class="grid list-decimal gap-3 ps-5">
+        <li>
+          {{ t('lis.license.renew.step1') }}
+          <div class="mt-2">
+            <sa-btn icon="cloud-download" [loading]="busy()" (click)="downloadRequest()">{{ t('lis.license.renew.download') }}</sa-btn>
+          </div>
+        </li>
+        <li>{{ t('lis.license.renew.step2') }}</li>
+        <li>
+          {{ t('lis.license.renew.step3') }}
+          <div class="mt-2">
+            <input #licenseFile type="file" accept=".slic,.json,application/json" class="hidden" (change)="install($event)" />
+            <sa-btn icon="cloud-upload" variant="primary" [loading]="busy()" (click)="licenseFile.click()">
+              {{ t('lis.license.renew.install') }}
+            </sa-btn>
+          </div>
+        </li>
+      </ol>
+      @if (refused(); as reason) {
+        <sa-alert color="error" class="mt-4">{{ t('lis.license.refused.' + reason) }}</sa-alert>
+      }
+    </sa-card>
+  </div>
+</ng-container>

@@ -117,6 +117,7 @@ export class SidebarServices {
         if (item.hiddenByUser) return null;
         // Before the submenu: a feature on a parent hides everything under it.
         if (!this.hasFeature(item.feature)) return null;
+        if (item.deployment && this.features.init()?.deployment !== item.deployment) return null;
 
         if (item.submenu?.length) {
           const submenu = this.resolveItems(item.submenu);

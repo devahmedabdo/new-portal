@@ -8,7 +8,7 @@ const { spawn } = require('node:child_process');
 
 const { apiEntry, backupEntry, paths, writeAtomic } = require('./config');
 const { ManagedMongo, waitForPort } = require('./mongo');
-const { ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
+const { ensureInstallationKey, ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
 const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
 const { startGateway } = require('./gateway');
 const { PairingStore } = require('./pairing');
@@ -146,6 +146,9 @@ class Supervisor {
     this.timers = [];
     this.secrets = ensureSecrets(this.paths.secretsFile, (line) => this.log.line(line));
     ensureKeyFile(this.paths.keyFile, (line) => this.log.line(line));
+    ensureInstallationKey(this.paths.installationKey, (line) => this.log.line(line));
+    /** @type {any} */
+    this.license = null;
     this.mongo = new ManagedMongo({
       binary: config.mongod.binary,
       dbPath: this.paths.db,
@@ -183,6 +186,8 @@ class Supervisor {
       this.writeState({ mongoInitialized: true });
     }
     await this.startApi();
+    // Before the gateway opens: the licence sets how many PCs may pair.
+    await this.readLicense();
     if (this.config.gateway.enabled) await this.startGateway();
     this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
     this.scheduleBackup();
@@ -215,7 +220,8 @@ class Supervisor {
     const { api } = this.config;
     return {
       ...process.env,
-      NODE_ENV: 'production',
+      // Production always; a test may ask otherwise (LICENSE_EXTRA_KEYS is honoured outside production only).
+      NODE_ENV: process.env.SPACE_LAB_API_NODE_ENV || 'production',
       DEPLOYMENT_PROFILE: 'offline',
       PORT: String(api.port),
       BIND_HOST: api.bindHost,
@@ -226,6 +232,8 @@ class Supervisor {
       EXPORT_STORAGE_DIR: this.paths.exports,
       // No WhatsApp gateway by default on an offline server (ARCHITECTURE.md D14).
       WA_GATEWAY_URL: '',
+      LICENSE_FILE: this.paths.license,
+      INSTALLATION_KEY_FILE: this.paths.installationKey,
     };
   }
 
@@ -266,7 +274,7 @@ class Supervisor {
   async startGateway() {
     const { gateway, api } = this.config;
     const identity = ensureGatewayIdentity({ keyFile: this.paths.gatewayKey, certFile: this.paths.gatewayCert }, (line) => this.log.line(line), restrict);
-    this.pairing = new PairingStore(this.paths.pairing, { maxDevices: () => gateway.maxDevices });
+    this.pairing = new PairingStore(this.paths.pairing, { maxDevices: () => this.maxDevices() });
     this.gateway = await startGateway({
       ...identity,
       port: gateway.port,
@@ -311,9 +319,36 @@ class Supervisor {
     }
   }
 
+  /**
+   * How many PCs may be paired: the licence decides. A standalone licence
+   * allows none on the network; a licence that is not usable allows no NEW
+   * pairing (PCs already paired keep reaching a laboratory that is read-only).
+   * `gateway.maxDevices` in server.json can only lower it.
+   */
+  maxDevices() {
+    const license = this.license;
+    if (!license || (license.state !== 'valid' && license.state !== 'grace')) return 0;
+    if (license.license?.edition === 'offline-standalone') return 0;
+    const licensed = license.license?.limits?.maxDevices ?? null;
+    const configured = this.config.gateway.maxDevices;
+    if (licensed === null) return configured;
+    return configured === null ? licensed : Math.min(licensed, configured);
+  }
+
+  /** The API's own account of the licence (GET /license, on this PC). */
+  async readLicense() {
+    try {
+      const response = await fetch(`http://127.0.0.1:${this.config.api.port}/license`, { signal: AbortSignal.timeout(5000) });
+      if (response.ok) this.license = await response.json();
+    } catch {
+      // The API is down: keep what was last known.
+    }
+  }
+
   async checkHealth() {
     if (this.stopping || !this.api) return;
     const health = await getHealth(this.config.api.port);
+    await this.readLicense();
     this.lastHealth = health ? { at: this.now().toISOString(), status: health.status, ...health.body } : { at: this.now().toISOString(), status: null };
     if (health) {
       this.healthFailures = 0;
@@ -394,6 +429,9 @@ class Supervisor {
       mongo: { pid: this.mongo.pid, running: this.mongo.running, restarts: this.mongoRestarts },
       disk: { freeBytes: free, low: free !== null && free < DISK_WARNING_BYTES },
       backup: { enabled: this.config.backup.enabled, last: this.lastBackup, next: this.nextBackupAt?.toISOString() ?? null, keep: this.config.backup.keep },
+      license: this.license
+        ? { state: this.license.state, daysRemaining: this.license.daysRemaining, edition: this.license.license?.edition ?? null, expiresAt: this.license.license?.expiresAt ?? null }
+        : null,
       // Names and dates of the paired PCs, never their tokens: the desktop app
       // lists them without needing administrator rights.
       gateway: this.gateway
@@ -404,7 +442,7 @@ class Supervisor {
             // Where client PCs reach it: this PC's network addresses.
             addresses: Object.values(require('node:os').networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => `https://${a.address}:${this.config.gateway.port}`),
             devices: (this.pairing?.devices() ?? []).filter((d) => !d.revokedAt).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt })),
-            maxDevices: this.config.gateway.maxDevices,
+            maxDevices: this.maxDevices(),
           }
         : { enabled: false },
     };

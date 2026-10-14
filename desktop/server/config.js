@@ -61,6 +61,9 @@ function paths(dataDir) {
     // The certificate is public — it is what clients pin.
     gatewayCert: path.join(dataDir, 'gateway-cert.pem'),
     pairing: path.join(dataDir, 'secrets', 'pairing'),
+    // This installation's own key: what a licence is bound to.
+    installationKey: path.join(dataDir, 'secrets', 'installation-key.pem'),
+    license: path.join(dataDir, 'license.slic'),
   };
 }
 

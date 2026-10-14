@@ -8,7 +8,10 @@ const { spawn } = require('node:child_process');
 
 const { apiEntry, backupEntry, paths, writeAtomic } = require('./config');
 const { ManagedMongo, waitForPort } = require('./mongo');
-const { ensureKeyFile, ensureSecrets } = require('./secrets');
+const { ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
+const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
+const { startGateway } = require('./gateway');
+const { PairingStore } = require('./pairing');
 
 /**
  * The offline laboratory server: what the Windows service runs.
@@ -180,6 +183,7 @@ class Supervisor {
       this.writeState({ mongoInitialized: true });
     }
     await this.startApi();
+    if (this.config.gateway.enabled) await this.startGateway();
     this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
     this.scheduleBackup();
     await this.writeStatus();
@@ -253,6 +257,58 @@ class Supervisor {
     await new Promise((resolve) => setTimeout(resolve, backoff(this.apiRestarts++)));
     if (!this.stopping) await this.startApi();
     await this.writeStatus();
+  }
+
+  /**
+   * The host gateway: the only part of the server on the network, and only on
+   * a PC set up as a LAN host (setup --lan). See gateway.js.
+   */
+  async startGateway() {
+    const { gateway, api } = this.config;
+    const identity = ensureGatewayIdentity({ keyFile: this.paths.gatewayKey, certFile: this.paths.gatewayCert }, (line) => this.log.line(line), restrict);
+    this.pairing = new PairingStore(this.paths.pairing, { maxDevices: () => gateway.maxDevices });
+    this.gateway = await startGateway({
+      ...identity,
+      port: gateway.port,
+      bindHost: gateway.bindHost,
+      apiPort: api.port,
+      labRoot: gateway.labRoot,
+      pairing: this.pairing,
+      log: (line) => this.log.line(line),
+      audit: (action, details) => void this.auditPairing(action, details),
+    });
+  }
+
+  /**
+   * A paired PC, in the laboratory's own audit log — where the people who
+   * read the audit trail already look. A refused attempt stays in the server
+   * log: it is noise in the laboratory's trail.
+   */
+  async auditPairing(action, details) {
+    if (action !== 'paired') return;
+    try {
+      const client = await this.driver.MongoClient.connect(this.mongo.rootUri());
+      try {
+        const db = client.db();
+        const lab = await db.collection('tenants').findOne({}, { projection: { _id: 1 } });
+        const now = new Date();
+        await db.collection('audit_logs').insertOne({
+          action: 'create',
+          module: 'connected_devices',
+          entityId: new this.driver.ObjectId(String(details.deviceId)),
+          ...(lab ? { tenantId: lab._id } : {}),
+          newData: { deviceName: details.deviceName, pairedFrom: details.from },
+          ip: details.from,
+          userAgent: 'Space Lab Server (pairing)',
+          createdAt: now,
+          updatedAt: now,
+        });
+      } finally {
+        await client.close();
+      }
+    } catch (error) {
+      this.log.line(`pairing: could not write the audit entry (${/** @type {Error} */ (error).message})`);
+    }
   }
 
   async checkHealth() {
@@ -338,6 +394,19 @@ class Supervisor {
       mongo: { pid: this.mongo.pid, running: this.mongo.running, restarts: this.mongoRestarts },
       disk: { freeBytes: free, low: free !== null && free < DISK_WARNING_BYTES },
       backup: { enabled: this.config.backup.enabled, last: this.lastBackup, next: this.nextBackupAt?.toISOString() ?? null, keep: this.config.backup.keep },
+      // Names and dates of the paired PCs, never their tokens: the desktop app
+      // lists them without needing administrator rights.
+      gateway: this.gateway
+        ? {
+            enabled: true,
+            port: this.config.gateway.port,
+            fingerprint: readableFingerprint(this.gateway.fingerprint),
+            // Where client PCs reach it: this PC's network addresses.
+            addresses: Object.values(require('node:os').networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => `https://${a.address}:${this.config.gateway.port}`),
+            devices: (this.pairing?.devices() ?? []).filter((d) => !d.revokedAt).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt })),
+            maxDevices: this.config.gateway.maxDevices,
+          }
+        : { enabled: false },
     };
     try {
       writeAtomic(this.paths.status, JSON.stringify(status, null, 2));
@@ -352,6 +421,8 @@ class Supervisor {
     this.stopping = true;
     this.log.line('server: stopping');
     for (const timer of this.timers) clearTimeout(timer);
+    // The network side first: nothing new comes in while the rest stops.
+    await this.gateway?.close();
     const api = this.api;
     if (api && api.exitCode === null) {
       const exited = new Promise((resolve) => api.once('exit', resolve));

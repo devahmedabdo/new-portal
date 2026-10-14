@@ -25,9 +25,27 @@
   "build": {
     "appId": "sa.retm.space.lab",
     "productName": "Space Lab",
-    "directories": { "output": "release" },
-    "files": ["src/**/*", "package.json"],
-    "extraResources": [{ "from": "app-bundle/lab", "to": "lab", "filter": ["**/*", "!**/*.map"] }],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "server/cert.js",
+      "server/config.js",
+      "server/pairing.js",
+      "server/pairing-client.js"
+    ],
+    "extraResources": [
+      {
+        "from": "app-bundle/lab",
+        "to": "lab",
+        "filter": [
+          "**/*",
+          "!**/*.map"
+        ]
+      }
+    ],
     "asar": true,
     "npmRebuild": false,
     "electronFuses": {
@@ -39,7 +57,16 @@
       "grantFileProtocolExtraPrivileges": false,
       "enableCookieEncryption": true
     },
-    "win": { "target": ["nsis"], "icon": "build/icon.png" },
-    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true
+    }
   }
 }

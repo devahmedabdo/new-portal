@@ -85,10 +85,37 @@ test('plain HTTP to this PC itself is allowed in the installed app; to anywhere 
   assert.deepEqual(server('http://127.0.0.1.evil.example:5000'), ['connector.serverUrl:https-required']);
 });
 
-test('host and client are known profiles this version does not run yet', () => {
-  assert.deepEqual(codes(schema.validate(config({ deployment: { profile: 'host' } }), { packaged: true })), ['deployment.profile:profile-unavailable']);
-  assert.deepEqual(codes(schema.validate(config({ deployment: { profile: 'client' } }), { packaged: true })), ['deployment.profile:profile-unavailable']);
+const PAIRED = { url: 'https://192.168.1.20:8443', fingerprint: 'lG8KypelFNNy3azLIMSunkto1fFEKgfdhM6zT3u+RgM=', deviceId: 'a'.repeat(24), token: 't'.repeat(43) };
+
+test('a host needs nothing more; an unknown profile is refused by name', () => {
+  assert.deepEqual(codes(schema.validate(config({ deployment: { profile: 'host' } }), { packaged: true })), []);
   assert.deepEqual(codes(schema.validate(config({ deployment: { profile: 'cloud' } }), { packaged: true })), ['deployment.profile:unknown-profile']);
+});
+
+test('a client must be paired: an https address, a pinned fingerprint, a device', () => {
+  assert.deepEqual(codes(schema.validate(config({ deployment: { profile: 'client', host: PAIRED } }), { packaged: true })), []);
+  assert.deepEqual(
+    codes(schema.validate(config({ deployment: { profile: 'client' } }), { packaged: true })),
+    ['deployment.host.url:required', 'deployment.host.fingerprint:not-paired', 'deployment.host.deviceId:not-paired'],
+  );
+  assert.deepEqual(
+    codes(schema.validate(config({ deployment: { profile: 'client', host: { ...PAIRED, url: 'http://192.168.1.20:8443' } } }), { packaged: false })),
+    ['deployment.host.url:https-required'],
+    'even a developer’s copy reaches a LAN server over https only',
+  );
+});
+
+test('the device token is stored encrypted and never handed to a window', () => {
+  const dir = tempDir();
+  const store = new ConfigStore(dir, vault, { packaged: true });
+  store.load();
+  store.changeDeployment({ profile: 'client', host: PAIRED });
+  assert.ok(!fs.readFileSync(path.join(dir, 'settings.json'), 'utf8').includes(PAIRED.token));
+  const again = new ConfigStore(dir, vault, { packaged: true });
+  assert.equal(again.load().deployment.host.token, PAIRED.token);
+  assert.ok(!JSON.stringify(again.public()).includes(PAIRED.token));
+  assert.equal(again.public().host.paired, true);
+  assert.equal(again.hostCredential(), `${PAIRED.deviceId}.${PAIRED.token}`);
 });
 
 test('an address typed without a scheme means HTTPS', () => {
@@ -138,7 +165,8 @@ test('saving preferences or the connector never changes the profile', () => {
   store.changeDeployment({ profile: 'online', cloudUrl: 'https://lab.example.com' });
   store.savePreferences({ language: 'en' });
   store.saveConnector({ serverUrl: 'https://other.example.com/api' });
-  assert.deepEqual(store.config.deployment, { profile: 'online', cloudUrl: 'https://lab.example.com' });
+  assert.equal(store.config.deployment.profile, 'online');
+  assert.equal(store.config.deployment.cloudUrl, 'https://lab.example.com');
 });
 
 test('an invalid deployment change is refused and the old one stays', () => {
@@ -147,8 +175,10 @@ test('an invalid deployment change is refused and the old one stays', () => {
   store.load();
   store.changeDeployment({ profile: 'online', cloudUrl: 'https://lab.example.com' });
   assert.throws(() => store.changeDeployment({ cloudUrl: 'http://lab.example.com' }), schema.ConfigError);
-  assert.throws(() => store.changeDeployment({ profile: /** @type {any} */ ('host') }), schema.ConfigError);
-  assert.deepEqual(new ConfigStore(dir, vault, { packaged: true }).load().deployment, { profile: 'online', cloudUrl: 'https://lab.example.com' });
+  assert.throws(() => store.changeDeployment({ profile: 'client' }), schema.ConfigError, 'a client that was never paired');
+  const kept = new ConfigStore(dir, vault, { packaged: true }).load().deployment;
+  assert.equal(kept.profile, 'online');
+  assert.equal(kept.cloudUrl, 'https://lab.example.com');
 });
 
 test('a version-1 file is upgraded on disk at the next save, key included', () => {

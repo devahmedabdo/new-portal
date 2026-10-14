@@ -46,6 +46,7 @@ class ConnectorService extends EventEmitter {
    * @param {string} options.dataDir where the queue, the cached config and the logs live
    * @param {string} [options.version]
    * @param {typeof fetch} [options.fetchImpl]
+   * @param {Record<string, string>} [options.headers] sent with every request (a LAN client's device credential)
    * @param {(instrument: any, hooks: import('./link').LinkHooks) => Link} [options.createLink]
    * @param {number} [options.heartbeatMs]
    * @param {number} [options.retryMs]
@@ -55,7 +56,7 @@ class ConnectorService extends EventEmitter {
     this.options = options;
     this.version = options.version ?? '0.0.0';
     this.dataDir = options.dataDir;
-    this.client = new GatewayClient({ serverUrl: options.serverUrl, key: options.key, fetchImpl: options.fetchImpl });
+    this.client = new GatewayClient({ serverUrl: options.serverUrl, key: options.key, fetchImpl: options.fetchImpl, headers: options.headers });
     this.createLink = options.createLink ?? ((instrument, hooks) => new Link(instrument, hooks));
     this.heartbeatMs = options.heartbeatMs ?? 30_000;
     this.retryMs = options.retryMs ?? 15_000;

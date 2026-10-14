@@ -3,7 +3,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const { DEFAULTS, backupEntry, initEntry, loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
 const { ManagedMongo } = require('./mongo');
@@ -15,6 +15,11 @@ const { ensureKeyFile, ensureSecrets } = require('./secrets');
  *   node setup.js --data-dir=<dir> --server-root=<bundle> --mongod=<mongod.exe>
  *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…> --username=<owner>
  *                 [--mongo-port=27117] [--api-port=5000] [--no-catalogue]
+ *                 [--lan --lab-root=<lab build> [--gateway-port=8443] [--no-firewall]]
+ *
+ * --lan makes this PC a LAN HOST: the gateway (gateway.js) serves the
+ * laboratory to paired PCs over TLS, and Windows Firewall lets that one port
+ * in, on PRIVATE networks only. Without it nothing listens on the network.
  *
  *   OFFLINE_OWNER_PASSWORD     the laboratory owner's password (at least 8)
  *   OFFLINE_BACKUP_PASSPHRASE  the recovery passphrase that opens backups (at least 12).
@@ -48,6 +53,28 @@ function runNode(node, script, args, { cwd, env }) {
   });
 }
 
+/**
+ * Lets the gateway's port in on PRIVATE networks only (a laboratory's LAN,
+ * not a café's Wi-Fi), for this server's Node only. Replaces an older rule of
+ * the same name, so it can be run again. Needs administrator rights, which the
+ * installer has; returns what happened.
+ *
+ * @param {import('./config').ServerConfig} config
+ */
+function allowThroughFirewall(config) {
+  if (process.platform !== 'win32') return 'not Windows — add a rule for the gateway port by hand';
+  const name = 'Space Lab Server (LAN)';
+  spawnSync('netsh', ['advfirewall', 'firewall', 'delete', 'rule', `name=${name}`], { windowsHide: true });
+  const result = spawnSync(
+    'netsh',
+    ['advfirewall', 'firewall', 'add', 'rule', `name=${name}`, 'dir=in', 'action=allow', 'protocol=TCP', `localport=${config.gateway.port}`, 'profile=private', `program=${config.node}`],
+    { encoding: 'utf8', windowsHide: true },
+  );
+  return result.status === 0
+    ? `port ${config.gateway.port} allowed on private networks`
+    : `could not add the rule (${(result.stdout || result.stderr).trim()}) — run the setup as administrator, or allow TCP ${config.gateway.port} for ${config.node} by hand`;
+}
+
 async function setup(argv, log = console.log) {
   const values = flags(argv);
   const need = (name) => {
@@ -71,10 +98,20 @@ async function setup(argv, log = console.log) {
         mongod: { ...DEFAULTS.mongod, binary: path.resolve(need('mongod')), port: Number(values.get('mongo-port') ?? DEFAULTS.mongod.port) },
         api: { ...DEFAULTS.api, port: Number(values.get('api-port') ?? DEFAULTS.api.port) },
       };
+  config.programDir = __dirname;
+  if (values.has('lan')) {
+    config.gateway = {
+      ...config.gateway,
+      enabled: true,
+      port: Number(values.get('gateway-port') ?? config.gateway.port),
+      labRoot: path.resolve(need('lab-root')),
+    };
+  }
   const problems = validateServerConfig(config);
   if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
   writeServerConfig(dataDir, config);
   log(`configuration: ${where.config}`);
+  if (config.gateway.enabled && !values.has('no-firewall')) log(`firewall: ${allowThroughFirewall(config)}`);
 
   const secrets = ensureSecrets(where.secretsFile, log);
   ensureKeyFile(where.keyFile, log);

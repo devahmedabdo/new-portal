@@ -37,9 +37,11 @@ function restrict(file) {
     return '';
   }
   const account = process.env.USERDOMAIN && process.env.USERNAME ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME ?? '';
+  // A folder passes the same rights to everything later created inside it.
+  const rights = fs.statSync(file).isDirectory() ? '(OI)(CI)F' : 'F';
   const result = spawnSync(
     'icacls',
-    [file, '/inheritance:r', '/grant:r', '*S-1-5-18:F', '/grant:r', '*S-1-5-32-544:F', ...(account ? ['/grant:r', `${account}:F`] : [])],
+    [file, '/inheritance:r', '/grant:r', `*S-1-5-18:${rights}`, '/grant:r', `*S-1-5-32-544:${rights}`, ...(account ? ['/grant:r', `${account}:${rights}`] : [])],
     { encoding: 'utf8', windowsHide: true },
   );
   return result.status === 0 ? '' : (result.stderr || result.stdout || `icacls exited ${result.status}`).trim();
@@ -56,7 +58,13 @@ function restrict(file) {
  */
 function ensureSecrets(file, log = () => undefined) {
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const dir = path.dirname(file);
+  const fresh = !fs.existsSync(dir);
+  fs.mkdirSync(dir, { recursive: true });
+  if (fresh) {
+    const problem = restrict(dir);
+    if (problem) log(`secrets: could not restrict ${dir}: ${problem}`);
+  }
   /** @type {Secrets} */
   const secrets = { jwtSecret: token(48), mongoRootPassword: token(32), mongoAppPassword: token(32) };
   fs.writeFileSync(file, JSON.stringify(secrets, null, 2), { flag: 'wx' });

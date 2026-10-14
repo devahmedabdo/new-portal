@@ -67,6 +67,29 @@
         </section>
       </section>
 
+      <section class="panel" id="host-panel" hidden>
+        <h2 data-t="pairedTitle"></h2>
+        <p class="muted" data-t="pairedHint"></p>
+        <p id="host-addresses" class="mono" dir="ltr"></p>
+        <p id="host-fingerprint" class="muted"></p>
+        <div class="row buttons">
+          <button type="button" id="new-pairing" class="primary" data-t="newPairing"></button>
+          <span id="host-message" class="muted"></span>
+        </div>
+        <p id="pairing-code" class="value mono" dir="ltr" hidden></p>
+        <table>
+          <thead>
+            <tr>
+              <th data-t="deviceName"></th>
+              <th data-t="pairedAt"></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="devices"></tbody>
+        </table>
+        <p id="no-devices" class="empty" data-t="noDevices" hidden></p>
+      </section>
+
       <section class="panel">
         <h2 data-t="analysers"></h2>
         <p class="muted" data-t="analysersHint"></p>
@@ -93,8 +116,27 @@
             <legend data-t="mode"></legend>
             <label class="choice"><input type="radio" name="profile" value="online" /> <span data-t="modeOnline"></span></label>
             <label class="choice"><input type="radio" name="profile" value="standalone" /> <span data-t="modeOffline"></span></label>
+            <label class="choice"><input type="radio" name="profile" value="host" /> <span data-t="modeHost"></span></label>
+            <label class="choice"><input type="radio" name="profile" value="client" /> <span data-t="modeClient"></span></label>
           </fieldset>
           <p class="muted" id="mode-hint"></p>
+
+          <div id="client-fields" hidden>
+            <p id="client-paired" class="muted"></p>
+            <label class="field">
+              <span data-t="hostAddress"></span>
+              <input name="hostUrl" type="text" dir="ltr" placeholder="https://192.168.1.20:8443" />
+            </label>
+            <label class="field">
+              <span data-t="pairingCode"></span>
+              <input name="pairingCode" type="text" dir="ltr" placeholder="XXXX-XXXX-XXXX" autocomplete="off" />
+              <small class="muted" data-t="pairingCodeHint"></small>
+            </label>
+            <div class="row buttons">
+              <button type="button" id="pair" data-t="pair"></button>
+              <span id="pair-message" class="muted"></span>
+            </div>
+          </div>
 
           <label class="field" id="app-url-field">
             <span data-t="appUrl"></span>

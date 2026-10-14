@@ -15,13 +15,16 @@ class GatewayUnreachable extends Error {}
 
 class GatewayClient {
   /**
-   * @param {{ serverUrl: string, key: string, fetchImpl?: typeof fetch, timeoutMs?: number }} options
+   * @param {{ serverUrl: string, key: string, fetchImpl?: typeof fetch, timeoutMs?: number, headers?: Record<string, string> }} options
+   *   `headers` go with every request — on a LAN client, the device credential
+   *   the laboratory server's gateway asks for.
    */
   constructor(options) {
     this.serverUrl = String(options.serverUrl ?? '').trim().replace(/\/+$/, '');
     this.key = String(options.key ?? '').trim();
     this.fetch = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? 20_000;
+    this.headers = options.headers ?? {};
   }
 
   /**
@@ -37,6 +40,7 @@ class GatewayClient {
       response = await this.fetch(`${this.serverUrl}/instrument-gateway/${route}`, {
         method,
         headers: {
+          ...this.headers,
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'x-connector-key': this.key,

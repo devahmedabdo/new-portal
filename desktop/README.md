@@ -28,7 +28,8 @@ come, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 |---|---|---|
 | **online** | the laboratory's cloud address (`cloudUrl`) — HTTPS only in the installed app | `serverUrl`; if blank, worked out from the lab address (`https://host` → `https://host/api`) |
 | **standalone** | the lab build bundled with the app, served on `http://127.0.0.1:4310` | `http://127.0.0.1:5000`, the server installed on the same PC |
-| host, client | not available in this version — refused by name if a settings file names one | |
+| **host** | like standalone — this PC runs the laboratory server, and also serves it to paired PCs on the network | `http://127.0.0.1:5000` |
+| **client** | the laboratory server on the network, its key pinned at pairing | the server's `/api`, with this PC's device credential |
 
 A fresh install has no profile; the first run opens the settings. **The profile
 never changes by itself**: a server that stops answering is shown as

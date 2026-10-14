@@ -89,6 +89,12 @@ class ConfigStore {
     return { ...deployment, ...connector, ...preferences, problems: this.problems(), recovery: this.recovery };
   }
 
+  /** The device credential the gateway expects (`<deviceId>.<token>`), or '' when not paired. */
+  hostCredential() {
+    const { deviceId, token } = this.config.deployment.host;
+    return deviceId && token ? `${deviceId}.${token}` : '';
+  }
+
   /** @param {Partial<Preferences>} changes */
   savePreferences(changes) {
     return this.apply({ ...this.config, preferences: { ...this.config.preferences, ...changes } }, 'preferences');
@@ -117,6 +123,7 @@ class ConfigStore {
     const deployment = {
       profile: next.profile === undefined ? this.config.deployment.profile : next.profile,
       cloudUrl: next.cloudUrl === undefined ? this.config.deployment.cloudUrl : schema.normalizeUrl(next.cloudUrl),
+      host: next.host === undefined ? this.config.deployment.host : { ...this.config.deployment.host, ...next.host },
     };
     return this.apply({ ...this.config, deployment }, 'deployment');
   }
@@ -143,7 +150,8 @@ class ConfigStore {
   /** @param {string} file @returns {Config} */
   read(file) {
     const stored = schema.migrate(JSON.parse(fs.readFileSync(file, 'utf8')));
-    return schema.fromStored(stored, this.reveal(stored.connector ?? {}));
+    const host = stored.deployment?.host ?? {};
+    return schema.fromStored(stored, this.reveal(stored.connector ?? {}), this.reveal({ keyEncrypted: host.tokenEncrypted, keyPlain: host.tokenPlain }));
   }
 
   persist() {
@@ -154,7 +162,14 @@ class ConfigStore {
       if (this.vault?.isEncryptionAvailable()) storedConnector.keyEncrypted = this.vault.encryptString(key).toString('base64');
       else storedConnector.keyPlain = key;
     }
-    const stored = { ...this.config, connector: storedConnector };
+    const { token, ...host } = this.config.deployment.host;
+    /** @type {Record<string, unknown>} */
+    const storedHost = { ...host };
+    if (token) {
+      if (this.vault?.isEncryptionAvailable()) storedHost.tokenEncrypted = this.vault.encryptString(token).toString('base64');
+      else storedHost.tokenPlain = token;
+    }
+    const stored = { ...this.config, deployment: { ...this.config.deployment, host: storedHost }, connector: storedConnector };
 
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.tmp`;

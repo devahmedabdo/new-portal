@@ -75,6 +75,36 @@ const WORDS = {
     },
     notConfigured: 'اكتب عنوان السيرفر ومفتاح الربط ثم احفظ.',
     deploymentCancelled: 'لم تتغير طريقة العمل.',
+    modeHost: 'سيرفر المعمل لأجهزة الشبكة — هذا الكمبيوتر هو السيرفر',
+    modeClient: 'متصل بسيرفر المعمل على الشبكة',
+    modeHostHint: 'هذا الكمبيوتر يشغّل سيرفر المعمل ويخدم أجهزة المعمل الأخرى على الشبكة. اربط كل جهاز من "الأجهزة المربوطة".',
+    modeClientHint: 'النافذة تفتح سيرفر المعمل على الشبكة. اربط هذا الكمبيوتر به مرة واحدة برمز من مسؤول السيرفر.',
+    hostAddress: 'عنوان سيرفر المعمل',
+    pairingCode: 'رمز الربط',
+    pairingCodeHint: 'رمز لمرة واحدة يظهر على السيرفر عند "ربط جهاز جديد"، صالح عشر دقائق.',
+    pair: 'ربط هذا الكمبيوتر',
+    pairing: 'جارٍ الربط…',
+    paired: 'مربوط بـ {url}',
+    pairFailed: {
+      'wrong-code': 'الرمز غير صحيح أو انتهت صلاحيته',
+      'no-code': 'لا يوجد رمز ربط صالح على السيرفر — اطلب رمزاً جديداً',
+      'host-not-proved': 'هذا العنوان لم يُثبت أنه سيرفر المعمل — لم يُحفظ شيء',
+      'device-limit': 'السيرفر وصل إلى أقصى عدد من الأجهزة المسموح بها',
+      'too-many-attempts': 'محاولات كثيرة — انتظر دقيقة ثم حاول',
+      'https-required': 'العنوان يجب أن يبدأ بـ https://',
+      cancelled: 'لم يتغير شيء',
+      unreachable: 'تعذّر الوصول إلى السيرفر: {why}',
+    },
+    pairedTitle: 'الأجهزة المربوطة',
+    pairedHint: 'أجهزة المعمل التي تفتح هذا السيرفر عبر الشبكة. ربط جهاز أو إزالته يحتاج صلاحية مسؤول ويندوز.',
+    newPairing: 'ربط جهاز جديد',
+    codeShown: 'أدخل هذا الرمز على الجهاز الجديد خلال عشر دقائق:',
+    fingerprint: 'بصمة السيرفر: {fp}',
+    deviceName: 'الجهاز',
+    pairedAt: 'تاريخ الربط',
+    remove: 'إزالة',
+    noDevices: 'لا توجد أجهزة مربوطة بعد.',
+    adminFailed: { cancelled: 'لم تُمنح صلاحية المسؤول', 'no-server': 'لا يوجد سيرفر على هذا الكمبيوتر', failed: 'تعذّر: {why}' },
     serverTitle: 'سيرفر المعمل على هذا الكمبيوتر',
     serverHint: 'يعمل كخدمة في ويندوز، حتى والبرنامج مغلق. يأخذ نسخة احتياطية مشفّرة كل ليلة.',
     lastBackup: 'آخر نسخة احتياطية',
@@ -172,6 +202,36 @@ const WORDS = {
     },
     notConfigured: 'Enter the server address and connector key, then save.',
     deploymentCancelled: 'How it runs was not changed.',
+    modeHost: 'Laboratory server for the network — this PC is the server',
+    modeClient: 'Connected to the laboratory server on the network',
+    modeHostHint: 'This PC runs the laboratory server and serves the lab’s other PCs on the network. Pair each one under "Paired PCs".',
+    modeClientHint: 'The window opens the laboratory server on the network. Pair this PC with it once, with a code from the server’s administrator.',
+    hostAddress: 'Laboratory server address',
+    pairingCode: 'Pairing code',
+    pairingCodeHint: 'A one-time code shown on the server under "Pair a new PC", valid ten minutes.',
+    pair: 'Pair this PC',
+    pairing: 'Pairing…',
+    paired: 'Paired with {url}',
+    pairFailed: {
+      'wrong-code': 'The code is wrong or has expired',
+      'no-code': 'The server has no valid pairing code — ask for a new one',
+      'host-not-proved': 'This address did not prove it is the laboratory server — nothing was saved',
+      'device-limit': 'The server already has as many PCs as it may',
+      'too-many-attempts': 'Too many attempts — wait a minute and try again',
+      'https-required': 'The address must start with https://',
+      cancelled: 'Nothing was changed',
+      unreachable: 'Could not reach the server: {why}',
+    },
+    pairedTitle: 'Paired PCs',
+    pairedHint: 'The lab’s PCs that open this server over the network. Pairing or removing one needs Windows administrator rights.',
+    newPairing: 'Pair a new PC',
+    codeShown: 'Enter this code on the new PC within ten minutes:',
+    fingerprint: 'Server fingerprint: {fp}',
+    deviceName: 'PC',
+    pairedAt: 'Paired',
+    remove: 'Remove',
+    noDevices: 'No PCs paired yet.',
+    adminFailed: { cancelled: 'Administrator rights were not given', 'no-server': 'No laboratory server on this PC', failed: 'Could not: {why}' },
     serverTitle: 'The laboratory server on this PC',
     serverHint: 'Runs as a Windows service, even with this app closed. Takes an encrypted backup every night.',
     lastBackup: 'Last backup',
@@ -243,10 +303,79 @@ function renderForm() {
 }
 
 function renderMode() {
-  const offline = $('#settings').profile.value === 'standalone';
-  $('#app-url-field').hidden = offline;
-  $('#mode-hint').textContent = offline ? words().modeOfflineHint : words().modeOnlineHint;
-  $('#server-panel').hidden = settings?.profile !== 'standalone';
+  const chosen = $('#settings').profile.value;
+  $('#app-url-field').hidden = chosen !== 'online';
+  $('#client-fields').hidden = chosen !== 'client';
+  const hints = { online: words().modeOnlineHint, standalone: words().modeOfflineHint, host: words().modeHostHint, client: words().modeClientHint };
+  $('#mode-hint').textContent = hints[chosen] ?? '';
+  $('#server-panel').hidden = !['standalone', 'host'].includes(settings?.profile);
+  $('#host-panel').hidden = settings?.profile !== 'host';
+  $('#client-paired').textContent = settings?.host?.paired ? fill(words().paired, { url: settings.host.url }) : '';
+  if (!$('#settings').hostUrl.value && settings?.host?.url) $('#settings').hostUrl.value = settings.host.url;
+}
+
+/** Pairs this PC with the laboratory server; the main process asks before anything changes. */
+async function pairThisPc() {
+  const form = $('#settings');
+  const message = $('#pair-message');
+  message.textContent = words().pairing;
+  const result = await window.desktop.pair(form.hostUrl.value, form.pairingCode.value);
+  form.pairingCode.value = '';
+  if (result.ok) {
+    settings = result.settings;
+    renderForm();
+    message.textContent = fill(words().paired, { url: settings.host.url });
+    return;
+  }
+  const text = words().pairFailed[result.reason] ?? words().pairFailed.unreachable;
+  message.textContent = fill(text, { why: result.message ?? result.reason });
+}
+
+/** On the LAN host: a one-time code for a new PC (Windows asks for administrator rights). */
+async function newPairing() {
+  const message = $('#host-message');
+  message.textContent = '';
+  const result = await window.desktop.hostAdmin('pair');
+  if (!result.ok) {
+    message.textContent = fill(words().adminFailed[result.reason] ?? words().adminFailed.failed, { why: result.message ?? result.reason });
+    return;
+  }
+  const code = $('#pairing-code');
+  code.hidden = false;
+  code.textContent = words().codeShown + ' ' + result.code;
+}
+
+async function removeDevice(id) {
+  const result = await window.desktop.hostAdmin('revoke', id);
+  $('#host-message').textContent = result.ok ? '' : fill(words().adminFailed[result.reason] ?? words().adminFailed.failed, { why: result.message ?? result.reason });
+  void pollServer();
+}
+
+/** The paired PCs, from the server's status: names and dates only. */
+function renderDevices(status) {
+  const gateway = status?.gateway;
+  $('#host-addresses').textContent = (gateway?.addresses ?? []).join('   ');
+  $('#host-fingerprint').textContent = gateway?.fingerprint ? fill(words().fingerprint, { fp: gateway.fingerprint }) : '';
+  const devices = gateway?.devices ?? [];
+  $('#devices').replaceChildren(
+    ...devices.map((device) => {
+      const row = document.createElement('tr');
+      const name = document.createElement('td');
+      name.textContent = device.name;
+      const at = document.createElement('td');
+      at.textContent = when(device.pairedAt);
+      const action = document.createElement('td');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'quiet';
+      button.textContent = words().remove;
+      button.addEventListener('click', () => void removeDevice(device.id));
+      action.append(button);
+      row.append(name, at, action);
+      return row;
+    }),
+  );
+  $('#no-devices').hidden = devices.length > 0;
 }
 
 let lastServer;
@@ -270,8 +399,10 @@ function renderServer(status) {
 }
 
 async function pollServer() {
-  if (settings?.profile !== 'standalone') return;
-  renderServer(await window.desktop.serverStatus());
+  if (!['standalone', 'host'].includes(settings?.profile)) return;
+  const status = await window.desktop.serverStatus();
+  renderServer(status);
+  if (settings?.profile === 'host') renderDevices(status);
 }
 
 /** Problems with the configuration in use, and a file that had to be recovered. */
@@ -444,6 +575,8 @@ async function start() {
   $('#open-lab').addEventListener('click', () => window.desktop.openLab());
   $('#open-logs').addEventListener('click', () => window.desktop.openLogs());
   $('#refresh-ports').addEventListener('click', () => void loadPorts());
+  $('#pair').addEventListener('click', () => void pairThisPc());
+  $('#new-pairing').addEventListener('click', () => void newPairing());
 
   window.desktop.onStatus(renderStatus);
   const status = await window.desktop.status();

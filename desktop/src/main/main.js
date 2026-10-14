@@ -4,7 +4,9 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, safeStorage, session, shell } = require('electron');
+const { randomUUID } = require('node:crypto');
+const { spawn } = require('node:child_process');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron');
 
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
@@ -15,6 +17,10 @@ const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = requir
 const { guardContents, hardenSession, isFromPage, webPreferences } = require('./security/harden');
 const { originOf } = require('./security/url-policy');
 const { dataUrl, unreachablePage } = require('./pages');
+// Shared with the laboratory server: the client's half of pairing, and the pin.
+const { pairWithHost } = require('../../server/pairing-client');
+const { spkiFingerprint } = require('../../server/cert');
+const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
 
 /**
@@ -87,19 +93,27 @@ function connectorServer() {
   const { deployment, connector: settings } = store.config;
   if (broken('connector.serverUrl')) return '';
   if (settings.serverUrl) return settings.serverUrl;
-  if (deployment.profile === 'standalone') return LOCAL_API;
+  if (deployment.profile === 'standalone' || deployment.profile === 'host') return LOCAL_API;
   if (deployment.profile === 'online' && !broken('deployment.cloudUrl')) return apiFromAppUrl(deployment.cloudUrl);
+  if (deployment.profile === 'client' && !deploymentBroken()) return `${deployment.host.url}/api`;
   return '';
 }
+
+/** Whether the deployment part of the configuration has any problem. */
+const deploymentBroken = () => store.problems().some((problem) => problem.path.startsWith('deployment.'));
 
 function startConnector() {
   connector?.stop();
   connector = null;
+  const client = store.config.deployment.profile === 'client';
   connector = new ConnectorService({
     serverUrl: connectorServer(),
     key: store.config.connector.key,
     dataDir: path.join(app.getPath('userData'), 'connector'),
     version: app.getVersion(),
+    // On a LAN client: through the gateway, with this PC's device credential,
+    // over Chromium's network stack so the server's pinned certificate holds.
+    ...(client ? { headers: { 'x-space-device': store.hostCredential() }, fetchImpl: /** @type {typeof fetch} */ ((url, init) => net.fetch(String(url), init)) } : {}),
   });
   connector.on('status', pushStatus);
   connector.on('log', pushStatus);
@@ -126,9 +140,10 @@ function pushStatus() {
  * never falls back to some other laboratory.
  */
 async function dashboardUrl() {
-  const { profile, cloudUrl } = store.config.deployment;
-  if (store.problems().some((problem) => problem.path.startsWith('deployment.'))) return null;
-  if (profile === 'standalone') {
+  const { profile, cloudUrl, host } = store.config.deployment;
+  if (deploymentBroken()) return null;
+  // A LAN host is the server too: its own window opens the bundled lab, on this PC.
+  if (profile === 'standalone' || profile === 'host') {
     if (!offline) {
       const candidates = app.isPackaged
         ? [path.join(process.resourcesPath, 'lab')]
@@ -141,20 +156,77 @@ async function dashboardUrl() {
     return offline.url;
   }
   if (profile === 'online') return cloudUrl;
+  // The laboratory server's gateway serves the lab; its certificate is pinned.
+  if (profile === 'client') return `${host.url}/`;
   return null;
 }
 
 /**
- * The one origin the lab window may show: the cloud address's, or the bundled
- * build's on this PC. Null when the configuration names none — then the window
- * may go nowhere at all.
+ * The one origin the lab window may show: the cloud address's, the bundled
+ * build's on this PC, or the paired laboratory server's. Null when the
+ * configuration names none — then the window may go nowhere at all.
  */
 function appOrigin() {
-  const { profile, cloudUrl } = store.config.deployment;
-  if (store.problems().some((problem) => problem.path.startsWith('deployment.'))) return null;
-  if (profile === 'standalone') return offline ? originOf(offline.url) : null;
+  const { profile, cloudUrl, host } = store.config.deployment;
+  if (deploymentBroken()) return null;
+  if (profile === 'standalone' || profile === 'host') return offline ? originOf(offline.url) : null;
   if (profile === 'online') return originOf(cloudUrl);
+  if (profile === 'client') return originOf(host.url);
   return null;
+}
+
+/** The paired server's host name, as Chromium names it to the certificate check. */
+const pinnedHostname = () => {
+  const { profile, host } = store.config.deployment;
+  if (profile !== 'client' || !host.url) return null;
+  try {
+    return new URL(host.url).hostname.replace(/^\[|\]$/g, '');
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Certificates: Chromium's own judgement everywhere, except the paired
+ * laboratory server's name, where only the key pinned at pairing is accepted —
+ * no certificate authority vouches for it, and a different key there means
+ * another machine, whatever its certificate says.
+ *
+ * @param {Electron.Session} target
+ */
+function pinLaboratoryServer(target) {
+  target.setCertificateVerifyProc((request, callback) => {
+    let fingerprint = null;
+    try {
+      fingerprint = spkiFingerprint(request.certificate.data);
+    } catch {
+      // unreadable: refused if it is the paired server's name
+    }
+    callback(pinDecision({ hostname: request.hostname, fingerprint, pinnedHostname: pinnedHostname(), pinnedFingerprint: store.config.deployment.host.fingerprint }));
+  });
+}
+
+/**
+ * The device credential, as a cookie only the paired server's origin gets —
+ * HttpOnly, so no page can read it. Removed when this PC stops being a client.
+ */
+async function syncDeviceCookie() {
+  const { profile, host } = store.config.deployment;
+  const cookies = session.defaultSession.cookies;
+  const credential = store.hostCredential();
+  if (profile === 'client' && host.url && credential) {
+    await cookies.set({
+      url: host.url,
+      name: 'space_device',
+      value: encodeURIComponent(credential),
+      secure: true,
+      httpOnly: true,
+      sameSite: 'strict',
+      expirationDate: Math.floor(Date.now() / 1000) + 10 * 365 * 24 * 3600,
+    });
+  } else if (host.url) {
+    await cookies.remove(host.url, 'space_device').catch(() => undefined);
+  }
 }
 
 /** Whether the laboratory server on this PC answers at all (a 503 still counts: it is running). */
@@ -192,7 +264,7 @@ async function openDashboard() {
   const window = /** @type {BrowserWindow} */ (mainWindow);
   if (failure) {
     await explain(failure, `http://127.0.0.1:${STANDALONE_PORT}/`)?.catch(() => undefined);
-  } else if (store.config.deployment.profile === 'standalone' && !(await localServerAnswers())) {
+  } else if (['standalone', 'host'].includes(String(store.config.deployment.profile)) && !(await localServerAnswers())) {
     // The page would load (it is served by this app) and then fail at every
     // request; say what is actually wrong instead.
     await explain('server-down', /** @type {string} */ (url))?.catch(() => undefined);
@@ -441,7 +513,8 @@ answer('settings:save', async (_event, input) => {
     startConnector();
   }
   if (deployment === 'changed') {
-    if (after.deployment.profile !== 'standalone') {
+    await syncDeviceCookie();
+    if (after.deployment.profile !== 'standalone' && after.deployment.profile !== 'host') {
       offline?.close();
       offline = null;
     }
@@ -522,11 +595,101 @@ answer('connector:ports', () => listSerialPorts());
  * are in it; null when no server is installed on this PC.
  */
 answer('server:status', () => {
-  const dir = process.env.SPACE_LAB_SERVER_DATA || path.join(process.env.ProgramData || 'C:\\ProgramData', 'SpaceLab', 'server');
   try {
-    return JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'));
+    return JSON.parse(fs.readFileSync(path.join(serverDataDir(), 'status.json'), 'utf8'));
   } catch {
     return null;
+  }
+});
+
+/** Where the laboratory server on this PC keeps its data (`SPACE_LAB_SERVER_DATA` in tests). */
+function serverDataDir() {
+  return process.env.SPACE_LAB_SERVER_DATA || path.join(process.env.ProgramData || 'C:\\ProgramData', 'SpaceLab', 'server');
+}
+
+/**
+ * Pairs this PC with a laboratory server on the LAN and makes it a client.
+ * Asks first — before the code is used — when this PC already shows a
+ * laboratory, since afterwards it shows that server's. See server/pairing.js.
+ */
+answer('host:pair', async (_event, input) => {
+  const url = normalizeUrl(input?.url);
+  const code = String(input?.code ?? '');
+  if (!/^https:\/\//.test(url)) return { ok: false, reason: 'https-required' };
+  const before = structuredClone(store.config.deployment);
+  const target = { ...before, profile: /** @type {const} */ ('client'), host: { ...before.host, url } };
+  if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
+
+  let paired;
+  try {
+    paired = await pairWithHost({ url, code });
+  } catch (error) {
+    return { ok: false, reason: /** @type {any} */ (error).reason ?? 'unreachable', message: /** @type {Error} */ (error).message };
+  }
+  try {
+    store.changeDeployment({ profile: 'client', host: paired });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  startConnector();
+  offline?.close();
+  offline = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const next = await dashboardUrl().catch(() => null);
+    if (next) await mainWindow.loadURL(next).catch(() => undefined);
+  }
+  return { ok: true, settings: publicSettings() };
+});
+
+/**
+ * Runs `file args` with administrator rights — Windows asks the person at the
+ * PC. Resolves with the exit code; 1223 is "the person said no". Tests set
+ * SPACE_LAB_ADMIN_NO_ELEVATION=1 and run it as themselves.
+ *
+ * @param {string} file
+ * @param {string[]} args
+ * @returns {Promise<number>}
+ */
+function runElevated(file, args) {
+  if (process.env.SPACE_LAB_ADMIN_NO_ELEVATION === '1') {
+    return new Promise((resolve) => spawn(file, args, { windowsHide: true }).on('exit', (code) => resolve(code ?? 1)));
+  }
+  const single = (text) => `'${String(text).replace(/'/g, "''")}'`;
+  const list = args.map((arg) => single(`"${arg}"`)).join(',');
+  const command = `try { $p = Start-Process -FilePath ${single(file)} -ArgumentList @(${list}) -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode } catch { exit 1223 }`;
+  return new Promise((resolve) =>
+    spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', command], { windowsHide: true }).on('exit', (code) => resolve(code ?? 1)),
+  );
+}
+
+/**
+ * The LAN host's administration from its own settings window: a pairing code
+ * for a new PC, or a PC removed. Needs administrator rights (server/admin.js).
+ */
+answer('host:admin', async (_event, input) => {
+  if (store.config.deployment.profile !== 'host') return { ok: false, reason: 'not-host' };
+  const action = input?.action === 'revoke' ? 'revoke' : 'pair';
+  const deviceId = String(input?.deviceId ?? '');
+  if (action === 'revoke' && !/^[0-9a-f]{24}$/.test(deviceId)) return { ok: false, reason: 'bad-device' };
+  const dataDir = serverDataDir();
+  let server;
+  try {
+    server = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+  } catch {
+    return { ok: false, reason: 'no-server' };
+  }
+  const out = path.join(app.getPath('temp'), `space-lab-admin-${randomUUID()}.json`);
+  const args = [path.join(server.programDir, 'admin.js'), action, `--data-dir=${dataDir}`, `--out=${out}`, ...(action === 'revoke' ? [`--device=${deviceId}`] : [])];
+  const code = await runElevated(server.node, args);
+  try {
+    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
+    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
   }
 });
 answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
@@ -541,6 +704,9 @@ app.whenReady().then(async () => {
   serveAppPages(RENDERER);
   // Permissions are granted to the laboratory's own origin only, as it is now.
   hardenSession(session.defaultSession, (origin) => origin !== null && origin === appOrigin());
+  // A LAN client: the paired server's key, and this PC's credential for it.
+  pinLaboratoryServer(session.defaultSession);
+  await syncDeviceCookie().catch(() => undefined);
   createMenu();
   createTray();
   startConnector();
@@ -625,6 +791,10 @@ async function selfTest() {
     } else {
       check('offline mode finds a lab build (run `npx ng build lab`)', false, 'none found');
     }
+
+    // A LAN client, paired through the settings window with a server running
+    // on this PC:  SPACE_LAB_SELFTEST_CLIENT=<https url>|<pairing code>|<serviceCode:user:password>
+    if (process.env.SPACE_LAB_SELFTEST_CLIENT) await checkClientProfile(js, check, process.env.SPACE_LAB_SELFTEST_CLIENT);
 
     // The bridge is loaded only into the settings window — but if it ever got
     // into another page, that page must still get no answers.
@@ -730,6 +900,19 @@ async function checkBoundary(url, check) {
  * @param {string} login
  */
 async function checkStandaloneLab(url, check, login) {
+  await checkLabWindow(url, check, login, 'the server on this PC');
+}
+
+/**
+ * The lab app at `url`, signed in through its real form, with no policy
+ * violation: shared by the standalone check and the LAN client check.
+ *
+ * @param {string} url
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ * @param {string} login `<serviceCode>:<username>:<password>`
+ * @param {string} where how the checks name the server
+ */
+async function checkLabWindow(url, check, login, where) {
   const [serviceCode, username, ...rest] = login.split(':');
   const password = rest.join(':');
   const lab = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: webPreferences({ packaged: PACKAGED }) });
@@ -751,7 +934,7 @@ async function checkStandaloneLab(url, check, login) {
 
   await lab.loadURL(url);
   const form = await waitFor("!!document.querySelector('sa-control[formcontrolname=serviceCode] input')");
-  check('the bundled lab boots under its policy and shows the sign-in form', form);
+  check(`the lab boots under its policy and shows the sign-in form (${where})`, form);
   check(
     'its stylesheet is applied (the inline handler allowed by hash ran)',
     await waitFor("[...document.querySelectorAll('link[rel=stylesheet]')].every((l) => l.media !== 'print')"),
@@ -769,15 +952,53 @@ async function checkStandaloneLab(url, check, login) {
     document.querySelector('form button[type=submit], form sa-btn button').click();
   })()`);
   const signedIn = await waitFor("!location.pathname.startsWith('/auth')");
-  check('a person signs in through the real form, against the server on this PC', signedIn, await inLab('location.pathname'));
+  check(`a person signs in through the real form, against ${where}`, signedIn, await inLab('location.pathname'));
 
   for (const route of ['patients', 'visits']) {
     await lab.loadURL(`${url}${route}`);
     const shown = await waitFor(`location.pathname === '/${route}' && document.querySelectorAll('app-data-table, table, [role=table]').length > 0`, 20_000);
-    check(`the ${route} page opens by address, signed in`, shown, await inLab('location.pathname'));
+    check(`the ${route} page opens by address, signed in (${where})`, shown, await inLab('location.pathname'));
   }
-  check('not one Content-Security-Policy violation along the way', violations.length === 0, violations);
+  check(`not one Content-Security-Policy violation along the way (${where})`, violations.length === 0, violations);
   lab.destroy();
+}
+
+/**
+ * A LAN client, end to end: paired through the settings window's own bridge,
+ * its credential kept as an HttpOnly cookie, the server reached through the
+ * pinned certificate (by the window and by the main process alike), signed in
+ * to the lab through the gateway — and a wrong pin refused.
+ *
+ * @param {(code: string) => Promise<any>} js runs in the settings window
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ * @param {string} spec `<https url>|<pairing code>|<serviceCode:user:password>`
+ */
+async function checkClientProfile(js, check, spec) {
+  const [url, code, login] = spec.split('|');
+  const paired = await js(`window.desktop.pair(${JSON.stringify(url)}, ${JSON.stringify(code)})`);
+  check('the settings window pairs this PC with the laboratory server', paired.ok === true && store.config.deployment.profile === 'client', paired);
+  if (!paired.ok) return;
+  check('the window learns it is paired, never the token', paired.settings.host.paired === true && !JSON.stringify(paired.settings).includes(store.config.deployment.host.token));
+
+  const [cookie] = await session.defaultSession.cookies.get({ url, name: 'space_device' });
+  check('the credential is an HttpOnly, Secure cookie for the server only', !!cookie && cookie.httpOnly && cookie.secure, cookie);
+
+  const health = await net.fetch(`${url}/api/health`, { headers: { 'x-space-device': store.hostCredential() } }).then((r) => r.status, (e) => e.message);
+  check('the main process reaches the server through the pinned certificate', health === 200, health);
+
+  // Another machine answering at the server's address, with a key of its own —
+  // what a spoofed address or a machine in the middle looks like.
+  const { createGatewayIdentity } = require('../../server/cert');
+  const impostorKeys = createGatewayIdentity({ dns: ['localhost'], ips: ['127.0.0.1'] });
+  const impostor = require('node:https').createServer({ key: impostorKeys.keyPem, cert: impostorKeys.certPem }, (_q, r) => r.end('impostor'));
+  await new Promise((resolve) => impostor.listen(0, new URL(url).hostname, () => resolve(undefined)));
+  const impostorUrl = `https://${new URL(url).hostname}:${/** @type {import('node:net').AddressInfo} */ (impostor.address()).port}/`;
+  const refused = await net.fetch(impostorUrl).then((r) => `answered ${r.status}`, () => 'refused');
+  impostor.close();
+  check('another machine at the server’s address, with another key, is refused', refused === 'refused', refused);
+
+  const lab = await dashboardUrl();
+  if (lab) await checkLabWindow(lab, check, login, 'the laboratory server on the network');
 }
 
 // Every window closed is not a reason to stop: the connector lives in the tray.

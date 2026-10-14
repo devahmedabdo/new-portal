@@ -40,9 +40,9 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D4 | Every JWT strategy admits only its own principal type. | Decided, built (Phase 1) |
 | D5 | Two installers: *Space Lab* (the shell, per user, no admin) and *Space Lab Server* (MongoDB and the API as Windows services, per machine). Client PCs never get MongoDB. | Proposed |
 | D6 | The server runs on the official Node LTS under a service wrapper (WinSW), not on Electron's Node: it must run with nobody logged in, and the shell's RunAsNode fuse is to be off. | Proposed |
-| D7 | A host gateway is the only LAN listener: TLS with a certificate generated at install, serving the build, `/api/` and `/socket.io/` like the cloud's nginx. The API and MongoDB listen on loopback (Phase 1 made that the offline default). | Proposed |
-| D8 | Clients load the screens from the host, so screens and API can never be different versions. | Proposed |
-| D9 | Pairing: the host shows a one-time code that commits to its certificate; the client checks it, pins it, and receives a device token the gateway requires. Manual address always. | Proposed |
+| D7 | A host gateway is the only LAN listener: TLS with a certificate generated on the host, serving the build, `/api/` and `/socket.io/` like the cloud's nginx. The API and MongoDB listen on loopback. | Decided, built (Phase 4) |
+| D8 | Clients load the screens from the host, so screens and API can never be different versions. | Decided, built (Phase 4) |
+| D9 | Pairing: a one-time code both sides prove over the certificate fingerprint they see; the client pins the key and gets a device token the gateway requires. Issuing codes needs administrator rights on the host. Manual address always. | Decided, built (Phase 4) |
 | D10 | Offline uses the cloud's tenant schema with exactly one tenant, so migration is a filtered copy that keeps every `_id`. | Proposed |
 | D11 | No Redis on an offline server: the API gets a single-process mode — an in-memory permission cache, socket.io without the Redis adapter, and a MongoDB-backed job queue that runs the worker's processors in-process. The cloud keeps Redis and BullMQ unchanged. | Decided 2026-10-14 |
 | D12 | MongoDB 8.0 on offline servers (7.0 ends 31 Aug 2027; 8.0 runs to Oct 2029), single-node replica set. How it is distributed waits on Q2. | Decided 2026-10-14 (version) |
@@ -186,7 +186,7 @@ Data lives in `%ProgramData%\SpaceLab\server` (`db`, `uploads`, `exports`, `back
 - The settings window shows the server's state, restarts, last backup and free disk
   (`status.json`).
 
-### Proved
+### Proved (Phase 3)
 
 | Check | Result |
 |---|---|
@@ -203,6 +203,52 @@ tests ran on the 5.0 installed here; production offline servers are to run 8.0, 
 
 The host gateway, which serves the lab to other PCs over TLS, is Phase 4: a standalone PC needs
 none, since its API never leaves 127.0.0.1.
+
+## LAN host and clients (Phase 4)
+
+A **host** is a standalone server set up with `setup.js --lan`: the same services, plus the
+**gateway** — the only part of the server on the network.
+
+| | |
+|---|---|
+| `server/gateway.js` | HTTPS on the host's port (8443 by default). Serves the lab build at `/`, proxies `/api/` (prefix stripped) and `/socket.io/` (WebSocket upgrades joined) to the API on 127.0.0.1 — the cloud's nginx layout, so the lab app runs unchanged (its API address keeps the port: Phase 2). Every request needs a paired device's credential except `/host/hello` and `/host/pairing/claim`; an unpaired PC gets a page saying so. The lab's CSP with `connect-src 'self'`. Pairing attempts limited to 10 a minute. |
+| `server/cert.js` | A self-signed ECDSA P-256 certificate, made on the host. Node cannot make certificates, so the DER is written here — and read back and verified by Node's own parser before use. Re-issued from the same key at every start (new addresses, same pin). |
+| `server/pairing.js` | One-time codes (12 Crockford characters = 60 bits, ten minutes, five tries) and paired devices (only the token's hash is kept). Both sides prove the code over the certificate fingerprint **they** see, so a machine in the middle fails and a fake host is never pinned. |
+| `server/pairing-client.js` | The client's half, used by the desktop app's main process. |
+| `server/admin.js` | `pair`, `devices`, `revoke` — needs administrator rights: the pairing store lives with the secrets. The desktop app on the host runs it elevated (Windows asks). |
+| `setup.js --lan` | Turns the gateway on and adds a Windows Firewall rule for its port, on **private** networks only, for the server's Node only. |
+
+Pairings are written to the laboratory's own audit log (`module: connected_devices`, `create` /
+`soft_delete`) — the API trusts `X-Forwarded-For` from loopback only (offline profile), so the
+audit trail records the client PC's address, not the gateway's. Refused attempts are in the
+server's log.
+
+**The desktop app as a client** (`profile: 'client'`): pairs from the settings window (asking first
+when it already shows a laboratory), pins the server's key — Chromium's certificate check accepts
+that key and refuses any other for the server's name (`security/pinning.js`), while every other site
+keeps Chromium's own verification — and keeps the device token encrypted with the Windows keychain.
+The token reaches the gateway as an HttpOnly, Secure cookie only that origin gets, and from the
+connector as a header over `net.fetch` (Chromium's network stack, so the pin holds there too).
+**A client never needs MongoDB, and never falls back:** a server it cannot reach is shown as
+unreachable.
+
+**The desktop app as the host** (`profile: 'host'`) opens the lab locally like standalone, and
+shows the paired PCs (from `status.json`: names and dates, never tokens) with "Pair a new PC" and
+"Remove".
+
+### Proved (Phase 4)
+
+| Check | Result |
+|---|---|
+| `desktop/test/gateway.test.js` (16): the certificate (parse, verify, SAN, TLS with full verification), the pin surviving re-issue, codes, proofs, tries, expiry, revocation, the device limit; the gateway end to end — unpaired refused, pairing, proxying, the WebSocket upgrade, a TLS-terminating relay in the middle refused, a fake host never pinned, rate limiting | 16/16 |
+| `desktop/test/server.test.js`, live LAN host: setup `--lan`, a code from `admin.js`, pairing, the real API and lab through the gateway, socket.io's handshake through it, the audit entry, a removed PC refused | passes (~64 s) |
+| Electron self-test, `SPACE_LAB_SELFTEST_CLIENT`: paired through the settings bridge, the cookie HttpOnly and Secure, `net.fetch` through the pin, the lab signed in through the gateway with no CSP violation | 34/34 |
+| `pinDecision`: the paired name with the pinned key accepted, with any other key refused, every other site left to Chromium | unit tests |
+
+**Not yet proved:** the elevated `admin.js` path from the host's settings window (UAC cannot be
+driven by a test; the same `admin.js` is tested un-elevated); the firewall rule (needs
+administrator rights — run by the installer, Phase 7); host discovery on the network (not built:
+the address is typed, which the requirements keep mandatory anyway).
 
 ## Open questions
 
@@ -227,7 +273,7 @@ none, since its API never leaves 127.0.0.1.
 | 1 | Configuration model and profiles; API profile and bind address; principal-type checks | Done 2026-10-14 |
 | 2 | Shell hardening (the table above); lab app keeps the port in its API address, logs out only when the server refuses a refresh, and no longer logs out on a 403 from a retried request | Done 2026-10-14 |
 | 3 | Offline runtime: single-process API mode (D11), the one-laboratory setup, `/health`, encrypted backups with verified restore, the server supervisor and its setup, the standalone profile with a fixed port and the lab app's CSP | Done 2026-10-14 (service registration and MongoDB distribution with Phase 7 / Q2) |
-| 4 | Host and clients: the host gateway (TLS, serving the lab and proxying `/api/` and `/socket.io/`), certificate, pairing, device tokens, firewall rule, connection indicators; the first-run wizard for all four setup flows | Next |
+| 4 | Host and clients: the host gateway, its certificate, pairing with pinned keys and device tokens, the firewall rule, the desktop app's host and client profiles | Done 2026-10-14 (first-run wizard and connection indicators moved to Phase 8, with the installer's flows) |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Needs Q3, Q4 |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | |
 | 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |

@@ -14,6 +14,10 @@ contextBridge.exposeInMainWorld('desktop', {
   test: (/** @type {string} */ serverUrl, /** @type {string} */ key) => ipcRenderer.invoke('connector:test', { serverUrl, key }),
   ports: () => ipcRenderer.invoke('connector:ports'),
   serverStatus: () => ipcRenderer.invoke('server:status'),
+  /** Pairs this PC with a laboratory server on the network (see server/pairing.js). */
+  pair: (/** @type {string} */ url, /** @type {string} */ code) => ipcRenderer.invoke('host:pair', { url, code }),
+  /** On the LAN host: a pairing code for a new PC, or a PC removed. Windows asks for administrator rights. */
+  hostAdmin: (/** @type {'pair' | 'revoke'} */ action, /** @type {string} */ deviceId = '') => ipcRenderer.invoke('host:admin', { action, deviceId }),
   openLogs: () => ipcRenderer.invoke('app:open-logs'),
   openLab: () => ipcRenderer.invoke('app:open-lab'),
   onStatus: (/** @type {(status: unknown) => void} */ listener) => {

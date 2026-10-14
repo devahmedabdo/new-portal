@@ -177,3 +177,116 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
   const log = fs.readFileSync(path.join(dataDir, 'logs', 'server.log'), 'utf8');
   assert.doesNotMatch(log, /initiated|administrator created/, 'the service never re-initialises what setup made');
 });
+
+// ── a LAN host: the gateway, a client paired with it, and the real API behind ──
+
+const LAB_ROOT = process.env.SPACE_TEST_LAB_ROOT;
+const lanLive = live && LAB_ROOT && fs.existsSync(path.join(LAB_ROOT ?? '', 'index.html'));
+
+test('a LAN host: pairing through admin.js, the lab and its API through the gateway, an audit entry, a removal', { skip: !lanLive && 'also set SPACE_TEST_LAB_ROOT (a lab build)', timeout: 600_000 }, async () => {
+  const https = require('node:https');
+  const tls = require('node:tls');
+  const { admin } = require('../server/admin');
+  const { pairWithHost } = require('../server/pairing-client');
+
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-host-'));
+  const GATEWAY = 8543;
+  const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
+  const setupOut = await new Promise((resolve) => {
+    const child = fork(path.join(__dirname, '..', 'server', 'setup.js'), [
+      `--data-dir=${dataDir}`, `--server-root=${SERVER_ROOT}`, `--mongod=${MONGOD}`, '--mongo-port=27317', '--api-port=5399',
+      '--tenant-id=6a3a23fb5248934a9c821efb', '--code=HostTest', '--name-ar=مضيف', '--name-en=Host test', '--username=owner', '--no-catalogue',
+      '--lan', `--lab-root=${LAB_ROOT}`, `--gateway-port=${GATEWAY}`, '--no-firewall',
+    ], { env, silent: true });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c));
+    child.stderr.on('data', (c) => (out += c));
+    child.on('exit', (code) => resolve({ code, out }));
+  });
+  assert.equal(setupOut.code, 0, setupOut.out);
+
+  const server = fork(path.join(__dirname, '..', 'server', 'main.js'), [`--data-dir=${dataDir}`], { silent: true });
+  let serverOut = '';
+  server.stdout.on('data', (c) => (serverOut += c));
+  server.stderr.on('data', (c) => (serverOut += c));
+  await new Promise((resolve, reject) => {
+    server.on('message', (m) => m?.started && resolve(undefined));
+    server.on('exit', (code) => reject(new Error(`exited ${code}: ${serverOut}`)));
+  });
+  try {
+    const base = `https://127.0.0.1:${GATEWAY}`;
+    const issued = await admin(['pair', `--data-dir=${dataDir}`, '--label=test']);
+    assert.match(issued.code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    const paired = await pairWithHost({ url: base, code: issued.code, deviceName: 'TEST-CLIENT' });
+    const credential = `${paired.deviceId}.${paired.token}`;
+    const certPem = fs.readFileSync(path.join(dataDir, 'gateway-cert.pem'), 'utf8');
+
+    const get = (pathname, headers = {}) =>
+      new Promise((resolve, reject) => {
+        https.get(`${base}${pathname}`, { ca: certPem, checkServerIdentity: () => undefined, headers }, (r) => {
+          let body = '';
+          r.on('data', (c) => (body += c));
+          r.on('end', () => resolve({ status: r.statusCode, headers: r.headers, body }));
+        }).on('error', reject);
+      });
+
+    const health = await until(async () => {
+      const h = await get('/api/health', { 'x-space-device': credential });
+      return h.status === 200 ? h : null;
+    });
+    assert.equal(JSON.parse(health.body).laboratory.code, 'hosttest', 'the real API, through the gateway');
+    assert.equal((await get('/api/health')).status, 401, 'not without the credential');
+
+    const page = await get('/patients', { Cookie: `space_device=${encodeURIComponent(credential)}`, Accept: 'text/html' });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /<app-root/);
+    assert.match(page.headers['content-security-policy'], /connect-src 'self';/);
+
+    // The socket.io handshake of the real API, upgraded through the gateway.
+    const upgraded = await new Promise((resolve, reject) => {
+      const socket = tls.connect({ host: '127.0.0.1', port: GATEWAY, ca: certPem, checkServerIdentity: () => undefined }, () => {
+        socket.write(['GET /socket.io/?EIO=4&transport=websocket HTTP/1.1', 'Host: 127.0.0.1', 'Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==', `Cookie: space_device=${encodeURIComponent(credential)}`, '', ''].join('\r\n'));
+      });
+      let text = '';
+      socket.on('data', (d) => {
+        text += d.toString('latin1');
+        if (text.includes('"sid"')) {
+          socket.destroy();
+          resolve(text);
+        }
+      });
+      socket.on('error', reject);
+      setTimeout(() => {
+        socket.destroy();
+        resolve(text);
+      }, 10_000);
+    });
+    assert.match(upgraded, /101 Switching Protocols/);
+    assert.match(upgraded, /"sid"/, 'socket.io opened the session over the joined connection');
+
+    const status = await until(() => {
+      const s = readStatus(dataDir);
+      return s?.gateway?.devices?.length ? s : null;
+    }, 30_000);
+    assert.equal(status.gateway.devices[0].name, 'TEST-CLIENT');
+    assert.ok(!JSON.stringify(status).includes(paired.token), 'the status never holds a token');
+
+    // The laboratory's own audit log records the pairing.
+    const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+    const secrets = JSON.parse(fs.readFileSync(path.join(dataDir, 'secrets', 'secrets.json'), 'utf8'));
+    const { MongoClient } = require(path.join(SERVER_ROOT, 'node_modules', 'mongodb'));
+    const client = await MongoClient.connect(`mongodb://root:${encodeURIComponent(secrets.mongoRootPassword)}@127.0.0.1:27317/${config.database}?replicaSet=spacelab&authSource=admin`);
+    const entry = await until(() => client.db().collection('audit_logs').findOne({ module: 'connected_devices', action: 'create' }), 15_000);
+    await client.close();
+    assert.equal(entry.newData.deviceName, 'TEST-CLIENT');
+
+    const removed = await admin(['revoke', `--data-dir=${dataDir}`, `--device=${paired.deviceId}`]);
+    assert.equal(removed.revoked, paired.deviceId);
+    assert.equal((await get('/api/health', { 'x-space-device': credential })).status, 401, 'a removed PC is refused');
+  } finally {
+    await new Promise((resolve) => {
+      server.once('exit', resolve);
+      server.send('shutdown');
+    });
+  }
+});

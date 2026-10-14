@@ -20,6 +20,8 @@ const path = require('node:path');
  *   api: { port: number, bindHost: string, corsOrigins: string[] },
  *   database: string,
  *   backup: { enabled: boolean, time: string, keep: number },
+ *   gateway: { enabled: boolean, port: number, bindHost: string, labRoot: string, maxDevices: number | null },
+ *   programDir?: string,
  * }} ServerConfig
  */
 
@@ -33,6 +35,9 @@ const DEFAULTS = {
   api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: ['http://127.0.0.1:4310'] },
   database: 'spacelab',
   backup: { enabled: true, time: '02:30', keep: 14 },
+  // Off until the PC is set up as a LAN host (setup --lan): a standalone PC
+  // has nothing listening on the network at all.
+  gateway: { enabled: false, port: 8443, bindHost: '0.0.0.0', labRoot: '', maxDevices: null },
 };
 
 /** Where everything lives under the data folder. Data never sits beside the program: an update replaces the program only. */
@@ -52,6 +57,10 @@ function paths(dataDir) {
     backupKeys: path.join(dataDir, 'secrets', 'backup-keys.json'),
     state: path.join(dataDir, 'state.json'),
     status: path.join(dataDir, 'status.json'),
+    gatewayKey: path.join(dataDir, 'secrets', 'gateway-key.pem'),
+    // The certificate is public — it is what clients pin.
+    gatewayCert: path.join(dataDir, 'gateway-cert.pem'),
+    pairing: path.join(dataDir, 'secrets', 'pairing'),
   };
 }
 
@@ -89,6 +98,12 @@ function validateServerConfig(config, io = {}) {
   }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(config.backup.time)) problems.push('backup.time must be HH:MM, 24-hour');
   if (!Number.isInteger(config.backup.keep) || config.backup.keep < 1) problems.push('backup.keep must be at least 1');
+  if (config.gateway.enabled) {
+    if (!port(config.gateway.port)) problems.push('gateway.port is not a port');
+    if ([config.api.port, config.mongod.port].includes(config.gateway.port)) problems.push('gateway.port is already the API’s or MongoDB’s');
+    if (!config.gateway.labRoot || !exists(path.join(config.gateway.labRoot, 'index.html'))) problems.push(`gateway.labRoot does not hold the lab app's build (${config.gateway.labRoot})`);
+    if (config.gateway.maxDevices !== null && !(Number.isInteger(config.gateway.maxDevices) && config.gateway.maxDevices >= 0)) problems.push('gateway.maxDevices must be a whole number or null');
+  }
   return problems;
 }
 
@@ -104,6 +119,7 @@ function loadServerConfig(dataDir) {
     mongod: { ...DEFAULTS.mongod, ...stored.mongod },
     api: { ...DEFAULTS.api, ...stored.api },
     backup: { ...DEFAULTS.backup, ...stored.backup },
+    gateway: { ...DEFAULTS.gateway, ...stored.gateway },
   };
 }
 

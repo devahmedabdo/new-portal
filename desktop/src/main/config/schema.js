@@ -32,7 +32,11 @@ const SCHEMA_VERSION = 2;
  *   host        this PC serves the laboratory to other PCs on the LAN
  *   client      this PC uses another PC's server over the LAN
  *
- * @typedef {{ profile: Profile | null, cloudUrl: string }} Deployment
+ * @typedef {{ url: string, fingerprint: string, deviceId: string, token: string }} HostPairing
+ *   The laboratory server a CLIENT uses: its address, the SPKI fingerprint
+ *   pinned at pairing, and this PC's device id and token. The token is a
+ *   secret: stored encrypted, never shown to a window.
+ * @typedef {{ profile: Profile | null, cloudUrl: string, host: HostPairing }} Deployment
  * @typedef {{ serverUrl: string, key: string }} ConnectorSettings
  * @typedef {{ language: 'ar' | 'en', openAtLogin: boolean, startHidden: boolean }} Preferences
  * @typedef {{ schemaVersion: number, deployment: Deployment, connector: ConnectorSettings, preferences: Preferences }} Config
@@ -47,13 +51,13 @@ const PROFILES = ['online', 'standalone', 'host', 'client'];
  * by a later version is refused by name instead of being misread as something
  * this version does understand.
  */
-const AVAILABLE_PROFILES = new Set(['online', 'standalone']);
+const AVAILABLE_PROFILES = new Set(['online', 'standalone', 'host', 'client']);
 
 /** @returns {Config} */
 function defaults() {
   return {
     schemaVersion: SCHEMA_VERSION,
-    deployment: { profile: null, cloudUrl: '' },
+    deployment: { profile: null, cloudUrl: '', host: { url: '', fingerprint: '', deviceId: '', token: '' } },
     connector: { serverUrl: '', key: '' },
     preferences: { language: 'ar', openAtLogin: false, startHidden: false },
   };
@@ -96,9 +100,10 @@ function migrate(stored) {
  *
  * @param {{ deployment?: any, connector?: any, preferences?: any }} stored
  * @param {string} key
+ * @param {string} [hostToken] the device token, revealed by the store
  * @returns {Config}
  */
-function fromStored(stored, key) {
+function fromStored(stored, key, hostToken = '') {
   const base = defaults();
   const deployment = stored.deployment ?? {};
   const connector = stored.connector ?? {};
@@ -108,6 +113,12 @@ function fromStored(stored, key) {
     deployment: {
       profile: deployment.profile ?? base.deployment.profile,
       cloudUrl: deployment.cloudUrl ?? base.deployment.cloudUrl,
+      host: {
+        url: deployment.host?.url ?? '',
+        fingerprint: deployment.host?.fingerprint ?? '',
+        deviceId: deployment.host?.deviceId ?? '',
+        token: hostToken,
+      },
     },
     connector: { serverUrl: connector.serverUrl ?? base.connector.serverUrl, key },
     preferences: {
@@ -146,6 +157,16 @@ function validate(config, { packaged }) {
     // Kept for when the person switches back, but it must still be an address.
     const problem = urlProblem(cloudUrl, { packaged, requireHttps: false });
     if (problem) add('deployment.cloudUrl', problem);
+  }
+
+  if (profile === 'client') {
+    // A laboratory server on the LAN: HTTPS always, its certificate pinned.
+    const { url, fingerprint, deviceId, token } = config.deployment.host;
+    const problem = url ? urlProblem(url, { packaged: true, requireHttps: true }) : 'required';
+    if (problem) add('deployment.host.url', problem);
+    else if (new URL(url).protocol !== 'https:') add('deployment.host.url', 'https-required');
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(fingerprint)) add('deployment.host.fingerprint', 'not-paired');
+    if (!/^[0-9a-f]{24}$/.test(deviceId) || !token) add('deployment.host.deviceId', 'not-paired');
   }
 
   const { serverUrl, key } = config.connector;
@@ -238,7 +259,12 @@ const LOCAL_API = 'http://127.0.0.1:5000';
  */
 function redact(config) {
   const { key, ...connector } = config.connector;
-  return { ...config, connector: { ...connector, hasKey: !!key, keyHint: key ? key.slice(-4) : '' } };
+  const { token, ...host } = config.deployment.host;
+  return {
+    ...config,
+    deployment: { ...config.deployment, host: { ...host, paired: !!token } },
+    connector: { ...connector, hasKey: !!key, keyHint: key ? key.slice(-4) : '' },
+  };
 }
 
 class ConfigError extends Error {

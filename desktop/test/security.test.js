@@ -78,3 +78,26 @@ test('a redirect off the lab says so and offers no link to follow it', () => {
   assert.match(html, /redirects to another site/);
   assert.ok(!html.includes('<a '));
 });
+
+// ── a LAN client's certificate decision ─────────────────────────────────────
+
+const { pinDecision } = require('../src/main/security/pinning');
+const PIN = { pinnedHostname: '192.168.1.20', pinnedFingerprint: 'lG8KypelFNNy3azLIMSunkto1fFEKgfdhM6zT3u+RgM=' };
+
+test('the paired server, with the pinned key: accepted', () => {
+  assert.equal(pinDecision({ ...PIN, hostname: '192.168.1.20', fingerprint: PIN.pinnedFingerprint }), 0);
+});
+
+test('the paired server’s name with any other key is refused — even a certificate an authority would vouch for', () => {
+  assert.equal(pinDecision({ ...PIN, hostname: '192.168.1.20', fingerprint: 'X'.repeat(43) + '=' }), -2);
+  assert.equal(pinDecision({ ...PIN, hostname: '192.168.1.20', fingerprint: null }), -2, 'an unreadable certificate too');
+});
+
+test('every other site keeps Chromium’s own verification; with no pairing nothing is pinned', () => {
+  assert.equal(pinDecision({ ...PIN, hostname: 'lab.spacea.dev', fingerprint: 'anything' }), -3);
+  assert.equal(pinDecision({ pinnedHostname: null, pinnedFingerprint: '', hostname: '192.168.1.20', fingerprint: 'x' }), -3);
+});
+
+test('IPv6 and letter case are the same name', () => {
+  assert.equal(pinDecision({ pinnedHostname: '[FE80::1]', pinnedFingerprint: 'F', hostname: 'fe80::1', fingerprint: 'F' }), 0);
+});

@@ -31,6 +31,10 @@ of the workspace), its own tests (`npm test` in `desktop/`, plain `node --test`)
 simulator (`tools/simulate.js`). The connector only PARSES: barcode → visit, code → parameter and
 unit conversion happen on the server, so a mapping fix needs no reinstall. Read `desktop/README.md`
 and the lab backend's `apps/lab/src/modules/instruments/FRONTEND.md` before touching either side.
+The desktop editions — online, standalone, LAN host and client — with their decisions, open
+questions and phase plan are in `desktop/docs/ARCHITECTURE.md`; read it before changing the
+shell's configuration, its security boundary (the lab window has NO preload and may show only its
+laboratory's origin), or anything the offline server will run.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.

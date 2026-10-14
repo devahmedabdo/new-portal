@@ -13,8 +13,15 @@ const path = require('node:path');
  * the id it was given when it arrived, and the server answers a re-sent id
  * from its first answer — so sending twice never enters anything twice.
  *
- * Written whole on every change, to a temporary file then renamed over the
- * old one, so a power cut mid-write leaves the previous queue, not half of it.
+ * Written whole on every change, to a temporary file that is flushed to the
+ * disk and then renamed over the old one, so a power cut mid-write leaves the
+ * previous queue, not half of it. Without the flush, Windows may rename a file
+ * whose contents are still in its cache, and a power cut then leaves an empty
+ * one.
+ *
+ * A queue file that cannot be read is copied aside before anything is
+ * written, never overwritten: the results in it were already acknowledged to
+ * the analyser, and that copy is the only one left.
  */
 
 const MAX_MESSAGES = 50_000;
@@ -39,10 +46,28 @@ class MessageQueue {
       const items = JSON.parse(text);
       this.items = Array.isArray(items) ? items : [];
     } catch (error) {
-      if (/** @type {any} */ (error).code !== 'ENOENT') this.log(`queue: could not be read (${/** @type {Error} */ (error).message}); starting empty`);
+      if (/** @type {any} */ (error).code !== 'ENOENT') {
+        const kept = this.setAside();
+        this.log(
+          `queue: could not be read (${/** @type {Error} */ (error).message}); starting empty` +
+            (kept ? ` — the unreadable file is kept as ${path.basename(kept)}` : ' — and it could not be copied aside'),
+        );
+      }
       this.items = [];
     }
     return this;
+  }
+
+  /** Copies the queue file aside before it is replaced. Returns the copy's path, or '' if none could be made. */
+  setAside() {
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const copy = path.join(path.dirname(this.file), `queue.unreadable-${stamp}.json`);
+      fs.copyFileSync(this.file, copy);
+      return copy;
+    } catch {
+      return '';
+    }
   }
 
   get size() {
@@ -76,7 +101,13 @@ class MessageQueue {
   save() {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const temporary = `${this.file}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify(this.items));
+    const fd = fs.openSync(temporary, 'w');
+    try {
+      fs.writeSync(fd, JSON.stringify(this.items));
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(temporary, this.file);
   }
 }

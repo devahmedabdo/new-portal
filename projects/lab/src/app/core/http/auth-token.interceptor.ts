@@ -6,7 +6,8 @@ import {
   HttpRequest,
 } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { BehaviorSubject, Observable, catchError, filter, switchMap, take, throwError } from 'rxjs';
+import { ApiError } from '@space/core-http';
+import { Observable, Subject, catchError, switchMap, take, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
 /**
@@ -15,19 +16,43 @@ import { AuthService } from '../auth/auth.service';
  *
  *   1. send `Authorization: Bearer <access_token>`
  *   2. on 401, call `POST /auth/refresh` ONCE, replace BOTH tokens, retry
- *   3. if the refresh also fails, clear the session and go to login
+ *   3. if the server REFUSES the refresh, clear the session and go to login
  *
  * Refresh tokens rotate, so two concurrent 401s must not both refresh — the
  * second would send an already-consumed token and get a 403. The first 401
- * takes the gate; everyone else waits on `refreshed$` and retries with the
- * new token.
+ * takes the gate; everyone else waits for its outcome and retries with the
+ * new token, or fails with the same error.
+ *
+ * ## Only a refusal ends the session
+ *
+ * A refresh the server never answered — the connection dropped, the
+ * laboratory's own server restarting, a 502 from the proxy — says nothing
+ * about the session, and logging out over it threw everybody back to the login
+ * screen whenever the network blinked. The request fails, the session stays,
+ * and the next request tries again. See `refreshEndsSession()`.
  */
 
 /** Endpoints that must never trigger a refresh (they ARE the auth flow). */
 const AUTH_PATHS = ['auth/login', 'auth/refresh', 'auth/logout'];
 
+/**
+ * Whether a failed `POST /auth/refresh` means the session is over: the server
+ * answered and refused the token (expired, revoked, already rotated — 403;
+ * not a refresh token — 400). Anything else is the server not answering.
+ *
+ * The refresh goes through the whole interceptor chain, so by the time it
+ * fails here `errorInterceptor` has already turned the HttpErrorResponse into
+ * an `ApiError` — both carry the status, and both are read.
+ */
+export function refreshEndsSession(error: unknown): boolean {
+  const status = error instanceof HttpErrorResponse || error instanceof ApiError ? error.status : undefined;
+  return status === 400 || status === 401 || status === 403;
+}
+
+type RefreshOutcome = { token: string } | { error: unknown };
+
 let refreshing = false;
-const refreshed$ = new BehaviorSubject<string | null>(null);
+const outcome$ = new Subject<RefreshOutcome>();
 
 export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
@@ -57,28 +82,31 @@ function retryAfterRefresh(
   auth: AuthService,
 ): Observable<HttpEvent<unknown>> {
   if (refreshing) {
-    // A refresh is already in flight — wait for the new token, then retry.
-    return refreshed$.pipe(
-      filter((token): token is string => token !== null),
+    // A refresh is already in flight — wait for it, then retry or fail with it.
+    return outcome$.pipe(
       take(1),
-      switchMap((token) => next(withToken(req, token))),
+      switchMap((outcome) =>
+        'token' in outcome ? next(withToken(req, outcome.token)) : throwError(() => outcome.error),
+      ),
     );
   }
 
   refreshing = true;
-  refreshed$.next(null);
 
   return auth.refresh().pipe(
-    switchMap((response) => {
-      refreshing = false;
-      refreshed$.next(response.access_token);
-      return next(withToken(req, response.access_token));
-    }),
+    // Only the refresh itself is caught here. The retried request's own error
+    // (a 403 for a missing permission, a 500) is that request's, and must not
+    // end the session.
     catchError((error: unknown) => {
       refreshing = false;
-      // Refresh failed (expired, revoked, or reused) — the session is over.
-      auth.forceLogout();
+      outcome$.next({ error });
+      if (refreshEndsSession(error)) auth.forceLogout();
       return throwError(() => error);
+    }),
+    switchMap((response) => {
+      refreshing = false;
+      outcome$.next({ token: response.access_token });
+      return next(withToken(req, response.access_token));
     }),
   );
 }

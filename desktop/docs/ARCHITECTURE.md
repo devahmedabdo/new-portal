@@ -44,9 +44,12 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D8 | Clients load the screens from the host, so screens and API can never be different versions. | Proposed |
 | D9 | Pairing: the host shows a one-time code that commits to its certificate; the client checks it, pins it, and receives a device token the gateway requires. Manual address always. | Proposed |
 | D10 | Offline uses the cloud's tenant schema with exactly one tenant, so migration is a filtered copy that keeps every `_id`. | Proposed |
-| D11 | Redis on an offline server — see open question Q1. | Open |
-| D12 | MongoDB version and distribution — see Q2. | Open |
-| D13 | Licence signing key custody and tenant-id reservation — see Q3, Q4. | Open |
+| D11 | No Redis on an offline server: the API gets a single-process mode — an in-memory permission cache, socket.io without the Redis adapter, and a MongoDB-backed job queue that runs the worker's processors in-process. The cloud keeps Redis and BullMQ unchanged. | Decided 2026-10-14 |
+| D12 | MongoDB 8.0 on offline servers (7.0 ends 31 Aug 2027; 8.0 runs to Oct 2029), single-node replica set. How it is distributed waits on Q2. | Decided 2026-10-14 (version) |
+| D13 | A laboratory's tenant `_id` and code are reserved in the cloud registry when its licence is issued, so migration keeps every id and a code can never clash. | Decided 2026-10-14 |
+| D14 | WhatsApp sending is off by default on an offline server; print and save-as-PDF are the local alternative. | Decided 2026-10-14 |
+| D15 | The shell's own pages are served from `space-lab://app/`, not `file://`; the `file://` privileges fuse is off. | Decided, built (Phase 2) |
+| D16 | The lab window keeps no preload at all. Connection indicators come with host/client (Phase 4), through a read-only status bridge if the page needs one. | Decided |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -96,22 +99,40 @@ Each layer rules them out on its own:
 listens on `127.0.0.1` unless `BIND_HOST` says otherwise; `cloud` keeps listening on every
 interface. The lab API also closes cleanly on a stop signal (`enableShutdownHooks`).
 
+## The shell's security boundary (Phase 2)
+
+| Rule | Where | Proved by |
+|---|---|---|
+| The lab window shows its laboratory's origin only, compared exactly — never as a text prefix | `security/url-policy.js`, `guardContents()` | unit tests; self-test (navigation, look-alike origin) |
+| Links elsewhere go to the system; only `https`, `http`, `mailto`, `tel` are handed over | `mayOpenExternally()` | unit tests; self-test (`file:`, `ms-settings:`) |
+| Windows the page opens: its own pages, blobs and blank pages only, under the same rules | `setWindowOpenHandler`, `did-create-window` | self-test (child window) |
+| A redirect off the origin is stopped and explained | `will-redirect` → `unreachablePage({ reason: 'redirected' })` | unit test |
+| Permissions: clipboard-write and full screen, for the laboratory's origin; no devices | `hardenSession()` | self-test (location, notifications, camera) |
+| Only the settings page's main frame gets IPC answers | `isFromPage()` via `answer()` | self-test (preload in another page) |
+| Pages the main process writes carry no script (CSP `default-src 'none'`) | `pages.js` | unit tests |
+| No DevTools in the installed app | `webPreferences({ packaged })`, menu | packaged self-test |
+| Fuses: no RunAsNode, NODE_OPTIONS or `--inspect`; asar-only, integrity-checked; no `file://` extras | `build.electronFuses` | `npm run fuses`; packaged run with `ELECTRON_RUN_AS_NODE=1` |
+| An unreadable connector queue is copied aside, never overwritten; writes are flushed | `connector/queue.js` | unit tests |
+
+**Not yet:** a Content-Security-Policy on the lab app itself. It belongs where the app is served
+(the host gateway, Phase 3; the cloud's nginx), and has to be proved against print, PDF, Excel
+export and the report designer — the built `index.html` carries an inline `onload` (critical-CSS
+inlining) and the print service injects `<style>`, so a policy written blind would break them.
+
 ## Open questions
 
-- **Q1 — Redis on an offline server.** The lab API needs Redis on nearly every request (the RBAC
-  cache write), and BullMQ is in every module. No Redis has a supported native Windows build.
-  Recommended: a single-process mode with an in-memory cache, socket.io without the Redis adapter,
-  and a MongoDB-backed job queue running the worker's processors in-process. Alternatives: Memurai
-  (commercial), Garnet (BullMQ compatibility unverified).
-- **Q2 — MongoDB.** 8.0 recommended (7.0 ends 31 Aug 2027). Which version runs on the production
-  server? Community Server is SSPL; bundling it in a commercial installer needs legal review.
+- **Q1 — Redis.** Decided: D11.
+- **Q2 — MongoDB distribution.** Community Server is SSPL; whether bundling its binaries in a
+  commercial installer is acceptable needs your legal review (or MongoDB's OEM programme). The
+  fallback is an installer that requires MongoDB to be installed first. Also: which version runs on
+  the production server today?
 - **Q3 — Licence private key.** In the admin API as a mounted secret (online activation possible)
-  or only in an offline signing tool (file activation only).
-- **Q4 — Tenant id.** Reserve the lab's `_id` and code in the cloud registry when its licence is
-  issued (recommended), or remap ids at migration.
-- **Q5 — Audit retention.** `audit_logs` expire after 90 days (TTL index).
-- **Q6 — WhatsApp offline.** Off, or available when the server has internet.
-- **Q7 — Code signing.** Which certificate signs the installers.
+  or only in an offline signing tool (file activation only). Needed by Phase 5.
+- **Q4 — Tenant id.** Decided: D13.
+- **Q5 — Audit retention.** `audit_logs` expire after 90 days (TTL index). Keep, or retain longer
+  offline (and therefore in the cloud after a migration)?
+- **Q6 — WhatsApp offline.** Decided: D14.
+- **Q7 — Code signing.** Which certificate signs the installers. Needed by Phase 7.
 
 ## Phases
 
@@ -119,9 +140,9 @@ interface. The lab API also closes cleanly on a stop signal (`enableShutdownHook
 |---|---|---|
 | 0 | Repository audit and plan | Done 2026-10-14 |
 | 1 | Configuration model and profiles; API profile and bind address; principal-type checks | Done 2026-10-14 |
-| 2 | Shell hardening: exact-origin navigation and window rules, external-link scheme allowlist, permission handlers, IPC sender checks, DevTools off and fuses on when packaged, first-run wizard; lab app keeps the port in its API address and stops logging out on network errors | Next |
-| 3 | Offline runtime: single-process API mode (Q1), first-run tenant, `/health`, server supervisor, backup and verified restore, services | Needs Q1, Q2 |
-| 4 | Host and clients: gateway on the LAN, certificate, pairing, device tokens, firewall rule | |
+| 2 | Shell hardening (the table above); lab app keeps the port in its API address, logs out only when the server refuses a refresh, and no longer logs out on a 403 from a retried request | Done 2026-10-14 |
+| 3 | Offline runtime: single-process API mode (D11), first-run tenant, `/health`, server supervisor, host gateway with the lab app's CSP, backup and verified restore, services | Next; distribution needs Q2 |
+| 4 | Host and clients: gateway on the LAN, certificate, pairing, device tokens, firewall rule, connection indicators; the first-run wizard for all four setup flows (moved here from Phase 2: two of the four flows do not exist before this phase) | |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Needs Q3, Q4 |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | |
 | 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |

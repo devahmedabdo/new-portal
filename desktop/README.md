@@ -143,3 +143,34 @@ npm run dist
 
 `npm run dist` copies `dist/lab/browser` into `app-bundle/lab` (without source
 maps), then builds an NSIS installer into `release/`.
+
+Before shipping a build, check it as it will run:
+
+```cmd
+npm run dist:dir                                       REM the same app, unpacked, in release\win-unpacked
+npm run fuses                                          REM reads the fuses back out of the .exe
+"release\win-unpacked\Space Lab.exe" --self-test      REM the self-test, inside the installed form
+```
+
+**The fuses** (`build.electronFuses`) are flipped inside the binary while packaging: no
+`ELECTRON_RUN_AS_NODE`, no `NODE_OPTIONS`, no `--inspect`, code only from an integrity-checked
+`app.asar`, no extra `file://` privileges, encrypted cookies. A virus scanner holding the fresh
+`.exe` can make that step fail with `EBUSY` while the build carries on and produces an unfused
+binary — `npm run fuses` is how you find out. Build again if it reports FAIL.
+
+`npmRebuild` is off: serialport ships an N-API prebuilt that Electron loads as it is, and
+rebuilding it would need Python and a C++ toolchain on the build machine for nothing.
+
+## The security boundary
+
+- **The lab window has no preload** — no bridge to this process at all — and may only show its
+  laboratory's origin, compared exactly (`src/main/security/url-policy.js`). A link elsewhere
+  goes to the browser; only `https`, `http`, `mailto` and `tel` are ever handed to Windows, so
+  `file:`, `smb:` and `ms-…:` addresses go nowhere. A window it opens is held to the same rules.
+- **Permissions:** clipboard-write and full screen, for the laboratory's origin only. No camera,
+  microphone, location, notifications, or USB/serial/HID — analysers are the connector's, in
+  this process, never a page's.
+- **The settings page** is served from `space-lab://app/`, not `file://`, and is the only page
+  whose messages the main process answers (`isFromPage`); its bridge is a fixed list of calls.
+- **The installed app has no DevTools.** A developer's copy (`npm start`) does.
+- `npx electron . --self-test` tries all of this from inside real windows.

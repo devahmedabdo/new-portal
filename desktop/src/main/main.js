@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, safeStorage, session, shell } = require('electron');
 
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
@@ -12,6 +12,10 @@ const { listSerialPorts } = require('../connector/link');
 const { serveBuild } = require('./offline-server');
 const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
+const { guardContents, hardenSession, isFromPage, webPreferences } = require('./security/harden');
+const { originOf } = require('./security/url-policy');
+const { dataUrl, unreachablePage } = require('./pages');
+const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
 
 /**
  * The laboratory's desktop app.
@@ -27,7 +31,11 @@ const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = requir
  */
 
 const ICON = path.join(__dirname, 'icon.png');
-const SETTINGS_PAGE = path.join(__dirname, '..', 'renderer', 'settings.html');
+// The settings page is served from the app's own scheme, not file:// — see app-protocol.js.
+const RENDERER = path.join(__dirname, '..', 'renderer');
+const SETTINGS_URL = appPageUrl('settings.html');
+registerAppScheme();
+const SETTINGS_PRELOAD = path.join(__dirname, '..', 'preload', 'settings-preload.js');
 
 /** `electron . --self-test`: checks the shell with hidden windows and throwaway settings, then exits. */
 const SELF_TEST = process.argv.includes('--self-test');
@@ -51,6 +59,15 @@ let tray = null;
 let offline = null;
 let quitting = false;
 let toldAboutTray = false;
+
+const PACKAGED = app.isPackaged;
+
+/**
+ * Hands an address to the system's program for it. Only ever called with an
+ * address `mayOpenExternally` allowed. Replaced in the self-test, which must
+ * not open a browser.
+ */
+let openExternal = (/** @type {string} */ url) => shell.openExternal(url);
 
 const t = (/** @type {string} */ ar, /** @type {string} */ en) => (store.config.preferences.language === 'en' ? en : ar);
 
@@ -126,6 +143,19 @@ async function dashboardUrl() {
   return null;
 }
 
+/**
+ * The one origin the lab window may show: the cloud address's, or the bundled
+ * build's on this PC. Null when the configuration names none — then the window
+ * may go nowhere at all.
+ */
+function appOrigin() {
+  const { profile, cloudUrl } = store.config.deployment;
+  if (store.problems().some((problem) => problem.path.startsWith('deployment.'))) return null;
+  if (profile === 'standalone') return offline ? originOf(offline.url) : null;
+  if (profile === 'online') return originOf(cloudUrl);
+  return null;
+}
+
 async function openDashboard() {
   const url = await dashboardUrl().catch(() => null);
   if (!url) {
@@ -143,17 +173,19 @@ async function openDashboard() {
       title: 'Space Lab',
       show: false,
       autoHideMenuBar: true,
-      webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
+      // No preload: the lab's page gets no bridge to this process at all.
+      webPreferences: webPreferences({ packaged: PACKAGED }),
     });
-    mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
-      // The lab's own pages (a printed report, a file) open in the app; the
-      // rest of the web in the browser. The origin is read now, not at
-      // creation: switching online/offline reloads this same window.
-      const current = mainWindow?.webContents.getURL() ?? '';
-      const origin = current.startsWith('http') ? new URL(current).origin : '';
-      if ((origin && target.startsWith(origin)) || target.startsWith('blob:') || target === 'about:blank') return { action: 'allow' };
-      void shell.openExternal(target);
-      return { action: 'deny' };
+    // The origin is read at each navigation, not now: switching profiles
+    // reloads this same window.
+    guardContents(mainWindow.webContents, {
+      appOrigin,
+      openExternal: (target) => openExternal(target),
+      packaged: PACKAGED,
+      onBlockedRedirect: (target) => {
+        const ar = store.config.preferences.language !== 'en';
+        void mainWindow?.loadURL(dataUrl(unreachablePage({ url: target, why: '', ar, reason: 'redirected' })));
+      },
     });
     mainWindow.once('ready-to-show', () => mainWindow?.show());
     mainWindow.on('close', (event) => {
@@ -170,9 +202,12 @@ async function openDashboard() {
         });
       }
     });
-    mainWindow.webContents.on('did-fail-load', (_event, code, description, failedUrl) => {
-      if (code === -3) return; // aborted by a navigation
-      void mainWindow?.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(unreachablePage(failedUrl, description))}`);
+    mainWindow.webContents.on('did-fail-load', (_event, code, description, failedUrl, isMainFrame) => {
+      // -3 is a load aborted by another navigation; a frame inside the page
+      // failing is the page's business, not a reason to replace it.
+      if (code === -3 || !isMainFrame) return;
+      const ar = store.config.preferences.language !== 'en';
+      void mainWindow?.loadURL(dataUrl(unreachablePage({ url: failedUrl, why: description, ar })));
     });
   }
   try {
@@ -181,25 +216,6 @@ async function openDashboard() {
     // `did-fail-load` has already put up the page that says so.
   }
   mainWindow.show();
-}
-
-/** @param {string} url @param {string} why */
-function unreachablePage(url, why) {
-  const ar = store.config.preferences.language !== 'en';
-  return `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}"><meta charset="utf-8"><title>Space Lab</title>
-<body style="font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f7f9;color:#1f2937">
-<div style="max-width:520px;text-align:center;padding:24px">
-<h2>${ar ? 'تعذّر فتح المعمل' : 'The lab could not be opened'}</h2>
-<p>${ar ? 'العنوان' : 'Address'}: <bdi>${escapeHtml(url)}</bdi></p>
-<p style="color:#6b7280">${escapeHtml(why)}</p>
-<p style="color:#6b7280">${ar ? 'برنامج الربط ما زال يعمل ويحفظ نتائج الأجهزة حتى يعود الاتصال.' : 'The connector is still running and keeps analyser results until the connection is back.'}</p>
-<button onclick="location.href='${escapeHtml(url)}'" style="padding:8px 20px;font-size:15px">${ar ? 'إعادة المحاولة' : 'Try again'}</button>
-</div></body></html>`;
-}
-
-/** @param {string} value */
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
 // ── the settings window ─────────────────────────────────────────────────────
@@ -218,14 +234,11 @@ function openSettings() {
     icon: ICON,
     title: t('برنامج الربط والإعدادات', 'Connector and settings'),
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'settings-preload.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
+    webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }),
   });
-  void settingsWindow.loadFile(SETTINGS_PAGE);
+  // The settings page is a local file and goes nowhere: no origin is its own.
+  guardContents(settingsWindow.webContents, { appOrigin: () => null, openExternal: (target) => openExternal(target), packaged: PACKAGED });
+  void settingsWindow.loadURL(SETTINGS_URL);
   settingsWindow.on('closed', () => {
     settingsWindow = null;
   });
@@ -297,7 +310,15 @@ function createMenu() {
       { role: 'editMenu' },
       {
         label: t('عرض', 'View'),
-        submenu: [{ role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { type: 'separator' }, { role: 'togglefullscreen' }, { role: 'toggleDevTools' }],
+        submenu: /** @type {Electron.MenuItemConstructorOptions[]} */ ([
+          { role: 'zoomIn' },
+          { role: 'zoomOut' },
+          { role: 'resetZoom' },
+          { type: 'separator' },
+          { role: 'togglefullscreen' },
+          // A developer's tool: the installed app has none (see webPreferences()).
+          ...(PACKAGED ? [] : [{ role: 'toggleDevTools' }]),
+        ]),
       },
     ]),
   );
@@ -305,9 +326,23 @@ function createMenu() {
 
 // ── what the settings window may ask ────────────────────────────────────────
 
+/**
+ * Registers an answer for the settings page, and for nothing else: a message
+ * from any other frame, window or page is refused before it is read.
+ *
+ * @param {string} channel
+ * @param {(event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown} listener
+ */
+function answer(channel, listener) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!isFromPage(event, settingsWindow, SETTINGS_URL)) throw new Error(`${channel} is not available to this page`);
+    return listener(event, ...args);
+  });
+}
+
 const publicSettings = () => ({ ...store.public(), suggestedServer: apiFromAppUrl(store.config.deployment.cloudUrl) });
 
-ipcMain.handle('settings:get', () => publicSettings());
+answer('settings:get', () => publicSettings());
 
 /**
  * Saves the settings window's form. Preferences and the connector are saved
@@ -319,7 +354,7 @@ ipcMain.handle('settings:get', () => publicSettings());
  * saving, and what became of a deployment change: `unchanged`, `changed` or
  * `cancelled`.
  */
-ipcMain.handle('settings:save', async (_event, input) => {
+answer('settings:save', async (_event, input) => {
   const before = structuredClone(store.config);
   /** @type {import('./config/schema').Problem[]} */
   const problems = [];
@@ -423,10 +458,10 @@ let confirmDeploymentChange = async (from, to) => {
   return response === 0;
 };
 
-ipcMain.handle('connector:status', () => connector?.status() ?? null);
+answer('connector:status', () => connector?.status() ?? null);
 
 /** Tries a server address and key without saving them. */
-ipcMain.handle('connector:test', async (_event, input) => {
+answer('connector:test', async (_event, input) => {
   const serverUrl = normalizeUrl(input?.serverUrl) || connector?.client.serverUrl || '';
   const key = (typeof input?.key === 'string' && input.key.trim()) || store.config.connector.key;
   if (!serverUrl || !key) return { ok: false, status: 0, message: 'missing' };
@@ -441,9 +476,9 @@ ipcMain.handle('connector:test', async (_event, input) => {
   }
 });
 
-ipcMain.handle('connector:ports', () => listSerialPorts());
-ipcMain.handle('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
-ipcMain.handle('app:open-lab', () => openDashboard());
+answer('connector:ports', () => listSerialPorts());
+answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
+answer('app:open-lab', () => openDashboard());
 
 // ── the app ─────────────────────────────────────────────────────────────────
 
@@ -451,6 +486,9 @@ app.on('second-instance', () => void openDashboard());
 
 app.whenReady().then(async () => {
   store.load();
+  serveAppPages(RENDERER);
+  // Permissions are granted to the laboratory's own origin only, as it is now.
+  hardenSession(session.defaultSession, (origin) => origin !== null && origin === appOrigin());
   createMenu();
   createTray();
   startConnector();
@@ -465,12 +503,9 @@ async function selfTest() {
   const check = (/** @type {string} */ label, /** @type {boolean} */ ok, /** @type {unknown} */ detail = '') =>
     lines.push(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok || detail === '' ? '' : ` — ${JSON.stringify(detail)}`}`);
   try {
-    const win = new BrowserWindow({
-      show: false,
-      webPreferences: { preload: path.join(__dirname, '..', 'preload', 'settings-preload.js'), contextIsolation: true, sandbox: true },
-    });
+    const win = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }) });
     settingsWindow = win;
-    await win.loadFile(SETTINGS_PAGE);
+    await win.loadURL(SETTINGS_URL);
     await new Promise((resolve) => setTimeout(resolve, 600));
     const js = (/** @type {string} */ code) => win.webContents.executeJavaScript(code);
 
@@ -482,10 +517,10 @@ async function selfTest() {
     // The self-test cannot click a dialog: record the question and give a set answer.
     /** @type {boolean[]} */
     const asked = [];
-    let answer = false;
+    let reply = false;
     confirmDeploymentChange = async () => {
-      asked.push(answer);
-      return answer;
+      asked.push(reply);
+      return reply;
     };
 
     const saved = await js(
@@ -503,7 +538,7 @@ async function selfTest() {
       asked.length === 1 && declined.deployment === 'cancelled' && store.config.deployment.profile === 'online',
       { asked, deployment: declined.deployment, profile: store.config.deployment.profile },
     );
-    answer = true;
+    reply = true;
     const otherLab = await js(
       "window.desktop.saveSettings({ profile: 'online', cloudUrl: 'https://other-lab.example.com', serverUrl: '', connectorKey: '', language: 'ar' })",
     );
@@ -532,9 +567,18 @@ async function selfTest() {
       check('a deep link is answered with the app', deep.includes('<app-root'));
       const outside = await fetch(`${url}..%2F..%2Fpackage.json`);
       check('nothing outside the build is served', !(await outside.text()).includes('"electron"'));
+      await checkBoundary(url, check);
     } else {
       check('offline mode finds a lab build (run `npx ng build lab`)', false, 'none found');
     }
+
+    // The bridge is loaded only into the settings window — but if it ever got
+    // into another page, that page must still get no answers.
+    const rogue = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }) });
+    await rogue.loadURL(dataUrl('<!doctype html><p>not the settings page</p>'));
+    const rogueReply = await rogue.webContents.executeJavaScript("window.desktop.getSettings().then(() => 'answered', () => 'refused')");
+    check('only the settings page itself gets answers from the main process', rogueReply === 'refused', rogueReply);
+    rogue.destroy();
   } catch (error) {
     check('self-test ran to the end', false, /** @type {Error} */ (error).message);
   }
@@ -542,6 +586,81 @@ async function selfTest() {
   connector?.stop();
   offline?.close();
   app.exit(lines.some((line) => line.startsWith('FAIL')) ? 1 : 0);
+}
+
+/**
+ * The lab window's boundary, tried from inside a real page: the bundled build,
+ * guarded exactly as the lab window is.
+ *
+ * @param {string} url the bundled build's address
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ */
+async function checkBoundary(url, check) {
+  /** @type {string[]} */
+  const external = [];
+  openExternal = async (target) => void external.push(target);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
+
+  const lab = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED }) });
+  guardContents(lab.webContents, { appOrigin, openExternal: (target) => openExternal(target), packaged: PACKAGED });
+  await lab.loadURL(url);
+  const inLab = (/** @type {string} */ code) => lab.webContents.executeJavaScript(code);
+  const windows = () => BrowserWindow.getAllWindows().length;
+
+  await inLab("location.href = 'https://example.com/elsewhere'; 0");
+  await settle();
+  check(
+    'the lab window cannot be navigated to another site; the link goes to the browser',
+    lab.webContents.getURL().startsWith(url) && external.includes('https://example.com/elsewhere'),
+    { at: lab.webContents.getURL(), external },
+  );
+
+  const before = windows();
+  const opened = await inLab("String(window.open('https://example.com/report'))");
+  check('another site never opens inside the app', opened === 'null' && windows() === before && external.includes('https://example.com/report'), { opened, external });
+
+  await inLab("window.open('file:///C:/Windows/win.ini'); window.open('ms-settings:'); 0");
+  await settle();
+  check('file:, ms-settings: and other program-starting addresses go nowhere', windows() === before && !external.some((u) => /^(file|ms-settings):/i.test(u)), external);
+
+  // `http://127.0.0.1:4310` is a text prefix of `http://127.0.0.1:43100`; it is not its origin.
+  const twin = `${url.replace(/\/$/, '')}0/`;
+  await inLab(`window.open(${JSON.stringify(twin)}); 0`);
+  await settle();
+  check('an address that only starts like the lab is not the lab', windows() === before && external.includes(twin), { twin, external });
+
+  /** Polls until `ready()` holds or five seconds pass; a fixed pause is either too short or too slow. */
+  const waitFor = async (/** @type {() => boolean} */ ready) => {
+    for (let waited = 0; waited < 5000 && !ready(); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100));
+    return ready();
+  };
+
+  /** @type {BrowserWindow | null} */
+  let childWindow = null;
+  lab.webContents.once('did-create-window', (created) => (childWindow = created));
+  const child = await inLab("String(!!window.open(location.origin + '/patients'))");
+  // Any page of the lab will do: signed out, the lab app sends /patients on to its login screen.
+  const childLoaded = await waitFor(() => !!childWindow && childWindow.webContents.getURL().startsWith(url));
+  check('the lab’s own pages do open in the app', child === 'true' && childLoaded, { child, at: childWindow?.webContents.getURL() });
+  if (childWindow) {
+    const opened = /** @type {BrowserWindow} */ (childWindow);
+    await opened.webContents.executeJavaScript("location.href = 'https://example.com/from-child'; 0");
+    await waitFor(() => external.includes('https://example.com/from-child'));
+    check('a window the lab opens is held to the same rules', opened.webContents.getURL().startsWith(url) && external.includes('https://example.com/from-child'), external);
+    opened.destroy();
+  }
+
+  const geolocation = await inLab("navigator.permissions.query({ name: 'geolocation' }).then((s) => s.state)");
+  const notifications = await inLab('Notification.requestPermission()');
+  const camera = await inLab("navigator.permissions.query({ name: 'camera' }).then((s) => s.state)");
+  check('a page gets no location, notifications or camera', geolocation === 'denied' && notifications === 'denied' && camera === 'denied', { geolocation, notifications, camera });
+
+  if (PACKAGED) {
+    lab.webContents.openDevTools();
+    await settle();
+    check('the installed app opens no DevTools', !lab.webContents.isDevToolsOpened());
+  }
+  lab.destroy();
 }
 
 // Every window closed is not a reason to stop: the connector lives in the tray.

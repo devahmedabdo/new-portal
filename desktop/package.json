@@ -10,7 +10,9 @@
     "test": "node --test \"test/**/*.test.js\"",
     "simulate": "node tools/simulate.js",
     "bundle:lab": "node tools/bundle-lab.js",
-    "dist": "npm run bundle:lab && electron-builder --win"
+    "dist": "npm run bundle:lab && electron-builder --win",
+    "dist:dir": "npm run bundle:lab && electron-builder --win --dir",
+    "fuses": "node tools/check-fuses.js"
   },
   "dependencies": {
     "iconv-lite": "^0.6.3",
@@ -26,6 +28,17 @@
     "directories": { "output": "release" },
     "files": ["src/**/*", "package.json"],
     "extraResources": [{ "from": "app-bundle/lab", "to": "lab", "filter": ["**/*", "!**/*.map"] }],
+    "asar": true,
+    "npmRebuild": false,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false,
+      "enableCookieEncryption": true
+    },
     "win": { "target": ["nsis"], "icon": "build/icon.png" },
     "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
   }

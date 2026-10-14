@@ -6,6 +6,7 @@ import { LangService } from '@space/core-translate';
 import { Icon, MenuItem, Popup, Selection, ToastService } from '@space/ui';
 
 import { AuthService } from '../../../auth/auth.service';
+import { refreshEndsSession } from '../../../http/auth-token.interceptor';
 
 /**
  * The signed-in user's menu — identity, appearance, session, sign out — in the
@@ -77,8 +78,10 @@ export class UserActions {
    * the permission map, so a role edited while somebody was signed in takes
    * effect without signing out and in again.
    *
-   * A failure means the token was expired, revoked or already rotated — there
-   * is no recovering from that, so the session is dropped with a reason.
+   * A refusal means the token was expired, revoked or already rotated — there
+   * is no recovering from that, so the session is dropped with a reason. A
+   * server that did not answer ends nothing: the session stays, and the
+   * failed request has already said why (`errorInterceptor` toasts it).
    */
   protected refreshSession(menu: Popup): void {
     if (this.refreshing()) return;
@@ -97,9 +100,10 @@ export class UserActions {
             type: 'success',
           });
         },
-        error: () => {
+        error: (error: unknown) => {
           this.refreshing.set(false);
           menu.close();
+          if (!refreshEndsSession(error)) return;
           this.toaster.show({
             icon: 'circle-error',
             message: this.transloco.translate('auth.sessionExpired'),

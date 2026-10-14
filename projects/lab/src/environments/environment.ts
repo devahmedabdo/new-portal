@@ -1,3 +1,4 @@
+import { apiOrigin } from './api-origin';
 import { AppEnvironment } from './environment.type';
 
 /**
@@ -29,21 +30,21 @@ import { AppEnvironment } from './environment.type';
  * and `apiBasePath` are the remains of a design where there were; nothing
  * routes a request through them, and they are kept only because
  * `TenantService` still exposes them.
+ *
+ * The rule itself, port included, is `apiOrigin()` — tested on its own.
  */
-const secure = typeof location !== 'undefined' && location.protocol === 'https:';
-const host = typeof location !== 'undefined' ? location.hostname : 'localhost';
-const origin = secure ? `https://${host}` : `http://${host}:5000`;
+const { secure, hostname, api, socket } = apiOrigin(typeof location !== 'undefined' ? location : undefined);
 
 export const environment: AppEnvironment = {
   production: true,
-  apiUrl: secure ? `${origin}/api` : origin,
-  socketUrl: origin,
-  apiDomainTemplate: origin,
+  apiUrl: api,
+  socketUrl: socket,
+  apiDomainTemplate: socket,
   apiBasePath: secure ? '/api' : '',
   useMocks: false,
   reverb: {
     key: 'd73cowhpxzah0osxdenl',
-    host,
+    host: hostname,
     port: secure ? 443 : 80,
     scheme: secure ? 'https' : 'http',
     path: '/ws',

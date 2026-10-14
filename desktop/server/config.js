@@ -1,0 +1,130 @@
+// @ts-check
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+/**
+ * The offline laboratory server's configuration: `server.json` in its data
+ * folder (`%ProgramData%\SpaceLab\server` when installed).
+ *
+ * Nothing secret is in it — the secrets are generated beside it, in
+ * `secrets\` (see secrets.js) — so the desktop app and support staff may read
+ * it. It changes only through the setup, never by the server itself.
+ *
+ * @typedef {{
+ *   schemaVersion: 1,
+ *   serverRoot: string,
+ *   node: string,
+ *   mongod: { managed: boolean, binary: string, port: number, replSet: string },
+ *   api: { port: number, bindHost: string, corsOrigins: string[] },
+ *   database: string,
+ *   backup: { enabled: boolean, time: string, keep: number },
+ * }} ServerConfig
+ */
+
+/** @type {Omit<ServerConfig, 'serverRoot' | 'node'> } */
+const DEFAULTS = {
+  schemaVersion: 1,
+  // 27117, not 27017: a PC may already run a MongoDB of its own, and this one
+  // must neither collide with it nor be mistaken for it.
+  mongod: { managed: true, binary: '', port: 27117, replSet: 'spacelab' },
+  // 5000 on 127.0.0.1: where the bundled lab app looks for its API.
+  api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: ['http://127.0.0.1:4310'] },
+  database: 'spacelab',
+  backup: { enabled: true, time: '02:30', keep: 14 },
+};
+
+/** Where everything lives under the data folder. Data never sits beside the program: an update replaces the program only. */
+function paths(dataDir) {
+  return {
+    dataDir,
+    config: path.join(dataDir, 'server.json'),
+    db: path.join(dataDir, 'db'),
+    uploads: path.join(dataDir, 'uploads'),
+    exports: path.join(dataDir, 'exports'),
+    backups: path.join(dataDir, 'backups'),
+    logs: path.join(dataDir, 'logs'),
+    scratch: path.join(dataDir, 'scratch'),
+    secrets: path.join(dataDir, 'secrets'),
+    secretsFile: path.join(dataDir, 'secrets', 'secrets.json'),
+    keyFile: path.join(dataDir, 'secrets', 'mongod.key'),
+    backupKeys: path.join(dataDir, 'secrets', 'backup-keys.json'),
+    state: path.join(dataDir, 'state.json'),
+    status: path.join(dataDir, 'status.json'),
+  };
+}
+
+/** The API's entry point inside the server bundle. */
+const apiEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
+const initEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'init.js');
+const backupEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'backup', 'cli.js');
+
+/**
+ * Everything wrong with a configuration, as readable sentences; empty when it
+ * is sound. The server refuses to start on any — it never guesses a port or a
+ * folder.
+ *
+ * @param {ServerConfig} config
+ * @param {{ exists?: (file: string) => boolean }} [io]
+ */
+function validateServerConfig(config, io = {}) {
+  const exists = io.exists ?? fs.existsSync;
+  /** @type {string[]} */
+  const problems = [];
+  const port = (/** @type {unknown} */ value) => Number.isInteger(value) && Number(value) > 0 && Number(value) < 65536;
+
+  if (config.schemaVersion !== 1) problems.push(`schemaVersion ${config.schemaVersion} is not one this version reads`);
+  if (!config.serverRoot || !exists(apiEntry(config.serverRoot))) problems.push(`serverRoot does not hold the laboratory server (${config.serverRoot})`);
+  if (!config.node || !exists(config.node)) problems.push(`node is not a Node.js executable (${config.node})`);
+  if (config.mongod.managed && (!config.mongod.binary || !exists(config.mongod.binary))) problems.push(`mongod.binary is not a mongod executable (${config.mongod.binary})`);
+  if (!port(config.mongod.port)) problems.push('mongod.port is not a port');
+  if (!port(config.api.port)) problems.push('api.port is not a port');
+  if (config.mongod.port === config.api.port) problems.push('mongod.port and api.port are the same');
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(config.mongod.replSet)) problems.push('mongod.replSet must be letters, digits, _ or -');
+  if (!/^[A-Za-z0-9_-]{1,38}$/.test(config.database)) problems.push('database must be letters, digits, _ or -, at most 38');
+  if (config.api.bindHost !== '127.0.0.1' && config.api.bindHost !== 'localhost') {
+    // LAN access arrives with the host gateway; until then the API stays on this PC.
+    problems.push('api.bindHost must be 127.0.0.1: the API is never on the network itself');
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(config.backup.time)) problems.push('backup.time must be HH:MM, 24-hour');
+  if (!Number.isInteger(config.backup.keep) || config.backup.keep < 1) problems.push('backup.keep must be at least 1');
+  return problems;
+}
+
+/**
+ * @param {string} dataDir
+ * @returns {ServerConfig}
+ */
+function loadServerConfig(dataDir) {
+  const stored = JSON.parse(fs.readFileSync(paths(dataDir).config, 'utf8'));
+  return {
+    ...DEFAULTS,
+    ...stored,
+    mongod: { ...DEFAULTS.mongod, ...stored.mongod },
+    api: { ...DEFAULTS.api, ...stored.api },
+    backup: { ...DEFAULTS.backup, ...stored.backup },
+  };
+}
+
+/** @param {string} dataDir @param {ServerConfig} config */
+function writeServerConfig(dataDir, config) {
+  const file = paths(dataDir).config;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  writeAtomic(file, JSON.stringify(config, null, 2));
+}
+
+/** Written whole or not at all: to a flushed temporary file, then renamed over. */
+function writeAtomic(file, text) {
+  const temporary = `${file}.tmp`;
+  const fd = fs.openSync(temporary, 'w');
+  try {
+    fs.writeSync(fd, text);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  fs.renameSync(temporary, file);
+}
+
+module.exports = { DEFAULTS, paths, apiEntry, initEntry, backupEntry, validateServerConfig, loadServerConfig, writeServerConfig, writeAtomic };

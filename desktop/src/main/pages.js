@@ -20,27 +20,42 @@ function escapeHtml(value) {
  * The page shown when the laboratory could not be opened. "Try again" is a
  * plain link, and only to an http(s) address.
  *
- * @param {{ url: string, why: string, ar: boolean, reason?: 'unreachable' | 'redirected' }} options
+ *   unreachable  the address did not answer
+ *   redirected   it answered by sending the window to another site
+ *   server-down  the laboratory server on this PC is not running
+ *   port-busy    another program holds the port the bundled lab is served on
+ *
+ * @param {{ url: string, why: string, ar: boolean, reason?: 'unreachable' | 'redirected' | 'server-down' | 'port-busy' }} options
  */
 function unreachablePage({ url, why, ar, reason = 'unreachable' }) {
   // The parsed address, percent-encoded: no quote, bracket or space reaches the attribute.
-  const retry = originOf(url) ? new URL(url).href : '';
-  const title =
-    reason === 'redirected'
-      ? ar
-        ? 'عنوان المعمل يحوّل إلى موقع آخر'
-        : 'The lab address redirects to another site'
-      : ar
-        ? 'تعذّر فتح المعمل'
-        : 'The lab could not be opened';
-  const hint =
-    reason === 'redirected'
-      ? ar
-        ? 'لم يُفتح الموقع الآخر. اكتب العنوان النهائي للمعمل في الإعدادات.'
-        : 'The other site was not opened. Enter the lab’s final address in the settings.'
-      : ar
-        ? 'برنامج الربط ما زال يعمل ويحفظ نتائج الأجهزة حتى يعود الاتصال.'
-        : 'The connector is still running and keeps analyser results until the connection is back.';
+  const retry = originOf(url) && (reason === 'unreachable' || reason === 'server-down') ? new URL(url).href : '';
+  const words = {
+    unreachable: {
+      title: ['تعذّر فتح المعمل', 'The lab could not be opened'],
+      hint: ['برنامج الربط ما زال يعمل ويحفظ نتائج الأجهزة حتى يعود الاتصال.', 'The connector is still running and keeps analyser results until the connection is back.'],
+    },
+    redirected: {
+      title: ['عنوان المعمل يحوّل إلى موقع آخر', 'The lab address redirects to another site'],
+      hint: ['لم يُفتح الموقع الآخر. اكتب العنوان النهائي للمعمل في الإعدادات.', 'The other site was not opened. Enter the lab’s final address in the settings.'],
+    },
+    'server-down': {
+      title: ['سيرفر المعمل على هذا الكمبيوتر لا يعمل', 'The laboratory server on this PC is not running'],
+      hint: [
+        'شغّل خدمة "Space Lab Server" من خدمات ويندوز، أو أعد تشغيل الكمبيوتر. البيانات محفوظة كما هي.',
+        'Start the "Space Lab Server" service in Windows Services, or restart the PC. The data is untouched.',
+      ],
+    },
+    'port-busy': {
+      title: ['برنامج آخر يستخدم منفذ المعمل', 'Another program is using the lab’s port'],
+      hint: [
+        'المنفذ 4310 على هذا الكمبيوتر مشغول. أغلق البرنامج الذي يستخدمه ثم افتح المعمل من جديد.',
+        'Port 4310 on this PC is taken. Close the program using it, then open the lab again.',
+      ],
+    },
+  }[reason];
+  const title = words.title[ar ? 0 : 1];
+  const hint = words.hint[ar ? 0 : 1];
   return `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Space Lab</title></head>
 <body style="font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f7f9;color:#1f2937">
@@ -49,7 +64,7 @@ function unreachablePage({ url, why, ar, reason = 'unreachable' }) {
 <p>${ar ? 'العنوان' : 'Address'}: <bdi>${escapeHtml(url)}</bdi></p>
 <p style="color:#6b7280">${escapeHtml(why)}</p>
 <p style="color:#6b7280">${escapeHtml(hint)}</p>
-${retry && reason === 'unreachable' ? `<a href="${escapeHtml(retry)}" style="display:inline-block;padding:8px 20px;font-size:15px;border:1px solid #9ca3af;border-radius:6px;color:inherit;text-decoration:none">${ar ? 'إعادة المحاولة' : 'Try again'}</a>` : ''}
+${retry ? `<a href="${escapeHtml(retry)}" style="display:inline-block;padding:8px 20px;font-size:15px;border:1px solid #9ca3af;border-radius:6px;color:inherit;text-decoration:none">${ar ? 'إعادة المحاولة' : 'Try again'}</a>` : ''}
 </div></body></html>`;
 }
 

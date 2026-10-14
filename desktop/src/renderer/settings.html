@@ -46,6 +46,27 @@
         </div>
       </section>
 
+      <section class="panel" id="server-panel" hidden>
+        <h2 data-t="serverTitle"></h2>
+        <p class="muted" data-t="serverHint"></p>
+        <section class="cards">
+          <div class="card">
+            <div class="label" data-t="state"></div>
+            <div id="server-state" class="value">—</div>
+            <div id="server-restarts" class="muted"></div>
+          </div>
+          <div class="card">
+            <div class="label" data-t="lastBackup"></div>
+            <div id="server-backup" class="value">—</div>
+            <div id="server-backup-detail" class="muted"></div>
+          </div>
+          <div class="card">
+            <div class="label" data-t="diskFree"></div>
+            <div id="server-disk" class="value">—</div>
+          </div>
+        </section>
+      </section>
+
       <section class="panel">
         <h2 data-t="analysers"></h2>
         <p class="muted" data-t="analysersHint"></p>

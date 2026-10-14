@@ -36,10 +36,24 @@ unreachable, and the window never falls back to another laboratory. Changing
 the profile, or the laboratory's address, asks for confirmation in a dialog of
 the main process — the settings page cannot answer it.
 
-Standalone serves the build over HTTP on 127.0.0.1, not from a file. The lab
-app works out its API from the page's own address, and from `127.0.0.1` it
-finds port 5000 on the same PC. The single-laboratory server for this profile
-does not exist yet; the app is ready for it.
+Standalone serves the build over HTTP on `127.0.0.1:4310` exactly — the origin
+the laboratory server lets call its API, and the one sessions are kept under; a
+busy port is explained, never worked around. The lab app works out its API from
+the page's own address, and from `127.0.0.1` it finds port 5000 on the same PC:
+the **laboratory server** in [`server/`](server/), a Windows service that runs
+MongoDB and the lab API, restarts them, and backs up every night. Its setup,
+security and tests are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#the-offline-runtime-phase-3).
+
+```cmd
+REM the server's own test, live: needs a mongod and a built space-sass
+set SPACE_TEST_MONGOD=C:\Program Files\MongoDB\Server\5.0\bin\mongod.exe
+set SPACE_TEST_SERVER_ROOT=D:\Back-End\space-sass
+npm test
+
+REM the self-test, signed in to a laboratory server running on this PC
+set SPACE_LAB_SELFTEST_LOGIN=<serviceCode>:<username>:<password>
+npx electron . --self-test
+```
 
 ## Setting up a lab PC
 

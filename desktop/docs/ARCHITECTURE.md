@@ -114,10 +114,95 @@ interface. The lab API also closes cleanly on a stop signal (`enableShutdownHook
 | Fuses: no RunAsNode, NODE_OPTIONS or `--inspect`; asar-only, integrity-checked; no `file://` extras | `build.electronFuses` | `npm run fuses`; packaged run with `ELECTRON_RUN_AS_NODE=1` |
 | An unreadable connector queue is copied aside, never overwritten; writes are flushed | `connector/queue.js` | unit tests |
 
-**Not yet:** a Content-Security-Policy on the lab app itself. It belongs where the app is served
-(the host gateway, Phase 3; the cloud's nginx), and has to be proved against print, PDF, Excel
-export and the report designer — the built `index.html` carries an inline `onload` (critical-CSS
-inlining) and the print service injects `<style>`, so a policy written blind would break them.
+The lab app's own Content-Security-Policy came with Phase 3, for the bundled build (below). The
+cloud's is nginx's to send, and is still to be added there.
+
+## The offline runtime (Phase 3)
+
+### The API in the offline profile (`D:\Back-End\space-sass`)
+
+`DEPLOYMENT_PROFILE=offline` makes the same `apps/lab` build run as **one process with no Redis**
+(`singleProcess()`), chosen when each module's file loads — `apps/lab/src/load-env.ts` reads
+`.env` before anything else so a profile kept there is seen:
+
+| Cloud | Offline | Where |
+|---|---|---|
+| RBAC permission cache in Redis | in a `Map` in the process | `libs/cache` (`CacheStore`) |
+| BullMQ queues; jobs in `apps/worker` | the same `@InjectQueue` tokens answered by a queue kept in MongoDB (`local_jobs`), run in-process by the worker's own processors | `libs/queue/src/local`, `apps/lab/src/offline/local-worker.module.ts` |
+| socket.io Redis adapter + emitter | socket.io's in-memory adapter; emits go straight through the gateway | `libs/socket` |
+| CORS reflects any origin | only `CORS_ORIGINS` (default `http://127.0.0.1:4310`) | `deployment.config.ts` |
+| listens everywhere | `127.0.0.1` | `BIND_HOST` |
+| — | `GET /health`: replica-set primary, one laboratory, disk | `apps/lab/src/offline/offline.module.ts` |
+| — | refuses to start on a database holding more than one laboratory | `SingleLab` |
+
+The local queue keeps BullMQ's contract: JSON-text job data, attempts and backoff, one job at a
+time per queue, and a job cut off by a restart counts as an attempt — an export (two attempts)
+runs again, a bulk import (one) is failed rather than run twice. The worker's subscription sweep
+does not run offline: a laboratory there has a licence (Phase 5).
+
+**Setting a laboratory up:** `apps/lab/src/offline/init.ts` (built to `…/offline/init.js`)
+creates the one laboratory with the `_id` reserved for it (D13) through the same seed the
+development setup uses. Safe to repeat; refuses to make a server into a second laboratory. The
+owner's password comes from `OFFLINE_OWNER_PASSWORD`, never the command line.
+
+**Backups:** `apps/lab/src/offline/backup/` — one encrypted file per backup:
+
+- Every collection read at one point in time (a snapshot session), documents as canonical
+  Extended JSON so every BSON type comes back as itself; the uploaded files beside them.
+- Encrypted to the laboratory's backup PUBLIC key (X25519 → HKDF-SHA256 → AES-256-GCM). The
+  server makes backups unattended and cannot read them. The private key is sealed with the
+  RECOVERY PASSPHRASE (scrypt) and travels inside every backup: a backup and the passphrase are
+  enough on a new PC. Losing the passphrase loses every backup — the setup says so.
+- A restore goes into a NEW database and an empty folder, never over the live ones, and checks
+  every collection's count and digest (order-independent SHA-256 sum) against the backup's own
+  record before it reports success; anything wrong — a wrong passphrase, one altered byte, a
+  digest that disagrees — drops what it wrote. `verify` is the same restore into a scratch
+  database, removed afterwards.
+
+### The server on the PC (`desktop/server/`)
+
+Plain Node, no new dependency; MongoDB's driver comes from the server bundle.
+
+| | |
+|---|---|
+| `setup.js` | Once, from the installer: `server.json`, secrets, MongoDB's replica set and users, the laboratory (`offline/init.js`), the backup key. Every step safe to repeat. |
+| `main.js` | What the Windows service runs (`winsw/SpaceLabServer.xml`). |
+| `supervisor.js` | Keeps MongoDB and the API alive — restart with growing pauses, an API that stops answering `/health` three times is restarted, a "degraded" one is not; a backup every night with the oldest pruned; `status.json` for the desktop app. Stops in order: the API over IPC (Windows has no signal to send it), MongoDB by command. |
+| `mongo.js` | MongoDB as a single-node replica set on `127.0.0.1:27117` with authentication: the API signs in as `lab` (readWrite on its database only); `root` is the server's, for setup, backups and shutdown. |
+| `secrets.js` | JWT secret, both MongoDB passwords and the replica-set key, generated on the PC and restricted to the service account, SYSTEM and Administrators. Never regenerated. |
+
+Data lives in `%ProgramData%\SpaceLab\server` (`db`, `uploads`, `exports`, `backups`, `logs`,
+`secrets`), never beside the program, so an update replaces the program only.
+
+### The desktop app, standalone
+
+- The bundled lab is served on `127.0.0.1:4310` **exactly** — the origin the API allows and the one
+  every saved session lives under. A busy port is explained in the window, never worked around.
+- Every page carries a Content-Security-Policy: scripts from the build only, plus by hash the inline
+  handlers the build itself writes (computed from the served `index.html`, so a rebuild cannot
+  break it unnoticed); connections to itself and the API only; no plugins, no framing.
+- Before opening, the app checks the server answers; if not, the window says the server is not
+  running instead of showing a lab that fails at every click.
+- The settings window shows the server's state, restarts, last backup and free disk
+  (`status.json`).
+
+### Proved
+
+| Check | Result |
+|---|---|
+| `visit-lifecycle.e2e.js` (46: patients, transactional visits/items/invoices, samples, references, critical alerts, verification, payments, report) on the offline profile, Redis on a closed port | 46/46; no Redis connection attempted |
+| `offline-runtime.e2e.js` (15: health, CORS allow-list, tokens of the wrong kind, socket delivery, notification and export jobs in-process, download) | 15/15 |
+| Backup → verify → restore into a new database; wrong passphrase; one altered byte; restoring over an existing database | all as designed; restored copy identical (counts, indexes, file bytes); nothing left behind on failure |
+| `desktop/test/server.test.js`, live: setup twice, supervised start, API killed, MongoDB killed, backup, orderly stop, start again | passes (~107 s) |
+| Electron self-test with the server on this PC: the bundled lab boots under its CSP, a person signs in through the real form, pages open by address, no CSP violation | passes; the CSP checks fail when the handler hash is removed |
+
+**Not yet proved:** the Windows service registration (needs the installer — Phase 7); print, PDF,
+Excel download and the report designer under the CSP (the policy allows what they use — inline
+styles, `blob:` and `data:` images, `blob:` frames — but no test drives them yet); MongoDB 8.0 (the
+tests ran on the 5.0 installed here; production offline servers are to run 8.0, D12).
+
+The host gateway, which serves the lab to other PCs over TLS, is Phase 4: a standalone PC needs
+none, since its API never leaves 127.0.0.1.
 
 ## Open questions
 
@@ -141,8 +226,8 @@ inlining) and the print service injects `<style>`, so a policy written blind wou
 | 0 | Repository audit and plan | Done 2026-10-14 |
 | 1 | Configuration model and profiles; API profile and bind address; principal-type checks | Done 2026-10-14 |
 | 2 | Shell hardening (the table above); lab app keeps the port in its API address, logs out only when the server refuses a refresh, and no longer logs out on a 403 from a retried request | Done 2026-10-14 |
-| 3 | Offline runtime: single-process API mode (D11), first-run tenant, `/health`, server supervisor, host gateway with the lab app's CSP, backup and verified restore, services | Next; distribution needs Q2 |
-| 4 | Host and clients: gateway on the LAN, certificate, pairing, device tokens, firewall rule, connection indicators; the first-run wizard for all four setup flows (moved here from Phase 2: two of the four flows do not exist before this phase) | |
+| 3 | Offline runtime: single-process API mode (D11), the one-laboratory setup, `/health`, encrypted backups with verified restore, the server supervisor and its setup, the standalone profile with a fixed port and the lab app's CSP | Done 2026-10-14 (service registration and MongoDB distribution with Phase 7 / Q2) |
+| 4 | Host and clients: the host gateway (TLS, serving the lab and proxying `/api/` and `/socket.io/`), certificate, pairing, device tokens, firewall rule, connection indicators; the first-run wizard for all four setup flows | Next |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Needs Q3, Q4 |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | |
 | 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |

@@ -9,7 +9,7 @@ const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, safeStorag
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
 const { listSerialPorts } = require('../connector/link');
-const { serveBuild } = require('./offline-server');
+const { STANDALONE_PORT, serveBuild } = require('./offline-server');
 const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 const { guardContents, hardenSession, isFromPage, webPreferences } = require('./security/harden');
@@ -135,7 +135,8 @@ async function dashboardUrl() {
         : [path.join(__dirname, '..', '..', 'app-bundle', 'lab'), path.join(__dirname, '..', '..', '..', 'dist', 'lab', 'browser')];
       const root = candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html')));
       if (!root) return null;
-      offline = await serveBuild(root);
+      // Throws PORT_IN_USE rather than moving: see offline-server.js.
+      offline = await serveBuild(root, { apiOrigin: LOCAL_API });
     }
     return offline.url;
   }
@@ -156,13 +157,56 @@ function appOrigin() {
   return null;
 }
 
+/** Whether the laboratory server on this PC answers at all (a 503 still counts: it is running). */
+async function localServerAnswers() {
+  try {
+    await fetch(`${LOCAL_API}/health`, { signal: AbortSignal.timeout(3000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** @param {'port-busy' | 'server-down'} reason @param {string} url */
+function explain(reason, url) {
+  const ar = store.config.preferences.language !== 'en';
+  return mainWindow?.loadURL(dataUrl(unreachablePage({ url, why: '', ar, reason })));
+}
+
 async function openDashboard() {
-  const url = await dashboardUrl().catch(() => null);
-  if (!url) {
+  /** @type {string | null} */
+  let url = null;
+  /** @type {'port-busy' | null} */
+  let failure = null;
+  try {
+    url = await dashboardUrl();
+  } catch (error) {
+    if (/** @type {any} */ (error).code === 'PORT_IN_USE') failure = 'port-busy';
+  }
+  if (!url && !failure) {
     // Nothing to open yet: the first run starts at the settings.
     openSettings();
     return;
   }
+  createMainWindow();
+  const window = /** @type {BrowserWindow} */ (mainWindow);
+  if (failure) {
+    await explain(failure, `http://127.0.0.1:${STANDALONE_PORT}/`)?.catch(() => undefined);
+  } else if (store.config.deployment.profile === 'standalone' && !(await localServerAnswers())) {
+    // The page would load (it is served by this app) and then fail at every
+    // request; say what is actually wrong instead.
+    await explain('server-down', /** @type {string} */ (url))?.catch(() => undefined);
+  } else {
+    try {
+      await window.loadURL(/** @type {string} */ (url));
+    } catch {
+      // `did-fail-load` has already put up the page that says so.
+    }
+  }
+  window.show();
+}
+
+function createMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = new BrowserWindow({
       width: 1440,
@@ -210,12 +254,6 @@ async function openDashboard() {
       void mainWindow?.loadURL(dataUrl(unreachablePage({ url: failedUrl, why: description, ar })));
     });
   }
-  try {
-    await mainWindow.loadURL(url);
-  } catch {
-    // `did-fail-load` has already put up the page that says so.
-  }
-  mainWindow.show();
 }
 
 // ── the settings window ─────────────────────────────────────────────────────
@@ -477,6 +515,20 @@ answer('connector:test', async (_event, input) => {
 });
 
 answer('connector:ports', () => listSerialPorts());
+
+/**
+ * The laboratory server's own report on itself (server/supervisor.js writes
+ * it): state, restarts, last backup, free disk. No secrets and no patient data
+ * are in it; null when no server is installed on this PC.
+ */
+answer('server:status', () => {
+  const dir = process.env.SPACE_LAB_SERVER_DATA || path.join(process.env.ProgramData || 'C:\\ProgramData', 'SpaceLab', 'server');
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+});
 answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
 answer('app:open-lab', () => openDashboard());
 
@@ -568,6 +620,8 @@ async function selfTest() {
       const outside = await fetch(`${url}..%2F..%2Fpackage.json`);
       check('nothing outside the build is served', !(await outside.text()).includes('"electron"'));
       await checkBoundary(url, check);
+      // With a laboratory server running on this PC: the real app, signed in.
+      if (process.env.SPACE_LAB_SELFTEST_LOGIN) await checkStandaloneLab(url, check, process.env.SPACE_LAB_SELFTEST_LOGIN);
     } else {
       check('offline mode finds a lab build (run `npx ng build lab`)', false, 'none found');
     }
@@ -660,6 +714,69 @@ async function checkBoundary(url, check) {
     await settle();
     check('the installed app opens no DevTools', !lab.webContents.isDevToolsOpened());
   }
+  lab.destroy();
+}
+
+/**
+ * The bundled lab app against the laboratory server on this PC, under the
+ * Content-Security-Policy it is served with: it boots, its stylesheet loads
+ * (the inline handler allowed by hash), a person signs in through the real
+ * form, and pages open by address — with not one policy violation along the way.
+ *
+ *   SPACE_LAB_SELFTEST_LOGIN=<serviceCode>:<username>:<password> npx electron . --self-test
+ *
+ * @param {string} url the bundled build's address
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ * @param {string} login
+ */
+async function checkStandaloneLab(url, check, login) {
+  const [serviceCode, username, ...rest] = login.split(':');
+  const password = rest.join(':');
+  const lab = new BrowserWindow({ show: false, width: 1400, height: 900, webPreferences: webPreferences({ packaged: PACKAGED }) });
+  guardContents(lab.webContents, { appOrigin, openExternal: (target) => openExternal(target), packaged: PACKAGED });
+  /** @type {string[]} */
+  const violations = [];
+  lab.webContents.on('console-message', (details) => {
+    const message = /** @type {any} */ (details).message ?? '';
+    if (/Content Security Policy|Refused to/i.test(message)) violations.push(message.slice(0, 200));
+  });
+  const inLab = (/** @type {string} */ code) => lab.webContents.executeJavaScript(code);
+  const waitFor = async (/** @type {string} */ condition, ms = 20_000) => {
+    for (let waited = 0; waited < ms; waited += 250) {
+      if (await inLab(condition).catch(() => false)) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  };
+
+  await lab.loadURL(url);
+  const form = await waitFor("!!document.querySelector('sa-control[formcontrolname=serviceCode] input')");
+  check('the bundled lab boots under its policy and shows the sign-in form', form);
+  check(
+    'its stylesheet is applied (the inline handler allowed by hash ran)',
+    await waitFor("[...document.querySelectorAll('link[rel=stylesheet]')].every((l) => l.media !== 'print')"),
+  );
+
+  await inLab(`(() => {
+    const fill = (name, value) => {
+      const input = document.querySelector('sa-control[formcontrolname=' + name + '] input');
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    fill('serviceCode', ${JSON.stringify(serviceCode)});
+    fill('username', ${JSON.stringify(username)});
+    fill('password', ${JSON.stringify(password)});
+    document.querySelector('form button[type=submit], form sa-btn button').click();
+  })()`);
+  const signedIn = await waitFor("!location.pathname.startsWith('/auth')");
+  check('a person signs in through the real form, against the server on this PC', signedIn, await inLab('location.pathname'));
+
+  for (const route of ['patients', 'visits']) {
+    await lab.loadURL(`${url}${route}`);
+    const shown = await waitFor(`location.pathname === '/${route}' && document.querySelectorAll('app-data-table, table, [role=table]').length > 0`, 20_000);
+    check(`the ${route} page opens by address, signed in`, shown, await inLab('location.pathname'));
+  }
+  check('not one Content-Security-Policy violation along the way', violations.length === 0, violations);
   lab.destroy();
 }
 

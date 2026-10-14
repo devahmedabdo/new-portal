@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('desktop', {
   status: () => ipcRenderer.invoke('connector:status'),
   test: (/** @type {string} */ serverUrl, /** @type {string} */ key) => ipcRenderer.invoke('connector:test', { serverUrl, key }),
   ports: () => ipcRenderer.invoke('connector:ports'),
+  serverStatus: () => ipcRenderer.invoke('server:status'),
   openLogs: () => ipcRenderer.invoke('app:open-logs'),
   openLab: () => ipcRenderer.invoke('app:open-lab'),
   onStatus: (/** @type {(status: unknown) => void} */ listener) => {

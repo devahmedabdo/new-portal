@@ -1,0 +1,135 @@
+// @ts-check
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const { DEFAULTS, backupEntry, initEntry, loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
+const { ManagedMongo } = require('./mongo');
+const { ensureKeyFile, ensureSecrets } = require('./secrets');
+
+/**
+ * Sets a PC up as an offline laboratory server, once — what the installer runs:
+ *
+ *   node setup.js --data-dir=<dir> --server-root=<bundle> --mongod=<mongod.exe>
+ *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…> --username=<owner>
+ *                 [--mongo-port=27117] [--api-port=5000] [--no-catalogue]
+ *
+ *   OFFLINE_OWNER_PASSWORD     the laboratory owner's password (at least 8)
+ *   OFFLINE_BACKUP_PASSPHRASE  the recovery passphrase that opens backups (at least 12).
+ *                              Write it down: without it no backup can ever be read.
+ *
+ * Every step is safe to repeat: an existing configuration, secrets, database
+ * users, laboratory and backup key are kept, so a setup interrupted half-way is
+ * simply run again. It refuses to turn a server set up for one laboratory into
+ * another (the backend's offline/init does).
+ */
+
+function flags(argv) {
+  /** @type {Map<string, string>} */
+  const values = new Map();
+  for (const arg of argv) {
+    const [flag, ...rest] = arg.replace(/^--/, '').split('=');
+    values.set(flag, rest.join('=') || 'true');
+  }
+  return values;
+}
+
+/** Runs a Node script of the server bundle; resolves with its last line of output. */
+function runNode(node, script, args, { cwd, env }) {
+  return new Promise((resolve, reject) => {
+    let out = '';
+    let err = '';
+    const child = spawn(node, [script, ...args], { cwd, env, windowsHide: true });
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.stderr.on('data', (chunk) => (err += chunk));
+    child.on('exit', (code) => (code === 0 ? resolve(out) : reject(new Error((err || out).trim().split('\n').slice(-3).join('\n') || `exit ${code}`))));
+  });
+}
+
+async function setup(argv, log = console.log) {
+  const values = flags(argv);
+  const need = (name) => {
+    const value = values.get(name);
+    if (!value || value === 'true') throw new Error(`Missing --${name}=…`);
+    return value;
+  };
+  const owner = process.env.OFFLINE_OWNER_PASSWORD ?? '';
+  const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
+  if (owner.length < 8) throw new Error('OFFLINE_OWNER_PASSWORD must hold the owner’s password (at least 8 characters).');
+  if (passphrase.length < 12) throw new Error('OFFLINE_BACKUP_PASSPHRASE must hold the recovery passphrase (at least 12 characters).');
+
+  const dataDir = path.resolve(need('data-dir'));
+  const where = paths(dataDir);
+  const config = fs.existsSync(where.config)
+    ? loadServerConfig(dataDir)
+    : {
+        ...DEFAULTS,
+        serverRoot: path.resolve(need('server-root')),
+        node: process.execPath,
+        mongod: { ...DEFAULTS.mongod, binary: path.resolve(need('mongod')), port: Number(values.get('mongo-port') ?? DEFAULTS.mongod.port) },
+        api: { ...DEFAULTS.api, port: Number(values.get('api-port') ?? DEFAULTS.api.port) },
+      };
+  const problems = validateServerConfig(config);
+  if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
+  writeServerConfig(dataDir, config);
+  log(`configuration: ${where.config}`);
+
+  const secrets = ensureSecrets(where.secretsFile, log);
+  ensureKeyFile(where.keyFile, log);
+  const driver = require(path.join(config.serverRoot, 'node_modules', 'mongodb'));
+  const mongo = new ManagedMongo({
+    binary: config.mongod.binary,
+    dbPath: where.db,
+    port: config.mongod.port,
+    replSet: config.mongod.replSet,
+    keyFile: where.keyFile,
+    logFile: path.join(where.logs, 'mongod.log'),
+    driver,
+    secrets,
+    database: config.database,
+    log,
+  });
+
+  await mongo.start();
+  try {
+    await mongo.initialize();
+    const state = fs.existsSync(where.state) ? JSON.parse(fs.readFileSync(where.state, 'utf8')) : {};
+    fs.writeFileSync(where.state, JSON.stringify({ ...state, mongoInitialized: true }, null, 2));
+
+    const env = { ...process.env, MONGO_URI: mongo.rootUri(), NODE_ENV: 'production', OFFLINE_OWNER_PASSWORD: owner };
+    await runNode(
+      config.node,
+      initEntry(config.serverRoot),
+      [`--tenant-id=${need('tenant-id')}`, `--code=${need('code')}`, `--name-ar=${need('name-ar')}`, `--name-en=${need('name-en')}`, `--username=${need('username')}`, ...(values.has('no-catalogue') ? ['--no-catalogue'] : [])],
+      { cwd: config.serverRoot, env },
+    );
+    log(`laboratory: ${need('code').toLowerCase()} (${need('tenant-id')})`);
+
+    if (!fs.existsSync(where.backupKeys)) {
+      await runNode(config.node, backupEntry(config.serverRoot), ['keys', `--out=${where.backupKeys}`], {
+        cwd: config.serverRoot,
+        env: { ...process.env, OFFLINE_BACKUP_PASSPHRASE: passphrase },
+      });
+      log('backups: key created — keep the recovery passphrase somewhere safe, away from this PC');
+    } else {
+      log('backups: key already exists — kept (the passphrase written down for it still opens every backup)');
+    }
+  } finally {
+    await mongo.stop();
+  }
+  return { dataDir, config: where.config };
+}
+
+if (require.main === module) {
+  setup(process.argv.slice(2)).then(
+    (result) => console.log(JSON.stringify({ ok: true, ...result })),
+    (error) => {
+      console.error(JSON.stringify({ ok: false, error: error.message }));
+      process.exit(1);
+    },
+  );
+}
+
+module.exports = { setup };

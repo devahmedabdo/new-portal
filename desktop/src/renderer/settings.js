@@ -75,6 +75,15 @@ const WORDS = {
     },
     notConfigured: 'اكتب عنوان السيرفر ومفتاح الربط ثم احفظ.',
     deploymentCancelled: 'لم تتغير طريقة العمل.',
+    serverTitle: 'سيرفر المعمل على هذا الكمبيوتر',
+    serverHint: 'يعمل كخدمة في ويندوز، حتى والبرنامج مغلق. يأخذ نسخة احتياطية مشفّرة كل ليلة.',
+    lastBackup: 'آخر نسخة احتياطية',
+    diskFree: 'المساحة الفارغة',
+    serverMissing: 'غير مثبت على هذا الكمبيوتر',
+    serverStates: { running: 'يعمل', degraded: 'يعمل بمشكلة', starting: 'يبدأ…', stopping: 'يتوقف…' },
+    restarts: 'أُعيد تشغيله {n} مرة',
+    backupFailed: 'فشلت: {why}',
+    diskLow: 'المساحة قليلة',
     problems: {
       required: 'مطلوب',
       'invalid-url': 'العنوان غير صحيح',
@@ -163,6 +172,15 @@ const WORDS = {
     },
     notConfigured: 'Enter the server address and connector key, then save.',
     deploymentCancelled: 'How it runs was not changed.',
+    serverTitle: 'The laboratory server on this PC',
+    serverHint: 'Runs as a Windows service, even with this app closed. Takes an encrypted backup every night.',
+    lastBackup: 'Last backup',
+    diskFree: 'Free disk space',
+    serverMissing: 'Not installed on this PC',
+    serverStates: { running: 'Running', degraded: 'Running, with a problem', starting: 'Starting…', stopping: 'Stopping…' },
+    restarts: 'Restarted {n} time(s)',
+    backupFailed: 'Failed: {why}',
+    diskLow: 'Low on space',
     problems: {
       required: 'Required',
       'invalid-url': 'Not a valid address',
@@ -209,6 +227,7 @@ function applyLanguage() {
   document.title = words().title;
   renderForm();
   if (lastStatus) renderStatus(lastStatus);
+  if (lastServer !== undefined) renderServer(lastServer);
 }
 
 function renderForm() {
@@ -227,6 +246,32 @@ function renderMode() {
   const offline = $('#settings').profile.value === 'standalone';
   $('#app-url-field').hidden = offline;
   $('#mode-hint').textContent = offline ? words().modeOfflineHint : words().modeOnlineHint;
+  $('#server-panel').hidden = settings?.profile !== 'standalone';
+}
+
+let lastServer;
+/** The laboratory server's own report (status.json), shown in the standalone profile only. */
+function renderServer(status) {
+  lastServer = status;
+  const set = (id, text) => ($(id).textContent = text);
+  if (!status) {
+    set('#server-state', words().serverMissing);
+    for (const id of ['#server-restarts', '#server-backup', '#server-backup-detail', '#server-disk']) set(id, '');
+    return;
+  }
+  set('#server-state', words().serverStates[status.state] ?? status.state);
+  const restarts = (status.api?.restarts ?? 0) + (status.mongo?.restarts ?? 0);
+  set('#server-restarts', restarts ? fill(words().restarts, { n: restarts }) : '');
+  const last = status.backup?.last;
+  set('#server-backup', last ? when(last.at) : words().never);
+  set('#server-backup-detail', last && !last.ok ? fill(words().backupFailed, { why: last.error ?? '' }) : '');
+  const free = status.disk?.freeBytes;
+  set('#server-disk', typeof free === 'number' ? `${(free / 1024 ** 3).toFixed(1)} GB${status.disk.low ? ' — ' + words().diskLow : ''}` : '—');
+}
+
+async function pollServer() {
+  if (settings?.profile !== 'standalone') return;
+  renderServer(await window.desktop.serverStatus());
 }
 
 /** Problems with the configuration in use, and a file that had to be recovered. */
@@ -404,6 +449,8 @@ async function start() {
   const status = await window.desktop.status();
   if (status) renderStatus(status);
   void loadPorts();
+  void pollServer();
+  setInterval(() => void pollServer(), 10_000);
 }
 
 /** The same rule the main process and the lab app use. An address typed without a scheme means HTTPS. */

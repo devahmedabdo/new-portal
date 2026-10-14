@@ -1,0 +1,179 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { fork } = require('node:child_process');
+const { test } = require('node:test');
+
+const { DEFAULTS, apiEntry, validateServerConfig } = require('../server/config');
+const { RollingLog, backoff, backupsToPrune, getHealth, nextDailyRun } = require('../server/supervisor');
+
+// ── rules, without a server ────────────────────────────────────────────────
+
+const valid = { ...DEFAULTS, serverRoot: 'C:/srv', node: 'C:/node.exe', mongod: { ...DEFAULTS.mongod, binary: 'C:/mongod.exe' } };
+const everythingExists = { exists: () => true };
+
+test('a sound configuration has no problems', () => {
+  assert.deepEqual(validateServerConfig(valid, everythingExists), []);
+});
+
+test('the API is never put on the network by the configuration', () => {
+  assert.match(validateServerConfig({ ...valid, api: { ...valid.api, bindHost: '0.0.0.0' } }, everythingExists).join(), /never on the network/);
+});
+
+test('ports, names and the backup time are checked, and a missing program is named', () => {
+  const problems = validateServerConfig(
+    { ...valid, api: { ...valid.api, port: 27117 }, database: 'bad name!', backup: { ...valid.backup, time: '25:00', keep: 0 } },
+    { exists: (file) => file !== 'C:/mongod.exe' },
+  ).join(' | ');
+  for (const expected of ['same', 'database', 'HH:MM', 'keep', 'mongod.binary']) assert.match(problems, new RegExp(expected));
+});
+
+test('a restart waits longer after each quick failure, up to a minute', () => {
+  assert.deepEqual([0, 1, 2, 3, 6, 10].map(backoff), [1000, 2000, 4000, 8000, 60000, 60000]);
+});
+
+test('the nightly backup is the next HH:MM after now, today or tomorrow', () => {
+  const now = new Date(2026, 9, 14, 1, 0);
+  assert.equal(nextDailyRun('02:30', now).getTime(), new Date(2026, 9, 14, 2, 30).getTime());
+  assert.equal(nextDailyRun('00:30', now).getTime(), new Date(2026, 9, 15, 0, 30).getTime());
+  assert.equal(nextDailyRun('01:00', now).getTime(), new Date(2026, 9, 15, 1, 0).getTime(), 'exactly now is tomorrow');
+});
+
+test('pruning keeps the newest backups and touches nothing else', () => {
+  const names = ['space-lab-2026-10-01.slbackup', 'notes.txt', 'space-lab-2026-10-03.slbackup', 'space-lab-2026-10-02.slbackup'];
+  assert.deepEqual(backupsToPrune(names, 2), ['space-lab-2026-10-01.slbackup']);
+  assert.deepEqual(backupsToPrune(names, 5), []);
+});
+
+test('the log rolls over instead of filling the disk', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-log-'));
+  const log = new RollingLog(path.join(dir, 'server.log'), { maxBytes: 100, keep: 2 });
+  for (let i = 0; i < 20; i++) log.write('x'.repeat(30) + '\n');
+  const files = fs.readdirSync(dir).sort();
+  assert.deepEqual(files, ['server.log', 'server.log.1', 'server.log.2']);
+  assert.ok(fs.statSync(path.join(dir, 'server.log')).size <= 100);
+});
+
+// ── the real thing, when a mongod and a built server are at hand ───────────
+//
+//   SPACE_TEST_MONGOD=<mongod.exe> SPACE_TEST_SERVER_ROOT=<D:\Back-End\space-sass> npm test
+//
+// Runs setup, then the supervisor as the service would, on throwaway ports and
+// a throwaway folder: kills its processes and watches them come back, takes a
+// backup, stops it, and starts it again.
+
+const MONGOD = process.env.SPACE_TEST_MONGOD;
+const SERVER_ROOT = process.env.SPACE_TEST_SERVER_ROOT;
+const live = MONGOD && SERVER_ROOT && fs.existsSync(MONGOD) && fs.existsSync(apiEntry(SERVER_ROOT));
+
+const until = async (condition, ms = 90_000) => {
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    const value = await condition();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error('timed out');
+};
+const readStatus = (dir) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dir, 'status.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+test('the server: set up, supervised, recovered, backed up, stopped and started again', { skip: !live && 'set SPACE_TEST_MONGOD and SPACE_TEST_SERVER_ROOT', timeout: 600_000 }, async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-server-'));
+  const API = 5299;
+  const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
+  const setupArgs = [
+    `--data-dir=${dataDir}`, `--server-root=${SERVER_ROOT}`, `--mongod=${MONGOD}`, '--mongo-port=27217', `--api-port=${API}`,
+    '--tenant-id=6a3a23fb5248934a9c821efa', '--code=ServerTest', '--name-ar=اختبار', '--name-en=Server test', '--username=owner', '--no-catalogue',
+  ];
+
+  const runSetup = () =>
+    new Promise((resolve) => {
+      const child = fork(path.join(__dirname, '..', 'server', 'setup.js'), setupArgs, { env, silent: true });
+      let out = '';
+      child.stdout.on('data', (c) => (out += c));
+      child.stderr.on('data', (c) => (out += c));
+      child.on('exit', (code) => resolve({ code, out }));
+    });
+  const first = await runSetup();
+  assert.equal(first.code, 0, first.out);
+  assert.match(first.out, /replica set .* initiated/);
+  const again = await runSetup();
+  assert.equal(again.code, 0, `setup can be run again: ${again.out}`);
+  assert.doesNotMatch(again.out, /initiated|created —/, 'a second setup sets nothing up twice');
+
+  const secrets = fs.readFileSync(path.join(dataDir, 'secrets', 'secrets.json'), 'utf8');
+  assert.ok(!fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8').includes(JSON.parse(secrets).jwtSecret), 'no secret in server.json');
+
+  const start = () => {
+    const child = fork(path.join(__dirname, '..', 'server', 'main.js'), [`--data-dir=${dataDir}`], { silent: true });
+    let out = '';
+    child.stdout.on('data', (c) => (out += c));
+    child.stderr.on('data', (c) => (out += c));
+    const started = new Promise((resolve, reject) => {
+      child.on('message', (m) => m?.started && resolve(undefined));
+      child.on('exit', (code) => reject(new Error(`exited ${code}: ${out}`)));
+    });
+    return { child, started, stop: () => new Promise((resolve) => { child.once('exit', resolve); child.send('shutdown'); }) };
+  };
+
+  const server = start();
+  await server.started;
+  const health = await until(async () => {
+    const h = await getHealth(API);
+    return h?.status === 200 ? h : null;
+  });
+  assert.equal(health.body.laboratory.code, 'servertest');
+  assert.equal(health.body.database.primary, true);
+
+  // The API dies: the supervisor starts it again.
+  const apiPid = await until(() => readStatus(dataDir)?.api?.pid);
+  process.kill(apiPid);
+  await until(async () => {
+    const s = readStatus(dataDir);
+    return s?.api?.pid && s.api.pid !== apiPid && (await getHealth(API))?.status === 200;
+  });
+
+  // MongoDB dies: the supervisor starts it again, and the API reconnects.
+  const mongoPid = readStatus(dataDir).mongo.pid;
+  process.kill(mongoPid);
+  await until(async () => {
+    const s = readStatus(dataDir);
+    return s?.mongo?.pid && s.mongo.pid !== mongoPid && s.mongo.running && (await getHealth(API))?.status === 200;
+  });
+
+  // A backup, on request.
+  const backup = await new Promise((resolve) => {
+    server.child.on('message', (m) => m?.backup && resolve(m.backup));
+    server.child.send('backup');
+  });
+  assert.equal(backup.ok, true, JSON.stringify(backup));
+  assert.ok(fs.existsSync(backup.file));
+  assert.equal(readStatus(dataDir).backup.last.ok, true);
+
+  // An orderly stop: nothing left listening.
+  const code = await server.stop();
+  assert.equal(code, 0);
+  assert.equal(await getHealth(API, 1000), null);
+  assert.equal(readStatus(dataDir).state, 'stopping');
+
+  // And it starts again on the same data, without setting anything up twice.
+  const second = start();
+  await second.started;
+  const back = await until(async () => {
+    const h = await getHealth(API);
+    return h?.status === 200 ? h : null;
+  });
+  assert.equal(back.body.laboratory.code, 'servertest');
+  await second.stop();
+  const log = fs.readFileSync(path.join(dataDir, 'logs', 'server.log'), 'utf8');
+  assert.doesNotMatch(log, /initiated|administrator created/, 'the service never re-initialises what setup made');
+});

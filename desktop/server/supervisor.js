@@ -1,0 +1,372 @@
+// @ts-check
+'use strict';
+
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const { apiEntry, backupEntry, paths, writeAtomic } = require('./config');
+const { ManagedMongo, waitForPort } = require('./mongo');
+const { ensureKeyFile, ensureSecrets } = require('./secrets');
+
+/**
+ * The offline laboratory server: what the Windows service runs.
+ *
+ * It keeps two processes alive — MongoDB and the lab API — and does the
+ * chores a server needs and nobody remembers: a backup every night, old ones
+ * pruned, the disk watched, and a `status.json` the desktop app reads to say
+ * how the server is. It runs whether or not anyone has the app open.
+ *
+ *  - A process that exits is started again after a pause that grows with each
+ *    quick failure (1 s, 2 s, 4 s … up to a minute), so a fault that recurs at
+ *    once does not spin; a process that stayed up five minutes starts over at 1 s.
+ *  - An API that stops answering `/health` three times running is restarted.
+ *    One that answers "degraded" (no laboratory yet, disk low) is left running:
+ *    restarting would not fix it, and the reason is in the status.
+ *  - Stopping is orderly: the API is asked to close over IPC (Windows has no
+ *    signal to send it), then MongoDB is shut down by command, not killed.
+ */
+
+const HEALTH_EVERY_MS = 15_000;
+const HEALTH_FAILURES_BEFORE_RESTART = 3;
+const STABLE_AFTER_MS = 5 * 60_000;
+const DISK_WARNING_BYTES = 2 * 1024 ** 3;
+
+/** The pause before restart number `attempt` (0-based): 1 s doubling to a minute. */
+function backoff(attempt) {
+  return Math.min(60_000, 1000 * 2 ** Math.max(0, attempt));
+}
+
+/**
+ * The next time a daily `HH:MM` falls, strictly after `now`.
+ * @param {string} time
+ * @param {Date} now
+ */
+function nextDailyRun(time, now) {
+  const [hours, minutes] = time.split(':').map(Number);
+  const next = new Date(now);
+  next.setHours(hours, minutes, 0, 0);
+  if (next <= now) next.setDate(next.getDate() + 1);
+  return next;
+}
+
+/**
+ * The backups to delete so that the newest `keep` remain. Backup names sort by
+ * time (`space-lab-<ISO time>.slbackup`).
+ * @param {string[]} names
+ * @param {number} keep
+ */
+function backupsToPrune(names, keep) {
+  const backups = names.filter((name) => /^space-lab-.*\.slbackup$/.test(name)).sort();
+  return backups.slice(0, Math.max(0, backups.length - keep));
+}
+
+/** A log file that rolls over at `maxBytes`, keeping `keep` old ones. */
+class RollingLog {
+  /** @param {string} file @param {{ maxBytes?: number, keep?: number }} [options] */
+  constructor(file, { maxBytes = 10 * 1024 * 1024, keep = 5 } = {}) {
+    this.file = file;
+    this.maxBytes = maxBytes;
+    this.keep = keep;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+  }
+
+  /** @param {string} text */
+  write(text) {
+    try {
+      if (fs.existsSync(this.file) && fs.statSync(this.file).size + text.length > this.maxBytes) this.roll();
+      fs.appendFileSync(this.file, text);
+    } catch {
+      // A log that cannot be written must never take the server down.
+    }
+  }
+
+  /** @param {string} line */
+  line(line) {
+    this.write(`${new Date().toISOString()} ${line}\n`);
+  }
+
+  roll() {
+    for (let i = this.keep - 1; i >= 1; i--) {
+      const from = `${this.file}.${i}`;
+      if (fs.existsSync(from)) fs.renameSync(from, `${this.file}.${i + 1}`);
+    }
+    fs.renameSync(this.file, `${this.file}.1`);
+  }
+}
+
+/** GET /health on this PC: the status code and body, or null if nothing answered. */
+function getHealth(port, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    const request = http.get({ host: '127.0.0.1', port, path: '/health', timeout: timeoutMs }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => (body += chunk));
+      response.on('end', () => {
+        try {
+          resolve({ status: response.statusCode, body: JSON.parse(body) });
+        } catch {
+          resolve({ status: response.statusCode, body: null });
+        }
+      });
+    });
+    request.on('timeout', () => request.destroy());
+    request.on('error', () => resolve(null));
+  });
+}
+
+class Supervisor {
+  /**
+   * @param {{ dataDir: string, config: import('./config').ServerConfig, driver: any, now?: () => Date }} options
+   */
+  constructor({ dataDir, config, driver, now = () => new Date() }) {
+    this.paths = paths(dataDir);
+    this.config = config;
+    this.driver = driver;
+    this.now = now;
+    this.log = new RollingLog(path.join(this.paths.logs, 'server.log'));
+    this.apiLog = new RollingLog(path.join(this.paths.logs, 'api.log'));
+    this.stopping = false;
+    /** @type {import('node:child_process').ChildProcess | null} */
+    this.api = null;
+    this.apiStartedAt = 0;
+    this.apiRestarts = 0;
+    this.mongoRestarts = 0;
+    this.mongoStartedAt = 0;
+    this.healthFailures = 0;
+    /** @type {any} */
+    this.lastHealth = null;
+    /** @type {{ at: string, ok: boolean, file?: string, error?: string } | null} */
+    this.lastBackup = this.readState().lastBackup ?? null;
+    /** @type {NodeJS.Timeout[]} */
+    this.timers = [];
+    this.secrets = ensureSecrets(this.paths.secretsFile, (line) => this.log.line(line));
+    ensureKeyFile(this.paths.keyFile, (line) => this.log.line(line));
+    this.mongo = new ManagedMongo({
+      binary: config.mongod.binary,
+      dbPath: this.paths.db,
+      port: config.mongod.port,
+      replSet: config.mongod.replSet,
+      keyFile: this.paths.keyFile,
+      logFile: path.join(this.paths.logs, 'mongod.log'),
+      driver,
+      secrets: this.secrets,
+      database: config.database,
+      log: (line) => this.log.line(line),
+    });
+  }
+
+  readState() {
+    try {
+      return JSON.parse(fs.readFileSync(this.paths.state, 'utf8'));
+    } catch {
+      return {};
+    }
+  }
+
+  /** @param {Record<string, unknown>} changes */
+  writeState(changes) {
+    writeAtomic(this.paths.state, JSON.stringify({ ...this.readState(), ...changes }, null, 2));
+  }
+
+  async start() {
+    for (const dir of [this.paths.uploads, this.paths.exports, this.paths.backups, this.paths.logs, this.paths.scratch]) fs.mkdirSync(dir, { recursive: true });
+    this.log.line(`server: starting (data in ${this.paths.dataDir})`);
+    this.mongo.on('exit', (code) => void this.onMongoExit(code));
+    await this.startMongo();
+    if (!this.readState().mongoInitialized) {
+      await this.mongo.initialize();
+      this.writeState({ mongoInitialized: true });
+    }
+    await this.startApi();
+    this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
+    this.scheduleBackup();
+    await this.writeStatus();
+  }
+
+  async startMongo() {
+    if (!this.config.mongod.managed) return;
+    this.mongoStartedAt = Date.now();
+    await this.mongo.start();
+  }
+
+  async onMongoExit(code) {
+    if (this.stopping) return;
+    this.log.line(`mongod: exited (${code}); restarting`);
+    if (Date.now() - this.mongoStartedAt > STABLE_AFTER_MS) this.mongoRestarts = 0;
+    await new Promise((resolve) => setTimeout(resolve, backoff(this.mongoRestarts++)));
+    if (this.stopping) return;
+    try {
+      await this.startMongo();
+      // The API reconnects by itself; its health shows when it has.
+    } catch (error) {
+      this.log.line(`mongod: could not start (${/** @type {Error} */ (error).message})`);
+      void this.onMongoExit(null);
+    }
+    await this.writeStatus();
+  }
+
+  apiEnv() {
+    const { api } = this.config;
+    return {
+      ...process.env,
+      NODE_ENV: 'production',
+      DEPLOYMENT_PROFILE: 'offline',
+      PORT: String(api.port),
+      BIND_HOST: api.bindHost,
+      CORS_ORIGINS: api.corsOrigins.join(','),
+      MONGO_URI: this.mongo.appUri(),
+      JWT_SECRET: this.secrets.jwtSecret,
+      STORAGE_UPLOAD_DIR: this.paths.uploads,
+      EXPORT_STORAGE_DIR: this.paths.exports,
+      // No WhatsApp gateway by default on an offline server (ARCHITECTURE.md D14).
+      WA_GATEWAY_URL: '',
+    };
+  }
+
+  async startApi() {
+    const child = spawn(this.config.node, [apiEntry(this.config.serverRoot)], {
+      cwd: this.config.serverRoot,
+      env: this.apiEnv(),
+      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+      windowsHide: true,
+    });
+    this.api = child;
+    this.apiStartedAt = Date.now();
+    this.healthFailures = 0;
+    child.stdout?.on('data', (chunk) => this.apiLog.write(chunk.toString()));
+    child.stderr?.on('data', (chunk) => this.apiLog.write(chunk.toString()));
+    child.on('exit', (code, signal) => void this.onApiExit(child, code, signal));
+    this.log.line(`api: started (pid ${child.pid})`);
+    await waitForPort(this.config.api.port, 120_000, () => child.exitCode === null).catch((error) => {
+      this.log.line(`api: not listening yet (${error.message})`);
+    });
+  }
+
+  async onApiExit(child, code, signal) {
+    if (this.api !== child) return;
+    this.api = null;
+    if (this.stopping) return;
+    this.log.line(`api: exited (${code ?? signal}); restarting`);
+    if (Date.now() - this.apiStartedAt > STABLE_AFTER_MS) this.apiRestarts = 0;
+    await new Promise((resolve) => setTimeout(resolve, backoff(this.apiRestarts++)));
+    if (!this.stopping) await this.startApi();
+    await this.writeStatus();
+  }
+
+  async checkHealth() {
+    if (this.stopping || !this.api) return;
+    const health = await getHealth(this.config.api.port);
+    this.lastHealth = health ? { at: this.now().toISOString(), status: health.status, ...health.body } : { at: this.now().toISOString(), status: null };
+    if (health) {
+      this.healthFailures = 0;
+    } else if (++this.healthFailures >= HEALTH_FAILURES_BEFORE_RESTART) {
+      this.log.line(`api: no answer to ${this.healthFailures} health checks — restarting it`);
+      this.healthFailures = 0;
+      this.api?.kill(); // onApiExit starts it again
+    }
+    await this.writeStatus();
+  }
+
+  scheduleBackup() {
+    if (!this.config.backup.enabled) return;
+    const next = nextDailyRun(this.config.backup.time, this.now());
+    this.nextBackupAt = next;
+    const timer = setTimeout(async () => {
+      await this.backup();
+      this.scheduleBackup();
+    }, next.getTime() - this.now().getTime());
+    this.timers.push(timer);
+  }
+
+  /** One backup now, then the oldest beyond `keep` removed. Never throws. */
+  async backup() {
+    const at = this.now().toISOString();
+    if (!fs.existsSync(this.paths.backupKeys)) {
+      this.lastBackup = { at, ok: false, error: 'Backups are not set up: no backup key yet (run the setup with a recovery passphrase).' };
+      this.log.line(`backup: ${this.lastBackup.error}`);
+      return this.lastBackup;
+    }
+    const result = await new Promise((resolve) => {
+      let out = '';
+      let err = '';
+      const child = spawn(
+        this.config.node,
+        [backupEntry(this.config.serverRoot), 'create', `--keys=${this.paths.backupKeys}`, `--out=${this.paths.backups}`, `--uploads=${this.paths.uploads}`],
+        { cwd: this.config.serverRoot, env: { ...process.env, MONGO_URI: this.mongo.rootUri() }, windowsHide: true },
+      );
+      child.stdout.on('data', (chunk) => (out += chunk));
+      child.stderr.on('data', (chunk) => (err += chunk));
+      child.on('exit', (code) => resolve({ code, out, err }));
+    });
+    try {
+      if (result.code !== 0) throw new Error(JSON.parse(result.err.trim().split('\n').pop() ?? '{}').error ?? `exit ${result.code}`);
+      const summary = JSON.parse(result.out.trim().split('\n').pop() ?? '{}');
+      this.lastBackup = { at, ok: true, file: summary.file };
+      this.log.line(`backup: ${path.basename(summary.file)} — ${summary.documents} documents, ${summary.files} files`);
+      for (const name of backupsToPrune(fs.readdirSync(this.paths.backups), this.config.backup.keep)) {
+        fs.rmSync(path.join(this.paths.backups, name), { force: true });
+        this.log.line(`backup: removed ${name} (keeping the newest ${this.config.backup.keep})`);
+      }
+    } catch (error) {
+      this.lastBackup = { at, ok: false, error: /** @type {Error} */ (error).message };
+      this.log.line(`backup: FAILED — ${this.lastBackup.error}`);
+    }
+    this.writeState({ lastBackup: this.lastBackup });
+    await this.writeStatus();
+    return this.lastBackup;
+  }
+
+  async diskFree() {
+    try {
+      const stats = await fs.promises.statfs(this.paths.dataDir);
+      return Number(stats.bavail) * Number(stats.bsize);
+    } catch {
+      return null;
+    }
+  }
+
+  /** What the desktop app shows. No secrets, no patient data. */
+  async writeStatus() {
+    const free = await this.diskFree();
+    const healthy = this.lastHealth?.status === 200;
+    const status = {
+      state: this.stopping ? 'stopping' : !this.api || (this.config.mongod.managed && !this.mongo.running) ? 'starting' : healthy ? 'running' : 'degraded',
+      at: this.now().toISOString(),
+      api: { pid: this.api?.pid ?? null, port: this.config.api.port, restarts: this.apiRestarts, health: this.lastHealth },
+      mongo: { pid: this.mongo.pid, running: this.mongo.running, restarts: this.mongoRestarts },
+      disk: { freeBytes: free, low: free !== null && free < DISK_WARNING_BYTES },
+      backup: { enabled: this.config.backup.enabled, last: this.lastBackup, next: this.nextBackupAt?.toISOString() ?? null, keep: this.config.backup.keep },
+    };
+    try {
+      writeAtomic(this.paths.status, JSON.stringify(status, null, 2));
+    } catch {
+      // Status is a courtesy; never fatal.
+    }
+    return status;
+  }
+
+  async stop() {
+    if (this.stopping) return;
+    this.stopping = true;
+    this.log.line('server: stopping');
+    for (const timer of this.timers) clearTimeout(timer);
+    const api = this.api;
+    if (api && api.exitCode === null) {
+      const exited = new Promise((resolve) => api.once('exit', resolve));
+      api.send?.('shutdown');
+      const done = await Promise.race([exited.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 20_000))]);
+      if (!done) {
+        this.log.line('api: did not stop in time — killing it');
+        api.kill();
+        await exited;
+      }
+    }
+    await this.mongo.stop();
+    await this.writeStatus();
+    this.log.line('server: stopped');
+  }
+}
+
+module.exports = { Supervisor, RollingLog, backoff, nextDailyRun, backupsToPrune, getHealth };

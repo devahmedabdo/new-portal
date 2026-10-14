@@ -1,0 +1,127 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="parameterRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="toleranceMode"
+          [label]="t('factory.qualityParameters.fields.mode')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (mode of enums().toleranceModes; track mode) {
+              <sa-option
+                [value]="mode"
+                [label]="t('factory.toleranceMode.' + mode)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="isRequired"
+          [label]="t('factory.qualityParameters.fields.required')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.yes')"></sa-option>
+            <sa-option value="false" [label]="t('common.no')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.qualityParametersCreate"
+        (clicked)="parameterRoute.open('new')"
+      >
+        {{ t('factory.qualityParameters.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.unit) {
+          <span class="ms-2 text-xs text-ink-secondary">{{ row.unit }}</span>
+        }
+      </td>
+
+      <!--
+        A parameter with a mode and no bounds is a test that can NEVER FAIL, and
+        phase 5 would pass every reading against it. Shown as a defect rather
+        than as a blank cell.
+      -->
+      <td class="px-4 py-3 text-ink">
+        @if (isComplete(row)) {
+          {{ label(row) }}
+        } @else {
+          <span class="text-error">{{ t('factory.qualityParameters.noBounds') }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.toleranceMode.' + row.toleranceMode) }}
+      </td>
+
+      <!-- Phase 5 refuses to approve a lot with a required parameter unmeasured. -->
+      <td class="px-4 py-3">
+        @if (row.isRequired) {
+          <sa-badge color="warning">{{ t('factory.qualityParameters.mandatory') }}</sa-badge>
+        } @else {
+          <span class="text-xs text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.precision }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.qualityParametersUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); parameterRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.qualityParametersUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.qualityParametersDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

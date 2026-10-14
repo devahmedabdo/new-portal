@@ -1,0 +1,91 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <!-- ----- how much is owed, and to whom — the server's sums ------------------ -->
+    @if (outstanding(); as o) {
+      <!--
+        The four figures a reader asks first. Refreshed the moment a payment is
+        recorded or a bill is saved; dimmed, not blanked, while they refetch.
+      -->
+      <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-bills-kpis>
+        <sa-kpi icon="money-out" color="error" [label]="t('lis.supplierBills.owedTotal')"
+          [value]="o.totals.remaining | money" [loading]="outstandingLoading()" data-owed-total></sa-kpi>
+        <sa-kpi icon="clock" [color]="o.totals.overdue > 0 ? 'warning' : ''" [label]="t('lis.supplierBills.overdue')"
+          [value]="o.totals.overdue | money" [loading]="outstandingLoading()" data-owed-overdue></sa-kpi>
+        <sa-kpi icon="bills" [label]="t('lis.supplierBills.openBills')" [value]="o.totals.open"
+          [loading]="outstandingLoading()" data-owed-open></sa-kpi>
+        <sa-kpi icon="shipping-truck" [label]="t('lis.supplierBills.suppliersOwed')" [value]="o.totals.suppliers"
+          [loading]="outstandingLoading()" data-owed-suppliers></sa-kpi>
+      </section>
+
+      <section class="rounded-xl border border-edge bg-panel p-4" data-bills-outstanding>
+        <div class="min-w-0">
+          <p class="mb-2 text-xs text-ink-secondary">{{ t('lis.supplierBills.owedBySupplier') }}</p>
+          @if (o.suppliers.length) {
+            <ul class="divide-y divide-edge text-sm">
+              @for (line of o.suppliers.slice(0, 6); track line.supplier._id) {
+                <li class="flex items-center gap-3 py-1.5" data-owed-supplier>
+                  <a class="min-w-0 grow truncate text-ink hover:underline" [routerLink]="['/suppliers', line.supplier._id]">
+                    {{ line.supplier.name || line.supplier.code }}
+                  </a>
+                  @if (line.overdue > 0) {
+                    <sa-badge color="error">{{ t('lis.supplierBills.status.overdue') }} · {{ line.overdue | money }}</sa-badge>
+                  }
+                  <span class="shrink-0 font-medium tabular-nums text-ink">{{ line.remaining | money }}</span>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="py-4 text-sm text-ink-secondary" data-owed-nothing>{{ t('lis.supplierBills.owedNothing') }}</p>
+          }
+        </div>
+      </section>
+    }
+
+    <app-data-table (rowClick)="billRoute.open($event._id)" data-supplier-bills>
+      <app-toolbar>
+        <app-filter-menu>
+          <ng-template filterField="supplier" [label]="t('lis.supplierBills.fields.supplier')">
+            <sa-select #suppliers class="w-full" api="suppliers" filterColumn [show_search]="true" [server_search]="true">
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of suppliers.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+          <ng-template filterField="billStatus" [label]="t('lis.supplierBills.fields.status')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (status of statuses; track status) {
+                <sa-option [value]="status" [label]="t('lis.supplierBills.status.' + status)"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+          <ng-template filterField="billDate" segment="range-date" [label]="t('lis.supplierBills.fields.billDate')">
+            <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+          </ng-template>
+        </app-filter-menu>
+
+        <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+          *appHasPerm="PERM.supplierBillsCreate" (clicked)="billRoute.open('new')" data-bill-add>
+          {{ t('lis.supplierBills.add') }}
+        </sa-btn>
+      </app-toolbar>
+
+      <ng-template #rowTpl let-row>
+        @let badge = billBadge(row, today);
+        <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+        <td class="text-ink">{{ supplierOf(row)?.name ?? '—' }}</td>
+        <td class="text-ink-secondary">{{ row.billDate | date: 'mediumDate' : 'UTC' }}</td>
+        <td class="text-ink-secondary">{{ row.dueDate ? (row.dueDate | date: 'mediumDate' : 'UTC') : '—' }}</td>
+        <td class="tabular-nums text-ink">{{ row.amount | money }}</td>
+        <td class="tabular-nums text-ink-secondary">{{ row.paidAmount | money }}</td>
+        <td class="font-medium tabular-nums text-ink" data-bill-row-remaining>{{ billRemaining(row) | money }}</td>
+        <td><sa-badge [color]="badge.color">{{ t('lis.supplierBills.status.' + badge.key) }}</sa-badge></td>
+        <td (click)="$event.stopPropagation()">
+          <sa-btn *appHasPerm="PERM.supplierBillsDelete" icon="delete" color="error"
+            [title]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+        </td>
+      </ng-template>
+    </app-data-table>
+  </div>
+</ng-container>

@@ -1,0 +1,189 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openOrder($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!-- Scoped to suppliers: an order to a customer-only partner is refused. -->
+        <ng-template filterField="partnerId" [label]="t('factory.partners.supplier')">
+          <sa-select
+            #supplierPicker
+            api="supplier"
+            class="w-full"
+            [show_search]="true"
+            filterColumn
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of supplierPicker.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="orderStatus"
+          [label]="t('factory.purchaseOrders.fields.orderStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.orderStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="warehouseId" [label]="t('factory.warehouses.title')">
+          <sa-select #warehouses api="warehouses" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of warehouses.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.purchaseOrdersCreate"
+        (clicked)="orderRoute.open('new')"
+      >
+        {{ t('factory.purchaseOrders.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.partner?.name || '—' }}
+        @if (row.reference) {
+          <span class="ms-2 font-mono text-xs text-ink-secondary">{{ row.reference }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.orderDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.expectedDate ? (row.expectedDate | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <!--
+        The bar is NOT clamped in meaning: an over-delivery renders in a
+        different colour and the label shows the true percentage. Clamping it at
+        100% would hide the variance a buyer opens this screen to find.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex flex-col gap-1">
+          <span
+            class="text-xs"
+            [class.text-warning]="isOverDelivered(row)"
+            [class.text-ink-secondary]="!isOverDelivered(row)"
+          >
+            {{ progress(row) }}%
+            @if (isOverDelivered(row)) {
+              <span class="ms-1">{{ t('factory.purchaseOrders.overDelivered') }}</span>
+            }
+          </span>
+          <div class="h-1 w-24 overflow-hidden rounded-full bg-surface-2">
+            <div
+              class="h-full rounded-full"
+              [class.bg-warning]="isOverDelivered(row)"
+              [class.bg-success]="!isOverDelivered(row)"
+              [style.width.%]="barWidth(row)"
+            ></div>
+          </div>
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.totalAmount | money }}</td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.orderStatus)">
+          {{ t('factory.orderStatus.' + row.orderStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Approving commits the factory to a price — its own permission. -->
+          @if (canApprove(row)) {
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.purchaseOrders.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            The useful action on an APPROVED order: not Edit — it is immutable —
+            but Receive, which opens a goods receipt pre-filled from it.
+          -->
+          @if (canReceive(row)) {
+            <sa-btn
+              *appHasPerm="PERM.goodsReceiptsCreate"
+              variant=""
+              color="primary"
+              icon="shipping-truck"
+              [saTooltip]="t('factory.purchaseOrders.receive')"
+              (clicked)="$event.stopPropagation(); receive(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersUpdate"
+              variant=""
+              icon="reload"
+              [saTooltip]="t('factory.purchaseOrders.recalculate')"
+              (clicked)="$event.stopPropagation(); recalculate(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); orderRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersApprove"
+              variant=""
+              color="warning"
+              icon="x"
+              [saTooltip]="t('factory.purchaseOrders.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); orderRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

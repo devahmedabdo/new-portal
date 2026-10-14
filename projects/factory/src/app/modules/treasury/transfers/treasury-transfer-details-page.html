@@ -1,0 +1,402 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as transfer) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this transfer is, and what can be done to it ─────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">
+                {{ transfer.code }}
+              </h2>
+
+              <sa-badge
+                [color]="
+                  transfer.transferStatus === 'posted'
+                    ? 'success'
+                    : transfer.transferStatus === 'reversed'
+                      ? 'warning'
+                      : 'neutral'
+                "
+                [full_rounded]="true"
+              >
+                {{ t('factory.transferStatus.' + transfer.transferStatus) }}
+              </sa-badge>
+
+              @if (transfer.reversalOf) {
+                <sa-badge color="warning" [full_rounded]="true">
+                  {{ t('factory.treasuryTransfers.isReversal') }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              <span class="font-mono text-xs">
+                {{ transfer.fromTreasuryAccount?.code || '—' }}
+              </span>
+              @if (transfer.fromTreasuryAccount?.name) {
+                {{ transfer.fromTreasuryAccount?.name | localized }}
+              }
+              <span class="mx-1 text-ink-muted">→</span>
+              <span class="font-mono text-xs">
+                {{ transfer.toTreasuryAccount?.code || '—' }}
+              </span>
+              @if (transfer.toTreasuryAccount?.name) {
+                {{ transfer.toTreasuryAccount?.name | localized }}
+              }
+            </p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ transfer.transferDate | date: 'yyyy-MM-dd' }}
+              @if (transfer.instrumentNo) {
+                · {{ transfer.instrumentNo }}
+              }
+              @if (transfer.reference) {
+                · {{ transfer.reference }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Offered in every state. The document itself carries a banner
+                 when it is a draft or has been reversed, which is a better
+                 answer than a button that vanishes. -->
+            <sa-btn
+              icon="print"
+              *appHasPerm="PERM.treasuryTransfersView"
+              [disabled]="!row()"
+              (clicked)="printDoc()"
+            >
+              {{ t('factory.print.action') }}
+            </sa-btn>
+            <!-- Its own grant: whoever keys a transfer is routinely not whoever
+                 releases the money. -->
+            @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.treasuryTransfersPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="post()"
+              >
+                {{ t('factory.treasuryTransfers.post') }}
+              </sa-btn>
+            }
+
+            <!-- The correction for a posted transfer. Guarded on POST as well:
+                 undoing a commitment is the same authority as making one. -->
+            @if (canReverse()) {
+              <sa-btn
+                *appHasPerm="PERM.treasuryTransfersPost"
+                color="warning"
+                icon="reload"
+                [loading]="busy()"
+                (clicked)="reverse()"
+              >
+                {{ t('factory.treasuryTransfers.reverse') }}
+              </sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.treasuryTransfersDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A committed transfer the books do not know about is ORDINARY:
+          `autoPostTreasury` is off until the factory maps its accounts. Saying
+          nothing here is how somebody concludes the posting failed.
+        -->
+        @if (postedWithoutEntry()) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.treasuryTransfers.noEntryHint') }}
+          </sa-alert>
+        }
+
+        <!--
+          THE PAIR. A reversal read alone looks like money arriving from
+          nowhere; the two net to zero only if both are counted, so each half
+          names the other.
+        -->
+        @if (transfer.reversedBy) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.treasuryTransfers.reversedByHint') }}
+            <button
+              type="button"
+              class="ms-1 underline"
+              (click)="openCounterpart(transfer.reversedBy!)"
+            >
+              {{ t('factory.treasuryTransfers.openCounterpart') }}
+            </button>
+          </sa-alert>
+        }
+        @if (transfer.reversalOf) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.treasuryTransfers.reversalOfHint') }}
+            <button
+              type="button"
+              class="ms-1 underline"
+              (click)="openCounterpart(transfer.reversalOf!)"
+            >
+              {{ t('factory.treasuryTransfers.openCounterpart') }}
+            </button>
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the figures: two amounts, because there are two ───────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="money"
+          color="success"
+          [label]="t('factory.treasuryTransfers.fields.arrived')"
+          [value]="transfer.amount | money"
+          [hint]="t('factory.treasuryTransfers.fields.arrivedHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          [color]="transfer.feeAmount ? 'warning' : 'neutral'"
+          [label]="t('factory.treasuryTransfers.fields.fee')"
+          [value]="transfer.feeAmount | money"
+          [hint]="t('factory.treasuryTransfers.fields.feeHint')"
+        ></sa-kpi>
+
+        <!-- What the source actually gave up. It is NOT the figure above, and
+             it is the one a bank statement will show. -->
+        <sa-kpi
+          icon="arrow-right"
+          color="primary"
+          [label]="t('factory.treasuryTransfers.fields.left')"
+          [value]="leaving() | money"
+          [hint]="t('factory.treasuryTransfers.fields.leftHint')"
+        ></sa-kpi>
+      </div>
+
+      @if (readOnly()) {
+        <!-- ══ a RECORD, not a disabled form ═══════════════════════════════ -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.treasuryTransfers.view')"
+          [description]="t('factory.treasuryTransfers.immutableHint')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="transfer.code"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.treasuryTransfers.fields.transferDate')"
+              [value]="transfer.transferDate | date: 'yyyy-MM-dd'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.treasuryTransfers.fields.instrumentNo')"
+              [value]="transfer.instrumentNo"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.treasuryTransfers.fields.from')">
+              {{ transfer.fromTreasuryAccount?.code || '—' }}
+              @if (transfer.fromTreasuryAccount?.name) {
+                — {{ transfer.fromTreasuryAccount?.name | localized }}
+              }
+            </app-view-field>
+
+            <app-view-field [label]="t('factory.treasuryTransfers.fields.to')">
+              {{ transfer.toTreasuryAccount?.code || '—' }}
+              @if (transfer.toTreasuryAccount?.name) {
+                — {{ transfer.toTreasuryAccount?.name | localized }}
+              }
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.treasuryTransfers.fields.postedAt')"
+              [value]="
+                transfer.postedAt ? (transfer.postedAt | date: 'yyyy-MM-dd HH:mm') : null
+              "
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.treasuryTransfers.fields.entry')">
+              @if (transfer.journalEntryId) {
+                <button
+                  type="button"
+                  class="underline"
+                  (click)="openEntry(transfer.journalEntryId!)"
+                >
+                  {{ t('factory.treasuryTransfers.openEntry') }}
+                </button>
+              } @else {
+                <!-- Not a failure. See the banner above. -->
+                <span class="text-ink-secondary">
+                  {{ t('factory.treasuryTransfers.noEntry') }}
+                </span>
+              }
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.treasuryTransfers.fields.reference')"
+              [value]="transfer.reference"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.common.fields.notes')"
+              [value]="transfer.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+      } @else {
+        <!-- ══ a DRAFT: nothing has moved yet ══════════════════════════════ -->
+        <sa-card
+          title_icon="edit"
+          color="primary"
+          [title]="t('factory.treasuryTransfers.edit')"
+          [description]="t('factory.treasuryTransfers.draftEditHint')"
+        >
+          <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+            <sa-select
+              formControlName="fromTreasuryAccountId"
+              [required]="true"
+              [show_search]="true"
+              [label]="t('factory.treasuryTransfers.fields.from')"
+            >
+              @for (account of accounts(); track account._id) {
+                <sa-option
+                  [value]="account._id"
+                  [label]="
+                    account.currencyCode
+                      ? account.label + ' · ' + account.currencyCode
+                      : account.label
+                  "
+                ></sa-option>
+              }
+            </sa-select>
+
+            <!-- Same scope as the create form: the source itself and every
+                 other currency are excluded, because both are refusals the
+                 server makes about the PAIR. -->
+            <sa-select
+              formControlName="toTreasuryAccountId"
+              [required]="true"
+              [show_search]="true"
+              [label]="t('factory.treasuryTransfers.fields.to')"
+            >
+              @for (account of targets(); track account._id) {
+                <sa-option
+                  [value]="account._id"
+                  [label]="
+                    account.currencyCode
+                      ? account.label + ' · ' + account.currencyCode
+                      : account.label
+                  "
+                ></sa-option>
+              }
+            </sa-select>
+
+            <sa-datepicker
+              formControlName="transferDate"
+              [range]="false"
+              format="yyyy-MM-dd"
+              [can_clear]="false"
+              [required]="true"
+              [label]="t('factory.treasuryTransfers.fields.transferDate')"
+            ></sa-datepicker>
+
+            @if (emptyTargets() === 'currency') {
+              <sa-alert color="warning" class="sm:col-span-3">
+                {{ t('factory.treasuryTransfers.noSameCurrencyShort') }}
+              </sa-alert>
+            }
+
+            <sa-control
+              formControlName="amount"
+              type="number"
+              [min]="0"
+              [required]="true"
+              [label]="t('factory.treasuryTransfers.fields.arrived')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="feeAmount"
+              type="number"
+              [min]="0"
+              [label]="t('factory.treasuryTransfers.fields.fee')"
+            ></sa-control>
+
+            <div class="flex items-end pb-2 text-sm text-ink-secondary">
+              {{ t('factory.treasuryTransfers.leavingSource') }}:
+              <span class="ms-1 font-medium text-ink">
+                {{ leaving() | number: '1.2-2' }}
+              </span>
+            </div>
+
+            @if (hasFee()) {
+              <!--
+                EXPENSE accounts only, and unscoped is how this went wrong: the picker
+                offered the cash account, somebody chose it, and the charge would have
+                inflated the very balance the transfer reduced — while balancing.
+
+                Filtered here rather than through `api="accounts"`, which concatenates its
+                extra filter into a URL that already carries `?search=` and breaks the
+                moment somebody types.
+              -->
+              <sa-select
+                formControlName="feeAccountId"
+                [show_search]="true"
+                [label]="t('factory.treasuryTransfers.fields.feeAccount')"
+                [hint]="t('factory.treasuryTransfers.fields.feeAccountHint')"
+              >
+                <sa-option
+                  [value]="null"
+                  [label]="t('factory.treasuryTransfers.feeDefault')"
+                ></sa-option>
+                @for (option of expenseAccounts(); track option._id) {
+                  <sa-option
+                    [value]="option._id"
+                    [label]="option.code + ' — ' + option.label"
+                  ></sa-option>
+                }
+              </sa-select>
+            }
+
+            <sa-control
+              formControlName="instrumentNo"
+              autocomplete="off"
+              [label]="t('factory.treasuryTransfers.fields.instrumentNo')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="reference"
+              autocomplete="off"
+              [label]="t('factory.treasuryTransfers.fields.reference')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="notes"
+              class="sm:col-span-3"
+              [label]="t('factory.common.fields.notes')"
+            ></sa-control>
+
+            <div class="flex justify-end border-t border-edge pt-4 sm:col-span-3">
+              <app-form-save-bar mode="embedded" />
+            </div>
+          </form>
+        </sa-card>
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

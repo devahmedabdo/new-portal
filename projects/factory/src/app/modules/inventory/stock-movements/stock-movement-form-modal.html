@@ -1,0 +1,184 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.stockMovements.add')" size="lg" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">
+      {{ t('factory.stockMovements.addHint') }}
+    </p>
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-select
+          formControlName="movementType"
+          [required]="true"
+          [label]="t('factory.stockMovements.fields.type')"
+          [hint]="t('factory.stockMovements.fields.typeHint')"
+        >
+          @for (type of enums().types; track type) {
+            <sa-option [value]="type" [label]="t('factory.movementType.' + type)"></sa-option>
+          }
+        </sa-select>
+
+        <!-- A DATE, not a datetime: the period the movement books into. -->
+        <sa-datepicker
+          formControlName="date"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="false"
+          [required]="true"
+          [label]="t('factory.common.fields.date')"
+          [hint]="t('factory.stockMovements.fields.dateHint')"
+        ></sa-datepicker>
+
+        <sa-control
+          formControlName="description"
+          [required]="true"
+          [label]="t('factory.common.fields.description')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="reference"
+          autocomplete="off"
+          [label]="t('factory.stockMovements.fields.reference')"
+          [hint]="t('factory.stockMovements.fields.referenceHint')"
+        ></sa-control>
+      </div>
+
+      <!--
+        ONE line, as a column of fields rather than a scrolling grid. The
+        commonest movement in a mill is exactly this; the second and twentieth
+        line are added on the movement's own page.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.stockMovements.firstLine') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-select
+            #itemPicker
+            api="items"
+            formControlName="itemId"
+            [show_search]="true"
+            [required]="true"
+            [label]="t('factory.items.title')"
+            (chosed)="onItemChange()"
+          >
+            @for (option of itemPicker.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control
+            formControlName="quantity"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.stockMovements.fields.quantity')"
+            [hint]="baseUnit() || t('factory.stockMovements.fields.quantityHint')"
+          ></sa-control>
+
+          <!--
+            A transfer names two halls, so the label says WHICH — "warehouse"
+            on a form with two of them is the ambiguity that produces
+            `transferSameWarehouse`.
+          -->
+          <sa-select
+            #warehousePicker
+            api="warehouses"
+            formControlName="warehouseId"
+            [show_search]="true"
+            [required]="true"
+            [label]="
+              isTransfer()
+                ? t('factory.stockMovements.fields.fromWarehouse')
+                : t('factory.warehouses.title')
+            "
+            (chosed)="onWarehouseChange()"
+          >
+            @for (option of warehousePicker.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          @if (isTransfer()) {
+            <sa-select
+              #toWarehousePicker
+              api="warehouses"
+              formControlName="toWarehouseId"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.stockMovements.fields.toWarehouse')"
+              [hint]="t('factory.stockMovements.fields.toWarehouseHint')"
+            >
+              @for (option of toWarehousePicker.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          }
+
+          <!-- A stock count corrects either way; every other type decides itself. -->
+          @if (directionIsChoice()) {
+            <sa-select
+              formControlName="direction"
+              [required]="true"
+              [label]="t('factory.stockMovements.fields.direction')"
+              [hint]="t('factory.stockMovements.fields.directionHint')"
+            >
+              @for (dir of directions(); track dir) {
+                <sa-option
+                  [value]="dir"
+                  [label]="t('factory.stockDirection.' + dir)"
+                ></sa-option>
+              }
+            </sa-select>
+          }
+
+          <!--
+            A lot picker only for a tracked item — the server refuses a lot on
+            bulk stock, and refuses its absence on a reel. Fed by `/available`,
+            which already drops consumed lots.
+          -->
+          @if (isTracked()) {
+            <sa-select
+              formControlName="lotId"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.stockLots.title')"
+            >
+              @for (lot of lotOptions(); track lot._id) {
+                <sa-option
+                  [value]="lot._id"
+                  [label]="lot.code + ' — ' + quantity(lot.remainingQuantity)"
+                ></sa-option>
+              }
+            </sa-select>
+
+            @if (!lotOptions().length) {
+              <sa-alert color="warning" class="block sm:col-span-2">
+                {{ t('factory.stockLots.noneAvailable') }}
+              </sa-alert>
+            }
+          }
+
+          <!--
+            Editable on the way IN only: the server prices an issue at the
+            moving average when it posts and stamps the figure, and a number
+            typed here would override the factory's own valuation with a guess.
+          -->
+          @if (costIsAsked()) {
+            <sa-control
+              formControlName="unitCost"
+              type="number"
+              [min]="0"
+              [label]="t('factory.stockMovements.fields.unitCost')"
+              [hint]="t('factory.stockMovements.fields.unitCostHint')"
+            ></sa-control>
+          }
+        </div>
+      </fieldset>
+
+      <sa-alert color="primary">{{ t('factory.stockMovements.draftHint') }}</sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

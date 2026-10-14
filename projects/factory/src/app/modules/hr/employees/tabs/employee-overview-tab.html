@@ -1,0 +1,181 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4 lg:grid-cols-2">
+    <!-- ----- identity ---------------------------------------------------- -->
+    <sa-card>
+      <h3 class="mb-3 text-sm font-medium text-ink">{{ t('factory.employees.identity') }}</h3>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.common.fields.code') }}</dt>
+          <dd class="font-mono text-ink">{{ employee().code }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.nationalId') }}</dt>
+          <dd class="font-mono text-ink">{{ employee().nationalId || '—' }}</dd>
+        </div>
+        <div>
+          <!-- Not the factory's own numbering: whatever the terminal allocated
+               when the finger was enrolled. A punch resolves on it first. -->
+          <dt class="text-xs text-ink-secondary">
+            {{ t('factory.employees.fields.deviceUserId') }}
+          </dt>
+          <dd class="font-mono text-ink">{{ employee().deviceUserId || '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.gender') }}</dt>
+          <dd class="text-ink">
+            {{ employee().gender ? t('factory.gender.' + employee().gender) : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.birthDate') }}</dt>
+          <dd class="text-ink">
+            {{ employee().birthDate ? (employee().birthDate | date: 'yyyy-MM-dd') : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.phone') }}</dt>
+          <dd class="font-mono text-ink">{{ employee().phone || '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.email') }}</dt>
+          <dd class="text-ink">{{ employee().email || '—' }}</dd>
+        </div>
+        <div class="sm:col-span-2">
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.address') }}</dt>
+          <dd class="text-ink">{{ employee().address || '—' }}</dd>
+        </div>
+      </dl>
+    </sa-card>
+
+    <!-- ----- placement --------------------------------------------------- -->
+    <sa-card>
+      <h3 class="mb-3 text-sm font-medium text-ink">
+        {{ t('factory.employees.placementSection') }}
+      </h3>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.department') }}</dt>
+          <dd class="text-ink">
+            {{ employee().department ? (employee().department!.name | localized) : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.section') }}</dt>
+          <dd class="text-ink">
+            {{ employee().section ? (employee().section!.name | localized) : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.position') }}</dt>
+          <dd class="text-ink">
+            {{ employee().position ? (employee().position!.name | localized) : '—' }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.manager') }}</dt>
+          <dd class="text-ink">{{ manager()?.name || '—' }}</dd>
+        </div>
+        <div class="sm:col-span-2">
+          <!-- The CURRENT shift only. Which shift applied on a past day comes
+               from the timeline in the Shifts tab, never from this field. -->
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.shift') }}</dt>
+          <dd class="text-ink">
+            {{ employee().shift ? (employee().shift!.name | localized) : t('factory.employees.noShift') }}
+          </dd>
+        </div>
+      </dl>
+      <sa-alert class="mt-3 block" color="primary">{{ t('factory.employees.placementRule') }}</sa-alert>
+    </sa-card>
+
+    <!-- ----- employment and pay ------------------------------------------ -->
+    <sa-card>
+      <h3 class="mb-3 text-sm font-medium text-ink">
+        {{ t('factory.employees.employmentSection') }}
+      </h3>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-ink-secondary">
+            {{ t('factory.employees.fields.employmentType') }}
+          </dt>
+          <dd class="text-ink">{{ t('factory.employmentType.' + employee().employmentType) }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">
+            {{ t('factory.employees.fields.employmentStatus') }}
+          </dt>
+          <dd class="text-ink">
+            {{ t('factory.employmentStatus.' + employee().employmentStatus) }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.hireDate') }}</dt>
+          <dd class="text-ink">{{ employee().hireDate | date: 'yyyy-MM-dd' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">
+            {{ t('factory.employees.fields.terminationDate') }}
+          </dt>
+          <dd class="text-ink">
+            {{
+              employee().terminationDate ? (employee().terminationDate | date: 'yyyy-MM-dd') : '—'
+            }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.salaryType') }}</dt>
+          <dd class="text-ink">{{ t('factory.salaryType.' + employee().salaryType) }}</dd>
+        </div>
+        <div>
+          <!-- Per `salaryType` period, in the installation's own currency —
+               there is no currency field, because there is one factory. -->
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.baseSalary') }}</dt>
+          <dd class="text-ink">{{ (employee().baseSalary ?? 0) | number: '1.0-2' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.bankName') }}</dt>
+          <dd class="text-ink">{{ employee().bankName || '—' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.bankAccount') }}</dt>
+          <dd class="font-mono text-ink">{{ employee().bankAccount || '—' }}</dd>
+        </div>
+      </dl>
+    </sa-card>
+
+    <!-- ----- emergency contact and notes --------------------------------- -->
+    <sa-card>
+      <h3 class="mb-3 text-sm font-medium text-ink">
+        {{ t('factory.employees.emergencySection') }}
+      </h3>
+      @if (employee().emergencyContact; as contact) {
+        <dl class="grid gap-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('factory.employees.emergency.name') }}</dt>
+            <dd class="text-ink">{{ contact.name || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">
+              {{ t('factory.employees.emergency.phone') }}
+            </dt>
+            <dd class="font-mono text-ink">{{ contact.phone || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">
+              {{ t('factory.employees.emergency.relation') }}
+            </dt>
+            <dd class="text-ink">{{ contact.relation || '—' }}</dd>
+          </div>
+        </dl>
+      } @else {
+        <p class="text-sm text-ink-secondary">{{ t('factory.employees.noEmergencyContact') }}</p>
+      }
+
+      @if (employee().notes) {
+        <div class="mt-4">
+          <dt class="text-xs text-ink-secondary">{{ t('factory.common.fields.notes') }}</dt>
+          <dd class="whitespace-pre-line text-sm text-ink">{{ employee().notes }}</dd>
+        </div>
+      }
+    </sa-card>
+  </div>
+</ng-container>

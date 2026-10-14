@@ -1,0 +1,127 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="payment" [label]="t('cv.visits.fields.payment')" [primary]="true">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="paid" [label]="t('cv.visits.payment.paid')"></sa-option>
+            <sa-option value="partial" [label]="t('cv.visits.payment.partial')"></sa-option>
+            <sa-option value="unpaid" [label]="t('cv.visits.payment.unpaid')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="delivery" [label]="t('cv.visits.fields.delivery')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('cv.visits.delivery.delivered')"></sa-option>
+            <sa-option value="false" [label]="t('cv.visits.delivery.pending')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <!-- The scope: the current convoy unless asked otherwise. -->
+        <ng-template filterField="convoy" [label]="t('cv.convoy.one')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="activeConvoy()?.name || t('cv.convoy.active')"></sa-option>
+            <sa-option [value]="ALL_CONVOYS" [label]="t('cv.visits.allConvoys')"></sa-option>
+            @for (convoy of convoyList(); track convoy.id) {
+              <sa-option [value]="convoy.id" [label]="convoy.name"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="createdAt" segment="range-date" [label]="t('cv.visits.fields.date')">
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant=""
+        icon="xls"
+        [saTooltip]="t('cv.accounts.excel')"
+        (clicked)="exportExcel()"
+      ></sa-btn>
+      <sa-btn
+        toolbar-end
+        variant=""
+        icon="print"
+        [saTooltip]="t('cv.lab.print')"
+        (clicked)="printList()"
+      ></sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="tnum font-mono font-semibold text-ink">{{ row.code }}</td>
+      <td>
+        <span class="block font-medium text-ink">{{ row.name }}</span>
+        <span class="block text-xs text-ink-secondary" dir="ltr">
+          {{ row.phone || '' }}
+        </span>
+      </td>
+      <td class="text-ink-secondary">
+        <sa-badge color="neutral">{{ row.tests.length }}</sa-badge>
+        <span class="ms-2 text-xs">{{ row.tests[0]?.name }}</span>
+        @if (row.tests.length > 1) {
+          <span class="text-xs">…</span>
+        }
+      </td>
+      <td class="tnum text-ink">{{ totals(row).net | money }}</td>
+      <td class="tnum text-ink-secondary">{{ totals(row).paid | money }}</td>
+      <td class="tnum">
+        <span
+          [class]="
+            totals(row).due
+              ? 'rounded-lg bg-error-50 px-2 py-1 font-medium text-error-600 dark:bg-error-950 dark:text-error-300'
+              : 'text-ink-secondary'
+          "
+        >
+          {{ totals(row).due | money }}
+        </span>
+      </td>
+      <td>
+        <app-status-badge kind="payment" [value]="totals(row).state"></app-status-badge>
+      </td>
+      <td>
+        <app-status-badge kind="delivery" [value]="row.delivered"></app-status-badge>
+      </td>
+      <td class="text-xs text-ink-secondary">{{ row.createdAt | date: 'short' }}</td>
+      <td>
+        <!-- Row actions stop propagation: the row itself opens the visit. -->
+        <div class="flex items-center gap-1">
+          @if (totals(row).due > 0) {
+            <sa-btn
+              variant=""
+              color="success"
+              icon="money-in"
+              [saTooltip]="t('cv.visits.settle')"
+              (clicked)="settle(row, $event)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            [icon]="row.delivered ? 'undo' : 'badge-check'"
+            [saTooltip]="row.delivered ? t('cv.visits.markPending') : t('cv.visits.markDelivered')"
+            (clicked)="toggleDelivered(row, $event)"
+          ></sa-btn>
+
+          <sa-btn
+            variant=""
+            icon="print"
+            [saTooltip]="t('cv.visits.print')"
+            (clicked)="print(row, $event)"
+          ></sa-btn>
+
+          <sa-btn
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="remove(row, $event)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

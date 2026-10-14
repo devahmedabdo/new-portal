@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
-import { PermissionsStorageAdapter } from '@space-core-permissions';
-import { SecureStorage } from '@space-core-storage';
+import { PermissionsStorageAdapter } from '@space/core-permissions';
+import { SecureStorage } from '@space/core-storage';
 
 import { ErpSession } from './auth.models';
 

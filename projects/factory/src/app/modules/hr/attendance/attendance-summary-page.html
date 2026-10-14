@@ -1,0 +1,263 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- Enter runs the report: the Run button is the form's submit, so the
+         keyboard behaves the way it does on every other search screen. -->
+    <form [formGroup]="filters" (ngSubmit)="run()">
+      <app-filter-panel icon="calendar" [columns]="4" [active]="applied()" (reset)="reset()">
+        <sa-btn panel-actions type="submit" class="order-1" variant="primary" color="success" icon="search" [loading]="loading()">
+          {{ t('factory.attendanceSummary.run') }}
+        </sa-btn>
+
+        <!--
+          ONE range, not a start and an end — the window is a single decision,
+          and two controls are two chances to leave one behind the other.
+
+          `start_date_key`/`end_date_key` are set explicitly because the shipped
+          defaults are `form` and `to` — `form`, not `from`.
+        -->
+        <sa-datepicker
+          formControlName="range"
+          icon="calendar"
+          class="sm:col-span-2"
+          start_date_key="from"
+          end_date_key="to"
+          [required]="true"
+          [label]="t('factory.reports.period')"
+        ></sa-datepicker>
+
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          icon="network"
+          [label]="t('factory.hr.fields.department')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!-- Picking a person overrides the department: the server honours
+             `employeeId` when both arrive, so only one is ever sent. -->
+        <sa-select
+          #employees
+          api="employees"
+          formControlName="employeeId"
+          icon="user"
+          [show_search]="true"
+          [label]="t('factory.hr.fields.employee')"
+          [hint]="t('factory.attendanceSummary.employeeWins')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of employees.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!-- The ranges worth one click. Typing four dates to see last week is
+             the friction that stops anybody looking. -->
+        <div panel-footer class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-ink-secondary">{{ t('factory.range.label') }}</span>
+
+          @for (preset of presets; track preset) {
+            <sa-btn
+              classes="!h-8"
+              [variant]="activePreset() === preset ? 'semi-primary' : ''"
+              [color]="activePreset() === preset ? 'primary' : 'neutral'"
+              (clicked)="applyPreset(preset)"
+            >
+              {{ t('factory.range.' + preset) }}
+            </sa-btn>
+          }
+        </div>
+      </app-filter-panel>
+    </form>
+
+    @if (rows(); as list) {
+      @if (list.length) {
+        <!-- The reconciliation numbers, read before the table: a clerk checks
+             the totals first and only then looks for whose row is wrong. -->
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <sa-kpi
+            size="sm"
+            icon="users"
+            color="neutral"
+            [value]="list.length"
+            [label]="t('factory.attendanceSummary.people')"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="calendar"
+            color="neutral"
+            [value]="totals().days"
+            [label]="t('factory.attendanceSummary.fields.days')"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="badge-check"
+            color="success"
+            [value]="totals().presentDays"
+            [label]="t('factory.attendanceStatus.present')"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="circle-error"
+            color="error"
+            [value]="totals().absentDays"
+            [label]="t('factory.attendanceStatus.absent')"
+          ></sa-kpi>
+
+          <!-- `&&` rather than a second tile: a range with no worked minutes
+               falls through to the KPI's own placeholder. -->
+          <sa-kpi
+            size="sm"
+            icon="clock"
+            color="primary"
+            [value]="
+              split(totals().workedMinutes) &&
+              t('factory.shifts.durationValue', split(totals().workedMinutes)!)
+            "
+            [label]="t('factory.attendance.fields.worked')"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="bolt"
+            color="warning"
+            [value]="
+              split(totals().overtimeMinutes) &&
+              t('factory.shifts.durationValue', split(totals().overtimeMinutes)!)
+            "
+            [label]="t('factory.attendanceSummary.fields.overtime')"
+          ></sa-kpi>
+        </div>
+
+        <!-- Says what a short table means, because reading it as a headcount is
+             how somebody gets paid for nothing, or not at all. -->
+        <sa-alert color="primary">{{ t('factory.attendanceSummary.rowsRule') }}</sa-alert>
+
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full min-w-[64rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.hr.fields.employee') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceSummary.fields.days') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceStatus.present') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceStatus.half_day') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceStatus.absent') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceStatus.on_leave') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendance.fields.worked') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceSummary.fields.overtime') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceSummary.fields.late') }}
+                </th>
+                <th class="px-4 py-3 font-medium">
+                  {{ t('factory.attendanceSummary.fields.earlyLeave') }}
+                </th>
+              </tr>
+            </thead>
+
+            <!-- Counts are end-aligned and tabular: a column of numbers only
+                 reads as a column when the digits line up under each other. -->
+            <tbody>
+              @for (row of list; track row.employeeId) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-3 text-ink">
+                    {{ row.employeeName }}
+                    <span class="block font-mono text-xs text-ink-secondary">
+                      {{ row.employeeCode }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.days }}</td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.presentDays }}</td>
+                  <!-- Counted apart from present days on purpose: lumping them
+                       together overstates the crew. -->
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.halfDays }}</td>
+                  <!-- The one count somebody has to act on, so it is the one
+                       that carries a colour. -->
+                  <td
+                    class="px-4 py-3"
+                    [class.text-error-600]="row.absentDays > 0"
+                    [class.text-ink-secondary]="row.absentDays === 0"
+                  >
+                    {{ row.absentDays }}
+                  </td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.leaveDays }}</td>
+                  <td class="px-4 py-3 text-ink">
+                    @if (split(row.workedMinutes); as parts) {
+                      {{ t('factory.shifts.durationValue', parts) }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td class="px-4 py-3 text-ink-secondary">
+                    @if (split(row.overtimeMinutes); as parts) {
+                      {{ t('factory.shifts.durationValue', parts) }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.lateMinutes || '—' }}</td>
+                  <td class="px-4 py-3 text-ink-secondary">
+                    {{ row.earlyLeaveMinutes || '—' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+
+            <tfoot class="border-t-2 border-edge-strong bg-panel-secondary font-medium">
+              <tr>
+                <td class="px-4 py-3 text-ink">{{ t('factory.attendanceSummary.total') }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().days }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().presentDays }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().halfDays }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().absentDays }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().leaveDays }}</td>
+                <td class="px-4 py-3 text-ink">
+                  @if (split(totals().workedMinutes); as parts) {
+                    {{ t('factory.shifts.durationValue', parts) }}
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="px-4 py-3 text-ink">
+                  @if (split(totals().overtimeMinutes); as parts) {
+                    {{ t('factory.shifts.durationValue', parts) }}
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="px-4 py-3 text-ink">{{ totals().lateMinutes || '—' }}</td>
+                <td class="px-4 py-3 text-ink">{{ totals().earlyLeaveMinutes || '—' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="warning">{{ t('factory.attendanceSummary.noRows') }}</sa-alert>
+      }
+    } @else {
+      <sa-alert color="primary">{{ t('factory.attendanceSummary.pickRange') }}</sa-alert>
+    }
+  </div>
+</ng-container>

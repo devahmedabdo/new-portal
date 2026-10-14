@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.productionOrders.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">
+      {{ t('factory.productionOrders.addHint') }}
+    </p>
+
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <sa-select
+        #products
+        api="items"
+        formControlName="productId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productionOrders.fields.product')"
+      >
+        @for (option of products.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #lines
+        api="production-lines"
+        formControlName="productionLineId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productionLines.title')"
+      >
+        @for (option of lines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="targetQuantity"
+        type="number"
+        [required]="true"
+        [label]="t('factory.productionOrders.fields.targetQuantity')"
+        [hint]="t('factory.productionOrders.fields.targetQuantityHint')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

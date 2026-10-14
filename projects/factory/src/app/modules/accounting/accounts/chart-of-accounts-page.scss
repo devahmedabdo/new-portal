@@ -1,0 +1,224 @@
+/* ── Chart of accounts ─────────────────────────────────────────────
+   One ruled row per account. The whole point of the layout is that the
+   digits line up, so every numeric cell is tabular.
+
+   A CSS grid rather than a <table>: the rows and the parent-account
+   notice band share one column track, so nothing drifts between them,
+   and a row can nest arbitrarily deep without a colspan in sight. */
+
+:host {
+  display: block;
+}
+
+.coa-scroll {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--color-panel);
+  border: 1px solid var(--color-edge);
+  border-radius: 1rem;
+}
+
+.coa-table {
+  /* One column track, shared by the rows and the notice band. */
+  --coa-cols: 96px minmax(280px, 1fr) 112px 104px 150px 150px 200px;
+  min-width: 1040px;
+  background: var(--color-panel);
+}
+
+.coa-row {
+  display: grid;
+  grid-template-columns: var(--coa-cols);
+  align-items: stretch;
+  border-bottom: 1px solid var(--color-edge);
+  transition: background 0.15s ease;
+}
+
+.coa-table > .coa-row:last-child {
+  border-bottom: 0;
+}
+
+.coa-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-panel-secondary);
+  border-bottom: 1px solid var(--color-edge);
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+
+  .coa-cell {
+    padding-block: 12px;
+  }
+}
+
+.coa-node {
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-panel-secondary);
+  }
+
+  /* A retired account is styled, never hidden — a hidden one reads as
+     missing, which is the opposite of what the reader needs. */
+  &.is-inactive .coa-name-text,
+  &.is-inactive .coa-code-text {
+    opacity: 0.55;
+  }
+
+  /* Nothing to open, so nothing to click. */
+  &.is-leaf {
+    cursor: default;
+  }
+}
+
+.coa-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.coa-num {
+  justify-content: flex-end;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.coa-code {
+  position: relative;
+}
+
+/* The account type as a colour bar down the code cell: five types, five
+   hues, readable before a single word is. */
+.coa-tone {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0;
+  height: 100%;
+  width: 3px;
+  background: var(--coa-tone, transparent);
+}
+
+.coa-code-text {
+  color: var(--color-ink-secondary);
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+.coa-dash {
+  color: var(--color-ink-secondary);
+  opacity: 0.5;
+}
+
+/* The row actions stay quiet until the row is under the pointer — five
+   buttons on every line of a hundred-row table is noise. */
+.coa-actions {
+  justify-content: flex-end;
+  gap: 2px;
+  opacity: 0.35;
+  transition: opacity 0.15s ease;
+}
+
+.coa-row:hover .coa-actions,
+.coa-actions:focus-within {
+  opacity: 1;
+}
+
+/* ── the name cell: indentation, guide lines, chevron ── */
+/* No vertical padding: the guide lines have to reach both ruled edges. */
+.coa-name {
+  padding-block: 0;
+  padding-inline: 12px;
+  gap: 6px;
+}
+
+.coa-guides {
+  align-self: stretch;
+  display: flex;
+  flex: none;
+}
+
+.coa-guide {
+  width: 22px;
+  border-inline-start: 1px dashed var(--color-edge);
+}
+
+.coa-chevron {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+
+  &:hover {
+    background: var(--color-panel-secondary);
+  }
+}
+
+/* Closed points along the reading direction, open points down. */
+.coa-chevron.is-closed {
+  transform: rotate(-90deg);
+}
+
+[dir='rtl'] .coa-chevron.is-closed {
+  transform: rotate(90deg);
+}
+
+.coa-type-icon {
+  flex: none;
+  opacity: 0.75;
+}
+
+.coa-name-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 10px;
+}
+
+.coa-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coa-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.coa-desc {
+  margin: 0;
+  color: var(--color-ink-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── the parent-account notice, between a parent and its children ──
+   The code column stays empty and the band runs from the name column to
+   the nature column, so it never sits under مدين / دائن. */
+.coa-hint {
+  display: grid;
+  grid-template-columns: var(--coa-cols);
+  border-bottom: 1px solid var(--color-edge);
+}
+
+.coa-hint-inner {
+  grid-column: 2 / 5;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}

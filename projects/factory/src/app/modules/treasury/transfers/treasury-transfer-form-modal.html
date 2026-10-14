@@ -1,0 +1,181 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.treasuryTransfers.add')"
+    [subtitle]="t('factory.treasuryTransfers.addHint')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- Where the money leaves. Credited. -->
+      <sa-select
+        formControlName="fromTreasuryAccountId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.treasuryTransfers.fields.from')"
+        [hint]="t('factory.treasuryTransfers.fields.fromHint')"
+      >
+        @for (account of accounts(); track account._id) {
+          <sa-option
+            [value]="account._id"
+            [label]="
+              account.currencyCode
+                ? account.label + ' · ' + account.currencyCode
+                : account.label
+            "
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Scoped: the source itself is excluded, and so is every account in
+        another currency. Both are refusals the server makes, and both are
+        about the RELATIONSHIP between two records — which is why they are a
+        filtered list here rather than a field validator.
+      -->
+      <sa-select
+        formControlName="toTreasuryAccountId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.treasuryTransfers.fields.to')"
+        [hint]="t('factory.treasuryTransfers.fields.toHint')"
+      >
+        @for (account of targets(); track account._id) {
+          <sa-option
+            [value]="account._id"
+            [label]="
+              account.currencyCode
+                ? account.label + ' · ' + account.currencyCode
+                : account.label
+            "
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        An empty scoped picker reads as "still loading" unless it says why —
+        and here the reason matters: a cross-currency movement is a CONVERSION,
+        a document this ERP does not have, so somebody would otherwise hunt for
+        a setting that does not exist.
+      -->
+      @if (emptyTargets() === 'currency') {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{
+            t('factory.treasuryTransfers.noSameCurrency', {
+              currency:
+                sourceCurrency() || t('factory.treasuryAccounts.baseCurrency')
+            })
+          }}
+        </sa-alert>
+      } @else if (emptyTargets() === 'none') {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.treasuryTransfers.needTwoAccounts') }}
+        </sa-alert>
+      }
+
+      <sa-datepicker
+        formControlName="transferDate"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="false"
+        [required]="true"
+        [label]="t('factory.treasuryTransfers.fields.transferDate')"
+      ></sa-datepicker>
+
+      <!-- What ARRIVES. The charge is on top of it, not inside it. -->
+      <sa-control
+        formControlName="amount"
+        type="number"
+        [min]="0"
+        [required]="true"
+        [label]="t('factory.treasuryTransfers.fields.arrived')"
+        [hint]="t('factory.treasuryTransfers.fields.arrivedHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="feeAmount"
+        type="number"
+        [min]="0"
+        [label]="t('factory.treasuryTransfers.fields.fee')"
+        [hint]="t('factory.treasuryTransfers.fields.feeHint')"
+      ></sa-control>
+
+      <!--
+        Only when a charge was actually typed. A factory that never pays one is
+        never asked to name an account it will not use — the same rule the
+        server applies, which demands it only at posting.
+      -->
+      @if (hasFee()) {
+        <!--
+          EXPENSE accounts only, and unscoped is how this went wrong: the picker
+          offered the cash account, somebody chose it, and the charge would have
+          inflated the very balance the transfer reduced — while balancing.
+
+          Filtered here rather than through `api="accounts"`, which concatenates its
+          extra filter into a URL that already carries `?search=` and breaks the
+          moment somebody types.
+        -->
+        <sa-select
+          formControlName="feeAccountId"
+          class="w-full"
+          [show_search]="true"
+          [label]="t('factory.treasuryTransfers.fields.feeAccount')"
+          [hint]="t('factory.treasuryTransfers.fields.feeAccountHint')"
+        >
+          <sa-option [value]="null" [label]="t('factory.treasuryTransfers.feeDefault')"></sa-option>
+          @for (option of expenseAccounts(); track option._id) {
+            <sa-option
+              [value]="option._id"
+              [label]="option.code + ' — ' + option.label"
+            ></sa-option>
+          }
+        </sa-select>
+
+        @if (noExpenseAccounts()) {
+          <sa-alert color="warning" class="sm:col-span-2">
+            {{ t('factory.treasuryTransfers.noExpenseAccounts') }}
+          </sa-alert>
+        }
+
+        <!--
+          What actually LEAVES the source. Stated because it is the figure the
+          bank statement will show, and it is not the one typed above.
+        -->
+        <div class="flex items-end pb-2 text-sm text-ink-secondary sm:col-span-2">
+          {{ t('factory.treasuryTransfers.leavingSource') }}:
+          <span class="ms-1 font-medium text-ink">
+            {{ leaving() | number: '1.2-2' }}
+          </span>
+        </div>
+      }
+
+      <sa-control
+        formControlName="instrumentNo"
+        autocomplete="off"
+        [label]="t('factory.treasuryTransfers.fields.instrumentNo')"
+        [hint]="t('factory.treasuryTransfers.fields.instrumentNoHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="reference"
+        autocomplete="off"
+        [label]="t('factory.treasuryTransfers.fields.reference')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      <!-- A draft moves nothing. Posting is a separate act, with its own
+           permission, on the page this dialog opens next. -->
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.treasuryTransfers.draftHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

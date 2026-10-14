@@ -1,0 +1,132 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="treasuryType"
+          [label]="t('factory.treasuryAccounts.fields.type')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option
+              value="cashbox"
+              [label]="t('factory.treasuryType.cashbox')"
+            ></sa-option>
+            <sa-option
+              value="bank"
+              [label]="t('factory.treasuryType.bank')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="isActive"
+          [label]="t('factory.common.fields.usable')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.treasuryAccountsCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.treasuryAccounts.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-medium text-ink">
+        {{ row.name | localized }}
+        @if (row.currencyCode) {
+          <!-- One currency per account: a single balance across two is a number
+               with no meaning, and it is what scopes the transfer picker. -->
+          <span class="ms-2 font-mono text-xs text-ink-muted">{{ row.currencyCode }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge
+          kind="treasuryType"
+          [value]="row.treasuryType"
+        ></app-status-badge>
+      </td>
+
+      <!-- Not behind a column toggle: an account pointing at a liability still
+           BALANCES, and the balance sheet then reports the factory's cash as a
+           debt with nothing saying so. Seeing it here is how somebody notices. -->
+      <td class="px-4 py-3 text-ink">
+        @if (row.account) {
+          <span class="font-mono text-xs text-ink-secondary">{{ row.account.code }}</span>
+          <span class="ms-2">{{ row.account.name | localized }}</span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <!-- Whichever half the row actually has: a bank by its number, a till by
+           where it stands and who answers for it. -->
+      <td class="px-4 py-3 text-sm text-ink-secondary">
+        {{ details(row) || '—' }}
+        @if (row.custodian) {
+          <span class="ms-2">· {{ row.custodian.name | localized }}</span>
+        }
+      </td>
+
+      <!--
+        A statement about ONE DAY, posted once and never touched again — NOT a
+        balance. Nothing in this module stores one: what a till holds is the sum
+        of the vouchers that touched it. The label says so.
+      -->
+      <td class="px-4 py-3 text-ink">
+        {{ row.openingBalance | number: '1.2-2' }}
+        @if (row.openingDate) {
+          <span class="ms-1 text-xs text-ink-muted">
+            {{ row.openingDate | date: 'yyyy-MM-dd' }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="edit"
+            *appHasPerm="PERM.treasuryAccountsUpdate"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); openRow(row)"
+          ></sa-btn>
+
+          <!-- Refused once any voucher names it. Kept because an unused one is
+               genuinely deletable, and the refusal explains itself. -->
+          <sa-btn
+            variant=""
+            icon="delete"
+            color="error"
+            *appHasPerm="PERM.treasuryAccountsDelete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="remove(row, $event)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

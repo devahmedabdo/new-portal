@@ -1,0 +1,165 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openReturn($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="returnStatus"
+          [label]="t('factory.salesReturns.fields.returnStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.returnStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="disposition"
+          [label]="t('factory.salesReturns.fields.disposition')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (value of enums().dispositions; track value) {
+              <sa-option
+                [value]="value"
+                [label]="t('factory.returnDisposition.' + value)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="partnerId"
+          [label]="t('factory.salesOrders.fields.customer')"
+        >
+          <sa-select #partners api="customer" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of partners.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="returnDate"
+          segment="range-date"
+          [label]="t('factory.salesReturns.fields.returnDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.salesReturnsCreate"
+        (clicked)="returnRoute.open('new')"
+      >
+        {{ t('factory.salesReturns.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.returnDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <!--
+        The REASON leads, because this screen is read to find out what is going
+        wrong. A list ordered by document number answers a question nobody asks.
+      -->
+      <td class="px-4 py-3 text-ink">{{ row.reason }}</td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="dispositionTone(row.disposition)">
+          {{ t('factory.returnDisposition.' + row.disposition) }}
+        </sa-badge>
+        @if (wasWrittenOff(row)) {
+          <span
+            class="ms-1 text-xs text-error"
+            [saTooltip]="t('factory.salesReturns.writtenOffHint')"
+            >↧</span
+          >
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ quantity(total(row)) }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.deliveryNote?.code || '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.returnStatus)">
+          {{ t('factory.returnStatus.' + row.returnStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Recording a complaint and accepting the stock back are two acts,
+            routinely two people. Both buttons are gated on `:post`.
+          -->
+          @if (canPost(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesReturnsPost"
+              variant=""
+              [color]="row.disposition === 'scrap' ? 'error' : 'success'"
+              icon="check-mark"
+              [saTooltip]="t('factory.salesReturns.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+          }
+
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesReturnsPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.salesReturns.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesReturnsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); returnRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.salesReturnsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); returnRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

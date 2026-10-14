@@ -1,9 +1,9 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { ViewportService } from '@space-core-bootstrap';
-import { LangService, LocalizedPipe } from '@space-core-translate';
-import { Btn, Icon, MenuItem, Popup, TooltipDirective } from '@space-ui/ui';
+import { ViewportService } from '@space/core-bootstrap';
+import { LangService, LocalizedPipe } from '@space/core-translate';
+import { Btn, Icon, MenuItem, Popup, TooltipDirective } from '@space/ui';
 
 import { Brand } from '../../../components/brand/brand';
 import { SidebarService } from './sidebar.service';

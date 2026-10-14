@@ -1,4 +1,4 @@
-import { Localized } from '@space-core-translate';
+import { Localized } from '@space/core-translate';
 
 import { PermKey } from '../../../../permissions/perm-keys';
 

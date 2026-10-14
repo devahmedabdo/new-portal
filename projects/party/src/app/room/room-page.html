@@ -1,0 +1,191 @@
+<ng-container *transloco="let t">
+  @if (needsName()) {
+    <!-- First visit through an invitation link: who is joining? -->
+    <sa-card class="mx-auto block max-w-md" [title]="t('party.room.whoAreYou')" title_icon="user" data-room-name-prompt>
+      <p class="mb-3 text-sm text-ink-secondary">{{ t('party.room.whoAreYouHint') }}</p>
+      <sa-control
+        [(ngModel)]="nameDraft"
+        [label]="t('party.home.name')"
+        [placeholder]="t('party.home.namePlaceholder')"
+        [maxLength]="40"
+        (keydown.enter)="saveName()"
+      ></sa-control>
+      <sa-btn class="mt-4 block" classes="w-full" variant="primary" icon="login" (clicked)="saveName()" data-room-name-save>
+        {{ t('party.home.join') }}
+      </sa-btn>
+    </sa-card>
+  } @else {
+    @switch (session.status()) {
+      @case ('notFound') {
+        <div class="mx-auto max-w-md py-16 text-center" data-room-not-found>
+          <sa-icon class="mx-auto mb-3 block text-ink-secondary" icon="circle-error" [size]="40"></sa-icon>
+          <h1 class="text-lg font-bold text-ink">{{ t('party.room.notFoundTitle') }}</h1>
+          <p class="mt-2 text-sm text-ink-secondary">{{ t('party.room.notFoundHint', { code: code() }) }}</p>
+          <sa-btn class="mt-6 inline-block" variant="primary" icon="home" routerLink="/">{{ t('party.room.backHome') }}</sa-btn>
+        </div>
+      }
+      @case ('failed') {
+        <sa-alert color="error" class="mx-auto block max-w-md" data-room-failed>{{ t('party.room.failed') }}</sa-alert>
+      }
+      @case ('joined') {
+        @if (session.room(); as room) {
+          <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            <!-- The video, and the one set of controls everyone's player follows. -->
+            <section class="min-w-0">
+              <div #stage class="relative overflow-hidden rounded-2xl bg-black shadow-sm" data-room-stage>
+                <div class="relative aspect-video w-full">
+                  <div #playerHost class="absolute inset-0" data-room-player></div>
+
+                  @if (!session.hasVideo()) {
+                    <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-white/80" data-room-empty>
+                      <sa-icon icon="tv" [size]="40"></sa-icon>
+                      <p class="text-sm">{{ t('party.room.noVideo') }}</p>
+                    </div>
+                  } @else if (session.playerFailure(); as failure) {
+                    <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80 p-6 text-center text-white" data-room-player-error>
+                      <sa-icon icon="circle-error" [size]="36"></sa-icon>
+                      <p class="max-w-md text-sm">{{ t('party.player.' + failure) }}</p>
+                    </div>
+                  } @else {
+                    <!-- A click on the picture is a play or pause for the whole room. -->
+                    <button type="button" class="absolute inset-0 cursor-pointer" [attr.aria-label]="t(session.playing() ? 'party.room.pause' : 'party.room.play')"
+                      (click)="session.togglePlay()" data-room-surface>
+                      @if (!session.playing() && session.playerStatus() !== 'loading') {
+                        <span class="absolute inset-0 m-auto flex size-16 items-center justify-center rounded-full bg-black/55 text-white">
+                          <sa-icon icon="play" [size]="30"></sa-icon>
+                        </span>
+                      }
+                    </button>
+                    @if (session.playerStatus() === 'loading' || session.playerStatus() === 'buffering') {
+                      <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        <sa-loading classes="size-12"></sa-loading>
+                      </div>
+                    }
+                    @if (session.blocked()) {
+                      <button type="button" class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/70 text-white"
+                        (click)="session.unblock()" data-room-unblock>
+                        <sa-icon icon="play" [size]="36"></sa-icon>
+                        <span class="text-sm font-semibold">{{ t('party.room.tapToWatch') }}</span>
+                      </button>
+                    }
+                  }
+                </div>
+
+                <!-- The control bar: the same for a file, a stream and YouTube. -->
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 bg-neutral-950 px-3 py-2 text-white" dir="ltr" data-room-controls>
+                  <button type="button" class="flex size-9 items-center justify-center rounded-lg hover:bg-white/10 disabled:opacity-40"
+                    [disabled]="!session.hasVideo() || !!session.playerFailure()" (click)="session.togglePlay()"
+                    [attr.aria-label]="t(session.playing() ? 'party.room.pause' : 'party.room.play')" data-room-toggle>
+                    <sa-icon [icon]="session.playing() ? 'pause' : 'play'" [size]="20"></sa-icon>
+                  </button>
+                  <button type="button" class="hidden h-9 items-center rounded-lg px-2 text-xs hover:bg-white/10 disabled:opacity-40 sm:flex"
+                    [disabled]="!session.hasVideo()" (click)="skip(-10)" data-room-back>−10s</button>
+                  <button type="button" class="hidden h-9 items-center rounded-lg px-2 text-xs hover:bg-white/10 disabled:opacity-40 sm:flex"
+                    [disabled]="!session.hasVideo()" (click)="skip(10)" data-room-forward>+10s</button>
+                  <span class="tnum shrink-0 text-xs text-white/80" data-room-clock>
+                    {{ formatTime(shownTime()) }} / {{ formatTime(session.duration()) }}
+                  </span>
+                  <input type="range" class="party-range min-w-32 flex-1" min="0" step="0.1"
+                    [max]="session.duration() || 0" [value]="shownTime()" [style.--progress]="progress() + '%'"
+                    [disabled]="!session.duration()" (input)="scrub($event)" (change)="commitScrub($event)"
+                    [attr.aria-label]="t('party.room.seek')" data-room-seek />
+                  <button type="button" class="flex size-9 items-center justify-center rounded-lg hover:bg-white/10"
+                    (click)="session.toggleMute()" [attr.aria-label]="t(session.muted() ? 'party.room.unmute' : 'party.room.mute')" data-room-mute>
+                    <sa-icon [icon]="session.muted() ? 'volume-off' : 'volume-high'" [size]="20"></sa-icon>
+                  </button>
+                  <button type="button" class="flex size-9 items-center justify-center rounded-lg hover:bg-white/10"
+                    (click)="toggleFullscreen()" [attr.aria-label]="t('party.room.fullscreen')" data-room-fullscreen>
+                    <sa-icon icon="expand" [size]="18"></sa-icon>
+                  </button>
+                </div>
+              </div>
+
+              @if (session.muted() && session.playing() && !session.blocked()) {
+                <button type="button" class="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-amber-500/15 px-3 py-2 text-sm text-amber-700 dark:text-amber-300"
+                  (click)="session.unblock()" data-room-sound-off>
+                  <sa-icon icon="volume-off" [size]="16"></sa-icon>
+                  {{ t('party.room.soundOff') }}
+                </button>
+              }
+              @if (!session.connected()) {
+                <sa-alert color="warning" class="mt-3 block" data-room-offline>{{ t('party.room.reconnecting') }}</sa-alert>
+              }
+
+              <!-- A new video for everyone. -->
+              <sa-card class="mt-4 block" [title]="t('party.room.loadTitle')" title_icon="link" data-room-load>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                  <sa-control class="min-w-0 flex-1" [(ngModel)]="videoUrl" [label]="t('party.room.videoUrl')"
+                    placeholder="https://…" input_classes="text-left" dir="ltr"
+                    [error]="loadError() ? t(loadError()!) : ''" (keydown.enter)="loadVideo()" data-room-video-url></sa-control>
+                  <sa-btn variant="primary" icon="play" [loading]="loadingVideo()" (clicked)="loadVideo()" data-room-load-btn>
+                    {{ t('party.room.loadVideo') }}
+                  </sa-btn>
+                </div>
+                @if (blobSite() !== null) {
+                  <app-blob-help class="mt-3 block" [site]="blobSite()!"></app-blob-help>
+                }
+                <p class="mt-2 text-xs text-ink-secondary">
+                  {{ t('party.room.loadHint') }}
+                  <a class="font-medium text-violet-600 hover:underline dark:text-violet-400" [routerLink]="['/find']" [queryParams]="{ room: room.code }" data-room-find>
+                    {{ t('party.room.findInPage') }}
+                  </a>
+                </p>
+              </sa-card>
+            </section>
+
+            <!-- The invitation, who is here, and what happened. -->
+            <aside class="flex min-w-0 flex-col gap-4">
+              <sa-card [title]="room.name || t('party.room.untitled')" title_icon="tv" data-room-info>
+                <p class="mb-1 text-xs text-ink-secondary">{{ t('party.room.code') }}</p>
+                <div class="flex items-center gap-2">
+                  <bdi class="flex-1 font-mono text-2xl font-bold tracking-[0.25em] text-ink" data-room-code>{{ room.code }}</bdi>
+                  <sa-btn variant="edge" icon="copy" (clicked)="copy(room.code, 'party.room.codeCopied')" [attr.aria-label]="t('party.room.copyCode')" data-room-copy-code></sa-btn>
+                </div>
+                <sa-btn class="mt-3 block" classes="w-full" variant="semi-primary" icon="share" (clicked)="share()" data-room-share>
+                  {{ t('party.room.invite') }}
+                </sa-btn>
+                <p class="mt-2 text-xs text-ink-secondary">{{ t('party.room.hostedBy', { name: room.hostName }) }}</p>
+              </sa-card>
+
+              <sa-card [title]="t('party.room.members', { count: session.members().length })" title_icon="users" data-room-members>
+                <ul class="flex flex-col gap-2">
+                  @for (member of session.members(); track member.memberId) {
+                    <li class="flex items-center gap-2 text-sm" data-room-member>
+                      <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-violet-600/15 font-semibold text-violet-700 dark:text-violet-300">
+                        {{ initials(member.name) }}
+                      </span>
+                      <span class="truncate text-ink">{{ member.name }}</span>
+                      @if (member.memberId === identity.memberId) {
+                        <span class="text-xs text-ink-secondary">({{ t('party.room.you') }})</span>
+                      }
+                    </li>
+                  }
+                </ul>
+              </sa-card>
+
+              <sa-card [title]="t('party.room.activity')" title_icon="history" data-room-activity>
+                @if (session.activity().length) {
+                  <ul class="flex max-h-72 flex-col gap-2 overflow-y-auto">
+                    @for (entry of session.activity(); track entry.id) {
+                      <li class="text-sm text-ink" data-room-activity-entry>
+                        {{ t(activityKey(entry), { name: entry.mine ? t('party.room.youSubject') : entry.name }) }}
+                        @if (entry.position !== undefined && entry.kind !== 'load') {
+                          <span class="tnum text-xs text-ink-secondary" dir="ltr">· {{ formatTime(entry.position) }}</span>
+                        }
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="text-sm text-ink-secondary">{{ t('party.room.noActivity') }}</p>
+                }
+              </sa-card>
+            </aside>
+          </div>
+        }
+      }
+      @default {
+        <sa-loading classes="h-60"></sa-loading>
+      }
+    }
+  }
+</ng-container>

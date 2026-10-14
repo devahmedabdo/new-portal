@@ -1,0 +1,377 @@
+<ng-container *transloco="let t">
+  @if (loading() && !device()) {
+    <sa-loading></sa-loading>
+  } @else if (device(); as device) {
+    <div class="flex flex-col gap-4">
+      <!-- ── is it alive, and what can be done about it ─────────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-medium text-ink">{{ device.name | localized }}</h2>
+
+              <sa-badge [color]="deviceStatusTone(device.deviceStatus)" [full_rounded]="true">
+                {{ t('factory.deviceStatus.' + device.deviceStatus) }}
+              </sa-badge>
+
+              <!--
+                The one failure a cached status cannot express: a gateway that
+                stopped leaves its rows saying `online` for ever. So the badge
+                is never trusted alone.
+              -->
+              @if (statusIsStale(device)) {
+                <sa-badge color="warning" [full_rounded]="true">
+                  {{ t('factory.devices.stale') }}
+                </sa-badge>
+              }
+
+              @if (!device.enabled) {
+                <sa-badge color="neutral" [full_rounded]="true">
+                  {{ t('factory.devices.disabled') }}
+                </sa-badge>
+              }
+            </div>
+
+            <div class="mt-1 font-mono text-xs text-ink-secondary">
+              {{ device.code }} · {{ address() }}
+            </div>
+
+            <div class="mt-1 text-sm text-ink-secondary">
+              {{ t('factory.deviceType.' + device.deviceType) }}
+              @if (device.profile) {
+                · {{ device.profile.name | localized }}
+              }
+              @if (device.location?.label) {
+                · {{ device.location?.label }}
+              }
+            </div>
+
+            <div class="mt-1 text-xs text-ink-muted">
+              {{ t('factory.devices.fields.lastSeen') }}:
+              {{ formatMinutes(minutesSince(device.lastSeenAt)) }}
+              @if (device.lastReadingAt) {
+                · {{ t('factory.devices.fields.lastReading') }}:
+                {{ formatMinutes(minutesSince(device.lastReadingAt)) }}
+              }
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+              {{ t('common.refresh') }}
+            </sa-btn>
+
+            <sa-btn
+              variant="primary"
+          color="success"
+              icon="reload"
+              [loading]="testing()"
+              [disabled]="undrivable() || !device.enabled"
+              (clicked)="test()"
+            >
+              {{ t('factory.devices.test') }}
+            </sa-btn>
+
+            <sa-btn
+              icon="cloud-download"
+              [disabled]="undrivable() || !device.enabled"
+              (clicked)="readNow()"
+            >
+              {{ t('factory.devices.readNow') }}
+            </sa-btn>
+
+            <sa-btn icon="edit" (clicked)="edit()">{{ t('common.edit') }}</sa-btn>
+          </div>
+        </div>
+
+        <!--
+          Why this device is not drivable, when it is not. Two different
+          reasons, and neither is a fault: an agent owns it, or its protocol is
+          declared without a driver in this build.
+        -->
+        @if (device.agentId) {
+          <sa-alert color="primary" class="mt-4">
+            {{ t('factory.devices.agentOwnedAlert') }} ({{ device.agentId }})
+          </sa-alert>
+        } @else if (report()?.implemented === false) {
+          <sa-alert color="warning" class="mt-4">
+            {{ t('factory.deviceProfiles.noDriverAlert') }}
+          </sa-alert>
+        }
+
+        <!--
+          The last error, verbatim. A truncated server-side message is more use
+          than a translated "connection failed": `ECONNREFUSED` and `ETIMEDOUT`
+          send an electrician to two different places.
+        -->
+        @if (device.lastError) {
+          <sa-alert color="error" class="mt-4">
+            <span class="font-mono text-xs">{{ device.lastError }}</span>
+            @if (device.failureCount) {
+              <span class="ms-2 text-xs">
+                ({{ t('factory.devices.failures', { count: device.failureCount }) }})
+              </span>
+            }
+          </sa-alert>
+        }
+
+        <!-- The test result, in full: reachable, how fast, and what it said. -->
+        @if (lastTest(); as result) {
+          <sa-alert [color]="result.success ? 'success' : 'error'" class="mt-4">
+            @if (result.success) {
+              {{ t('factory.devices.testReachable', { ms: result.responseTimeMs || 0 }) }}
+              @if (result.sampleReading?.payload; as payload) {
+                <span class="ms-2 font-mono">
+                  {{ payload['value'] }}
+                  {{ payload['unit'] || '' }}
+                  <!--
+                    Three-valued: an indicator that never reports stability
+                    shows neither badge rather than reading as settled.
+                  -->
+                  @if (payload['stable'] === true) {
+                    · {{ t('factory.devices.stable') }}
+                  } @else if (payload['stable'] === false) {
+                    · {{ t('factory.devices.unstable') }}
+                  }
+                </span>
+              } @else {
+                <!--
+                  Reachable and useless. A device that answers with a line the
+                  profile cannot parse must not read as a success.
+                -->
+                <span class="ms-2">{{ t('factory.devices.testNoReadingShort') }}</span>
+              }
+            } @else {
+              <span class="font-mono text-xs">{{ result.error }}</span>
+            }
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!--
+        The diagnostic ladder, in the order somebody debugs in. Every tab is
+        lazy — `render_if_active` with a `tabContent` template — so arriving
+        here costs the device and its status rather than five polling panels.
+      -->
+      <sa-tabs
+        scroll_class="bg-panel-secondary"
+        [render_if_active]="true"
+        class="relative block"
+      >
+        <tab [label]="t('factory.devices.tab.overview')" url="overview">
+          <ng-template tabContent>
+            <sa-card>
+              <dl class="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.status') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ t('factory.deviceStatus.' + device.deviceStatus) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.lastSeen') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ formatMinutes(minutesSince(device.lastSeenAt)) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.lastReading') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ formatMinutes(minutesSince(device.lastReadingAt)) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.lastConnected') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ formatMinutes(minutesSince(device.lastConnectedAt)) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.failures') }}
+                  </dt>
+                  <dd class="text-sm text-ink">{{ device.failureCount || 0 }}</dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.enabled') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ device.enabled ? t('common.yes') : t('common.no') }}
+                  </dd>
+                </div>
+              </dl>
+
+              @if (device.notes) {
+                <p class="mt-4 text-sm text-ink-secondary">{{ device.notes }}</p>
+              }
+            </sa-card>
+          </ng-template>
+        </tab>
+
+        <tab [label]="t('factory.devices.tab.configuration')" url="configuration">
+          <ng-template tabContent>
+            <sa-card>
+              <dl class="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.profile') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ device.profile ? (device.profile.name | localized) : '—' }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.deviceProfiles.fields.protocol') }}
+                  </dt>
+                  <dd class="font-mono text-sm text-ink">
+                    {{
+                      device.profile
+                        ? t('factory.deviceProtocol.' + device.profile.protocol)
+                        : '—'
+                    }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.communicationMode') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ t('factory.deviceMode.' + device.communicationMode) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.connectionType') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    {{ t('factory.deviceConnection.' + device.connectionType) }}
+                  </dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.fields.address') }}
+                  </dt>
+                  <dd class="font-mono text-sm text-ink">{{ address() }}</dd>
+                </div>
+
+                <!--
+                  The credential NAMES, never the values — they are
+                  `select: false` on the schema and stripped from every
+                  response, so this is all the browser can be told and all it
+                  needs to render "password: set".
+                -->
+                <div class="sm:col-span-3">
+                  <dt class="text-xs text-ink-secondary">
+                    {{ t('factory.devices.credentialsTitle') }}
+                  </dt>
+                  <dd class="text-sm text-ink">
+                    @if (device.secretNames?.length) {
+                      {{
+                        t('factory.devices.secretsSet', {
+                          names: (device.secretNames || []).join(', ')
+                        })
+                      }}
+                    } @else {
+                      {{ t('factory.devices.secretsNone') }}
+                    }
+                  </dd>
+                </div>
+              </dl>
+            </sa-card>
+          </ng-template>
+        </tab>
+
+        <tab [label]="t('factory.devices.tab.live')" url="live">
+          <ng-template tabContent>
+            <app-device-live-tab [deviceId]="deviceId"></app-device-live-tab>
+          </ng-template>
+        </tab>
+
+        <tab [label]="t('factory.devices.tab.events')" url="events">
+          <ng-template tabContent>
+            <app-device-events-tab [deviceId]="deviceId"></app-device-events-tab>
+          </ng-template>
+        </tab>
+
+        <tab [label]="t('factory.devices.tab.logs')" url="logs">
+          <ng-template tabContent>
+            <app-device-logs-tab [deviceId]="deviceId"></app-device-logs-tab>
+          </ng-template>
+        </tab>
+
+        <tab [label]="t('factory.devices.tab.capabilities')" url="capabilities">
+          <ng-template tabContent>
+            <sa-card>
+              @if (report(); as report) {
+                <div class="flex flex-col gap-4">
+                  <div>
+                    <dt class="text-xs text-ink-secondary">
+                      {{ t('factory.devices.fields.driver') }}
+                    </dt>
+                    <dd class="font-mono text-sm text-ink">
+                      {{ report.driver || t('factory.devices.noDriverName') }}
+                    </dd>
+                  </div>
+
+                  @if (report.capabilities.length) {
+                    <div class="flex flex-wrap gap-2">
+                      @for (capability of report.capabilities; track capability) {
+                        <sa-badge color="primary">
+                          {{ t('factory.deviceCapability.' + capability) }}
+                        </sa-badge>
+                      }
+                    </div>
+                  } @else {
+                    <sa-alert color="warning">
+                      {{ t('factory.devices.noCapabilities') }}
+                    </sa-alert>
+                  }
+
+                  <!--
+                    Exactly the commands the adapter declared. An indicator with
+                    no remote ZERO never gets a ZERO button, and the server
+                    refuses an undeclared command before opening a socket — so
+                    the screen and the platform cannot disagree.
+                  -->
+                  @if (commands().length) {
+                    <div>
+                      <h4 class="mb-2 text-sm font-semibold text-ink">
+                        {{ t('factory.devices.commandsTitle') }}
+                      </h4>
+                      <div class="flex flex-wrap gap-2">
+                        @for (command of commands(); track command) {
+                          <sa-btn
+                            icon="play"
+                            [loading]="commanding() === command"
+                            [disabled]="undrivable() || !device.enabled"
+                            (clicked)="send(command)"
+                          >
+                            {{ t('factory.deviceCapability.' + command) }}
+                          </sa-btn>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+              } @else {
+                <sa-alert color="warning">
+                  {{ t('factory.devices.noCapabilities') }}
+                </sa-alert>
+              }
+            </sa-card>
+          </ng-template>
+        </tab>
+      </sa-tabs>
+    </div>
+  }
+</ng-container>

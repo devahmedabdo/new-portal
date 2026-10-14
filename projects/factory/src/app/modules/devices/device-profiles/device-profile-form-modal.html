@@ -1,0 +1,269 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew ? t('factory.deviceProfiles.add') : t('factory.deviceProfiles.edit')
+    "
+    size="xl"
+    variant="top"
+  >
+    <!--
+      A protocol with no driver still saves — recording what a terminal speaks
+      is useful even where this build cannot speak it — but the platform will
+      refuse to drive a device on it. Said here, so nobody wires up a reader and
+      waits for punches that cannot arrive.
+    -->
+    @if (noDriver()) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.deviceProfiles.noDriverAlert') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usableHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- ── what it is, and how we talk to it ───────────────────────────── -->
+
+      <sa-select
+        formControlName="deviceType"
+        [label]="t('factory.devices.fields.deviceType')"
+        [hint]="t('factory.deviceProfiles.fields.deviceTypeHint')"
+      >
+        @for (type of deviceTypes(); track type) {
+          <sa-option
+            [value]="type"
+            [label]="t('factory.deviceType.' + type)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="connectionType"
+        [label]="t('factory.devices.fields.connectionType')"
+      >
+        @for (type of connectionTypes(); track type) {
+          <sa-option
+            [value]="type"
+            [label]="t('factory.deviceConnection.' + type)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        The mode decides which panels below exist: polling asks and therefore
+        needs a command and an interval; push is told and needs neither.
+      -->
+      <sa-select
+        formControlName="communicationMode"
+        [label]="t('factory.devices.fields.communicationMode')"
+        [hint]="t('factory.deviceProfiles.fields.modeHint')"
+      >
+        @for (mode of communicationModes(); track mode) {
+          <sa-option
+            [value]="mode"
+            [label]="t('factory.deviceMode.' + mode)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="protocol"
+        class="sm:col-span-3"
+        [label]="t('factory.deviceProfiles.fields.protocol')"
+        [hint]="t('factory.deviceProfiles.fields.protocolHint')"
+      >
+        @for (protocol of protocols(); track protocol) {
+          <!--
+            The label itself says whether there is a driver. A picker that
+            listed a declared protocol identically to a driven one is how
+            somebody chooses ZKTeco and expects it to work.
+          -->
+          <sa-option
+            [value]="protocol"
+            [label]="
+              t('factory.deviceProtocol.' + protocol) +
+              (drivable(protocol) ? '' : ' — ' + t('factory.deviceProfiles.noDriver'))
+            "
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- ── addressing defaults ─────────────────────────────────────────── -->
+
+      @if (addressKind() === 'network') {
+        <sa-control
+          formControlName="defaultPort"
+          type="number"
+          [label]="t('factory.deviceProfiles.fields.defaultPort')"
+          [hint]="t('factory.deviceProfiles.fields.defaultPortHint')"
+        ></sa-control>
+      }
+
+      @if (showPollInterval()) {
+        <sa-control
+          formControlName="pollIntervalMs"
+          type="number"
+          [label]="t('factory.deviceProfiles.fields.pollInterval')"
+          [hint]="t('factory.deviceProfiles.fields.pollIntervalHint')"
+        ></sa-control>
+      }
+
+      <sa-control
+        formControlName="timeoutMs"
+        type="number"
+        [label]="t('factory.deviceProfiles.fields.timeout')"
+        [hint]="t('factory.deviceProfiles.fields.timeoutHint')"
+      ></sa-control>
+
+      <!-- ── the protocol template ───────────────────────────────────────── -->
+
+      <div formGroupName="template" class="grid gap-4 sm:col-span-3 sm:grid-cols-3">
+        <h3 class="sm:col-span-3 text-sm font-semibold text-ink">
+          {{ t('factory.deviceProfiles.templateTitle') }}
+        </h3>
+
+        @if (showRequestCommand()) {
+          <sa-control
+            formControlName="requestCommand"
+            class="sm:col-span-3"
+            autocomplete="off"
+            [label]="t('factory.deviceProfiles.fields.requestCommand')"
+            [hint]="t('factory.deviceProfiles.fields.requestCommandHint')"
+          ></sa-control>
+        }
+
+        @if (showPattern()) {
+          <!--
+            The one field that has to be right. A pattern with no named `value`
+            group compiles, matches, and yields nothing — so the scale reads
+            empty for ever and the failure looks like a broken device rather
+            than a broken profile. The server refuses it on save; the hint says
+            so first, and the placeholder is a pattern that actually works.
+          -->
+          <sa-control
+            formControlName="responsePattern"
+            class="sm:col-span-3 font-mono"
+            autocomplete="off"
+            [placeholder]="patternPlaceholder"
+            [label]="t('factory.deviceProfiles.fields.responsePattern')"
+            [hint]="t('factory.deviceProfiles.fields.responsePatternHint')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="stableToken"
+            autocomplete="off"
+            [label]="t('factory.deviceProfiles.fields.stableToken')"
+            [hint]="t('factory.deviceProfiles.fields.stableTokenHint')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="unstableToken"
+            autocomplete="off"
+            [label]="t('factory.deviceProfiles.fields.unstableToken')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="terminator"
+            autocomplete="off"
+            [label]="t('factory.deviceProfiles.fields.terminator')"
+            [hint]="t('factory.deviceProfiles.fields.terminatorHint')"
+          ></sa-control>
+        }
+
+        <!--
+          Implied decimals, for an indicator that sends 0035400 meaning 354.00.
+          Applied only when the matched text has no point of its own, so setting
+          it cannot silently divide a number that was already scaled.
+        -->
+        <sa-control
+          formControlName="decimals"
+          type="number"
+          [label]="t('factory.deviceProfiles.fields.decimals')"
+          [hint]="t('factory.deviceProfiles.fields.decimalsHint')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="defaultUnit"
+          autocomplete="off"
+          [label]="t('factory.deviceProfiles.fields.defaultUnit')"
+          [hint]="t('factory.deviceProfiles.fields.defaultUnitHint')"
+        ></sa-control>
+      </div>
+
+      <!-- ── serial, only where there is a cable ─────────────────────────── -->
+
+      @if (showSerial()) {
+        <div formGroupName="serial" class="grid gap-4 sm:col-span-3 sm:grid-cols-4">
+          <h3 class="sm:col-span-4 text-sm font-semibold text-ink">
+            {{ t('factory.deviceProfiles.serialTitle') }}
+          </h3>
+
+          <!--
+            A serial device is reached by an agent on the machine the cable is
+            plugged into — a browser cannot open a COM port and neither can a
+            server in another room. Said here because these fields otherwise
+            imply the ERP will do it.
+          -->
+          <sa-alert color="primary" class="sm:col-span-4">
+            {{ t('factory.deviceProfiles.serialAgentHint') }}
+          </sa-alert>
+
+          <sa-control
+            formControlName="baudRate"
+            type="number"
+            [label]="t('factory.deviceProfiles.fields.baudRate')"
+          ></sa-control>
+          <sa-control
+            formControlName="dataBits"
+            type="number"
+            [label]="t('factory.deviceProfiles.fields.dataBits')"
+          ></sa-control>
+          <sa-control
+            formControlName="stopBits"
+            type="number"
+            [label]="t('factory.deviceProfiles.fields.stopBits')"
+          ></sa-control>
+          <sa-control
+            formControlName="parity"
+            [label]="t('factory.deviceProfiles.fields.parity')"
+          ></sa-control>
+        </div>
+      }
+
+      <sa-control
+        formControlName="description"
+        class="sm:col-span-3"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+
+      <div class="sm:col-span-3">
+      </div>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

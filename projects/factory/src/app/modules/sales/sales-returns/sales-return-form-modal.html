@@ -1,0 +1,107 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.salesReturns.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.salesReturns.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #partners
+        api="customer"
+        formControlName="partnerId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.salesReturns.fields.customer')"
+      >
+        @for (option of partners.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Optional: the paperwork for a delivery is not always findable, and a
+        load coming back off a lorry does not wait for it.
+      -->
+      <sa-select
+        #notes
+        api="delivery-notes"
+        formControlName="deliveryNoteId"
+        class="sm:col-span-2"
+        [show_search]="true"
+        [label]="t('factory.deliveryNotes.title')"
+        [hint]="t('factory.salesReturns.fields.noteHint')"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of notes.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        REQUIRED, and the point of the document: a return with no reason is a
+        stock movement nobody can account for six months later.
+      -->
+      <sa-control
+        formControlName="reason"
+        class="sm:col-span-2"
+        [required]="true"
+        [label]="t('factory.salesReturns.fields.reason')"
+        [hint]="t('factory.salesReturns.fields.reasonHint')"
+      ></sa-control>
+
+      <!-- Where the stock goes. Restock is reversible; scrap writes it off. -->
+      <sa-select
+        formControlName="disposition"
+        class="sm:col-span-2"
+        [required]="true"
+        [label]="t('factory.salesReturns.fields.disposition')"
+        [hint]="t('factory.salesReturns.fields.dispositionHint')"
+      >
+        <sa-option value="restock" [label]="t('factory.returnDisposition.restock')"></sa-option>
+        <sa-option value="repulp" [label]="t('factory.returnDisposition.repulp')"></sa-option>
+        <sa-option value="scrap" [label]="t('factory.returnDisposition.scrap')"></sa-option>
+      </sa-select>
+
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.salesReturns.firstLine') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-select
+            #items
+            api="items"
+            formControlName="itemId"
+            class="sm:col-span-2"
+            [required]="true"
+            [show_search]="true"
+            [label]="t('factory.items.title')"
+          >
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control
+            formControlName="quantity"
+            type="number"
+            [min]="0"
+            [required]="true"
+            class="sm:col-span-2"
+            [label]="t('factory.salesReturns.fields.quantity')"
+            [hint]="t('factory.salesReturns.fields.quantityHint')"
+          ></sa-control>
+        </div>
+      </fieldset>
+
+      <!--
+        Said here because it is the thing people get wrong: a return is not a
+        reversal of the despatch. Both documents stay, and both count.
+      -->
+      <sa-alert color="primary" class="block sm:col-span-2">
+        {{ t('factory.salesReturns.notAReversalHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

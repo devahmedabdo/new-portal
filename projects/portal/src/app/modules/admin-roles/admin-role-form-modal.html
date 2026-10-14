@@ -1,0 +1,87 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('portal.adminRoles.add') : t('portal.adminRoles.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form">
+      <div formGroupName="name" class="grid gap-4 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('portal.adminRoles.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('portal.adminRoles.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <div class="mt-6 mb-2 flex items-center justify-between">
+        <h4 class="text-sm font-medium text-ink">
+          {{ t('portal.adminRoles.fields.permissions') }}
+        </h4>
+        <sa-badge color="primary">{{ grantedCount() }}</sa-badge>
+      </div>
+
+      @if (unknownCodes().length) {
+        <sa-alert color="warning" class="mb-4">
+          {{ t('portal.adminRoles.unknownCodes', { count: unknownCodes().length }) }}
+        </sa-alert>
+      }
+
+      @if (catalogueLoading()) {
+        <p class="text-sm text-ink-secondary">{{ t('common.loading') }}</p>
+      } @else if (!catalogue().length) {
+        <sa-alert color="error">{{ t('portal.adminRoles.catalogueFailed') }}</sa-alert>
+      }
+
+      @for (group of catalogue(); track group.group.en) {
+        <section class="mb-4">
+          <h5 class="mb-2 text-xs font-medium uppercase text-ink-secondary">
+            {{ group.group | localized }}
+          </h5>
+
+          <div class="grid gap-3 lg:grid-cols-2">
+            @for (module of group.modules; track module.name.en) {
+              <div class="rounded-lg border border-edge p-3">
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium text-ink">{{ module.name | localized }}</span>
+                  <sa-btn
+                    [disabled]="!editable()"
+                    (clicked)="toggleModule(module, moduleState(module) !== 'all')"
+                  >
+                    {{
+                      moduleState(module) === 'all'
+                        ? t('portal.adminRoles.clearAll')
+                        : t('portal.adminRoles.selectAll')
+                    }}
+                  </sa-btn>
+                </div>
+
+                <div class="flex flex-wrap gap-x-4 gap-y-2">
+                  @for (permission of module.permissions; track permission.code) {
+                    <sa-selection
+                      type="checkbox"
+                      size="s"
+                      [checked]="has(permission.code)"
+                      [disabled]="!editable()"
+                      (change)="toggle(permission.code, !has(permission.code))"
+                    >
+                  {{permission.name | localized}}
+                  </sa-selection>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+      }
+    </form>
+
+    @if (editable()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

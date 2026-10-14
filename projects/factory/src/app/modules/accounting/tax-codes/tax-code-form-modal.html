@@ -1,0 +1,101 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.taxCodes.add') : t('factory.taxCodes.edit')"
+    [subtitle]="t('factory.taxCodes.formSubtitle')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- Not soft-delete. A superseded rate is deactivated and keeps answering
+           for the invoices raised under it; it just stops being offered. -->
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.taxCodes.fields.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.taxCodes.fields.codeHint')"
+      ></sa-control>
+
+      <!-- A PERCENT: `14` means fourteen percent, stored the way it is spoken
+           and printed. Zero is a real value — an export is zero-rated, which is
+           not the same as exempt and not the same as untaxed — so the floor is
+           0 and an empty field is what the required validator catches. -->
+      <sa-control
+        formControlName="rate"
+        type="number"
+        [min]="0"
+        [max]="100"
+        [required]="true"
+        [label]="t('factory.taxCodes.fields.rate')"
+        [hint]="t('factory.taxCodes.fields.rateHint')"
+      ></sa-control>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal
+           never appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- Most codes are `both` — 14% is 14% whichever way it runs. The choice
+           earns its place on the ones that are not: an export is zero-rated on
+           the way out and means nothing on the way in, and the invoice pickers
+           filter on this so a choice that can only be wrong is never offered. -->
+      <sa-select
+        formControlName="appliesTo"
+        class="w-full"
+        [label]="t('factory.taxCodes.fields.appliesTo')"
+        [hint]="t('factory.taxCodes.fields.appliesToHint')"
+      >
+        <sa-option
+          value="both"
+          [label]="t('factory.taxCodeAppliesTo.both')"
+        ></sa-option>
+        <sa-option
+          value="sales"
+          [label]="t('factory.taxCodeAppliesTo.sales')"
+        ></sa-option>
+        <sa-option
+          value="purchase"
+          [label]="t('factory.taxCodeAppliesTo.purchase')"
+        ></sa-option>
+      </sa-select>
+
+
+      <!--
+        The one thing anybody wonders on this form, answered before they ask.
+        Only on an edit: on a new code there is no history to reprice.
+      -->
+      @if (!isNew) {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.taxCodes.rateChangeNote') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+        [hint]="t('factory.taxCodes.fields.notesHint')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

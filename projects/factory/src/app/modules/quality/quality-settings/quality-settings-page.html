@@ -1,0 +1,101 @@
+<ng-container *transloco="let t">
+  @if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else {
+    <div class="flex flex-col gap-4">
+      <!-- ── what the gate does ──────────────────────────────────────────────
+           The save sits on the card's title row, where every other screen in
+           the app keeps the action that belongs to a section rather than to a
+           field. -->
+      <sa-card
+        title_icon="badge-check"
+        [color]="blockUnapprovedDelivery() ? 'warning' : 'neutral'"
+        [title]="t('factory.qualitySettings.gateTitle')"
+        [description]="t('factory.qualitySettings.gateHint')"
+      >
+        <sa-btn
+          title-end
+          *appHasPerm="PERM.qualitySettingsUpdate"
+          variant="primary"
+          color="success"
+          icon="save"
+          [loading]="saving()"
+          [disabled]="saving()"
+          (clicked)="save()"
+        >
+          {{ t('common.save') }}
+        </sa-btn>
+
+        <div class="flex flex-col gap-4">
+          <sa-selection
+            type="switch"
+            [(ngModel)]="blockUnapprovedDelivery"
+            [ngModelOptions]="{ standalone: true }"
+          >
+            {{ t('factory.qualitySettings.blockUnapprovedDelivery') }}
+          </sa-selection>
+
+          <!--
+            Only means anything with the gate on: nested and disabled otherwise,
+            because a live control that governs nothing gets set and then
+            wondered about.
+          -->
+          <div class="ms-6 border-s border-edge ps-4">
+            <sa-selection
+              type="switch"
+              [disabled]="!blockUnapprovedDelivery()"
+              [(ngModel)]="blockPendingDelivery"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              {{ t('factory.qualitySettings.blockPendingDelivery') }}
+            </sa-selection>
+            <p class="mt-1 text-xs text-ink-secondary">
+              {{ t('factory.qualitySettings.blockPendingHint') }}
+            </p>
+          </div>
+        </div>
+
+        <!--
+          Said plainly rather than left as a neutral preference: turning this on
+          commits the despatch bay to the laboratory's pace.
+        -->
+        @if (blockUnapprovedDelivery()) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.qualitySettings.gateOnWarning') }}
+          </sa-alert>
+        } @else {
+          <sa-alert color="primary" class="mt-4 block">
+            {{ t('factory.qualitySettings.gateOffNote') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── what the policy CANNOT change ───────────────────────────────────
+           A rejected lot is refused a delivery whatever this screen says — that
+           is the ledger's own rule, not a policy. Given its own card rather
+           than a trailing banner, because "what this switch does not control"
+           is a thing somebody comes here to check, not a footnote. -->
+      <sa-card
+        title_icon="lock"
+        color="neutral"
+        [title]="t('factory.qualitySettings.alwaysTitle')"
+        [description]="t('factory.qualitySettings.alwaysHint')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-2">
+          <app-view-field
+            [label]="t('factory.lotQcStatus.rejected')"
+            [value]="t('factory.qualitySettings.rejectedAlwaysBlocked')"
+          ></app-view-field>
+
+          <app-view-field [label]="t('factory.lotQcStatus.pending')">
+            {{
+              blockUnapprovedDelivery() && blockPendingDelivery()
+                ? t('factory.qualitySettings.pendingBlocked')
+                : t('factory.qualitySettings.pendingAllowed')
+            }}
+          </app-view-field>
+        </dl>
+      </sa-card>
+    </div>
+  }
+</ng-container>

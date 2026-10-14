@@ -1,0 +1,261 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="rounded-2xl border border-edge bg-panel p-4">
+      <form [formGroup]="filters" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <sa-control
+          type="number"
+          formControlName="year"
+          [label]="t('factory.leaveBalances.fields.year')"
+          [hint]="t('factory.reports.yearHint')"
+        ></sa-control>
+
+        <!-- Optional: without it the payroll headline comes back null rather
+             than the server guessing at a month. -->
+        <sa-control
+          formControlName="period"
+          autocomplete="off"
+          [label]="t('factory.payrollInputs.fields.period')"
+          [hint]="t('factory.reports.periodHint')"
+        ></sa-control>
+
+        <div class="flex items-end">
+          <sa-btn variant="primary" color="success" icon="reload" [loading]="loading()" (clicked)="load()">
+            {{ t('factory.reports.refresh') }}
+          </sa-btn>
+        </div>
+      </form>
+    </div>
+
+    @if (loading() && !data()) {
+      <sa-loading></sa-loading>
+    } @else if (data(); as d) {
+      <!-- ----- the workforce --------------------------------------------- -->
+      <section class="rounded-2xl border border-edge bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium text-ink">{{ t('factory.reports.headcount') }}</h3>
+          @if (can().headcount) {
+            <sa-btn variant="" icon="pie-chart" routerLink="/hr/reports/headcount">
+              {{ t('factory.reports.openReport') }}
+            </sa-btn>
+          }
+        </div>
+
+        <!-- `total` counts people who have left; `active` is the current crew. -->
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <sa-kpi
+            size="sm"
+            icon="users"
+            color="neutral"
+            [value]="d.headcount.total"
+            [label]="t('factory.reports.everRecorded')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="user"
+            color="success"
+            [value]="d.headcount.active"
+            [label]="t('factory.employmentStatus.active')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="calendar"
+            color="primary"
+            [value]="d.headcount.onLeave"
+            [label]="t('factory.employmentStatus.on_leave')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="clock-alert"
+            color="warning"
+            [value]="d.headcount.suspended"
+            [label]="t('factory.employmentStatus.suspended')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="logout"
+            color="neutral"
+            [value]="d.headcount.terminated"
+            [label]="t('factory.employmentStatus.terminated')"
+          ></sa-kpi>
+        </div>
+      </section>
+
+      <!-- ----- leave owed ------------------------------------------------- -->
+      <section class="rounded-2xl border border-edge bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium text-ink">{{ t('factory.reports.leaveLiability') }}</h3>
+          @if (can().liability) {
+            <sa-btn variant="" icon="pie-chart" routerLink="/hr/reports/leave-liability">
+              {{ t('factory.reports.openReport') }}
+            </sa-btn>
+          }
+        </div>
+
+        <sa-alert color="primary">{{ t('factory.reports.liabilityRule') }}</sa-alert>
+
+        <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <sa-kpi
+            size="sm"
+            icon="calendar"
+            color="neutral"
+            [value]="d.leaveLiability.entitledDays"
+            [label]="t('factory.leaveBalances.fields.entitled')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="check-mark"
+            color="success"
+            [value]="d.leaveLiability.usedDays"
+            [label]="t('factory.leaveBalances.fields.used')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="hour-glass"
+            color="primary"
+            [value]="d.leaveLiability.pendingDays"
+            [label]="t('factory.leaveBalances.fields.pending')"
+          ></sa-kpi>
+          <!-- The one an accountant came for: days the factory still owes. -->
+          <sa-kpi
+            size="sm"
+            icon="coupon"
+            color="warning"
+            [value]="d.leaveLiability.remainingDays"
+            [label]="t('factory.reports.owed')"
+          ></sa-kpi>
+        </div>
+      </section>
+
+      <!-- ----- documents -------------------------------------------------- -->
+      <section class="rounded-2xl border border-edge bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium text-ink">{{ t('factory.reports.documents') }}</h3>
+          <!-- This report has had its own screen since before the split. -->
+          @if (can().documents) {
+            <sa-btn variant="" icon="clock-alert" routerLink="/hr/documents/expiring">
+              {{ t('factory.documents.expiring') }}
+            </sa-btn>
+          }
+        </div>
+
+        <!-- Expired first: it is the count that is already a problem, not a
+             warning about one. -->
+        <div class="grid gap-3 sm:grid-cols-2">
+          <sa-kpi
+            size="sm"
+            icon="circle-error"
+            color="error"
+            [value]="d.documents.expired"
+            [label]="t('factory.expiryState.expired')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="clock-alert"
+            color="warning"
+            [value]="d.documents.expiringSoon"
+            [label]="t('factory.expiryState.expiring_soon')"
+          ></sa-kpi>
+        </div>
+
+        @if (d.documents.urgent.length) {
+          <div class="mt-3 overflow-x-auto rounded-lg border border-edge">
+            <table class="w-full min-w-[40rem] border-collapse">
+              <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                <tr>
+                  <th class="px-4 py-2 text-start font-medium">
+                    {{ t('factory.hr.fields.employee') }}
+                  </th>
+                  <th class="px-4 py-2 text-start font-medium">
+                    {{ t('factory.documents.fields.type') }}
+                  </th>
+                  <th class="px-4 py-2 text-start font-medium">
+                    {{ t('factory.documents.fields.expiryDate') }}
+                  </th>
+                  <th class="px-4 py-2 text-start font-medium">
+                    {{ t('factory.documents.fields.expiry') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- The ten most pressing, which is what the endpoint returns —
+                     the whole list is on the expiring screen. -->
+                @for (row of d.documents.urgent; track row._id) {
+                  <tr class="border-t border-edge">
+                    <td class="px-4 py-2 text-ink">{{ row.employee?.name || '—' }}</td>
+                    <td class="px-4 py-2 text-ink">
+                      {{ t('factory.documentType.' + row.documentType) }}
+                    </td>
+                    <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                      {{ row.expiryDate | date: 'yyyy-MM-dd' }}
+                    </td>
+                    <td class="px-4 py-2">
+                      <sa-badge [color]="expiryColor(row.expiryState)">
+                        {{ t('factory.expiryState.' + row.expiryState) }}
+                      </sa-badge>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      <!-- ----- the month's payroll ---------------------------------------- -->
+      <section class="rounded-2xl border border-edge bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-medium text-ink">
+            {{ t('factory.reports.payrollByDepartment') }}
+          </h3>
+          @if (can().payroll) {
+            <sa-btn variant="" icon="pie-chart" routerLink="/hr/reports/payroll">
+              {{ t('factory.reports.openReport') }}
+            </sa-btn>
+          }
+        </div>
+
+        @if (d.payroll; as payroll) {
+          @if (payroll.rows.length) {
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <sa-kpi
+                size="sm"
+                icon="users"
+                color="neutral"
+                [value]="payroll.totals.employees"
+                [label]="t('factory.payrollPeriods.fields.employees')"
+              ></sa-kpi>
+              <sa-kpi
+                size="sm"
+                icon="money-in"
+                color="primary"
+                [value]="payroll.totals.gross | number: '1.0-2'"
+                [label]="t('factory.payrollPeriods.fields.gross')"
+              ></sa-kpi>
+              <sa-kpi
+                size="sm"
+                icon="money-out"
+                color="warning"
+                [value]="payroll.totals.deductions | number: '1.0-2'"
+                [label]="t('factory.payrollLines.fields.deductions')"
+              ></sa-kpi>
+              <sa-kpi
+                size="sm"
+                icon="coupon"
+                color="success"
+                [value]="payroll.totals.net | number: '1.0-2'"
+                [label]="t('factory.payrollPeriods.fields.net')"
+                [hint]="payroll.period"
+              ></sa-kpi>
+            </div>
+          } @else {
+            <sa-alert color="warning">{{ t('factory.reports.periodNotProcessed') }}</sa-alert>
+          }
+        } @else {
+          <sa-alert color="primary">{{ t('factory.reports.noPeriod') }}</sa-alert>
+        }
+      </section>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    }
+  </div>
+</ng-container>

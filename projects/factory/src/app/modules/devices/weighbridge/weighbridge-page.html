@@ -1,0 +1,408 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!--
+      ── the shape of the gate, at a glance ──────────────────────────────────
+      Four figures, all derived from the ONE list this page already holds. No
+      second request: a tile that cost a round trip to say "3" would be the
+      overview page's mistake repeated on a screen somebody stands in front of.
+    -->
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-kpi
+        icon="shipping-truck"
+        color="primary"
+        [label]="t('factory.weighbridge.kpi.onSite')"
+        [value]="onSite().length"
+        [hint]="t('factory.weighbridge.kpi.onSiteHint')"
+        [loading]="loading() && !onSite().length"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="cloud-upload"
+        [label]="t('factory.weighingDirection.inbound')"
+        [value]="inboundCount()"
+        [hint]="t('factory.weighbridge.kpi.inboundHint')"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="cloud-download"
+        [label]="t('factory.weighingDirection.outbound')"
+        [value]="outboundCount()"
+        [hint]="t('factory.weighbridge.kpi.outboundHint')"
+      ></sa-kpi>
+
+      <!--
+        A question rather than a fact: two hours on site is either a loading bay
+        that is behind or a ticket nobody closed, and both want looking at.
+      -->
+      <sa-kpi
+        icon="clock"
+        [color]="(longestWait() ?? 0) >= 120 ? 'warning' : 'neutral'"
+        [label]="t('factory.weighbridge.kpi.longestWait')"
+        [value]="formatMinutes(longestWait())"
+        [hint]="t('factory.weighbridge.kpi.longestWaitHint')"
+      ></sa-kpi>
+    </div>
+
+    <div class="grid gap-4 lg:grid-cols-3">
+      <!-- ── the bridge itself ────────────────────────────────────────────── -->
+      <sa-card class="lg:col-span-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="flex items-center gap-2 text-base font-medium text-ink">
+            <sa-icon icon="scale" class="text-ink-secondary"></sa-icon>
+            {{ t('factory.weighbridge.bridgeTitle') }}
+          </h2>
+
+          <!--
+            The connection, stated rather than implied. A blank panel has two
+            causes that need different people: the indicator is quiet, or this
+            browser is not receiving. Without this the answer to "the
+            weighbridge is broken" always starts with a guess.
+          -->
+          <span class="flex items-center gap-1.5 text-xs">
+            <sa-icon [size]="12"
+              icon="dot"
+              [class]="connected() ? 'text-success-500' : 'text-ink-muted'"
+            ></sa-icon>
+            <span class="text-ink-secondary">
+              {{
+                connected()
+                  ? t('factory.weighbridge.liveConnected')
+                  : t('factory.weighbridge.notLive')
+              }}
+            </span>
+          </span>
+        </div>
+
+        @if (!scales().length) {
+          <sa-alert color="warning">{{ t('factory.weighbridge.noScales') }}</sa-alert>
+        } @else {
+          <!-- One scale is the common case, and then there is nothing to pick. -->
+          @if (scales().length > 1) {
+            <sa-select
+              class="mb-3 block"
+              [ngModel]="scaleId()"
+              [ngModelOptions]="{ standalone: true }"
+              [label]="t('factory.weighbridge.fields.scale')"
+              (ngModelChange)="selectScale($event)"
+            >
+              <sa-option value="" [label]="t('factory.weighbridge.chooseScale')"></sa-option>
+              @for (scale of scales(); track scale._id) {
+                <sa-option [value]="scale._id" [label]="scale.label"></sa-option>
+              }
+            </sa-select>
+          }
+
+          <!--
+            The figure, at the size somebody reads from a metre away through a
+            gate-house window. `tabular-nums` so it does not jitter sideways
+            while the last digit changes once a second.
+          -->
+          <div
+            class="rounded-xl border px-4 py-8 text-center transition-colors"
+            [class]="
+              armed()
+                ? 'border-success-500 bg-success-500/5'
+                : 'border-edge bg-panel-secondary/40'
+            "
+          >
+            @if (live(); as reading) {
+              <div
+                class="font-mono text-6xl font-semibold tabular-nums text-ink"
+                dir="ltr"
+              >
+                {{ reading.value ?? '—' }}
+                <span class="text-2xl text-ink-secondary">{{ reading.unit || 'KG' }}</span>
+              </div>
+
+              <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                <!--
+                  Three-valued, and it is the same call the server makes when it
+                  refuses a capture: an indicator that never reports stability
+                  is not "settled", it is silent about it.
+                -->
+                @if (reading.stable === true) {
+                  <sa-badge color="success">{{ t('factory.devices.stable') }}</sa-badge>
+                } @else if (reading.stable === false) {
+                  <sa-badge color="warning">{{ t('factory.devices.unstable') }}</sa-badge>
+                } @else {
+                  <sa-badge color="neutral">
+                    {{ t('factory.devices.stabilityUnknown') }}
+                  </sa-badge>
+                }
+              </div>
+            } @else {
+              <div class="font-mono text-6xl font-semibold text-ink-muted" dir="ltr">—</div>
+              <p class="mt-3 text-sm text-ink-secondary">
+                {{ t('factory.weighbridge.noReading') }}
+              </p>
+            }
+          </div>
+
+          <!--
+            ── the settle ──────────────────────────────────────────────────
+            Armed only while the LIVE reading still says settled at the same
+            weight, which is exactly the condition under which the capture the
+            button opens will succeed. See the class note: the number is not
+            banked here, because the server reads the bridge itself.
+          -->
+          @if (armed(); as settle) {
+            <div class="mt-3">
+              <sa-alert color="success">
+                {{
+                  t('factory.weighbridge.settled', {
+                    value: settle.value,
+                    unit: live()?.unit || 'KG'
+                  })
+                }}
+              </sa-alert>
+
+              <div class="mt-3">
+                @if (matched(); as ticket) {
+                  <!-- The truck is known, so there is one correct action. -->
+                  <sa-btn
+                    *appHasPerm="PERM.weighingTicketsPost"
+                    variant="primary"
+                    color="success"
+                    icon="cloud-download"
+                    (clicked)="weighOut(ticket)"
+                  >
+                    {{
+                      t('factory.weighbridge.settledSecond', { plate: ticket.vehiclePlate })
+                    }}
+                  </sa-btn>
+                } @else {
+                  <!--
+                    A settled weight names no truck. Only the operator knows
+                    which one is on the bridge, so the plate box beside this is
+                    the other half of the interaction — not a modal that would
+                    have to ask the same question with less context.
+                  -->
+                  <p class="text-sm text-ink-secondary">
+                    {{ t('factory.weighbridge.settledNeedsPlate') }}
+                  </p>
+                }
+              </div>
+            </div>
+          }
+        }
+      </sa-card>
+
+      <!-- ── the arrival box ──────────────────────────────────────────────── -->
+      <sa-card>
+        <h2 class="mb-3 text-base font-medium text-ink">
+          {{ t('factory.weighbridge.gateTitle') }}
+        </h2>
+
+        <!--
+          A registration plate, typed once. Uppercased and trimmed to match how
+          the server normalises it, so "ab 123" and "AB 123" are one truck
+          rather than two tickets.
+        -->
+        <sa-control
+          autocomplete="off"
+          [(ngModel)]="plate"
+          [ngModelOptions]="{ standalone: true }"
+          [label]="t('factory.weighbridge.fields.plate')"
+          [hint]="t('factory.weighbridge.fields.plateHint')"
+          (keyup.enter)="check()"
+        >
+
+        <div control-extra class="flex gap-1 h-full">
+            @if (checkedPlate()) {
+              <sa-btn icon="x" variant="link" color="error" (clicked)="resetCheck()"> </sa-btn>
+            }
+          <sa-btn
+            variant="semi-primary"
+            icon="search"
+            color="success"
+            [loading]="checking()"
+            [disabled]="!plate.trim()"
+            (clicked)="check()"
+          >
+            {{ t('factory.weighbridge.check') }}
+          </sa-btn>
+
+        </div>
+      </sa-control>
+
+
+        <!--
+          The routing decision, made by the server rather than guessed. Either
+          this truck is already on site — in which case the only correct action
+          is the SECOND weight — or it is a new arrival.
+        -->
+        @if (checkedPlate()) {
+          @if (matched(); as ticket) {
+            <sa-alert color="primary" class="mt-4 block">
+              {{
+                t('factory.weighbridge.alreadyOnSite', {
+                  plate: ticket.vehiclePlate,
+                  code: ticket.code,
+                  minutes: minutesSince(ticket.firstWeight.at) || 0
+                })
+              }}
+            </sa-alert>
+
+            <div class="mt-3">
+              <sa-btn
+                variant="primary"
+                color="success"
+                icon="cloud-download"
+                *appHasPerm="PERM.weighingTicketsPost"
+                (clicked)="weighOut(ticket)"
+              >
+                {{ t('factory.weighbridge.secondWeight') }}
+              </sa-btn>
+            </div>
+          } @else {
+            <sa-alert color="neutral" class="mt-4 block">
+              {{ t('factory.weighbridge.newArrival', { plate: checkedPlate() }) }}
+            </sa-alert>
+
+            <!--
+              The direction is not derivable from the two weights and it decides
+              which is gross and which is tare, so it is asked at the gate where
+              somebody can see whether the truck is loaded.
+            -->
+            <div class="mt-3 flex flex-col gap-2" *appHasPerm="PERM.weighingTicketsCreate">
+              <sa-btn classes="w-full" variant="primary" color="success" icon="cloud-upload" (clicked)="weighIn('inbound')">
+                {{ t('factory.weighbridge.firstWeightInbound') }}
+              </sa-btn>
+              <sa-btn classes="w-full" icon="cloud-upload" (clicked)="weighIn('outbound')">
+                {{ t('factory.weighbridge.firstWeightOutbound') }}
+              </sa-btn>
+            </div>
+          }
+        }
+      </sa-card>
+    </div>
+
+    <!-- ── the board: an OPEN ticket IS a truck on site ─────────────────── -->
+    <sa-card [loading]="loading()">
+      <div class="mb-3 flex items-center justify-between gap-3">
+        <h3 class="text-base font-medium text-ink">
+          {{ t('factory.weighbridge.onSiteTitle') }}
+          <span class="ms-1 text-sm text-ink-secondary">({{ onSite().length }})</span>
+        </h3>
+        <div class="flex items-center gap-2">
+          <!--
+            The way out of the gate screen, which was missing entirely.
+            This board shows only what is ON SITE — an open ticket. Every closed
+            and cancelled one, and the photographs on them, are in the register,
+            and the gate is where somebody stands when they want to look one up.
+            The register already links back here; it was only ever one way.
+          -->
+          <sa-btn icon="list" routerLink="/weighbridge/tickets">
+            {{ t('factory.weighbridge.registerTitle') }}
+          </sa-btn>
+
+          <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+            {{ t('common.refresh') }}
+          </sa-btn>
+        </div>
+      </div>
+
+      @if (loading() && !onSite().length) {
+        <sa-loading></sa-loading>
+      } @else if (onSite().length) {
+        <!--
+          Cards, not a table.
+          A gate screen holds a handful of trucks and is read standing up, often
+          on a touch screen: a row of 12px cells with a 24px icon button at the
+          end of it is the wrong shape for that. Each truck is one card with its
+          plate as the heading and its two actions at full size.
+        -->
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          @for (ticket of onSite(); track ticket._id) {
+            <div
+              class="flex flex-col gap-3 rounded-xl border border-edge bg-panel-secondary/30 p-4"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-mono text-lg font-semibold text-ink" dir="ltr">
+                    {{ ticket.vehiclePlate }}
+                  </div>
+                  @if (ticket.driverName) {
+                    <div class="text-xs text-ink-muted">{{ ticket.driverName }}</div>
+                  }
+                </div>
+
+                <sa-badge
+                  [color]="ticket.direction === 'inbound' ? 'primary' : 'secondary'"
+                >
+                  {{ t('factory.weighingDirection.' + ticket.direction) }}
+                </sa-badge>
+              </div>
+
+              <div class="flex items-end justify-between gap-3">
+                <div>
+                  <div class="text-xs text-ink-secondary">
+                    {{ t('factory.weighbridge.fields.firstWeight') }}
+                  </div>
+                  <div class="font-mono text-ink" dir="ltr">
+                    {{ ticket.firstWeight.value }}
+                    <span class="text-xs text-ink-secondary">
+                      {{ ticket.firstWeight.unit }}
+                    </span>
+
+                    <!--
+                      A hand-typed weight is flagged wherever it is shown. It is
+                      legitimate — a failed indicator still has to weigh trucks
+                      — and it is also the one way any number can reach a
+                      ticket, so whoever audits it must be able to see which.
+                    -->
+                    @if (ticket.firstWeight.capturedManually) {
+                      <sa-badge
+                        color="warning"
+                        class="ms-1"
+                        [saTooltip]="ticket.firstWeight.notes || ''"
+                      >
+                        {{ t('factory.weighbridge.manual') }}
+                      </sa-badge>
+                    }
+                  </div>
+                </div>
+
+                <div class="text-end text-xs text-ink-secondary">
+                  <div class="flex items-center justify-end gap-1">
+                    <sa-icon icon="clock" class="text-ink-muted"></sa-icon>
+                    {{ formatMinutes(minutesSince(ticket.firstWeight.at)) }}
+                  </div>
+                  <div class="text-ink-muted">
+                    {{ ticket.firstWeight.at | date: 'HH:mm' }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 border-t border-edge pt-3">
+                <sa-btn
+                  *appHasPerm="PERM.weighingTicketsPost"
+                  variant="primary"
+                  color="success"
+                  icon="cloud-download"
+                  class="flex-1"
+                  (clicked)="weighOut(ticket)"
+                >
+                  {{ t('factory.weighbridge.secondWeight') }}
+                </sa-btn>
+
+                <sa-btn
+                  *appHasPerm="PERM.weighingTicketsPost"
+                  color="error"
+                  icon="x"
+                  [saTooltip]="t('factory.weighbridge.cancelTicket')"
+                  (clicked)="cancel(ticket)"
+                ></sa-btn>
+              </div>
+
+              <div class="font-mono text-xs text-ink-muted">{{ ticket.code }}</div>
+            </div>
+          }
+        </div>
+      } @else {
+        <!-- An empty bridge is the normal state, not an empty-data problem. -->
+        <p class="text-sm text-ink-secondary">{{ t('factory.weighbridge.noneOnSite') }}</p>
+      }
+    </sa-card>
+  </div>
+</ng-container>

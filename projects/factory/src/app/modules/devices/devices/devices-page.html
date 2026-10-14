@@ -1,0 +1,237 @@
+<ng-container *transloco="let t">
+  <!--
+    The estate at a glance, and the one number that catches the failure the
+    cached status cannot express: `driving` is how many connections the gateway
+    is genuinely holding. If it disagrees with the online count, the gateway
+    stopped and the rows are stale — which is exactly what a green table would
+    otherwise hide.
+  -->
+  @if (summary(); as s) {
+    <div class="mb-4 flex flex-wrap items-center gap-3">
+      <div class="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
+        <span class="text-xs text-ink-secondary">{{ t('factory.deviceStatus.online') }}</span>
+        <span class="text-sm font-semibold text-success">{{ countFor('online') }}</span>
+      </div>
+
+      <div class="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
+        <span class="text-xs text-ink-secondary">{{ t('factory.deviceStatus.offline') }}</span>
+        <span class="text-sm font-semibold text-warning">{{ countFor('offline') }}</span>
+      </div>
+
+      <div class="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2">
+        <span class="text-xs text-ink-secondary">{{ t('factory.deviceStatus.error') }}</span>
+        <span class="text-sm font-semibold text-error">{{ countFor('error') }}</span>
+      </div>
+
+      <div
+        class="flex items-center gap-2 rounded-lg bg-surface-2 px-3 py-2"
+        [saTooltip]="t('factory.devices.drivingHint')"
+      >
+        <span class="text-xs text-ink-secondary">{{ t('factory.devices.driving') }}</span>
+        <span class="text-sm font-semibold text-ink">{{ s.driving }}</span>
+      </div>
+    </div>
+  }
+
+  <app-data-table [stickyHeader]="true" (rowClick)="openDetails($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="deviceType"
+          [label]="t('factory.devices.fields.deviceType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of deviceTypes(); track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.deviceType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="deviceStatus"
+          [label]="t('factory.devices.fields.status')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="online" [label]="t('factory.deviceStatus.online')"></sa-option>
+            <sa-option
+              value="offline"
+              [label]="t('factory.deviceStatus.offline')"
+            ></sa-option>
+            <sa-option value="error" [label]="t('factory.deviceStatus.error')"></sa-option>
+            <sa-option
+              value="connecting"
+              [label]="t('factory.deviceStatus.connecting')"
+            ></sa-option>
+            <sa-option
+              value="disabled"
+              [label]="t('factory.deviceStatus.disabled')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="connectionType"
+          [label]="t('factory.devices.fields.connectionType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of connectionTypes(); track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.deviceConnection.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="enabled" [label]="t('factory.devices.fields.enabled')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.devices.disabled')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end icon="settings" routerLink="/devices/profiles">
+        {{ t('factory.deviceProfiles.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.devicesCreate"
+        (clicked)="deviceRoute.open('new')"
+      >
+        {{ t('factory.devices.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        <div class="flex flex-col">
+          <span>{{ row.name | localized }}</span>
+          @if (row.location?.label) {
+            <span class="text-xs text-ink-muted">{{ row.location.label }}</span>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.deviceType.' + row.deviceType) }}
+      </td>
+
+      <!--
+        Whichever address it actually has. An agent-owned device shows the agent
+        instead: the ERP is not the thing connecting to it, and printing a blank
+        would read as "not configured".
+      -->
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ addressOf(row) }}
+        @if (row.agentId) {
+          <sa-badge color="neutral" class="ms-1">{{ t('factory.devices.viaAgent') }}</sa-badge>
+        }
+      </td>
+
+      <!--
+        The badge is never alone. A row claiming `online` whose last contact has
+        aged out is a gateway that stopped without writing a status — the one
+        failure a cached state cannot express — so it is marked rather than
+        believed.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <sa-badge [color]="deviceStatusTone(row.deviceStatus)">
+            {{ t('factory.deviceStatus.' + row.deviceStatus) }}
+          </sa-badge>
+
+          @if (statusIsStale(row)) {
+            <sa-badge color="warning" [saTooltip]="t('factory.devices.staleHint')">
+              {{ t('factory.devices.stale') }}
+            </sa-badge>
+          }
+
+          @if (row.failureCount) {
+            <span
+              class="text-xs text-error"
+              [saTooltip]="row.lastError || t('factory.devices.failureHint')"
+            >
+              ×{{ row.failureCount }}
+            </span>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ formatMinutes(minutesSince(row.lastSeenAt)) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.enabled ? 'success' : 'neutral'">
+          {{ row.enabled ? t('factory.common.active') : t('factory.devices.disabled') }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            The question this screen exists to answer, asked from the row —
+            somebody standing at a bridge with a laptop should not have to
+            navigate to find out whether the scale replies.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.devicesTest"
+            variant=""
+            color="primary"
+            icon="reload"
+            [loading]="testing() === row._id"
+            [disabled]="!row.enabled || !!row.agentId"
+            [saTooltip]="
+              row.agentId
+                ? t('factory.devices.agentDrivenHint')
+                : t('factory.devices.test')
+            "
+            (clicked)="$event.stopPropagation(); test(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.devicesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); deviceRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.devicesUpdate"
+            variant=""
+            [color]="row.enabled ? 'warning' : 'success'"
+            [icon]="row.enabled ? 'pause' : 'check-mark'"
+            [saTooltip]="
+              row.enabled ? t('factory.devices.disable') : t('factory.devices.enable')
+            "
+            (clicked)="$event.stopPropagation(); toggleEnabled(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.devicesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

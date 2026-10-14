@@ -1,0 +1,41 @@
+<ng-container *transloco="let t">
+  @if (visible()) {
+    <section class="rounded-lg border border-edge bg-panel px-4 py-3" data-whatsapp-trail>
+      <header class="flex items-center justify-between gap-2">
+        <h3 class="flex items-center gap-2 text-sm font-medium text-ink">
+          <sa-icon icon="whatsapp" [size]="16" class="text-ink-secondary"></sa-icon>
+          {{ t('lis.whatsapp.trail.title') }}
+        </h3>
+        <sa-btn icon="reload" variant="edge" [loading]="loading()" [title]="t('lis.whatsapp.trail.refresh')"
+          (clicked)="refresh()" data-trail-refresh></sa-btn>
+      </header>
+
+      @if (error(); as message) {
+        <p class="mt-2 text-xs text-error-700 dark:text-error-300" data-trail-error>{{ message }}</p>
+      }
+
+      <ul class="mt-2 divide-y divide-edge">
+        @for (row of rows(); track row._id) {
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm" data-trail-row
+            [attr.data-status]="row.deliveryStatus">
+            <span class="text-xs text-ink-secondary">{{ row.createdAt | date: 'short' }}</span>
+            <bdi class="font-mono text-xs text-ink">{{ row.phone }}</bdi>
+            <app-whatsapp-delivery-status [status]="row.deliveryStatus" />
+            @if (canResend(row.deliveryStatus)) {
+              @if (row.error) {
+                <span class="min-w-0 grow basis-40 text-xs text-error-700 dark:text-error-300" data-trail-row-error>
+                  {{ row.error }}
+                </span>
+              }
+              @if (resendable()) {
+                <sa-btn class="ms-auto" icon="whatsapp" variant="edge" (clicked)="resend.emit(row)" data-trail-resend>
+                  {{ t('lis.whatsapp.send.sendAgain') }}
+                </sa-btn>
+              }
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</ng-container>

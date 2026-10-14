@@ -1,17 +1,17 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
 import {
   ConfirmService,
   injectModalHost,
   ModalRouteService,
   ModalService,
   provideModal,
-} from '@space-ui/modal';
-import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space-ui/ui';
+} from '@space/ui-modal';
+import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -20,7 +20,7 @@ import {
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../../core/permissions/perm-keys';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
@@ -47,7 +47,6 @@ import { ItemFormModal } from './item-form-modal';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     TranslocoDirective,
-    RouterLink,
     Toolbar,
     DataTable,
     FilterMenu,
@@ -122,12 +121,27 @@ export class ItemsPage {
   private readonly confirm = inject(ConfirmService);
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Fetched so the type and tracking filters cannot drift from the server. */
   protected readonly enums = signal<ItemEnums>({ types: [], tracking: [] });
 
-  /** Deep-linkable create/edit modal: `?item=new` or `?item=<id>`. */
+  /**
+   * Open one item's own page.
+   *
+   * The list opens a PAGE and the toolbar opens a MODAL, and the split is the
+   * point: a product is added the day it is first bought — a name, a category, a
+   * type, a unit — while its reorder level is a decision taken after a season of
+   * consumption and its paper spec is nine laboratory readings. A modal holding
+   * all twenty-four fields asked the first person for the other two's answers,
+   * and got placeholders.
+   */
+  protected openItem(row: ItemRow): void {
+    void this.router.navigate(['/inventory/items', row._id]);
+  }
+
+  /** `?item=new` only — the create modal. Editing lives on the page above. */
   protected readonly itemRoute = injectModalHost().bind({
     param: 'item',
     open: (value: unknown) => {
@@ -152,20 +166,19 @@ export class ItemsPage {
         titleKey: 'factory.items.deleteTitle',
         messageKey: 'factory.items.deleteMessage',
         color: 'error',
+        action: () =>
+          this.api
+            .remove(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .remove(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'delete',
-              message: this.transloco.translate('factory.items.deleted'),
-              type: 'error',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'delete',
+          message: this.transloco.translate('factory.items.deleted'),
+          type: 'error',
+        });
+        this.store.revalidate();
       });
   }
 }

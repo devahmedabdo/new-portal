@@ -1,0 +1,266 @@
+<ng-container *transloco="let t">
+  @if (loading() && !row()) {
+    <sa-loading></sa-loading>
+  } @else if (row(); as order) {
+    <div class="flex flex-col gap-4">
+      <app-live-document-banner [live]="live" />
+
+      <!-- ── what it is, and what can still be done to it ────────────────── -->
+      <sa-card>
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-medium text-ink">
+                {{ (order.machine?.name | localized) || '—' }}
+              </h2>
+
+              <sa-badge [color]="tone(order.maintenanceStatus)" [full_rounded]="true">
+                {{ t('factory.maintenanceStatus.' + order.maintenanceStatus) }}
+              </sa-badge>
+
+              <!--
+                Preventive against corrective is the ratio the whole module
+                exists to measure, so the kind rides beside the status rather
+                than sitting in the field list.
+              -->
+              <sa-badge color="neutral" [full_rounded]="true">
+                {{ t('factory.maintenanceType.' + order.maintenanceType) }}
+              </sa-badge>
+
+              <sa-badge [color]="priorityTone(order.priority)" [full_rounded]="true">
+                {{ t('factory.maintenancePriority.' + order.priority) }}
+              </sa-badge>
+            </div>
+
+            <div class="mt-1 font-mono text-xs text-ink-secondary">{{ order.code }}</div>
+            <p class="mt-1 text-sm text-ink-secondary">{{ order.description }}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- In every state: the sheet carries its own banner when the order
+                 is still a plan or was cancelled. -->
+            <sa-btn
+              icon="print"
+              *appHasPerm="PERM.maintenanceOrdersView"
+              [disabled]="!row()"
+              (clicked)="printDoc()"
+            >
+              {{ t('factory.print.action') }}
+            </sa-btn>
+
+            @if (editable()) {
+              <!--
+                Completing ISSUES THE PARTS. Its own button, its own colour and
+                its own permission, because it is the only thing here that moves
+                stock and writes to the books.
+              -->
+              <sa-btn
+                *appHasPerm="PERM.maintenanceOrdersApprove"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="complete()"
+              >
+                {{ t('factory.maintenanceOrders.complete') }}
+              </sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.maintenanceOrdersUpdate"
+                icon="edit"
+                (clicked)="edit()"
+              >
+                {{ t('common.edit') }}
+              </sa-btn>
+            }
+
+            @if (canCancel()) {
+              <sa-btn
+                *appHasPerm="PERM.maintenanceOrdersApprove"
+                color="error"
+                icon="x"
+                [loading]="busy()"
+                (clicked)="cancel()"
+              >
+                {{ t('factory.maintenanceOrders.cancel') }}
+              </sa-btn>
+            }
+
+            @if (editable()) {
+              <sa-btn
+                *appHasPerm="PERM.maintenanceOrdersDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="removeDoc()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A completed order is a record: the parts have left the store and the
+          ledger has priced them.
+        -->
+        @if (!editable()) {
+          <sa-alert color="neutral" class="mt-4 block">
+            {{ t('factory.maintenanceOrders.lockedHint') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── what it cost, kept apart ────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <sa-kpi
+          icon="clock"
+          color="primary"
+          [label]="t('factory.maintenanceOrders.fields.labourHours')"
+          [value]="order.labourHours || 0"
+          [hint]="
+            order.labourRate
+              ? t('factory.maintenanceOrders.fields.labourRate') + ': ' + order.labourRate
+              : ''
+          "
+        ></sa-kpi>
+
+        <!-- From the LEDGER at the moment of issue — the moving average the
+             store actually held, not the item's standard cost. -->
+        <sa-kpi
+          icon="cube"
+          color="warning"
+          [label]="t('factory.maintenanceOrders.fields.partsCost')"
+          [value]="order.partsCost | money"
+          [hint]="t('factory.maintenanceOrders.partsPricedByLedger')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money-out"
+          color="neutral"
+          [label]="t('factory.maintenanceOrders.fields.externalCost')"
+          [value]="order.externalCost | money"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          color="success"
+          [label]="t('factory.maintenanceOrders.fields.totalCost')"
+          [value]="totalCost() | money"
+          [hint]="t('factory.maintenanceOrders.fields.labourHours') + ' × ' + t('factory.maintenanceOrders.fields.labourRate') + ' = ' + (labourCost() | money)"
+        ></sa-kpi>
+      </div>
+
+      <!-- ── the record ──────────────────────────────────────────────────── -->
+      <sa-card
+        title_icon="file-text"
+        color="neutral"
+        [title]="t('factory.maintenanceOrders.title')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <app-view-field
+            [label]="t('factory.common.fields.code')"
+            [value]="order.code"
+          ></app-view-field>
+
+          <app-view-field [label]="t('factory.machines.title')">
+            {{ (order.machine?.name | localized) || '—' }}
+          </app-view-field>
+
+          <app-view-field [label]="t('factory.maintenanceOrders.fields.type')">
+            {{ t('factory.maintenanceType.' + order.maintenanceType) }}
+          </app-view-field>
+
+          <app-view-field [label]="t('factory.maintenanceOrders.fields.priority')">
+            {{ t('factory.maintenancePriority.' + order.priority) }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.maintenanceOrders.fields.scheduledFor')"
+            [value]="order.scheduledFor ? (order.scheduledFor | date: 'yyyy-MM-dd HH:mm') : null"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.maintenanceOrders.fields.completedAt')"
+            [value]="order.completedAt ? (order.completedAt | date: 'yyyy-MM-dd HH:mm') : null"
+          ></app-view-field>
+
+          <!-- The stoppage this job answers, where there is one: it is what
+               turns "the machine was down four hours" into "and this is what
+               was done about it". -->
+          <app-view-field
+            [label]="t('factory.maintenanceOrders.fields.downtimeEvent')"
+            [value]="order.downtimeEvent?.code"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.maintenanceOrders.fields.description')"
+            [value]="order.description"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.maintenanceOrders.fields.workPerformed')"
+            [value]="order.workPerformed"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.common.fields.notes')"
+            [value]="order.notes"
+          ></app-view-field>
+        </dl>
+      </sa-card>
+
+      <!-- ── the spare parts ─────────────────────────────────────────────── -->
+      <sa-card
+        title_icon="cube"
+        color="warning"
+        [title]="t('factory.maintenanceOrders.fields.parts')"
+        [description]="t('factory.maintenanceOrders.partsHint')"
+      >
+        @if (order.parts.length) {
+          <sa-table [rows]="order.parts" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.items.title')">
+              <ng-template let-part>
+                <span class="font-mono text-xs text-ink-secondary">
+                  {{ part.item?.code || '—' }}
+                </span>
+                @if (part.item) {
+                  <span class="ms-1">{{ part.item.name | localized }}</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.salesReturns.fields.quantity')">
+              <ng-template let-part>{{ quantity(part.quantity) }}</ng-template>
+            </sa-column>
+
+            <!-- Priced by the ledger when the parts were issued, so a plan
+                 shows a dash rather than a guess. -->
+            <sa-column [head]="t('factory.salesOrders.fields.unitPrice')">
+              <ng-template let-part>
+                {{ part.unitCost ? (part.unitCost | money) : '—' }}
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.salesOrders.fields.lineTotal')">
+              <ng-template let-part>
+                {{ part.unitCost ? (partCost(part) | money) : '—' }}
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.common.fields.notes')">
+              <ng-template let-part>{{ part.notes || '—' }}</ng-template>
+            </sa-column>
+          </sa-table>
+        } @else {
+          <p class="text-sm text-ink-secondary">
+            {{ t('factory.maintenanceOrders.noParts') }}
+          </p>
+        }
+      </sa-card>
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

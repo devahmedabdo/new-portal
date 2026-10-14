@@ -1,0 +1,258 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.maintenanceOrders.add') : t('factory.maintenanceOrders.edit')"
+    [subtitle]="loaded()?.code ?? ''"
+    size="xl"
+    variant="top"
+  >
+    <!--
+      A completed or cancelled order is read-only: the server refuses a PATCH on
+      one, so an editable form would be one whose save always fails.
+    -->
+    @if (locked()) {
+      <sa-alert color="neutral" class="mb-4">
+        {{ t('factory.maintenanceOrders.lockedHint') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-select
+        #machines
+        api="machines"
+        formControlName="machineId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.machines.title')"
+      >
+        @for (option of machines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Preventive versus corrective is the ratio the whole module exists to
+        measure: cheap and scheduled against expensive and at the worst moment.
+      -->
+      <sa-select
+        formControlName="maintenanceType"
+        [label]="t('factory.maintenanceOrders.fields.type')"
+        [hint]="t('factory.maintenanceOrders.fields.typeHint')"
+      >
+        @for (type of enums().types; track type) {
+          <sa-option [value]="type" [label]="t('factory.maintenanceType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="description"
+        class="sm:col-span-3"
+        [required]="true"
+        [label]="t('factory.maintenanceOrders.fields.description')"
+        [hint]="t('factory.maintenanceOrders.fields.descriptionHint')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="priority"
+        [label]="t('factory.maintenanceOrders.fields.priority')"
+      >
+        @for (level of enums().priorities; track level) {
+          <sa-option
+            [value]="level"
+            [label]="t('factory.maintenancePriority.' + level)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- Only the editable three. `completed` and `cancelled` have their own
+           endpoints, because each has work attached. -->
+      <sa-select
+        formControlName="maintenanceStatus"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.maintenanceOrders.fields.statusHint')"
+      >
+        <sa-option value="draft" [label]="t('factory.maintenanceStatus.draft')"></sa-option>
+        <sa-option
+          value="scheduled"
+          [label]="t('factory.maintenanceStatus.scheduled')"
+        ></sa-option>
+        <sa-option
+          value="in_progress"
+          [label]="t('factory.maintenanceStatus.in_progress')"
+        ></sa-option>
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="scheduledFor"
+        [range]="false"
+        [label]="t('factory.maintenanceOrders.fields.scheduledFor')"
+        [hint]="t('factory.maintenanceOrders.fields.scheduledForHint')"
+      ></sa-datepicker>
+
+      <sa-select
+        #stoppages
+        api="downtime-events"
+        formControlName="downtimeEventId"
+        [show_search]="true"
+        [label]="t('factory.maintenanceOrders.fields.downtimeEvent')"
+        [hint]="t('factory.maintenanceOrders.fields.downtimeEventHint')"
+      >
+        <sa-option value="" [label]="t('common.none')"></sa-option>
+        @for (option of stoppages.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="labourHours"
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.labourHours')"
+      ></sa-control>
+
+      <!--
+        Typed rather than read from payroll: a maintenance rate is a costing
+        figure that includes overhead, and reading somebody's actual salary here
+        would both leak it and give a different number from the workshop's quote.
+      -->
+      <sa-control
+        formControlName="labourRate"
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.labourRate')"
+        [hint]="t('factory.maintenanceOrders.fields.labourRateHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="externalCost"
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.externalCost')"
+        [hint]="t('factory.maintenanceOrders.fields.externalCostHint')"
+      ></sa-control>
+
+      <!-- ----- the parts ---------------------------------------------------- -->
+      <section class="sm:col-span-3">
+        <header class="mb-2 flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-medium text-ink">
+              {{ t('factory.maintenanceOrders.fields.parts') }}
+            </h3>
+            <!--
+              The whole point of the panel: these lines are a PLAN. Nothing moves
+              until the order is completed, which is a different button.
+            -->
+            <p class="text-xs text-ink-secondary">
+              {{ t('factory.maintenanceOrders.partsHint') }}
+            </p>
+          </div>
+
+          @if (!locked()) {
+            <sa-btn variant="" icon="plus" (clicked)="addPart()">
+              {{ t('common.add') }}
+            </sa-btn>
+          }
+        </header>
+
+        @if (parts.length) {
+          <div formArrayName="parts" class="flex flex-col gap-2">
+            @for (line of parts.controls; track line) {
+              <div
+                [formGroup]="line"
+                class="grid gap-2 rounded-xl border border-edge p-2 sm:grid-cols-12"
+              >
+                <sa-select
+                  #partItems
+                  api="items"
+                  formControlName="itemId"
+                  class="sm:col-span-4"
+                  [show_search]="true"
+                  [label]="t('factory.items.title')"
+                >
+                  @for (option of partItems.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <sa-control
+                  formControlName="quantity"
+                  type="number"
+                  class="sm:col-span-2"
+                  [label]="t('factory.common.fields.quantity')"
+                ></sa-control>
+
+                <!-- Required: the ledger has no default store, and guessing one
+                     issues the part from the wrong place. -->
+                <sa-select
+                  #partWarehouses
+                  api="warehouses"
+                  formControlName="warehouseId"
+                  class="sm:col-span-3"
+                  [show_search]="true"
+                  [label]="t('factory.warehouses.title')"
+                >
+                  @for (option of partWarehouses.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <sa-control
+                  formControlName="notes"
+                  class="sm:col-span-2"
+                  [label]="t('factory.common.fields.notes')"
+                ></sa-control>
+
+                <div class="flex items-end sm:col-span-1">
+                  @if (!locked()) {
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      (clicked)="removePart($index)"
+                    ></sa-btn>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <p class="rounded-xl border border-dashed border-edge p-4 text-center text-xs text-ink-secondary">
+            {{ t('factory.maintenanceOrders.noParts') }}
+          </p>
+        }
+
+        <!--
+          The costed lines, once the order has completed. `unitCost` came from
+          the ledger at the moving average, so this is what the part actually
+          cost rather than a planning figure.
+        -->
+        @if (locked() && loaded()?.partsCost) {
+          <p class="mt-2 text-xs text-ink-secondary">
+            {{ t('factory.maintenanceOrders.fields.partsCost') }}:
+            <span class="font-semibold text-ink">
+              {{ loaded()?.partsCost }}
+            </span>
+          </p>
+        }
+      </section>
+
+      <sa-control
+        formControlName="workPerformed"
+        class="sm:col-span-3"
+        [label]="t('factory.maintenanceOrders.fields.workPerformed')"
+        [hint]="t('factory.maintenanceOrders.fields.workPerformedHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-3"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

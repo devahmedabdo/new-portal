@@ -1,0 +1,115 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.shifts.add') : t('factory.shifts.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.shifts.fields.usableHint')"
+      ></status-changer>
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!--
+        Pinned to HH:mm. The timepicker's own default is `hh:mm`, which is
+        12-hour, and would send the 23:00 night shift to the API as "11:00".
+      -->
+      <sa-timepicker
+        formControlName="startTime"
+        format="HH:mm"
+        [required]="true"
+        [label]="t('factory.shifts.fields.startTime')"
+      ></sa-timepicker>
+
+      <sa-timepicker
+        formControlName="endTime"
+        format="HH:mm"
+        [required]="true"
+        [label]="t('factory.shifts.fields.endTime')"
+        [hint]="t('factory.shifts.fields.endTimeHint')"
+      ></sa-timepicker>
+
+      <!-- The two cross-field refusals, said before Save rather than after a 422. -->
+      @if (form.hasError('invalidShiftTimes')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.shifts.equalTimes') }}
+        </sa-alert>
+      }
+      @if (form.hasError('breakTooLong')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.shifts.breakTooLong') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        type="number"
+        formControlName="breakMinutes"
+        [label]="t('factory.shifts.fields.break')"
+        [hint]="t('factory.shifts.fields.breakHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- Two numbers, not one: factories routinely tolerate a late arrival and
+           not an early departure. -->
+      <sa-control
+        type="number"
+        formControlName="graceInMinutes"
+        [label]="t('factory.shifts.fields.graceIn')"
+        [hint]="t('factory.shifts.fields.graceInHint')"
+      ></sa-control>
+
+      <sa-control
+        type="number"
+        formControlName="graceOutMinutes"
+        [label]="t('factory.shifts.fields.graceOut')"
+        [hint]="t('factory.shifts.fields.graceOutHint')"
+      ></sa-control>
+
+      <!-- Empty by default: a continuous mill runs every day, and nothing
+           schedules from this yet — it is captured so the policy is already
+           right when a roster module reads it. -->
+      <sa-select
+        formControlName="weekendDays"
+        class="sm:col-span-2"
+        [multiple]="true"
+        [label]="t('factory.shifts.fields.weekendDays')"
+        [hint]="t('factory.shifts.fields.weekendDaysHint')"
+      >
+        @for (day of weekdays; track day) {
+          <sa-option [value]="day" [label]="t('factory.weekday.' + day)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

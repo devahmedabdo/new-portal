@@ -1,0 +1,138 @@
+<ng-container *transloco="let t">
+  <sa-card classes="mb-4">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex flex-wrap items-end gap-3">
+        <sa-datepicker class="w-56" [range]="false" [ngModel]="date()"
+          [ngModelOptions]="{ standalone: true }" (selected)="pickDate($any($event))"
+          [label]="t('lis.dailyClosing.fields.date')"></sa-datepicker>
+        @if (summary(); as s) {
+          <sa-badge [color]="s.status === 'closed' ? 'success' : 'warning'" data-closing-status>
+            {{ t('lis.dailyClosing.status.' + s.status) }}
+          </sa-badge>
+          @if (s.status === 'closed') {
+            @let closer = closerOf(s);
+            <span class="pb-1 text-xs text-ink-secondary" data-closed-by>
+              {{ t('lis.dailyClosing.closedBy') }}
+              <span class="text-ink">
+                @if (closer?.name; as name) {
+                  {{ name | localized }}
+                } @else {
+                  {{ closer?.username ?? '—' }}
+                }
+              </span>
+              @if (s.createdAt) {
+                · {{ s.createdAt | date: 'shortTime' }}
+              }
+            </span>
+          }
+        }
+      </div>
+
+      <div class="flex gap-2">
+        <sa-btn icon="reload" (clicked)="load()">{{ t('lis.dailyClosing.refresh') }}</sa-btn>
+        @if (canClose()) {
+          <sa-btn *appHasPerm="PERM.dailyClosingCreate" variant="primary" color="warning"
+            icon="save" (clicked)="close()">
+            {{ t('lis.dailyClosing.close') }}
+          </sa-btn>
+        }
+      </div>
+    </div>
+    @if (summary()?.status === 'open' && !canClose()) {
+      <p class="mt-3 text-xs text-ink-secondary">{{ t('lis.dailyClosing.onlyToday') }}</p>
+    }
+  </sa-card>
+
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else if (error(); as message) {
+    <sa-alert color="error">{{ message }}</sa-alert>
+  } @else if (summary(); as s) {
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-card [title]="t('lis.dailyClosing.fields.revenue')">
+        <p class="text-2xl font-medium text-success-700 dark:text-success-300">{{ s.totalRevenue | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.expenses')">
+        <p class="text-2xl font-medium text-error-700 dark:text-error-300">{{ s.totalExpenses | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.netCash')">
+        <p class="text-2xl font-medium" data-net-cash
+          [class]="s.netCash < 0 ? 'text-error-700 dark:text-error-300' : 'text-ink'">{{ s.netCash | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.dailyClosing.fields.pending')">
+        <p class="text-2xl font-medium text-warning-700 dark:text-warning-300">{{ s.totalPending | money }}</p>
+      </sa-card>
+    </div>
+
+    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+      <!-- The drawer: what should be in it, and why -->
+      <sa-card [title]="t('lis.dailyClosing.drawer')">
+        <p class="mb-2 text-xs text-ink-secondary">{{ t('lis.dailyClosing.drawerHint') }}</p>
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.cashTaken') }}</dt>
+            <dd>{{ s.totalCash | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.cashPaidOut') }}</dt>
+            <dd class="text-error-700 dark:text-error-300">− {{ s.totalCashExpenses | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2 font-medium">
+            <dt class="text-ink">{{ t('lis.dailyClosing.fields.netCash') }}</dt>
+            <dd [class]="s.netCash < 0 ? 'text-error-700 dark:text-error-300' : 'text-ink'">{{ s.netCash | money }}</dd>
+          </div>
+        </dl>
+        @if (s.netCash < 0) {
+          <sa-alert color="warning" class="mt-3">{{ t('lis.dailyClosing.netCashNegative') }}</sa-alert>
+        }
+
+        <h4 class="mb-2 mt-4 text-sm font-medium text-ink">{{ t('lis.dailyClosing.byMethod') }}</h4>
+        <ul class="divide-y divide-edge rounded-lg border border-edge">
+          @for (row of byMethod(); track row.method) {
+            <li class="flex items-center justify-between px-3 py-2 text-sm">
+              <sa-badge color="neutral">{{ t('lis.paymentMethod.' + row.method) }}</sa-badge>
+              <span class="font-medium">{{ row.amount | money }}</span>
+            </li>
+          }
+        </ul>
+      </sa-card>
+
+      <sa-card [title]="t('lis.dailyClosing.reconciliation')">
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.discount') }}</dt>
+            <dd>{{ s.totalDiscount | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.insurance') }}</dt>
+            <dd>{{ s.totalInsurance | money }}</dd>
+          </div>
+          <!-- Billed on the day's invoices, for the tax return. Absent on a day closed before tax existed. -->
+          @if (s.totalTax) {
+            <div class="flex justify-between py-2" data-closing-tax>
+              <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.tax') }}</dt>
+              <dd>{{ s.totalTax | money }}</dd>
+            </div>
+          }
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.expensesOther') }}</dt>
+            <dd>{{ s.totalExpenses - s.totalCashExpenses | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.visits') }}</dt>
+            <dd>{{ s.totalVisits }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.tests') }}</dt>
+            <dd>{{ s.totalTests }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.dailyClosing.fields.date') }}</dt>
+            <dd>{{ s.date | date:'mediumDate' }}</dd>
+          </div>
+        </dl>
+      </sa-card>
+    </div>
+  }
+</ng-container>

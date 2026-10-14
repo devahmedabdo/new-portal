@@ -5,6 +5,35 @@
     variant="top"
   >
     <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      @if (!editable()) {
+        <!--
+          Said in the open. The server refuses every write to a system record,
+          so a locked form here is not a client-side nicety — and its holder is
+          not stuck: name, phone and photo are theirs to change from the user
+          menu, through the self-service route that does reach an `isSystem`
+          row.
+        -->
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.users.systemRecordHint') }}
+        </sa-alert>
+      }
+
+      <!--
+        The photo, first, because it is the one field that reads as an identity
+        rather than as data. The panel owns the picture and the drop zone; the
+        form owns the intent (`photo`) and the bytes (`picked.control`), which
+        is what `submit` reads once the record is saved.
+      -->
+      <app-profile-photo-field
+        class="sm:col-span-2"
+        [fileControl]="picked.control"
+        [intentControl]="form.get('photo')"
+        [hasPhoto]="hasPhoto()"
+        [initial]="initial()"
+        [editable]="editable()"
+        [load]="loadPhoto"
+      />
+
       <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -37,11 +66,6 @@
           [appFormFieldRegister]="form.get('password')"
           [displayWith]="passwordDisplay"
         ></sa-control>
-      } @else {
-        <!-- Rotating a password is its own endpoint; the list has the action. -->
-        <p class="self-center text-xs text-ink-secondary">
-          {{ t('factory.users.fields.passwordSeparate') }}
-        </p>
       }
 
       <sa-control

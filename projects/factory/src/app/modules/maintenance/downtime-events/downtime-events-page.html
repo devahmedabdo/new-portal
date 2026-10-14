@@ -1,0 +1,189 @@
+<ng-container *transloco="let t">
+  <!--
+    What is down RIGHT NOW.
+
+    Above the table, not inside it as a filter: "which machines are stopped" and
+    "what happened last week" are different questions, and a filter makes them
+    look like one. Hidden entirely when nothing is down, because an empty band
+    reading "0 machines down" is a permanent piece of furniture that says
+    nothing.
+  -->
+  @if (boardRows().length) {
+    <section class="mb-4 rounded-2xl border-2 border-error/40 bg-error/5 p-4">
+      <header class="mb-3 flex items-center justify-between gap-2">
+        <h2 class="text-sm font-medium text-error">
+          {{ t('factory.downtimeEvents.downNow', { count: boardRows().length }) }}
+        </h2>
+
+        <sa-btn
+          variant=""
+          icon="reload"
+          [loading]="loadingBoard()"
+          [saTooltip]="t('common.refresh')"
+          (clicked)="refresh()"
+        ></sa-btn>
+      </header>
+
+      <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        @for (row of boardRows(); track row._id) {
+          <div class="rounded-xl border border-edge bg-surface p-3">
+            <div class="flex items-baseline justify-between gap-2">
+              <span class="font-medium text-ink">
+                {{ (row.machine?.name | localized) || row.code }}
+              </span>
+              <!-- Elapsed, not a stored duration: a figure written down while
+                   the machine is still stopped is stale the moment after. -->
+              <span class="text-sm font-semibold text-error">
+                {{ formatDuration(row.elapsed) }}
+              </span>
+            </div>
+
+            <p class="mt-1 text-xs text-ink-secondary">
+              {{ (row.reason?.name | localized) || '—' }}
+              @if (row.reason?.isPlanned) {
+                <span class="ms-1">· {{ t('factory.downtimeReasons.planned') }}</span>
+              }
+            </p>
+
+            <p class="mt-1 text-xs text-ink-secondary">
+              {{ row.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+            </p>
+
+            <div class="mt-2 flex justify-end">
+              <sa-btn
+                *appHasPerm="PERM.downtimeEventsUpdate"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                (clicked)="close(row)"
+              >
+                {{ t('factory.downtimeEvents.close') }}
+              </sa-btn>
+            </div>
+          </div>
+        }
+      </div>
+    </section>
+  }
+
+  <app-data-table [stickyHeader]="true" (rowClick)="stoppageRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="machineId" [label]="t('factory.machines.title')">
+          <sa-select #machines api="machines" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of machines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="reasonId"
+          [label]="t('factory.downtimeEvents.fields.reason')"
+        >
+          <sa-select #reasons api="downtime-reasons" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of reasons.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="startedAt"
+          [label]="t('factory.downtimeEvents.fields.startedAt')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.downtimeEventsCreate"
+        (clicked)="stoppageRoute.open('new')"
+      >
+        {{ t('factory.downtimeEvents.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ (row.machine?.name | localized) || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs">
+        <span class="text-ink-secondary">{{ (row.reason?.name | localized) || '—' }}</span>
+        @if (row.reason) {
+          <sa-badge class="ms-2" [color]="row.reason.isPlanned ? 'primary' : 'warning'">
+            {{
+              row.reason.isPlanned
+                ? t('factory.downtimeReasons.planned')
+                : t('factory.downtimeReasons.unplanned')
+            }}
+          </sa-badge>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+      </td>
+
+      <!--
+        Derived, never stored. An OPEN stoppage shows what it has run to so far
+        and says so — a bare number would read as a finished repair.
+      -->
+      <td class="px-4 py-3 text-xs">
+        <span [class]="isOpen(row) ? 'font-semibold text-error' : 'text-ink'">
+          {{ duration(row) }}
+        </span>
+        @if (isOpen(row)) {
+          <span class="ms-1 text-[10px] uppercase text-error">
+            {{ t('factory.downtimeEvents.stillDown') }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ cost(row) === null ? '—' : cost(row) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (isOpen(row)) {
+            <sa-btn
+              *appHasPerm="PERM.downtimeEventsUpdate"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.downtimeEvents.close')"
+              (clicked)="$event.stopPropagation(); close(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.downtimeEventsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); stoppageRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.downtimeEventsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

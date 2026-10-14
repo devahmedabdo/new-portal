@@ -1,0 +1,26 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="edge" icon="arrow-left" [routerLink]="['/expenses']">
+        {{ t('lis.expenses.title') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink-secondary">{{ row.expenseDate | date: 'mediumDate' : 'UTC' }}</td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ categoryName(row) }}</td>
+      <td class="tabular-nums text-ink">{{ row.amount | money }}</td>
+      <td>
+        <sa-badge color="neutral">{{ t('lis.paymentMethod.' + row.method) }}</sa-badge>
+      </td>
+      <td class="text-ink-secondary">{{ row.payee || '—' }}</td>
+      <td>
+        <sa-btn *appHasPerm="PERM.expensesRestore" icon="reload" variant="edge"
+          (clicked)="restore(row)" data-restore>
+          {{ t('lis.expenses.restore') }}
+        </sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

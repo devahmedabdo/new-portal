@@ -1,0 +1,21 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar></app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink">{{ row.deviceId }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.name }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.location || '—' }}</td>
+      <td class="px-4 py-3">
+        <sa-btn
+          *appHasPerm="PERM.attendanceDevicesRestore"
+          variant=""
+          color="success"
+          icon="reload"
+          [saTooltip]="t('common.restore')"
+          (clicked)="restore(row)"
+        ></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

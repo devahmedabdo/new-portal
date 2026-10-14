@@ -1,0 +1,135 @@
+<ng-container *transloco="let t">
+  <!-- The viewer takes the width its paper needs; the settings card takes whatever is left. -->
+  <div class="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_max-content]">
+    <sa-card class="min-w-0">
+      <form appForm [formGroup]="form">
+        <sa-tabs>
+          <tab [label]="t('portal.catalogue.reportDesigns.tabs.general')">
+            <div class="grid gap-4 pt-4">
+              <div formGroupName="name" class="grid gap-4 sm:grid-cols-2">
+                <sa-control formControlName="ar" [required]="true"
+                  [label]="t('portal.catalogue.reportDesigns.fields.nameAr')"></sa-control>
+                <sa-control formControlName="en" [required]="true"
+                  [label]="t('portal.catalogue.reportDesigns.fields.nameEn')"></sa-control>
+              </div>
+
+              <sa-control formControlName="code" autocomplete="off" [required]="true"
+                [label]="t('portal.catalogue.fields.code')"
+                [hint]="t('portal.catalogue.fields.codeHint')"></sa-control>
+
+              <sa-control type="textarea" [rows]="2" formControlName="description"
+                [label]="t('portal.catalogue.reportDesigns.fields.description')"
+                [hint]="t('portal.catalogue.reportDesigns.fields.descriptionHint')"></sa-control>
+
+              <div class="rounded-lg border border-edge p-3">
+                <sa-selection type="switch" formControlName="isActive">
+                  {{ t('portal.catalogue.reportDesigns.fields.isActive') }}
+                </sa-selection>
+                <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.reportDesigns.fields.isActiveHint') }}</p>
+              </div>
+
+              @if (!isNew()) {
+                <!-- An import is a copy: edits here never reach a lab that already took it. -->
+                <sa-alert color="neutral">{{ t('portal.catalogue.editNote') }}</sa-alert>
+              }
+            </div>
+          </tab>
+
+          <tab [label]="t('portal.catalogue.reportDesigns.tabs.letterhead')">
+            <div class="grid gap-4 pt-4">
+              <sa-alert color="neutral">{{ t('portal.catalogue.reportDesigns.letterheadHint') }}</sa-alert>
+
+              <!-- The library letterhead this design prints. Cleared = its own. -->
+              <sa-select #letterheadPicker api="catalogue-letterheads" formControlName="letterheadId"
+                [show_search]="true"
+                [label]="t('portal.catalogue.reportDesigns.fields.letterhead')"
+                [hint]="t('portal.catalogue.reportDesigns.fields.letterheadHint')">
+                @for (option of letterheadPicker.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              @if (form.get('letterheadId')?.value) {
+                <div class="rounded-lg border border-edge p-3">
+                  <sa-selection type="switch" formControlName="overrideLetterhead">
+                    {{ t('portal.catalogue.reportDesigns.fields.overrideLetterhead') }}
+                  </sa-selection>
+                  <p class="mt-1 text-xs text-ink-secondary">
+                    {{ t('portal.catalogue.reportDesigns.fields.overrideLetterheadHint') }}
+                  </p>
+                </div>
+              }
+
+              @if (!ownLetterhead()) {
+                <!-- Drawn here, but not printed: the library's letterhead is. -->
+                <sa-alert color="warning">{{ t('portal.catalogue.reportDesigns.letterheadFromLibrary') }}</sa-alert>
+              }
+
+              <lab-letterhead-designer [group]="letterheadForm" [customFields]="customFields"></lab-letterhead-designer>
+
+              <!-- The patient and visit block prints with the header, on every sheet, so it is set here. -->
+              <hr>
+              <lab-report-settings [group]="form" section="patient"></lab-report-settings>
+            </div>
+          </tab>
+
+          <tab [label]="t('portal.catalogue.reportDesigns.tabs.body')">
+            <div class="pt-4">
+              <lab-report-settings [group]="form" section="body"></lab-report-settings>
+            </div>
+          </tab>
+
+          <tab [label]="t('portal.catalogue.reportDesigns.tabs.page')">
+            <div class="pt-4">
+              <lab-report-settings [group]="form" section="page"></lab-report-settings>
+            </div>
+          </tab>
+        </sa-tabs>
+
+        <div *appHasPerm="[PERM.catalogueCreate, PERM.catalogueUpdate]" class="mt-4 flex justify-end">
+          <app-form-save-bar mode="embedded" />
+        </div>
+      </form>
+    </sa-card>
+
+    <sa-card class="min-w-0 2xl:sticky 2xl:top-0" [title]="t('reportDesign.preview.title')">
+      <!--
+        What the look is judged OVER. A design meant for a urine analysis is
+        judged over a urine analysis: the picked ones bring their real columns,
+        units, intervals and sections, and the readings stay made up because the
+        platform has none.
+      -->
+      <div class="mb-3 grid gap-2">
+        <!--
+          `server_search`: the lookup is capped at 50 rows server-side and the
+          platform catalogue is far longer than that, so a search that filtered
+          the loaded page would say an analysis does not exist when it is simply
+          past the cap. The component sends the debounced term as `?search=`.
+        -->
+        <sa-select
+          #testPicker
+          api="catalogue-tests"
+          [formControl]="previewPick"
+          [multiple]="true"
+          [show_search]="true"
+          [server_search]="true"
+          [label]="t('portal.catalogue.reportDesigns.previewTests')"
+          [hint]="t('portal.catalogue.reportDesigns.previewTestsHint')"
+        >
+          @for (option of testPicker.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <div class="flex justify-end">
+          <!-- The one thing a screen cannot show: how it comes out on paper. -->
+          <sa-btn icon="print" [loading]="previewBusy()" (clicked)="print()">
+            {{ t('portal.catalogue.reportDesigns.printSample') }}
+          </sa-btn>
+        </div>
+      </div>
+
+      <lab-report-preview [report]="sample()" [chrome]="look()" [letterhead]="letterhead()"></lab-report-preview>
+    </sa-card>
+  </div>
+</ng-container>

@@ -1,0 +1,430 @@
+<ng-container *transloco="let t">
+  <!-- ----- greeting · and the one filter row, which scopes everything below ------ -->
+  <header class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-semibold text-ink">{{ t('lis.home.greeting', { name: userName() }) }}</h1>
+      <p class="mt-0.5 text-sm text-ink-secondary">{{ labName() || t('lis.home.subtitle') }}</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      @if (canDashboard()) {
+        <div class="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-edge bg-panel p-1"
+          role="group" [attr.aria-label]="t('lis.home.dash.period')">
+          @for (option of presets; track option) {
+            <button
+              type="button"
+              class="shrink-0 rounded-lg px-3 py-1.5 text-sm transition-colors"
+              [class]="option === preset()
+                ? 'bg-success-600 font-medium text-white shadow-sm dark:bg-success-500'
+                : 'text-ink-secondary hover:bg-panel-secondary hover:text-ink'"
+              [attr.aria-pressed]="option === preset()"
+              (click)="choosePreset(option)"
+            >
+              {{ t('lis.home.dash.presets.' + option) }}
+            </button>
+          }
+        </div>
+
+        @if (canPickBranch()) {
+          <sa-select classes="bg-panel! border-edge!" #branches api="branches" class="w-48" [formControl]="branch" [placeholder]="t('lis.home.dash.allBranches')">
+            <sa-option value="" [label]="t('lis.home.dash.allBranches')"></sa-option>
+            @for (option of branches.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        }
+      }
+
+      <sa-btn icon="reload" [loading]="loading()" [attr.aria-label]="t('table.refresh')" (clicked)="refresh()"></sa-btn>
+    </div>
+  </header>
+
+  @if (canDashboard()) {
+    @if (failed()) {
+      <sa-alert  color="error" classes="justify-between" class="mb-4">
+        <span>
+          {{ t('lis.home.dash.loadFailed') }}
+        </span>
+        <sa-btn icon="reload" size="sm" class="ms-2" (clicked)="refresh()">{{ t('table.refresh') }}</sa-btn>
+      </sa-alert>
+    }
+
+    @if (data(); as d) {
+      <!-- Refetch keeps the frame: the last figures stay, dimmed, until the next arrive. -->
+      <div class="grid gap-6 transition-opacity duration-300" [class.opacity-50]="loading()">
+        <!-- ----- right now ------------------------------------------------------ -->
+        @if (nowTiles().length) {
+          <section [attr.aria-label]="t('lis.home.dash.now')">
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+              @for (tile of nowTiles(); track tile.key) {
+                <a
+                  [routerLink]="[tile.link]"
+                  [queryParams]="tile.queryParams ?? {}"
+                  class="group flex items-center gap-3 rounded-2xl border border-edge bg-panel p-3.5 transition-colors hover:border-edge-strong hover:bg-panel-secondary"
+                >
+                  <span
+                    class="flex size-10 shrink-0 items-center justify-center rounded-xl"
+                    [class]="{
+                      'neutral': 'bg-panel-secondary text-ink-secondary',
+                      'warning': 'bg-warning-50 dark:bg-warning-950 text-warning-700 dark:text-warning-300',
+                      'error': 'bg-error-50 dark:bg-error-950 text-error-700 dark:text-error-300'
+                    }[tile.tone]"
+                  >
+                    <sa-icon [icon]="tile.icon" [size]="20"></sa-icon>
+                  </span>
+                  <span class="min-w-0">
+                    <span class="flex items-baseline gap-1.5">
+                      <span class="text-xl font-semibold leading-tight text-ink">{{ formatWhole(tile.value) }}</span>
+                      @if (tile.amount !== undefined) {
+                        <span class="truncate text-xs font-medium text-ink-secondary">{{ tile.amount | money }}</span>
+                      }
+                    </span>
+                    <span class="block truncate text-xs text-ink-secondary">{{ t(tile.labelKey) }}</span>
+                  </span>
+                </a>
+              }
+            </div>
+          </section>
+        }
+
+        <!-- ----- the window's headline figures ---------------------------------- -->
+        @if (kpis().length) {
+          <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            @for (kpi of kpis(); track kpi.key) {
+              <app-stat-tile
+                [label]="kpi.label"
+                [icon]="kpi.icon"
+                [value]="kpi.value"
+                [change]="kpi.change"
+                [goodWhenUp]="kpi.goodWhenUp"
+                [chart]="kpi.chart"
+                [note]="kpi.note ?? null"
+                [accent]="kpi.accent"
+              ></app-stat-tile>
+            }
+          </section>
+        }
+
+        <div class="grid gap-6 lg:grid-cols-3">
+          <!-- ----- visits over time -------------------------------------------------- -->
+          @if (visitsChart(); as options) {
+            <section class="rounded-2xl border border-edge bg-panel p-5 lg:col-span-2">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-semibold text-ink">{{ t('lis.home.dash.visitsOverTime') }}</h3>
+                  <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.visitsOverTimeHint.' + d.range.bucket) }}</p>
+                </div>
+                @if (d.visits?.urgent) {
+                  <span class="flex items-center gap-1 rounded-full bg-error-50 px-2.5 py-1 text-xs font-medium text-error-700 dark:bg-error-950 dark:text-error-300">
+                    <sa-icon icon="triangle-info" [size]="13"></sa-icon>
+                    {{ t('lis.home.dash.urgent', { count: formatWhole(d.visits!.urgent) }) }}
+                  </span>
+                }
+              </div>
+              <app-echart class="mt-2" [options]="options" [height]="270"></app-echart>
+              <details class="mt-1 text-sm">
+                <summary class="cursor-pointer select-none text-xs text-ink-secondary hover:text-ink">{{ t('lis.home.dash.table') }}</summary>
+                <div class="mt-2 max-h-64 overflow-auto">
+                  <table class="w-full text-xs">
+                    <thead class="text-ink-secondary">
+                      <tr>
+                        <th class="py-1.5 text-start font-medium">{{ t('lis.home.dash.date') }}</th>
+                        <th class="py-1.5 text-end font-medium">{{ t('lis.home.dash.visits') }}</th>
+                      </tr>
+                    </thead>
+                    <tbody class="tnum text-ink">
+                      @for (label of axisLabels(); track $index) {
+                        <tr class="border-t border-edge">
+                          <td class="py-1.5">{{ label.long }}</td>
+                          <td class="py-1.5 text-end">{{ formatWhole(d.visits!.series[$index]) }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+          }
+
+          <!-- ----- the visit pipeline --------------------------------------------------- -->
+          @if (stages().length) {
+            <section class="rounded-2xl border border-edge bg-panel p-5">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.visitStatus') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.visitStatusHint') }}</p>
+              <ol class="mt-5 grid gap-4">
+                @for (stage of stages(); track stage.key; let i = $index) {
+                  <li class="grid gap-1.5">
+                    <div class="flex items-baseline gap-2 text-sm">
+                      <span class="flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white"
+                        [style.background]="stage.color">{{ i + 1 }}</span>
+                      <span class="grow text-ink">{{ stage.label }}</span>
+                      <span class="tnum font-semibold text-ink">{{ stage.shown }}</span>
+                      <span class="tnum w-11 text-end text-xs text-ink-secondary">{{ pct(stage.share) }}</span>
+                    </div>
+                    <div class="h-2 overflow-hidden rounded-full bg-panel-secondary">
+                      <div class="h-full rounded-full transition-[width] duration-700" [style.width.%]="stage.share * 100"
+                        [style.background]="stage.color"></div>
+                    </div>
+                  </li>
+                }
+              </ol>
+            </section>
+          }
+
+          <!-- ----- money over time ------------------------------------------------------ -->
+          @if (moneyChart(); as options) {
+            <section class="rounded-2xl border border-edge bg-panel p-5 lg:col-span-2">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.money') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.moneyHint') }}</p>
+              <app-echart class="mt-3" [options]="options" [height]="290"></app-echart>
+              <details class="mt-1 text-sm">
+                <summary class="cursor-pointer select-none text-xs text-ink-secondary hover:text-ink">{{ t('lis.home.dash.table') }}</summary>
+                <div class="mt-2 max-h-64 overflow-auto">
+                  <table class="w-full text-xs">
+                    <thead class="text-ink-secondary">
+                      <tr>
+                        <th class="py-1.5 text-start font-medium">{{ t('lis.home.dash.date') }}</th>
+                        @for (series of moneySeries(); track series.slot) {
+                          <th class="py-1.5 text-end font-medium">{{ series.name }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody class="tnum text-ink">
+                      @for (label of axisLabels(); track $index; let i = $index) {
+                        <tr class="border-t border-edge">
+                          <td class="py-1.5">{{ label.long }}</td>
+                          @for (series of moneySeries(); track series.slot) {
+                            <td class="py-1.5 text-end">{{ formatMoney(series.values[i]) }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+          }
+
+          <!-- ----- how it was paid ----------------------------------------------------- -->
+          @if (methods().length) {
+            <section class="rounded-2xl border border-edge bg-panel p-5">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.methods') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.methodsHint') }}</p>
+              <p class="mt-4 text-2xl font-semibold text-ink">{{ d.payments!.total | money }}</p>
+              <!-- Part-to-whole as one bar: every segment parted from the next by the surface. -->
+              <div class="mt-3 flex h-3 w-full gap-[2px] overflow-hidden rounded-full" role="img" [attr.aria-label]="t('lis.home.dash.methods')">
+                @for (method of methods(); track method.key) {
+                  <span class="h-full transition-[width] duration-700" [style.width.%]="method.share * 100" [style.background]="method.color"></span>
+                }
+              </div>
+              <!-- Every value is labelled: two of these hues sit under 3:1 on white. -->
+              <ul class="mt-5 grid gap-3">
+                @for (method of methods(); track method.key) {
+                  <li class="flex items-center gap-2.5 text-sm">
+                    <span class="size-2.5 shrink-0 rounded-[3px]" [style.background]="method.color"></span>
+                    <span class="grow text-ink">{{ method.label }}</span>
+                    <span class="tnum font-semibold text-ink">{{ method.shown }}</span>
+                    <span class="tnum w-12 text-end text-xs text-ink-secondary">{{ pct(method.share) }}</span>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
+          <!-- ----- when visits arrive ------------------------------------------------ -->
+          @if (heat(); as h) {
+            <section class="rounded-2xl border border-edge bg-panel p-5 lg:col-span-2">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.busyHours') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.busyHoursHint') }}</p>
+              <app-echart class="mt-3" [options]="h.options" [height]="h.height"></app-echart>
+              <details class="mt-1 text-sm">
+                <summary class="cursor-pointer select-none text-xs text-ink-secondary hover:text-ink">{{ t('lis.home.dash.table') }}</summary>
+                <div class="mt-2 overflow-auto">
+                  <table class="w-full text-xs">
+                    <thead class="text-ink-secondary">
+                      <tr>
+                        <th class="py-1.5 text-start font-medium">{{ t('lis.home.dash.day') }}</th>
+                        @for (hour of h.hours; track hour) {
+                          <th class="tnum px-1 py-1.5 text-center font-medium">{{ hour }}</th>
+                        }
+                      </tr>
+                    </thead>
+                    <tbody class="tnum text-ink">
+                      @for (row of h.rows; track row.name) {
+                        <tr class="border-t border-edge">
+                          <td class="py-1.5">{{ row.name }}</td>
+                          @for (value of row.values; track $index) {
+                            <td class="px-1 py-1.5 text-center">{{ value || '·' }}</td>
+                          }
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </section>
+          }
+
+          <!-- ----- turnaround ------------------------------------------------------------ -->
+          @if (turnaround(); as ta) {
+            <section class="flex flex-col rounded-2xl border border-edge bg-panel p-5">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.turnaround') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.turnaroundHint') }}</p>
+              @if (ta.options; as gauge) {
+                <app-echart class="mt-2" [options]="gauge" [height]="190"></app-echart>
+                <p class="-mt-2 flex items-center justify-center gap-1.5 text-sm font-medium" [class]="ta.level!.tone">
+                  <sa-icon [icon]="ta.level!.icon" [size]="16"></sa-icon>
+                  {{ ta.levelText }}
+                </p>
+                <dl class="mt-auto grid grid-cols-2 gap-3 pt-5 text-center">
+                  <div class="rounded-xl bg-panel-secondary p-3">
+                    <dt class="text-[11px] text-ink-secondary">{{ t('lis.home.dash.averageLabel') }}</dt>
+                    <dd class="mt-0.5 font-semibold text-ink">{{ t('lis.home.dash.averageHours', { hours: ta.hours }) }}</dd>
+                  </div>
+                  <div class="rounded-xl bg-panel-secondary p-3">
+                    <dt class="text-[11px] text-ink-secondary">{{ t('lis.home.dash.verifiedLabel') }}</dt>
+                    <dd class="mt-0.5 font-semibold text-ink">{{ formatWhole(ta.verified) }}</dd>
+                  </div>
+                </dl>
+              } @else {
+                <p class="mt-6 text-sm text-ink-secondary">{{ t('lis.home.dash.noTurnaround') }}</p>
+              }
+            </section>
+          }
+
+          <!-- ----- the tests ordered most ---------------------------------------------- -->
+          @if (topTests(); as tests) {
+            <section class="rounded-2xl border border-edge bg-panel p-5 lg:col-span-2">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.topTests') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.topTestsHint') }}</p>
+              <app-echart class="mt-3" [options]="tests.options" [height]="tests.height"></app-echart>
+              <details class="mt-1 text-sm">
+                <summary class="cursor-pointer select-none text-xs text-ink-secondary hover:text-ink">{{ t('lis.home.dash.table') }}</summary>
+                <table class="mt-2 w-full text-xs">
+                  <thead class="text-ink-secondary">
+                    <tr>
+                      <th class="py-1.5 text-start font-medium">{{ t('lis.home.dash.test') }}</th>
+                      <th class="py-1.5 text-end font-medium">{{ t('lis.home.dash.orders') }}</th>
+                      @if (tests.rows[0].revenue !== undefined) {
+                        <th class="py-1.5 text-end font-medium">{{ t('lis.home.dash.revenue') }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody class="tnum text-ink">
+                    @for (row of tests.rows; track $index) {
+                      <tr class="border-t border-edge">
+                        <td class="py-1.5">{{ row.label }}</td>
+                        <td class="py-1.5 text-end">{{ formatWhole(row.value) }}</td>
+                        @if (row.revenue !== undefined) {
+                          <td class="py-1.5 text-end">{{ formatMoney(row.revenue) }}</td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </details>
+            </section>
+          }
+
+          <!-- ----- the doctors who refer most ------------------------------------------ -->
+          @if (doctors().length) {
+            <section class="rounded-2xl border border-edge bg-panel p-5">
+              <h3 class="font-semibold text-ink">{{ t('lis.home.dash.topDoctors') }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.home.dash.topDoctorsHint') }}</p>
+              <ul class="mt-5 grid gap-4">
+                @for (doctor of doctors(); track doctor.key) {
+                  <li class="flex items-center gap-3">
+                    <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-panel-secondary text-sm font-semibold text-ink-secondary">
+                      {{ doctor.initial }}
+                    </span>
+                    <span class="grid min-w-0 grow gap-1.5">
+                      <span class="flex items-baseline justify-between gap-2 text-sm">
+                        <span class="truncate text-ink">{{ doctor.name }}</span>
+                        <span class="tnum shrink-0 text-xs text-ink-secondary">{{ doctor.shown }}</span>
+                      </span>
+                      <span class="h-1.5 overflow-hidden rounded-full bg-panel-secondary">
+                        <span class="block h-full rounded-full transition-[width] duration-700" [style.width.%]="doctor.share * 100"
+                          [style.background]="doctor.color"></span>
+                      </span>
+                    </span>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+        </div>
+
+        @if (!nowTiles().length && !kpis().length) {
+          <!-- dashboard:view without a single module's view: nothing is theirs to see. -->
+          <p class="rounded-2xl border border-dashed border-edge p-6 text-center text-sm text-ink-secondary">
+            {{ t('lis.home.dash.nothingToShow') }}
+          </p>
+        }
+      </div>
+    } @else if (loading()) {
+      <div class="grid gap-3" aria-busy="true">
+        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
+            <div class="h-[70px] animate-pulse rounded-2xl bg-panel-secondary"></div>
+          }
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          @for (placeholder of [1, 2, 3]; track placeholder) {
+            <div class="h-40 animate-pulse rounded-2xl bg-panel-secondary"></div>
+          }
+        </div>
+      </div>
+    }
+  }
+
+  <div class="mt-6 grid gap-6 lg:grid-cols-2">
+    <!-- ----- critical alerts ------------------------------------------------------- -->
+    <section class="rounded-2xl border border-edge bg-panel" *appHasPerm="PERM.criticalAlertsView">
+      <div class="flex items-center justify-between border-b border-edge p-4">
+        <h2 class="font-semibold text-ink">{{ t('lis.home.criticalAlerts') }}</h2>
+        <a routerLink="/critical-alerts" class="text-xs text-success-600 dark:text-success-400 hover:underline">
+          {{ t('lis.home.viewAll') }}
+        </a>
+      </div>
+
+      @if (pendingAlerts().length) {
+        <ul>
+          @for (alert of pendingAlerts(); track alert._id) {
+            <li class="border-b border-edge p-4 last:border-0">
+              <div class="flex items-center justify-between gap-2">
+                <span class="min-w-0 truncate text-sm font-medium text-ink">{{ alertPatient(alert)?.name }}</span>
+                <app-status-badge kind="flag" [value]="alert.flag"></app-status-badge>
+              </div>
+              <span class="text-xs text-ink-secondary">{{ alertParameter(alert)?.name | localized }}: {{ alert.value }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <!-- Nothing pending is the good outcome, so it reads as reassurance. -->
+        <p class="flex items-center gap-2 p-6 text-sm text-ink-secondary">
+          <sa-icon icon="circle-check" [size]="18" class="text-success-500 dark:text-success-400"></sa-icon>
+          {{ t('lis.home.noAlerts') }}
+        </p>
+      }
+    </section>
+
+    <!-- ----- quick actions --------------------------------------------------------- -->
+    <!-- Guarded as a whole: a role that can create nothing gets no empty card. -->
+    <section class="rounded-2xl border border-edge bg-panel p-4" *appHasPerm="quickActionPerms">
+      <h2 class="mb-3 font-semibold text-ink">{{ t('lis.home.quickActions') }}</h2>
+      <div class="flex flex-col gap-2">
+        <!-- `?visit=new` and `?patient=new` are those pages' own deep links. -->
+        <sa-btn *appHasPerm="PERM.visitsCreate" icon="plus" variant="primary" color="success" classes="w-full"
+          routerLink="/visits/new" >
+          {{ t('lis.visits.add') }}
+        </sa-btn>
+        <sa-btn *appHasPerm="PERM.patientsCreate" icon="user-add" classes="w-full" routerLink="/patients" [queryParams]="{ patient: 'new' }">
+          {{ t('lis.patients.add') }}
+        </sa-btn>
+        <sa-btn *appHasPerm="PERM.resultsUpdate" icon="double-check" classes="w-full" routerLink="/results/verification">
+          {{ t('lis.home.awaitingVerification') }}
+        </sa-btn>
+      </div>
+    </section>
+  </div>
+</ng-container>

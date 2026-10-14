@@ -1,0 +1,170 @@
+<ng-container *transloco="let t">
+  <sa-card>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-ink">
+        {{ t('factory.documents.title') }}
+        @if (rows().length) {
+          <span class="text-ink-secondary">({{ rows().length }})</span>
+        }
+      </h3>
+
+      <div class="flex items-center gap-2">
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+        <sa-btn
+          *appHasPerm="PERM.employeeDocumentsCreate"
+          variant="primary"
+          color="success"
+          icon="plus"
+          (clicked)="add()"
+        >
+          {{ t('factory.documents.add') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    @if (loading() && !rows().length) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (rows().length) {
+      <div class="grid gap-3">
+        @for (row of rows(); track row._id) {
+          <div class="rounded-lg border border-dashed border-edge p-3">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-sm text-ink">
+                    {{ t('factory.documentType.' + row.documentType) }}
+                  </span>
+                  <!--
+                    Computed on every read, never stored: a stored state is
+                    correct when written and silently wrong the next morning.
+                  -->
+                  <sa-badge [color]="expiryColor(row.expiryState)">
+                    {{ t('factory.expiryState.' + row.expiryState) }}
+                  </sa-badge>
+                  @if (row.hasFile) {
+                    <sa-badge color="success">{{ t('factory.documents.hasFile') }}</sa-badge>
+                  } @else {
+                    <span class="text-xs text-ink-secondary">
+                      {{ t('factory.documents.noFileYet') }}
+                    </span>
+                  }
+                </div>
+
+                <div class="mt-1 flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+                  <span class="font-mono">{{ row.code }}</span>
+                  @if (row.documentNumber) {
+                    <span class="font-mono">{{ row.documentNumber }}</span>
+                  }
+                  @if (row.issueDate) {
+                    <span>
+                      {{ t('factory.documents.fields.issueDate') }}:
+                      {{ row.issueDate | date: 'yyyy-MM-dd' }}
+                    </span>
+                  }
+                  @if (row.expiryDate) {
+                    <span>
+                      {{ t('factory.documents.fields.expiryDate') }}:
+                      {{ row.expiryDate | date: 'yyyy-MM-dd' }}
+                    </span>
+                  }
+                  @if (row.daysUntilExpiry != null) {
+                    <span [class.text-error-600]="row.daysUntilExpiry < 0">
+                      {{
+                        row.daysUntilExpiry < 0
+                          ? t('factory.documents.overdueBy', { days: -row.daysUntilExpiry })
+                          : t('factory.documents.dueIn', { days: row.daysUntilExpiry })
+                      }}
+                    </span>
+                  }
+                  @if (row.issuedBy) {
+                    <span>{{ row.issuedBy }}</span>
+                  }
+                </div>
+
+                @if (row.hasFile) {
+                  <div class="mt-1 text-xs text-ink-secondary">
+                    {{ row.fileName }}
+                    @if (row.fileSize) {
+                      · {{ sizeLabel(row.fileSize) }}
+                    }
+                  </div>
+                }
+              </div>
+
+              <div class="flex items-center gap-1">
+                @if (row.hasFile) {
+                  <!-- Looked at in a sandboxed viewer; the file is never given
+                       this app's origin. See DocumentViewerModal. -->
+                  <sa-btn
+                    variant=""
+                    icon="eye"
+                    [saTooltip]="t('factory.documents.view')"
+                    (clicked)="view(row)"
+                  ></sa-btn>
+
+                  <sa-btn
+                    variant=""
+                    icon="cloud-download"
+                    [saTooltip]="t('factory.documents.download')"
+                    (clicked)="download(row)"
+                  ></sa-btn>
+                }
+
+                <!-- The attach/replace action this tab exists for. -->
+                <sa-btn
+                  *appHasPerm="PERM.employeeDocumentsUpdate"
+                  [variant]="row.hasFile ? '' : 'primary'"
+                  icon="cloud-upload"
+                  [saTooltip]="
+                    row.hasFile
+                      ? t('factory.documents.replaceFile')
+                      : t('factory.documents.attachFile')
+                  "
+                  (clicked)="manageFile(row)"
+                ></sa-btn>
+
+                <sa-btn
+                  *appHasPerm="PERM.employeeDocumentsUpdate"
+                  variant=""
+                  icon="edit"
+                  [saTooltip]="t('common.edit')"
+                  (clicked)="edit(row)"
+                ></sa-btn>
+
+                <sa-btn
+                  *appHasPerm="PERM.employeeDocumentsDelete"
+                  variant=""
+                  color="error"
+                  icon="delete"
+                  [saTooltip]="t('common.delete')"
+                  (clicked)="remove(row)"
+                ></sa-btn>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="grid gap-3">
+        <sa-alert color="primary">
+          {{ t('factory.employees.noDocuments', { name: employeeName() }) }}
+        </sa-alert>
+        <div>
+          <sa-btn
+            *appHasPerm="PERM.employeeDocumentsCreate"
+            variant="primary"
+            color="success"
+            icon="plus"
+            (clicked)="add()"
+          >
+            {{ t('factory.documents.add') }}
+          </sa-btn>
+        </div>
+      </div>
+    }
+  </sa-card>
+</ng-container>

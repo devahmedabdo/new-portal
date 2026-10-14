@@ -1,0 +1,171 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRun($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="runStatus"
+          [label]="t('factory.productionRuns.fields.runStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.runStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionOrderId"
+          [label]="t('factory.productionOrders.title')"
+        >
+          <sa-select
+            #orders
+            api="production-orders"
+            class="w-full"
+            [show_search]="true"
+            filterColumn
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of orders.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionStageId"
+          [label]="t('factory.productionStages.title')"
+        >
+          <sa-select
+            #stages
+            api="production-stages"
+            class="w-full"
+            [show_search]="true"
+            filterColumn
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of stages.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="machineId" [label]="t('factory.machines.title')">
+          <sa-select #machines api="machines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of machines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.productionRunsCreate"
+        (clicked)="runRoute.open('new')"
+      >
+        {{ t('factory.productionRuns.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        {{ row.productionOrder?.code || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.productionStage?.name | localized }}
+        @if (row.productionStage?.sequence !== undefined) {
+          <span class="ms-2 text-xs text-ink-secondary">
+            #{{ row.productionStage?.sequence }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ quantity(produced(row)) }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ quantity(wasted(row)) }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.machine?.name | localized }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.runStatus)">
+          {{ t('factory.runStatus.' + row.runStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Keying the sheet and committing it to the ledger are two acts, and
+            routinely two people. Both buttons are gated on `:post`.
+          -->
+          @if (canPost(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionRunsPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.productionRuns.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+          }
+
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionRunsPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.productionRuns.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionRunsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); runRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.productionRunsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); runRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

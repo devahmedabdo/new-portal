@@ -1,0 +1,129 @@
+<ng-container *transloco="let t">
+  <!-- ----- the period and the slice, in one row above the figures ------------ -->
+  <sa-card classes="mb-4">
+    <form [formGroup]="filters" class="flex flex-wrap items-end gap-3" (ngSubmit)="load()">
+      <!--
+        ONE range control: both ends are required, and a single range cannot be
+        half-cleared. The shipped keys are `form`/`to`, so they are named here.
+      -->
+      <sa-datepicker
+        class="w-72"
+        formControlName="range"
+        icon="calendar"
+        start_date_key="from"
+        end_date_key="to"
+        [label]="t('lis.expenseSummary.period')"
+      ></sa-datepicker>
+
+      <sa-select class="w-48" formControlName="groupBy" [label]="t('lis.expenseSummary.groupBy')">
+        @for (grouping of groupings; track grouping) {
+          <sa-option [value]="grouping" [label]="t('lis.expenseSummary.by.' + grouping)"></sa-option>
+        }
+      </sa-select>
+
+      <div class="flex gap-2">
+        <sa-btn variant="primary" color="success" icon="search" [loading]="loading()" (clicked)="load()">
+          {{ t('lis.expenseSummary.apply') }}
+        </sa-btn>
+
+      </div>
+
+
+    </form>
+  </sa-card>
+
+  @if (incomplete()) {
+    <sa-alert color="warning" class="mb-4 block">{{ t('lis.expenseSummary.rangeRequired') }}</sa-alert>
+  }
+
+  @if (loading() && !report()) {
+    <sa-loading></sa-loading>
+  } @else if (failed()) {
+    <div class="flex flex-col items-start gap-2">
+      <sa-alert color="error">{{ t('common.loadError') }}</sa-alert>
+      <sa-btn icon="reload" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+    </div>
+  } @else if (report(); as summary) {
+    @let period = applied();
+
+    <!-- ----- the headline figures ------------------------------------------- -->
+    <div class="mb-4 grid gap-3 sm:grid-cols-2" data-summary-kpis>
+      <sa-kpi
+        icon="money-out"
+        color="primary"
+        [label]="t('lis.expenseSummary.total')"
+        [value]="summary.total | money"
+        [loading]="loading()"
+      ></sa-kpi>
+      <sa-kpi
+        icon="list"
+        [label]="t('lis.expenseSummary.count')"
+        [value]="summary.count"
+        [loading]="loading()"
+      ></sa-kpi>
+     
+    </div>
+
+    <!-- ----- where it went: a ranked table, each row's share as a bar -------- -->
+    <sa-card>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[36rem] text-sm" data-summary-table>
+          <thead class="text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start font-medium">
+                {{ t('lis.expenseSummary.by.' + summary.groupBy) }}
+              </th>
+              <th class="px-3 py-2 text-end font-medium">{{ t('lis.expenseSummary.amount') }}</th>
+              <th class="w-1/3 px-3 py-2 text-start font-medium">{{ t('lis.expenseSummary.share') }}</th>
+              <th class="px-3 py-2 text-end font-medium">{{ t('lis.expenseSummary.expenses') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (line of lines(); track line.key) {
+              @let labelKey = lineLabelKey(line, summary.groupBy);
+              <tr data-summary-line>
+                <td class="px-3 py-2.5 font-medium text-ink">
+                  @if (labelKey) {
+                    {{ t(labelKey) }}
+                  } @else if (line.label) {
+                    {{ line.label }}
+                  } @else {
+                    <span class="text-ink-secondary">{{ t('lis.expenseSummary.uncategorised') }}</span>
+                  }
+                </td>
+                <td class="px-3 py-2.5 text-end tabular-nums text-ink">{{ line.total | money }}</td>
+                <td class="px-3 py-2.5">
+                  <!-- The whole cell is the hover target; the bar is the share, never the colour of the text. -->
+                  <div
+                    class="flex items-center gap-3"
+                    [saTooltip]="(line.total | money) + ' · ' + (line.share === null ? '—' : line.share + '%')"
+                  >
+                    <!-- Square at the baseline, a 4px round only at the data end. -->
+                    <div class="h-1.5 grow rounded-e-[4px] bg-primary-100 dark:bg-primary-950">
+                      <div
+                        class="h-1.5 rounded-e-[4px] bg-primary-600 dark:bg-primary-400"
+                        [style.width.%]="line.share ?? 0"
+                        data-summary-bar
+                      ></div>
+                    </div>
+                    <span class="w-10 shrink-0 text-end text-xs tabular-nums text-ink-secondary">
+                      {{ line.share === null ? '—' : line.share + '%' }}
+                    </span>
+                  </div>
+                </td>
+                <td class="px-3 py-2.5 text-end text-xs tabular-nums text-ink-secondary">{{ line.count }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="4" class="px-3 py-10 text-center text-ink-secondary">
+                  {{ t('lis.expenseSummary.nothingSpent') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-3 text-xs text-ink-secondary">{{ t('lis.expenseSummary.hint') }}</p>
+    </sa-card>
+  }
+</ng-container>

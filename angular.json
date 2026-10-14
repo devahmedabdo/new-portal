@@ -3,43 +3,44 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-    "dashboard": {
+    "lab": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
           "style": "scss"
         }
       },
-      "root": "projects/dashboard",
-      "sourceRoot": "projects/dashboard/src",
+      "root": "projects/lab",
+      "sourceRoot": "projects/lab/src",
       "prefix": "app",
       "architect": {
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "browser": "projects/dashboard/src/main.ts",
-            "tsConfig": "projects/dashboard/tsconfig.app.json",
+            "browser": "projects/lab/src/main.ts",
+            "tsConfig": "projects/lab/tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "stylePreprocessorOptions": {
               "includePaths": [
-                "libs/space-ui/src/lib/styles"
+                "node_modules/@space/ui/styles"
               ]
             },
             "assets": [
               {
                 "glob": "**/*",
-                "input": "projects/dashboard/public"
+                "input": "projects/lab/public"
               },
               {
                 "glob": "**/*",
-                "input": "libs/space-ui/assets",
+                "input": "node_modules/@space/ui/assets",
                 "output": "."
               }
             ],
             "styles": [
-              "projects/dashboard/src/styles.scss",
-              "libs/space-ui/src/lib/styles/animations/index.css"
-            ]
+              "projects/lab/src/styles.scss",
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "preserveSymlinks": true
           },
           "configurations": {
             "production": {
@@ -47,7 +48,7 @@
                 {
                   "type": "initial",
                   "maximumWarning": "500kB",
-                  "maximumError": "1MB"
+                  "maximumError": "1.3MB"
                 },
                 {
                   "type": "anyComponentStyle",
@@ -63,8 +64,8 @@
               "sourceMap": true,
               "fileReplacements": [
                 {
-                  "replace": "projects/dashboard/src/environments/environment.ts",
-                  "with": "projects/dashboard/src/environments/environment.development.ts"
+                  "replace": "projects/lab/src/environments/environment.ts",
+                  "with": "projects/lab/src/environments/environment.development.ts"
                 }
               ]
             }
@@ -75,16 +76,38 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "dashboard:build:production"
+              "buildTarget": "lab:build:production"
             },
             "development": {
-              "buildTarget": "dashboard:build:development"
+              "buildTarget": "lab:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "development",
+          "options": {
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
+            }
+          }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "runnerConfig": true
+          }
         }
       }
     },
@@ -107,7 +130,7 @@
             "inlineStyleLanguage": "scss",
             "stylePreprocessorOptions": {
               "includePaths": [
-                "libs/space-ui/src/lib/styles"
+                "node_modules/@space/ui/styles"
               ]
             },
             "assets": [
@@ -117,14 +140,15 @@
               },
               {
                 "glob": "**/*",
-                "input": "libs/space-ui/assets",
+                "input": "node_modules/@space/ui/assets",
                 "output": "."
               }
             ],
             "styles": [
               "projects/portal/src/styles.scss",
-              "libs/space-ui/src/lib/styles/animations/index.css"
-            ]
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "preserveSymlinks": true
           },
           "configurations": {
             "production": {
@@ -168,322 +192,471 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "port": 4301
-          }
-        },
-        "test": {
-          "builder": "@angular/build:unit-test"
-        }
-      }
-    },
-    "space-ui-form": {
-      "projectType": "library",
-      "root": "libs/space-ui-form",
-      "sourceRoot": "libs/space-ui-form/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-ui-form/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-ui-form/tsconfig.lib.json"
+            "port": 4301,
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
             }
-          },
-          "defaultConfiguration": "production"
+          }
         },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "libs/space-ui-form/tsconfig.spec.json"
+            "runnerConfig": true
           }
         }
       }
     },
-    "space-core-permissions": {
-      "projectType": "library",
-      "root": "libs/space-core-permissions",
-      "sourceRoot": "libs/space-core-permissions/src",
-      "prefix": "lib",
+    "convoys": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "projects/convoys",
+      "sourceRoot": "projects/convoys/src",
+      "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/convoys/src/main.ts",
+            "tsConfig": "projects/convoys/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/convoys/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/@space/ui/assets",
+                "output": "."
+              }
+            ],
+            "styles": [
+              "projects/convoys/src/styles.scss",
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "node_modules/@space/ui/styles"
+              ]
+            },
+            "preserveSymlinks": true
+          },
           "configurations": {
             "production": {
-              "tsConfig": "libs/space-core-permissions/tsconfig.lib.prod.json"
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1.5mb",
+                  "maximumError": "3mb"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kb",
+                  "maximumError": "16kb"
+                }
+              ],
+              "outputHashing": "all",
+              "serviceWorker": "projects/convoys/ngsw-config.json"
             },
             "development": {
-              "tsConfig": "libs/space-core-permissions/tsconfig.lib.json"
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
             }
           },
           "defaultConfiguration": "production"
         },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "convoys:build:production"
+            },
+            "development": {
+              "buildTarget": "convoys:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4302,
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
+            }
+          }
+        },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "libs/space-core-permissions/tsconfig.spec.json"
+            "runnerConfig": true
           }
         }
       }
     },
-    "space-core-http": {
-      "projectType": "library",
-      "root": "libs/space-core-http",
-      "sourceRoot": "libs/space-core-http/src",
-      "prefix": "lib",
+    "factory": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "projects/factory",
+      "sourceRoot": "projects/factory/src",
+      "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/factory/src/main.ts",
+            "tsConfig": "projects/factory/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "node_modules/@space/ui/styles"
+              ]
+            },
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/factory/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/@space/ui/assets",
+                "output": "."
+              }
+            ],
+            "styles": [
+              "projects/factory/src/styles.scss",
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "preserveSymlinks": true
+          },
           "configurations": {
             "production": {
-              "tsConfig": "libs/space-core-http/tsconfig.lib.prod.json"
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "500kB",
+                  "maximumError": "1.2MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
             },
             "development": {
-              "tsConfig": "libs/space-core-http/tsconfig.lib.json"
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "projects/factory/src/environments/environment.ts",
+                  "with": "projects/factory/src/environments/environment.development.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
         },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "factory:build:production"
+            },
+            "development": {
+              "buildTarget": "factory:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4303,
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
+            }
+          }
+        },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "libs/space-core-http/tsconfig.spec.json"
+            "runnerConfig": true
           }
         }
       }
     },
-    "space-ui": {
-      "projectType": "library",
-      "root": "libs/space-ui",
-      "sourceRoot": "libs/space-ui/src",
-      "prefix": "lib",
+    "fitness": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
+        }
+      },
+      "root": "projects/fitness",
+      "sourceRoot": "projects/fitness/src",
+      "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/fitness/src/main.ts",
+            "tsConfig": "projects/fitness/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/fitness/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/@space/ui/assets",
+                "output": "."
+              },
+              {
+                "glob": "exercises.json",
+                "input": "projects/fitness/exercise-db/data",
+                "output": "exercises/data"
+              },
+              {
+                "glob": "**/*",
+                "input": "projects/fitness/exercise-db/images",
+                "output": "exercises/images"
+              },
+              {
+                "glob": "**/*",
+                "input": "projects/fitness/exercise-db/videos",
+                "output": "exercises/videos"
+              }
+            ],
+            "styles": [
+              "projects/fitness/src/styles.scss",
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "node_modules/@space/ui/styles"
+              ]
+            },
+            "preserveSymlinks": true
+          },
           "configurations": {
             "production": {
-              "tsConfig": "libs/space-ui/tsconfig.lib.prod.json"
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "1.5mb",
+                  "maximumError": "3mb"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "8kb",
+                  "maximumError": "16kb"
+                }
+              ],
+              "outputHashing": "all",
+              "serviceWorker": "projects/fitness/ngsw-config.json"
             },
             "development": {
-              "tsConfig": "libs/space-ui/tsconfig.lib.json"
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true
             }
           },
           "defaultConfiguration": "production"
         },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "fitness:build:production"
+            },
+            "development": {
+              "buildTarget": "fitness:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4304,
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
+            }
+          }
+        },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "libs/space-ui/tsconfig.spec.json"
+            "runnerConfig": true
           }
         }
       }
     },
-    "space-ui-modal": {
-      "projectType": "library",
-      "root": "libs/space-ui-modal",
-      "sourceRoot": "libs/space-ui-modal/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-ui-modal/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-ui-modal/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-ui-modal/tsconfig.spec.json"
-          }
+    "party": {
+      "projectType": "application",
+      "schematics": {
+        "@schematics/angular:component": {
+          "style": "scss"
         }
-      }
-    },
-    "space-ui-entity": {
-      "projectType": "library",
-      "root": "libs/space-ui-entity",
-      "sourceRoot": "libs/space-ui-entity/src",
-      "prefix": "lib",
+      },
+      "root": "projects/party",
+      "sourceRoot": "projects/party/src",
+      "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular/build:ng-packagr",
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "projects/party/src/main.ts",
+            "tsConfig": "projects/party/tsconfig.app.json",
+            "inlineStyleLanguage": "scss",
+            "stylePreprocessorOptions": {
+              "includePaths": [
+                "node_modules/@space/ui/styles"
+              ]
+            },
+            "assets": [
+              {
+                "glob": "**/*",
+                "input": "projects/party/public"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/@space/ui/assets",
+                "output": "."
+              }
+            ],
+            "styles": [
+              "projects/party/src/styles.scss",
+              "node_modules/@space/ui/styles/animations/index.css"
+            ],
+            "preserveSymlinks": true
+          },
           "configurations": {
             "production": {
-              "tsConfig": "libs/space-ui-entity/tsconfig.lib.prod.json"
+              "budgets": [
+                {
+                  "type": "initial",
+                  "maximumWarning": "700kB",
+                  "maximumError": "1.2MB"
+                },
+                {
+                  "type": "anyComponentStyle",
+                  "maximumWarning": "4kB",
+                  "maximumError": "8kB"
+                }
+              ],
+              "outputHashing": "all"
             },
             "development": {
-              "tsConfig": "libs/space-ui-entity/tsconfig.lib.json"
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "projects/party/src/environments/environment.ts",
+                  "with": "projects/party/src/environments/environment.development.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
         },
-        "test": {
-          "builder": "@angular/build:unit-test",
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "configurations": {
+            "production": {
+              "buildTarget": "party:build:production"
+            },
+            "development": {
+              "buildTarget": "party:build:development"
+            }
+          },
+          "defaultConfiguration": "development",
           "options": {
-            "tsConfig": "libs/space-ui-entity/tsconfig.spec.json"
+            "port": 4305,
+            "prebundle": {
+              "exclude": [
+                "@space/ui",
+                "@space/ui-form",
+                "@space/ui-modal",
+                "@space/ui-entity",
+                "@space/core-http",
+                "@space/core-permissions",
+                "@space/core-translate",
+                "@space/core-storage",
+                "@space/core-bootstrap",
+                "@space/core-export",
+                "@space/core-print",
+                "@space/core-lab-catalogue",
+                "@space/lab-reports"
+              ]
+            }
           }
-        }
-      }
-    },
-    "space-core-auth": {
-      "projectType": "library",
-      "root": "libs/space-core-auth",
-      "sourceRoot": "libs/space-core-auth/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-auth/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-auth/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
         },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "libs/space-core-auth/tsconfig.spec.json"
-          }
-        }
-      }
-    },
-    "space-core-storage": {
-      "projectType": "library",
-      "root": "libs/space-core-storage",
-      "sourceRoot": "libs/space-core-storage/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-storage/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-storage/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-core-storage/tsconfig.spec.json"
-          }
-        }
-      }
-    },
-    "space-core-export": {
-      "projectType": "library",
-      "root": "libs/space-core-export",
-      "sourceRoot": "libs/space-core-export/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-export/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-export/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-core-export/tsconfig.spec.json"
-          }
-        }
-      }
-    },
-    "space-core-print": {
-      "projectType": "library",
-      "root": "libs/space-core-print",
-      "sourceRoot": "libs/space-core-print/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-print/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-print/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-core-print/tsconfig.spec.json"
-          }
-        }
-      }
-    },
-    "space-core-translate": {
-      "projectType": "library",
-      "root": "libs/space-core-translate",
-      "sourceRoot": "libs/space-core-translate/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-translate/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-translate/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-core-translate/tsconfig.spec.json"
-          }
-        }
-      }
-    },
-    "space-core-bootstrap": {
-      "projectType": "library",
-      "root": "libs/space-core-bootstrap",
-      "sourceRoot": "libs/space-core-bootstrap/src",
-      "prefix": "lib",
-      "architect": {
-        "build": {
-          "builder": "@angular/build:ng-packagr",
-          "configurations": {
-            "production": {
-              "tsConfig": "libs/space-core-bootstrap/tsconfig.lib.prod.json"
-            },
-            "development": {
-              "tsConfig": "libs/space-core-bootstrap/tsconfig.lib.json"
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "test": {
-          "builder": "@angular/build:unit-test",
-          "options": {
-            "tsConfig": "libs/space-core-bootstrap/tsconfig.spec.json"
+            "runnerConfig": true
           }
         }
       }

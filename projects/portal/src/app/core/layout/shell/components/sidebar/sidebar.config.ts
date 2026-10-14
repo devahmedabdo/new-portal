@@ -2,170 +2,156 @@ import { PERM } from '../../../../permissions/perm-keys';
 import { SidebarSection } from './sidebar.interface';
 
 /**
- * HelpDesk navigation.
+ * Portal navigation. The platform has exactly two jobs — run the customers, and
+ * run the people who run the platform — plus the library those customers take
+ * their catalogue from.
  *
- * The legacy app carried this as a hardcoded array inside
- * `header.component.ts#getPermissions()`, rebuilt on every construction. It is
- * declarative here, and each entry names the permission that gates its screen,
- * so a user without `salesView` never sees the sales link. The guard only
- * hides the route; the server re-checks every call.
+ * **Customers, not laboratories.** The platform hosts laboratories today and
+ * will host pharmacies and radiology centres next, so the word on every screen
+ * is "customer" and the KIND is a field on the record (`type`). Grouping is the
+ * same idea: everything about customers — the customers themselves, the
+ * packages they subscribe to and the invoices they are billed on — is one
+ * entry, because they are one job seen from three ends.
  *
- * Nothing nests. Every entry is a screen, and a "Settings" parent holding nine
- * of them cost a click and any sense of where you were. They are grouped by
- * what they are *for* instead, which is the grouping an operator already has
- * in their head:
+ * **The library is split by customer kind.** Categories, tests, parameters,
+ * reference profiles, report designs and letterheads are all LABORATORY
+ * catalogue, so they sit under "Laboratories" inside the library — and a
+ * pharmacy's library can sit beside them later without any of this moving.
  *
- *  - work        what a portal user does about a specific customer today
- *  - sales       raising a subscription, and everything a request draws on
- *  - apps        software on a customer's device — theirs and ours
- *  - customers   what we publish into a customer's dashboard
- *  - admin       who may use this portal, and how tickets are routed
+ * The restore queue is deliberately NOT here. `/tenants/deleted` is reached
+ * from the customers list itself, through the button the route declares in
+ * `pageHead({ deleted: … })` and gated on the same `tenants:view_deleted` code
+ * — the same arrangement the factory app uses for all of its queues. Two doors
+ * to one recovery screen is one more than it needs, and the rail is the one
+ * that makes a screen looked at twice a year look like daily work.
  *
- * A section disappears whole when a user holds none of the codes in it, which
- * is what `setting.component.ts` checked by hand.
+ * Every entry carries the permission that gates its screen, so an operator
+ * without `tenants:view` never sees the customers link. A parent disappears
+ * with its last visible child. The guard only hides the route; the server
+ * re-checks every call.
  */
 export const PORTAL_SIDEBAR: SidebarSection[] = [
   {
-    id: 'sidebar.sections.work',
-    name: { ar: 'العمل اليومي', en: 'Work' },
+    id: 'sidebar.sections.platform',
+    name: { ar: 'المنصة', en: 'Platform' },
     items: [
       {
-        id: 'home',
-        name: { ar: 'الرئيسية', en: 'Home' },
+        id: '/',
+        name: { ar: 'نظرة عامة', en: 'Overview' },
         link: '/',
         icon: 'dashboard',
       },
       {
-        // Raised by a portal user to report a customer's problem.
-        id: 'tickets',
-        name: { ar: 'التذاكر', en: 'Tickets' },
-        link: '/tickets',
-        icon: 'coupon',
-      },
-      {
-        id: 'customer-success',
-        name: { ar: 'نجاح العملاء', en: 'Customer success' },
-        link: '/customer-success',
-        icon: 'users',
-        permission: PERM.customerSuccessView,
-      },
-      // The knowledge base (`/kb`) belongs here. It is left out until the
-      // screen exists — see `PLANNED_ROUTES` in `app.routes.ts`.
-    ],
-  },
-  {
-    /*
-     * Everything a signup request touches.
-     *
-     * A request picks a plan, is filed under an activity, and is checked
-     * against the banned names — so the three sit beside it rather than under
-     * a settings drawer nobody opens while selling.
-     */
-    id: 'sidebar.sections.sales',
-    name: { ar: 'المبيعات', en: 'Sales' },
-    items: [
-      {
-        id: 'sales',
-        name: { ar: 'طلبات الاشتراك', en: 'Requests' },
-        link: '/sales',
-        icon: 'chart-up',
-        permission: PERM.salesView,
-      },
-      {
-        id: 'settings-plans',
-        name: { ar: 'الباقات', en: 'Plans' },
-        link: '/settings/plans',
-        icon: 'money-saving-jar',
-        permission: PERM.packagesManage,
-      },
-      {
-        id: 'settings-activities',
-        name: { ar: 'الأنشطة', en: 'Activities' },
-        link: '/settings/activities',
+        // One entry for the whole customer relationship: who they are, what
+        // they subscribe to, and what they were billed.
+        id: 'customers',
+        name: { ar: 'العملاء', en: 'Customers' },
         icon: 'store',
-        permission: PERM.activitiesManage,
-      },
-      {
-        id: 'settings-banned-names',
-        name: { ar: 'الاسماء المحظورة', en: 'Banned names' },
-        link: '/settings/banned-names',
-        icon: 'circle-minus',
-        permission: PERM.bannedNamesManage,
-      },
-    ],
-  },
-  {
-    /*
-     * Software running on a customer's device: third-party apps that integrate
-     * with their dashboard, and the release we push our own apps to.
-     */
-    id: 'sidebar.sections.apps',
-    name: { ar: 'التطبيقات', en: 'Apps' },
-    items: [
-      {
-        id: 'settings-marketplace',
-        name: { ar: 'متجر التطبيقات', en: 'Marketplace' },
-        link: '/settings/marketplace',
-        icon: 'cube',
-        permission: PERM.marketplaceView,
-      },
-      {
-        id: 'settings-versions',
-        name: { ar: 'الاصدارات', en: 'Versions' },
-        link: '/settings/versions',
-        icon: 'cloud-upload',
-        permission: PERM.versionsManage,
+        submenu: [
+          {
+            id: '/tenants',
+            name: { ar: 'كل العملاء', en: 'All customers' },
+            link: '/tenants',
+            icon: 'store',
+            permission: PERM.tenantsView,
+          },
+          {
+            id: '/plans',
+            name: { ar: 'الباقات', en: 'Packages' },
+            link: '/plans',
+            icon: 'layer',
+            permission: PERM.plansView,
+          },
+          {
+            id: '/subscription-invoices',
+            name: { ar: 'فواتير الاشتراكات', en: 'Subscription invoices' },
+            link: '/subscription-invoices',
+            icon: 'bills',
+            permission: PERM.plansView,
+          },
+        ],
       },
     ],
   },
   {
-    /*
-     * What we publish into a customer's dashboard. Email templates
-     * (`PERM.emailsManage`) belong here as well, and are left out until that
-     * screen exists: with no route to match, the link falls through the
-     * wildcard and lands the user somewhere else. See `SETTINGS_TODO` in
-     * `settings.routes.ts`.
-     */
-    id: 'sidebar.sections.customers',
-    name: { ar: 'ما يصل للعملاء', en: 'Customer notices' },
+    id: 'sidebar.sections.library',
+    name: { ar: 'المكتبة', en: 'Library' },
     items: [
       {
-        id: 'settings-alerts',
-        name: { ar: 'التنبيهات', en: 'Alerts' },
-        link: '/settings/alerts',
-        icon: 'bell',
-        permission: PERM.alertsManage,
+        // Everything a LABORATORY imports. A second kind of customer gets an
+        // entry of its own beside this one, not more items inside it.
+        id: 'library/labs',
+        name: { ar: 'المعامل', en: 'Laboratories' },
+        icon: 'flask',
+        submenu: [
+          {
+            id: '/catalogue/categories',
+            name: { ar: 'الأقسام', en: 'Categories' },
+            link: '/catalogue/categories',
+            icon: 'folder-closed',
+            permission: PERM.catalogueView,
+          },
+          {
+            id: '/catalogue/tests',
+            name: { ar: 'التحاليل', en: 'Tests' },
+            link: '/catalogue/tests',
+            icon: 'list',
+            permission: PERM.catalogueView,
+          },
+          {
+            // Beside Tests: an analysis links its columns from here, and units,
+            // formulas and intervals are edited here once for all of them.
+            id: '/catalogue/parameters',
+            name: { ar: 'المؤشرات', en: 'Parameters' },
+            link: '/catalogue/parameters',
+            icon: 'flask',
+            permission: PERM.catalogueView,
+          },
+          {
+            id: '/catalogue/profiles',
+            name: { ar: 'المعدلات المرجعية', en: 'Reference profiles' },
+            link: '/catalogue/profiles',
+            icon: 'ruler',
+            permission: PERM.catalogueView,
+          },
+          {
+            // The report looks a laboratory's library offers to import.
+            id: '/catalogue/report-designs',
+            name: { ar: 'تصميمات التقارير', en: 'Report designs' },
+            link: '/catalogue/report-designs',
+            icon: 'file',
+            permission: PERM.catalogueView,
+          },
+          {
+            // The headers and footers those designs point at, and that a
+            // laboratory can import on its own.
+            id: '/catalogue/letterheads',
+            name: { ar: 'الترويسات', en: 'Letterheads' },
+            link: '/catalogue/letterheads',
+            icon: 'file',
+            permission: PERM.catalogueView,
+          },
+        ],
       },
     ],
   },
   {
-    /*
-     * The portal itself: who may sign in, what they may do, and the sections a
-     * ticket is filed under.
-     */
-    id: 'sidebar.sections.admin',
-    name: { ar: 'الإدارة', en: 'Administration' },
+    id: 'sidebar.sections.settings',
+    name: { ar: 'الإعدادات', en: 'Settings' },
     items: [
       {
-        id: 'settings-users',
-        name: { ar: 'المستخدمين', en: 'Users' },
-        link: '/settings/users',
-        icon: 'user-card',
-        permission: PERM.usersManage,
+        id: '/admins',
+        name: { ar: 'المديرين', en: 'Operators' },
+        link: '/admins',
+        icon: 'users',
+        permission: PERM.adminsView,
       },
       {
-        id: 'settings-roles',
-        name: { ar: 'الصلاحيات', en: 'Roles' },
-        link: '/settings/roles',
+        id: '/admin-roles',
+        name: { ar: 'أدوار المديرين', en: 'Operator roles' },
+        link: '/admin-roles',
         icon: 'lock-password',
-        permission: PERM.rolesManage,
-      },
-      {
-        id: 'settings-sections',
-        name: { ar: 'الاقسام', en: 'Sections' },
-        link: '/settings/sections',
-        icon: 'layer',
-        permission: PERM.sectionsManage,
+        permission: PERM.adminRolesView,
       },
     ],
   },

@@ -1,0 +1,56 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="edge" icon="file-text" [routerLink]="['/report-letterhead']">
+        {{ t('lis.letterhead.title') }}
+      </sa-btn>
+      <sa-btn toolbar-end variant="edge" icon="cloud-download"
+        *appHasPerm="PERM.reportTemplatesCreate" (clicked)="openLibrary()">
+        {{ t('lis.reportTemplates.library.action') }}
+      </sa-btn>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.reportTemplatesCreate" [routerLink]="['/report-templates', 'new']">
+        {{ t('lis.reportTemplates.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">{{ row.name | localized }}</td>
+      <td>
+        @if (row.isDefault) {
+          <sa-badge color="success" icon="check-mark">{{ t('lis.reportTemplates.default') }}</sa-badge>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td>
+        @let tests = testsOf(row);
+        @if (tests.length) {
+          <span class="flex flex-wrap items-center gap-1">
+            @for (test of tests.slice(0, NAMED_TESTS); track test._id) {
+              <sa-badge color="neutral">{{ test.code }}</sa-badge>
+            }
+            @if (tests.length > NAMED_TESTS) {
+              <span class="text-xs text-ink-secondary">
+                {{ t('lis.reportTemplates.moreTests', { count: tests.length - NAMED_TESTS }) }}
+              </span>
+            }
+          </span>
+        } @else {
+          <span class="text-xs text-ink-secondary">{{ t('lis.reportTemplates.noTests') }}</span>
+        }
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td>
+        @if (!row.isDefault) {
+          <sa-btn *appHasPerm="PERM.reportTemplatesUpdate" icon="check-mark" variant="edge"
+            (clicked)="setDefault(row, $event)">
+            {{ t('lis.reportTemplates.makeDefault') }}
+          </sa-btn>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

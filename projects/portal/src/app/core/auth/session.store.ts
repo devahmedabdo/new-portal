@@ -1,23 +1,18 @@
-import { Injectable, inject } from '@angular/core';
-import { PermissionsStorageAdapter } from '@space-core-permissions';
-import { SecureStorage } from '@space-core-storage';
+import { inject, Injectable } from '@angular/core';
+import { PermissionsStorageAdapter } from '@space/core-permissions';
+import { SecureStorage } from '@space/core-storage';
 
-import { HdSession } from '../models/hd.models';
+import { AdminSession } from './auth.models';
 
-const SESSION_KEY = 'retm-hd-session';
-const PERMS_KEY = 'retm-hd-perms';
+const SESSION_KEY = 'space-portal-session';
+const PERMS_KEY = 'space-portal-perms';
 
 /**
- * The signed-in user's session, encrypted at rest.
+ * The signed-in operator's session, encrypted at rest.
  *
- * `SecureStorage` keeps it under a non-extractable AES-GCM key, so the token
- * never sits in localStorage as plaintext and a tampered payload fails to
- * decrypt (read as absence -> a clean logout) instead of half-restoring.
- *
- * The legacy app also "encrypted" this, but with `encryptKey = 'RetmPos6'`
- * hardcoded in the shipped bundle and the storage key merely reversed
- * (`auth` -> `retm.htua`) — obfuscation, not encryption. It additionally stored
- * the user's password. Neither is carried over.
+ * `SecureStorage` keeps it under a non-extractable AES-GCM key: the tokens
+ * never sit in localStorage as plaintext, and a tampered payload fails to
+ * decrypt (read as absence → a clean logout) instead of half-restoring.
  */
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
@@ -28,11 +23,11 @@ export class SessionStore {
     await this.storage.init();
   }
 
-  read(): Promise<HdSession | null> {
-    return this.storage.getJSON<HdSession>(SESSION_KEY);
+  read(): Promise<AdminSession | null> {
+    return this.storage.getJSON<AdminSession>(SESSION_KEY);
   }
 
-  write(session: HdSession): void {
+  write(session: AdminSession): void {
     void this.storage.setJSON(SESSION_KEY, session);
   }
 

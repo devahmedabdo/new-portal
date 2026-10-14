@@ -1,0 +1,106 @@
+<ng-container *transloco="let t">
+  <sa-card>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-ink">
+        {{ t('factory.payrollLines.title') }}
+        @if (rows().length) {
+          <span class="text-ink-secondary">({{ rows().length }})</span>
+        }
+      </h3>
+
+      <div class="flex items-center gap-2">
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+        <!-- A payslip is produced by a run, so the run is where to go next. -->
+        <sa-btn icon="list" routerLink="/hr/payroll">
+          {{ t('factory.employees.openPayrollPeriods') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    @if (loading() && !rows().length) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (rows().length) {
+      <!-- Every figure is a snapshot of the month it was computed in, which is
+           why these may disagree with the employee's record today. -->
+      <sa-alert color="primary">{{ t('factory.employees.payslipRule') }}</sa-alert>
+
+      <div class="mt-3 overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[52rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollInputs.fields.period') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollLines.fields.basic') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollLines.fields.days') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollLines.fields.earnings') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollLines.fields.deductions') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollPeriods.fields.gross') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.payrollPeriods.fields.net') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row._id) {
+              <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                <td class="px-4 py-2 font-mono text-xs text-ink">
+                  {{ row.period }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ row.basicSalary | number: '1.0-2' }}
+                </td>
+                <!-- Present / absent / leave, as the run counted them. -->
+                <td class="px-4 py-2 text-xs text-ink-secondary">
+                  {{ row.presentDays }} · {{ row.absentDays }} · {{ row.leaveDays }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ (row.allowances + row.overtime + row.bonuses) | number: '1.0-2' }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ withheld(row) | number: '1.0-2' }}
+                </td>
+                <td class="px-4 py-2 text-ink">{{ row.grossSalary | number: '1.0-2' }}</td>
+                <!-- May be negative — an instalment exceeding a short month. -->
+                <td
+                  class="px-4 py-2 font-medium"
+                  [class.text-error-600]="row.netSalary < 0"
+                  [class.text-ink]="row.netSalary >= 0"
+                >
+                  {{ row.netSalary | number: '1.0-2' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+            <tr>
+              <td class="px-4 py-2">{{ t('factory.employees.payslipTotal') }}</td>
+              <td class="px-4 py-2"></td>
+              <td class="px-4 py-2"></td>
+              <td class="px-4 py-2"></td>
+              <td class="px-4 py-2">{{ totals().deductions | number: '1.0-2' }}</td>
+              <td class="px-4 py-2">{{ totals().gross | number: '1.0-2' }}</td>
+              <td class="px-4 py-2">{{ totals().net | number: '1.0-2' }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    } @else {
+      <sa-alert color="primary">{{ t('factory.employees.noPayslips') }}</sa-alert>
+    }
+  </sa-card>
+</ng-container>

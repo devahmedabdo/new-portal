@@ -1,0 +1,13 @@
+<div class="flex w-full bg-panel-secondary">
+  <sidebar class="block z-50" ></sidebar>
+  <!-- <sidebar class="block" [ngClass]="{'w-72':pinned(),'w-0 overflow-hidden fixed h-svh top-0 z-10 start-0':isMobile()&&!pinned()}"></sidebar> -->
+  <div class="grow ps-14 md:ps-0 w-full overflow-auto h-dvh" [ngClass]="{'ps-0!':isMobile(),'overflow-hidden h-svh':isMobile()&& pinned()}">
+    <app-header></app-header>
+    <!-- 74px = the header card plus its inset, as in the factory shell. Content scrolls, chrome does not. -->
+    <div class="p-6 h-[calc(100dvh-74px)] overflow-auto" (click)="isMobile() ? pinned.set(false):''" >
+      <!-- One head for every screen; each route declares its own via `data`. -->
+      <app-page-head></app-page-head>
+      <router-outlet (activate)="activate()"/>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,234 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-2">
+      <sa-btn icon="list" routerLink="/accounting">
+        {{ t('factory.accounting.backToOverview') }}
+      </sa-btn>
+
+      <form [formGroup]="filters">
+        <app-filter-panel
+          icon="chart-up"
+          [columns]="3"
+          [active]="applied()"
+          [title]="t('factory.accounting.incomeStatement')"
+          (reset)="clear()"
+        >
+          <sa-btn
+            panel-actions
+            icon="reload"
+            [saTooltip]="t('common.refresh')"
+            [loading]="loading()"
+            (clicked)="load()"
+          ></sa-btn>
+
+        <!--
+          ONE range, not a start and an end.
+
+          `start_date_key`/`end_date_key` are set explicitly because the shipped
+          defaults are `form` and `to` — `form`, not `from` — so a control left
+          on the default carries a key nothing on the server reads.
+        -->
+        <sa-datepicker
+          formControlName="range"
+          icon="calendar"
+          class="sm:col-span-2"
+          start_date_key="from"
+          end_date_key="to"
+          [can_clear]="true"
+          [label]="t('factory.reports.period')"
+        ></sa-datepicker>
+        <!--
+          Only entries that CARRY a department answer this filter. Sales, purchases
+          and treasury movements do not belong to one and never will, so a
+          departmental view is a view of COST, not of profit — the note under the
+          result says so rather than leaving the reader to discover it.
+        -->
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          class="min-w-[11rem]"
+          [show_search]="true"
+          [label]="t('factory.reports.department')"
+        >
+          <sa-option value="" [label]="t('factory.reports.allDepartments')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+          <!-- Apply in the panel's FOOTER: the filters here cost a request,
+               so they are applied on demand rather than on every keystroke. -->
+          <sa-btn
+            panel-footer
+            variant="primary"
+            color="success"
+            icon="search"
+            [loading]="loading()"
+            (clicked)="load()"
+          >
+            {{ t('common.apply') }}
+          </sa-btn>
+        </app-filter-panel>
+      </form>
+    </div>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (report(); as is) {
+      @if (filters.getRawValue().departmentId) {
+        <sa-alert color="warning">
+          {{ t('factory.reports.departmentalHint') }}
+        </sa-alert>
+      }
+
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          size="sm"
+          icon="money-in"
+          color="success"
+          [value]="is.revenue.total | number: '1.2-2'"
+          [label]="t('factory.accountType.revenue')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="money-out"
+          color="warning"
+          [value]="is.expenses.total | number: '1.2-2'"
+          [label]="t('factory.accountType.expense')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="money"
+          [color]="is.netProfit >= 0 ? 'success' : 'error'"
+          [value]="is.netProfit | number: '1.2-2'"
+          [label]="t('factory.accounting.netProfit')"
+        ></sa-kpi>
+        <!-- Margin is only meaningful with revenue to divide by; with none it is
+             absent rather than shown as zero or infinity. -->
+        @if (margin() !== null) {
+          <sa-kpi
+            size="sm"
+            icon="pie-chart"
+            [color]="(margin() ?? 0) >= 0 ? 'success' : 'error'"
+            [value]="(margin() ?? 0 | number: '1.1-1') + '%'"
+            [label]="t('factory.accounting.netMargin')"
+          ></sa-kpi>
+        }
+      </div>
+
+      <!--
+        Eleven bindings and a hand-rolled card became this. The component owns
+        the theme, the RTL geometry, the empty state and the top-N fold.
+      -->
+      <app-chart
+        [data]="chart()"
+        [loading]="loading()"
+        valueFormat="currency"
+        [palette]="['error']"
+        [title]="t('factory.charts.topExpenses')"
+        [empty]="t('factory.charts.noExpenses')"
+        [otherLabel]="t('factory.charts.other')"
+      ></app-chart>
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <!-- Revenue and expenses side by side, each summing to its own total.
+             Rows are leaf accounts: the server does not return the group
+             headings, because a statement listing both shows every figure
+             twice. -->
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium" colspan="2">
+                  {{ t('factory.accountType.revenue') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of is.revenue.rows; track row.accountId) {
+                <tr
+                  class="cursor-pointer border-t border-edge transition-colors hover:bg-panel-secondary"
+                  (click)="openLedger(row)"
+                >
+                  <td class="px-4 py-2 text-ink">
+                    <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                    <span class="ms-2">{{ row.name | localized }}</span>
+                  </td>
+                  <td class="px-4 py-2 text-ink">
+                    {{ row.balance | number: '1.2-2' }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="2" class="px-4 py-6 text-center text-ink-secondary">
+                    {{ t('factory.accounting.noRows') }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                <td class="px-4 py-2">{{ is.revenue.total | number: '1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium" colspan="2">
+                  {{ t('factory.accountType.expense') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of is.expenses.rows; track row.accountId) {
+                <tr
+                  class="cursor-pointer border-t border-edge transition-colors hover:bg-panel-secondary"
+                  (click)="openLedger(row)"
+                >
+                  <td class="px-4 py-2 text-ink">
+                    <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                    <span class="ms-2">{{ row.name | localized }}</span>
+                  </td>
+                  <td class="px-4 py-2 text-ink">
+                    {{ row.balance | number: '1.2-2' }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="2" class="px-4 py-6 text-center text-ink-secondary">
+                    {{ t('factory.accounting.noRows') }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                <td class="px-4 py-2">{{ is.expenses.total | number: '1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between rounded-2xl border border-edge bg-panel px-4 py-3">
+        <span class="font-medium text-ink">{{ t('factory.accounting.netProfit') }}</span>
+        <span
+          class="text-lg font-medium"
+          [class.text-success]="is.netProfit >= 0"
+          [class.text-error]="is.netProfit < 0"
+        >
+          {{ is.netProfit | number: '1.2-2' }}
+        </span>
+      </div>
+    }
+  </div>
+</ng-container>

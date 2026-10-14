@@ -36,6 +36,33 @@ export interface ErpEmployeeRef {
   departmentId?: ObjectId | null;
 }
 
+/**
+ * A user's photo, as it appears on the user object.
+ *
+ * **This is metadata, never the picture.** `fileKey` is an opaque storage
+ * handle and is deliberately not a URL — do not try to build one from it, and
+ * do not put it in an `img` tag. The bytes come from
+ * `GET /users/:id/profile-image`, which is authenticated and serves everything
+ * as an attachment, so the only way to display one is to fetch it as a blob and
+ * render an object URL. `UsersApi.downloadProfileImage` does exactly that.
+ *
+ * Its PRESENCE is the useful part: it says whether there is anything to fetch,
+ * so a screen showing many users asks for bytes only for the rows that have
+ * some.
+ *
+ * What a photo may BE — the accepted types and the size ceiling — lives with
+ * the field that picks one, in `shared/profile-photo`.
+ */
+export interface ErpUserProfileImage {
+  /** Opaque. Never a URL, never an `img` src. */
+  fileKey: string;
+  /** What the file was called when it was uploaded. Display only. */
+  fileName: string;
+  fileMimeType: string;
+  fileSize: number;
+  uploadedAt?: string;
+}
+
 export interface ErpUserRow extends SoftDeletable {
   /**
    * Stored LOWERCASED. Send `"Store.Keeper"`, get back `"store.keeper"` — echo
@@ -58,6 +85,15 @@ export interface ErpUserRow extends SoftDeletable {
    */
   employeeId?: ObjectId | null;
   employee?: ErpEmployeeRef | null;
+  /**
+   * READ-ONLY on this object, exactly like `password`.
+   *
+   * Bytes do not travel in a JSON body, so the photo has its own multipart
+   * endpoints — `POST` / `DELETE /users/:id/profile-image` — and
+   * `PATCH /users/:id` ignores anything sent here. `null` after a removal, and
+   * absent on a login that never had one; treat both as "no photo".
+   */
+  profileImage?: ErpUserProfileImage | null;
   lastLoginAt?: string | null;
 }
 

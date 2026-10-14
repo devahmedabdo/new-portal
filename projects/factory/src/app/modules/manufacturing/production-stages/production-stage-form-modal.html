@@ -1,0 +1,287 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew ? t('factory.productionStages.add') : t('factory.productionStages.edit')
+    "
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.productionStages.activeHint')"
+      ></status-changer>
+
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <!-- One control name per `formControlName`: a nested group needs its own
+             `formGroupName`, or Angular throws while rendering and the modal never
+             appears. -->
+        <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <sa-control
+            formControlName="ar"
+            [required]="true"
+            [label]="t('factory.common.fields.nameAr')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="en"
+            [required]="true"
+            [label]="t('factory.common.fields.nameEn')"
+          ></sa-control>
+        </div>
+
+        <sa-control
+          formControlName="sequence"
+          type="number"
+          [min]="0"
+          [label]="t('factory.productionStages.fields.sequence')"
+          [hint]="t('factory.productionStages.fields.sequenceHint')"
+        ></sa-control>
+
+        <sa-select
+          #lines
+          api="production-lines"
+          formControlName="productionLineId"
+          [show_search]="true"
+          [label]="t('factory.productionLines.title')"
+          [hint]="t('factory.productionStages.fields.lineHint')"
+        >
+          <sa-option [value]="null" [label]="t('factory.productionStages.everyLine')"></sa-option>
+          @for (option of lines.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #warehouses
+          api="warehouses"
+          formControlName="defaultWarehouseId"
+          [show_search]="true"
+          [label]="t('factory.productionStages.fields.defaultWarehouse')"
+          [hint]="t('factory.productionStages.fields.defaultWarehouseHint')"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of warehouses.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      </div>
+      <div class="grid gap-4">
+        <sa-control
+          formControlName="description"
+          [label]="t('factory.common.fields.description')"
+        ></sa-control>
+
+      </div>
+      <!--
+        What the stage DOES. Phase 4 reads exactly these to decide which panels a
+        run shows and which movements it posts — the stage's NAME tells the
+        software nothing.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.productionStages.behaviourTitle') }}
+        </legend>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.productionStages.behaviourHint') }}
+        </p>
+
+        <div class="grid gap-3 sm:grid-cols-4">
+          <sa-selection type="checkbox" formControlName="consumesInput">
+            {{ t('factory.productionStages.consumes') }}
+          </sa-selection>
+          <sa-selection type="checkbox" formControlName="producesOutput">
+            {{ t('factory.productionStages.produces') }}
+          </sa-selection>
+          <sa-selection type="checkbox" formControlName="producesWaste">
+            {{ t('factory.productionStages.wastes') }}
+          </sa-selection>
+          <sa-selection type="checkbox" formControlName="isQualityCheckpoint">
+            {{ t('factory.productionStages.checkpoint') }}
+          </sa-selection>
+        </div>
+
+        @if (doesNothing()) {
+          <sa-alert color="warning" class="mt-3">
+            {{ t('factory.productionStages.doesNothing') }}
+          </sa-alert>
+        }
+      </fieldset>
+
+      <!-- ===== the measurements — the actual feature ===================== -->
+      <fieldset class="rounded-2xl border border-edge p-4" formArrayName="measurements">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.productionStages.measurementsTitle') }}
+        </legend>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.productionStages.measurementsHint') }}
+        </p>
+
+        @if (!measurements.length) {
+          <sa-alert color="primary">
+            {{ t('factory.productionStages.noMeasurementsHint') }}
+          </sa-alert>
+        }
+
+        <div class="flex flex-col gap-3">
+          @for (row of measurements.controls; track row) {
+            <div class="rounded-xl border border-edge p-3" [formGroup]="row">
+              <div class="grid gap-3 sm:grid-cols-4">
+                <!--
+                  LOCKED once the row came back from the server: every reading on
+                  every past run is stored under this key, and a rename orphans
+                  them silently. Read-only beats offering an edit the server
+                  rejects.
+                -->
+                <div>
+                  <sa-control
+                    formControlName="key"
+                    autocomplete="off"
+                    [required]="true"
+                    [readonly]="isLocked($index)"
+                    [label]="t('factory.productionStages.fields.key')"
+                    [hint]="
+                      isLocked($index)
+                        ? t('factory.productionStages.fields.keyLocked')
+                        : t('factory.productionStages.fields.keyHint')
+                    "
+                  ></sa-control>
+                  @if (keyIsInvalid($index)) {
+                    <p class="mt-1 text-xs text-error">
+                      {{ t('factory.productionStages.keyInvalid') }}
+                    </p>
+                  }
+                  @if (keyIsDuplicate($index)) {
+                    <p class="mt-1 text-xs text-error">
+                      {{ t('factory.productionStages.keyDuplicate') }}
+                    </p>
+                  }
+                </div>
+
+                <!-- The reading's own nested name group, inside the row's group. -->
+                <div formGroupName="name" class="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+                  <sa-control
+                    formControlName="ar"
+                    [required]="true"
+                    [label]="t('factory.common.fields.nameAr')"
+                  ></sa-control>
+
+                  <sa-control
+                    formControlName="en"
+                    [required]="true"
+                    [label]="t('factory.common.fields.nameEn')"
+                  ></sa-control>
+                </div>
+
+                <sa-select
+                  formControlName="dataType"
+                  [label]="t('factory.productionStages.fields.dataType')"
+                >
+                  @for (type of enums().measurementTypes; track type) {
+                    <sa-option
+                      [value]="type"
+                      [label]="t('factory.measurementType.' + type)"
+                    ></sa-option>
+                  }
+                </sa-select>
+              </div>
+
+              <!--
+                Per-type fields, shown only where they mean something. A min on a
+                text reading is a rule the server ignores and the next reader
+                misreads.
+              -->
+              <div class="mt-3 grid gap-3 sm:grid-cols-4">
+                @if (typeOf($index) === 'number') {
+                  <sa-control
+                    formControlName="unit"
+                    [label]="t('factory.productionStages.fields.unit')"
+                    [hint]="t('factory.productionStages.fields.unitHint')"
+                  ></sa-control>
+
+                  <sa-control
+                    formControlName="min"
+                    type="number"
+                    [label]="t('factory.productionStages.fields.min')"
+                    [hint]="t('factory.productionStages.fields.bandHint')"
+                  ></sa-control>
+
+                  <sa-control
+                    formControlName="max"
+                    type="number"
+                    [label]="t('factory.productionStages.fields.max')"
+                  ></sa-control>
+                }
+
+                @if (typeOf($index) === 'select') {
+                  <div class="sm:col-span-3">
+                    <sa-control
+                      formControlName="options"
+                      [required]="true"
+                      [label]="t('factory.productionStages.fields.options')"
+                      [hint]="t('factory.productionStages.fields.optionsHint')"
+                    ></sa-control>
+                    @if (optionsMissing($index)) {
+                      <p class="mt-1 text-xs text-error">
+                        {{ t('factory.productionStages.optionsRequired') }}
+                      </p>
+                    }
+                  </div>
+                }
+
+                @if (typeOf($index) === 'text' || typeOf($index) === 'boolean') {
+                  <sa-control
+                    class="sm:col-span-3"
+                    formControlName="hint"
+                    [label]="t('factory.productionStages.fields.hint')"
+                  ></sa-control>
+                }
+
+                <div class="flex items-end justify-between gap-2">
+                  <sa-selection type="checkbox" formControlName="required">
+                    {{ t('factory.productionStages.fields.required') }}
+                  </sa-selection>
+
+                  @if (isLocked($index)) {
+                    <sa-badge
+                      color="neutral"
+                      [saTooltip]="t('factory.productionStages.fields.keyLocked')"
+                      >{{ t('factory.productionStages.inUse') }}</sa-badge
+                    >
+                  } @else {
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [saTooltip]="t('common.remove')"
+                      (clicked)="removeMeasurement($index)"
+                    ></sa-btn>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="mt-3">
+          <sa-btn icon="plus" (clicked)="addMeasurement()">
+            {{ t('factory.productionStages.addMeasurement') }}
+          </sa-btn>
+        </div>
+      </fieldset>
+
+
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-alert color="primary" class="mb-4 block">{{ t('lis.instruments.connector.explain') }}</sa-alert>
+
+  <app-data-table [stickyHeader]="true" (rowClick)="connectorRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="edge" icon="cpu" [routerLink]="['/instruments']">{{ t('lis.instruments.title') }}</sa-btn>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.instrumentsCreate" (clicked)="connectorRoute.open('new')">
+        {{ t('lis.instruments.connector.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <div class="font-medium text-ink">{{ row.name }}</div>
+        @if (row.notes) {
+          <div class="max-w-72 truncate text-xs text-ink-secondary">{{ row.notes }}</div>
+        }
+      </td>
+      <td data-connector-status>
+        @if (!row.isActive) {
+          <sa-badge color="neutral">{{ t('lis.instruments.inactive') }}</sa-badge>
+        } @else if (isOnline(row)) {
+          <sa-badge color="success">{{ t('lis.instruments.connector.online') }}</sa-badge>
+        } @else {
+          <sa-badge color="warning">{{ t('lis.instruments.connector.offline') }}</sa-badge>
+        }
+        <div class="mt-1 text-xs text-ink-secondary">
+          {{ row.lastSeenAt ? t('lis.instruments.connector.lastSeen', { when: (row.lastSeenAt | date: 'short') }) : t('lis.instruments.connector.neverSeen') }}
+        </div>
+      </td>
+      <td class="text-ink-secondary"><bdi>{{ row.hostname || '—' }}</bdi></td>
+      <td class="text-ink-secondary"><bdi class="font-mono text-xs">{{ row.version || '—' }}</bdi></td>
+      <td class="text-ink-secondary"><bdi class="font-mono text-xs">…{{ row.keyHint || '????' }}</bdi></td>
+      <td (click)="$event.stopPropagation()">
+        <div class="flex gap-1">
+          <sa-btn *appHasPerm="PERM.instrumentsUpdate" icon="reload" color="warning"
+            [title]="t('lis.instruments.connector.rotate')" (clicked)="rotate(row)"></sa-btn>
+          <sa-btn *appHasPerm="PERM.instrumentsDelete" icon="delete" color="error"
+            [title]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

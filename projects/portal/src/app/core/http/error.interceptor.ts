@@ -1,83 +1,77 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { TranslocoService } from '@jsverse/transloco';
-import { ApiError, ApiForbiddenError, ApiUnauthorizedError, ApiValidationError } from '@space-core-http';
-import { ToastService } from '@space-ui/ui';
 import { catchError, throwError } from 'rxjs';
-
-import { AuthService } from '../auth/auth.service';
+import { TranslocoService } from '@jsverse/transloco';
+import { ToastService } from '@space/ui';
+import { ApiError, ApiForbiddenError, ApiUnauthorizedError, ApiValidationError } from '@space/core-http';
 
 /**
- * Unwraps the HelpDesk API's Laravel error envelope into typed errors:
+ * Unwraps the admin API's error envelope into the typed errors the rest of the
+ * app catches:
  *
- *   401                 session is over — there is no refresh to fall back on
- *   403                 authenticated but not permitted
- *   422  { message, errors: { field: string[] } }
- *   other { message }
+ *   400/401/403/404  { success: false, message }
+ *   422              { success: false, message, errors: { "name.ar": "required" } }
+ *   unknown route    { message, path }            <- no `success` key
  *
- * The legacy client did this per call site: every `.subscribe({ error })`
- * cleared its own loading flag, raised its own toast and branched on 422 by
- * hand, about sixty times. It is centralised here so screens only handle what
- * is specific to them.
+ * `message` arrives already translated into the `x-lang` language, so it is
+ * shown verbatim rather than being re-keyed through transloco.
  *
- * 422 is never toasted — the form renders those against the offending fields.
- * Neither is 401, which becomes a redirect the user can see for themselves.
+ * 401 is NOT toasted: `authTokenInterceptor` refreshes and retries, and only a
+ * failed refresh reaches the user (as a redirect to login). 422 is not toasted
+ * either — the form renders those errors against the offending fields.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toaster = inject(ToastService);
   const transloco = inject(TranslocoService);
-  const auth = inject(AuthService);
 
   return next(req).pipe(
     catchError((error: unknown) => {
       if (!(error instanceof HttpErrorResponse)) return throwError(() => error);
 
       const body = error.error as
-        | { message?: string; errors?: Record<string, string[] | string> }
+        | { success?: boolean; message?: string; errors?: Record<string, string> }
         | string
         | null;
       const payload = typeof body === 'string' ? null : body;
-
       const message =
         payload?.message?.trim() ||
-        String(transloco.translate(error.status === 0 ? 'errors.network' : 'errors.generic'));
+        String(transloco.translate(error.status === 0 ? 'errors.network' : 'common.error'));
 
-      if (error.status === 401) {
-        // No refresh token exists on this API, so an expired session is final.
-        auth.forceLogout();
-        return throwError(() => new ApiUnauthorizedError(message));
-      }
+      const apiError = toTypedError(error.status, message, payload?.errors);
 
-      if (error.status === 403) {
-        toaster.show({
-          message: String(transloco.translate('errors.forbidden')),
-          icon: 'lock-password',
-          type: 'warning',
-        });
-        return throwError(() => new ApiForbiddenError(message));
-      }
-
-      if (error.status === 422) {
-        return throwError(() => new ApiValidationError(message, toFieldLists(payload?.errors)));
-      }
-
-      // Reads fail visibly enough through the table/page error state.
-      if (req.method !== 'GET') {
+      const silent = error.status === 401 || error.status === 422 || req.method === 'GET';
+      if (!silent) {
         toaster.show({ message, icon: 'circle-error', type: 'error' });
       }
 
-      return throwError(() => new ApiError(message, error.status));
+      return throwError(() => apiError);
     }),
   );
 };
 
-/** Laravel sends `string[]` per field, but tolerate a bare string. */
-function toFieldLists(
-  errors: Record<string, string[] | string> | undefined,
-): Record<string, string[]> {
+function toTypedError(
+  status: number,
+  message: string,
+  errors?: Record<string, string>,
+): ApiError {
+  switch (status) {
+    case 401:
+      return new ApiUnauthorizedError(message);
+    case 403:
+      return new ApiForbiddenError(message);
+    case 422:
+      // The API keys `errors` by field path with a single message each; the
+      // shared form mapper expects a list per field.
+      return new ApiValidationError(message, expand(errors));
+    default:
+      return new ApiError(message, status);
+  }
+}
+
+function expand(errors: Record<string, string> | undefined): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  for (const [field, value] of Object.entries(errors ?? {})) {
-    out[field] = Array.isArray(value) ? value : [value];
+  for (const [field, message] of Object.entries(errors ?? {})) {
+    out[field] = Array.isArray(message) ? message : [message];
   }
   return out;
 }

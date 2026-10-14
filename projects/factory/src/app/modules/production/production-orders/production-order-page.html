@@ -1,0 +1,428 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as order) {
+    <div class="grid gap-4">
+      <!-- ===== header: what this order is, and what can be done to it ===== -->
+      <sa-card [loading]="busy()">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">
+                {{ order.code }}
+              </h2>
+              <sa-badge [color]="tone(order.orderStatus)">
+                {{ t('factory.productionOrderStatus.' + order.orderStatus) }}
+              </sa-badge>
+            </div>
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ order.product?.name | localized }}
+              @if (order.productionLine) {
+                · {{ order.productionLine.name | localized }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            @if (canCancel()) {
+              <sa-btn
+                *appHasPerm="PERM.productionOrdersApprove"
+                color="error"
+                icon="x"
+                [loading]="busy()"
+                (clicked)="cancel()"
+              >
+                {{ t('factory.productionOrders.cancel') }}
+              </sa-btn>
+            }
+              @if (canRelease()) {
+                <sa-btn
+                  *appHasPerm="PERM.productionOrdersApprove"
+          color="success"
+                  variant="primary"
+                  icon="play"
+                  [loading]="busy()"
+                  (clicked)="release()"
+                >
+                  {{ t('factory.productionOrders.release') }}
+                </sa-btn>
+              }
+          </div>
+        </div>
+
+        <!-- Progress: the number somebody opens this screen for. -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-ink-secondary">
+              {{ t('factory.productionOrders.fields.produced') }}
+            </span>
+            <span class="text-ink">
+              {{ quantity(order.producedQuantity) }} / {{ quantity(order.targetQuantity) }}
+            </span>
+          </div>
+          <div class="mt-1 h-2 overflow-hidden rounded-full bg-panel-secondary">
+            <div
+              class="h-full rounded-full transition-[width]"
+              [class.bg-success-500]="!overProduced(order)"
+              [class.bg-warning-500]="overProduced(order)"
+              [style.width.%]="barWidth(order)"
+            ></div>
+          </div>
+        </div>
+        <!--
+          Said on the order itself, because the error it causes appears three
+          screens away — on a run that will not post — with nothing there naming
+          the order as the reason.
+        -->
+        @if (noWarehouse()) {
+          <sa-alert [color]="readOnly() ? 'warning' : 'primary'" class="mt-4 block">
+            {{
+              readOnly()
+                ? t('factory.productionOrders.noWarehouseReleased')
+                : t('factory.productionOrders.noWarehouseDraft')
+            }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ===== the body: a form, or a record ============================= -->
+      @if (readOnly()) {
+        <!--
+          NOT a disabled form.
+
+          The server refuses a PATCH on anything past draft, so every control
+          here would be an invitation that cannot be accepted. A definition list
+          says "this is what was ordered" instead of "this is a field you may not
+          touch", and nobody has to click to find out which — which is what the
+          card's own description now says, so the banner that said it a second
+          time is gone.
+        -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.productionOrders.view')"
+          [description]="t('factory.productionOrders.readOnly')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="order.code"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.productionOrders.fields.product')">
+              {{ order.product?.name | localized }}
+            </app-view-field>
+
+            <app-view-field [label]="t('factory.productionLines.title')">
+              {{ order.productionLine?.name | localized }}
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productionOrders.fields.targetQuantity')"
+              [value]="quantity(order.targetQuantity)"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productionOrders.fields.orderDate')"
+              [value]="order.orderDate | date: 'yyyy-MM-dd'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productionOrders.fields.plannedStart')"
+              [value]="order.plannedStart | date: 'yyyy-MM-dd HH:mm'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productionOrders.fields.plannedEnd')"
+              [value]="order.plannedEnd | date: 'yyyy-MM-dd HH:mm'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.shifts.title')"
+              [value]="shiftLabel()"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productionOrders.fields.warehouse')"
+              [value]="warehouseLabel()"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.recipes.fields.grade')"
+              [value]="order.grade"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.recipes.fields.targetGsm')"
+              [value]="order.targetGsm"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.recipes.fields.targetWidth')"
+              [value]="order.targetWidth"
+            ></app-view-field>
+
+            @if (order.releasedAt) {
+              <app-view-field
+                [label]="t('factory.productionOrders.fields.releasedAt')"
+                [value]="order.releasedAt | date: 'yyyy-MM-dd HH:mm'"
+              ></app-view-field>
+            }
+            @if (order.completedAt) {
+              <app-view-field
+                [label]="t('factory.productionOrders.fields.completedAt')"
+                [value]="order.completedAt | date: 'yyyy-MM-dd HH:mm'"
+              ></app-view-field>
+            }
+
+            <app-view-field
+              class="sm:col-span-3"
+              [label]="t('factory.common.fields.notes')"
+              [value]="order.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+      } @else {
+        <form appForm [formGroup]="form" class="flex flex-col gap-4">
+          <sa-card
+            title_icon="workflow"
+            color="primary"
+            [title]="t('factory.productionOrders.orderSection')"
+            [description]="t('factory.productionOrders.orderSectionHint')"
+          >
+            <div class="grid gap-4 sm:grid-cols-3">
+              <sa-control
+                formControlName="code"
+                autocomplete="off"
+                [label]="t('factory.common.fields.code')"
+                [hint]="t('factory.common.fields.codeHint')"
+              ></sa-control>
+
+              <sa-select
+                #products
+                api="items"
+                formControlName="productId"
+                [required]="true"
+                [show_search]="true"
+                [label]="t('factory.productionOrders.fields.product')"
+              >
+                @for (option of products.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-select
+                #lines
+                api="production-lines"
+                formControlName="productionLineId"
+                [required]="true"
+                [show_search]="true"
+                [label]="t('factory.productionLines.title')"
+              >
+                @for (option of lines.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-control
+                formControlName="targetQuantity"
+                type="number"
+                [required]="true"
+                [label]="t('factory.productionOrders.fields.targetQuantity')"
+              ></sa-control>
+
+              <!--
+                Not decoration: the server resolves the recipe from the product
+                and THIS date, so changing it can change which formula runs.
+              -->
+              <sa-datepicker
+                formControlName="orderDate"
+                [range]="false"
+                [required]="true"
+                format="yyyy-MM-dd"
+                [can_clear]="false"
+                [label]="t('factory.productionOrders.fields.orderDate')"
+                [hint]="t('factory.productionOrders.fields.orderDateHint')"
+              ></sa-datepicker>
+
+              <sa-select
+                #warehouses
+                api="warehouses"
+                formControlName="warehouseId"
+                [show_search]="true"
+                [label]="t('factory.productionOrders.fields.warehouse')"
+                [hint]="t('factory.productionOrders.fields.warehouseHint')"
+              >
+                <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                @for (option of warehouses.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <!--
+                DATETIME, and the format says so.
+                `[show_time]` only adds the clock to the popup — the value is
+                emitted THROUGH `format`, so without it a 06:00 start and an
+                18:00 one are stored as the same day and the shift is lost.
+              -->
+              <sa-datepicker
+                formControlName="plannedStart"
+                [range]="false"
+                format="yyyy-MM-dd'T'HH:mm:ss"
+                [show_time]="true"
+                [can_clear]="true"
+                [label]="t('factory.productionOrders.fields.plannedStart')"
+              ></sa-datepicker>
+
+              <sa-datepicker
+                formControlName="plannedEnd"
+                [range]="false"
+                format="yyyy-MM-dd'T'HH:mm:ss"
+                [show_time]="true"
+                [can_clear]="true"
+                [label]="t('factory.productionOrders.fields.plannedEnd')"
+              ></sa-datepicker>
+
+              <sa-select
+                #shifts
+                api="shifts"
+                formControlName="shiftId"
+                [show_search]="true"
+                [label]="t('factory.shifts.title')"
+              >
+                <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                @for (option of shifts.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-control
+                formControlName="notes"
+                class="sm:col-span-3"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+            </div>
+          </sa-card>
+
+          <sa-card
+            title_icon="ruler"
+            color="warning"
+            [title]="t('factory.productionOrders.targetsTitle')"
+            [description]="t('factory.productionOrders.targetsHint')"
+          >
+            <div class="grid gap-4 sm:grid-cols-3">
+                <sa-control
+                  formControlName="grade"
+                  [label]="t('factory.recipes.fields.grade')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="targetGsm"
+                  type="number"
+                  [label]="t('factory.recipes.fields.targetGsm')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="targetWidth"
+                  type="number"
+                  [label]="t('factory.recipes.fields.targetWidth')"
+                ></sa-control>
+            </div>
+          </sa-card>
+
+          <div class="flex justify-end">
+            <app-form-save-bar mode="embedded" />
+          </div>
+        </form>
+      }
+
+      <!-- ===== the plan, read from the server ============================ -->
+      <sa-card
+        title_icon="flask"
+        color="success"
+        [title]="t('factory.productionOrders.planTitle')"
+        [description]="t('factory.productionOrders.planHint')"
+      >
+        <!--
+          Which formula, and which VERSION of it — projected onto the card's
+          title row rather than buried above the table. A plan that looks wrong
+          is explained by the version it was scaled from.
+        -->
+        @if (order.recipe) {
+          <span title-end class="font-mono text-xs text-ink-secondary">
+            {{ order.recipe.code }} v{{ order.recipeVersion }}
+          </span>
+        }
+
+        @if (!planLoaded()) {
+          <sa-loading classes="h-24"></sa-loading>
+        } @else if (plan(); as scaled) {
+          <!--
+            Scaled server-side: one definition of what scaling means.
+
+            `sa-table` in compact mode — no padding, alignment or border classes
+            on any cell. Not `[interactive]`: these rows do nothing when clicked.
+          -->
+          <sa-table [rows]="scaled.lines" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.recipes.fields.item')">
+              <ng-template let-line>{{ line.itemName| localized}}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.recipes.fields.lineType')">
+              <ng-template let-line>
+                <span class="text-xs text-ink-secondary">
+                  {{ t('factory.recipeLineType.' + line.lineType) }}
+                </span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.recipes.fields.share')">
+              <ng-template let-line>
+                <span class="text-xs text-ink-secondary">{{ percent(line.sharePercent) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column
+              [head]="t('factory.productionOrders.plannedQuantity')"
+            >
+              <ng-template let-line>{{ quantity(line.plannedQuantity) }}</ng-template>
+            </sa-column>
+          </sa-table>
+
+          <div class="mt-3 flex flex-wrap gap-6 border-t border-edge pt-3 text-xs">
+            <div>
+              <span class="text-ink-secondary">{{ t('factory.recipes.fields.yield') }}</span>
+              <span class="ms-2 text-ink">
+                {{ percent(scaled.expectedYieldPercent) }}
+              </span>
+            </div>
+            <div>
+              <span class="text-ink-secondary">{{ t('factory.recipes.waste') }}</span>
+              <span class="ms-2 text-ink">
+                {{ percent(scaled.expectedWastePercent) }}
+              </span>
+            </div>
+            @if (scaled.plannedWater !== null) {
+              <div>
+                <span class="text-ink-secondary">
+                  {{ t('factory.recipes.fields.waterPerUnit') }}
+                </span>
+                <span class="ms-2 text-ink">
+                  {{ quantity(scaled.plannedWater) }}
+                </span>
+              </div>
+            }
+          </div>
+        } @else {
+          <!-- A legitimate state: a trial or repair job has no formula. -->
+          <sa-alert color="primary">
+            {{ t('factory.productionOrders.noRecipeHint') }}
+          </sa-alert>
+        }
+      </sa-card>
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

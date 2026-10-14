@@ -1,0 +1,43 @@
+<ng-container *transloco="let t">
+  <sa-card [loading]="loading()">
+    <div class="mb-4 flex items-center justify-between gap-3">
+      <p class="text-xs text-ink-secondary">{{ t('factory.devices.logsHint') }}</p>
+      <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+        {{ t('common.refresh') }}
+      </sa-btn>
+    </div>
+
+    @if (rows().length) {
+      <ul class="flex flex-col gap-2">
+        @for (row of rows(); track row._id) {
+          <li class="flex flex-wrap items-start gap-3 border-t border-edge pt-2">
+            <span class="font-mono text-xs text-ink-secondary">
+              {{ row.timestamp | date: 'yyyy-MM-dd HH:mm:ss' }}
+            </span>
+
+            <sa-badge [color]="tone(row)">
+              {{ t('factory.deviceEventType.' + row.eventType) }}
+            </sa-badge>
+
+            <!--
+              Verbatim. `ECONNREFUSED` and `ETIMEDOUT` send an electrician to
+              two different places, and a translated "connection failed" loses
+              that distinction entirely. Credentials cannot appear — the server
+              redacts anything secret-shaped before writing the row.
+            -->
+            <span class="min-w-0 flex-1 break-words font-mono text-xs text-ink">
+              {{ detail(row) }}
+            </span>
+          </li>
+        }
+      </ul>
+    } @else {
+      <!--
+        An empty log is good news here, and says so — an empty EVENTS tab is
+        ambiguous, but no connections, errors or commands means nothing has gone
+        wrong.
+      -->
+      <p class="text-sm text-ink-secondary">{{ t('factory.devices.noLogs') }}</p>
+    }
+  </sa-card>
+</ng-container>

@@ -1,0 +1,118 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="inputRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- Defaulted to this month by the page: a factory pays by month, and an
+             unfiltered list mixes periods that are not comparable. -->
+        <ng-template filterField="period" [label]="t('factory.payrollInputs.fields.period')">
+          <sa-control class="w-full" filterColumn></sa-control>
+        </ng-template>
+
+        <ng-template filterField="type" [label]="t('factory.payrollInputs.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (info of types(); track info.type) {
+              <sa-option
+                [value]="info.type"
+                [label]="t('factory.payrollInputType.' + info.type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="direction" [label]="t('factory.payrollInputs.fields.direction')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="earning" [label]="t('factory.payrollDirection.earning')"></sa-option>
+            <sa-option
+              value="deduction"
+              [label]="t('factory.payrollDirection.deduction')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="search"
+        *appHasPerm="PERM.payrollInputsView"
+        routerLink="/hr/payroll-inputs/summary"
+      >
+        {{ t('factory.payrollInputs.summary') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.payrollInputsCreate"
+        (clicked)="inputRoute.open('new')"
+      >
+        {{ t('factory.payrollInputs.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.period }}</td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.direction === 'earning' ? 'success' : 'warning'">
+          {{ t('factory.payrollInputType.' + row.type) }}
+        </sa-badge>
+      </td>
+
+      <!--
+        The stored amount is always positive; the sign is rendered from the
+        direction, so a deduction reads as one without the number ever being
+        negative in the database.
+      -->
+      <td class="px-4 py-3">
+        <span
+          class="font-medium"
+          [class.text-error]="row.direction === 'deduction'"
+        >
+          {{ row.direction === 'deduction' ? '−' : '+' }}{{ row.amount | number: '1.0-2' }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reason || '—' }}</td>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.reference || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.payrollInputsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); inputRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.payrollInputsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

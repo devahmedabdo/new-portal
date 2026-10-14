@@ -1,0 +1,495 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as order) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this order is, and what can be done to it ───────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">{{ order.code }}</h2>
+
+              <sa-badge [color]="tone(order.orderStatus)" [full_rounded]="true">
+                {{ t('factory.orderStatus.' + order.orderStatus) }}
+              </sa-badge>
+
+              @if (overDelivered()) {
+                <sa-badge color="warning" [full_rounded]="true">
+                  {{ t('factory.purchaseOrders.overDelivered') }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ order.partner?.name || '—' }}
+            </p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ order.orderDate | date: 'yyyy-MM-dd' }}
+              @if (order.expectedDate) {
+                · {{ t('factory.purchaseOrders.fields.expectedDate') }}:
+                {{ order.expectedDate | date: 'yyyy-MM-dd' }}
+              }
+              @if (order.reference) {
+                · {{ order.reference }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Offered in every state. The document itself carries a banner
+                 when it is a draft or has been reversed, which is a better
+                 answer than a button that vanishes. -->
+            <sa-btn
+              icon="print"
+              *appHasPerm="PERM.purchaseOrdersView"
+              [disabled]="!row()"
+              (clicked)="printDoc()"
+            >
+              {{ t('factory.print.action') }}
+            </sa-btn>
+
+
+            @if (canCancel()) {
+              <sa-btn
+                *appHasPerm="PERM.purchaseOrdersApprove"
+                color="error"
+                icon="x"
+                [loading]="busy()"
+                (clicked)="cancel()"
+              >
+                {{ t('factory.purchaseOrders.cancel') }}
+              </sa-btn>
+            }
+
+            <!-- Idempotent, so it is a repair anybody may press twice. -->
+            <sa-btn
+              *appHasPerm="PERM.purchaseOrdersUpdate"
+              icon="reload"
+              [saTooltip]="t('factory.purchaseOrders.recalculate')"
+              (clicked)="recalculate()"
+            ></sa-btn>
+
+@if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.purchaseOrdersDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+            <!--
+              Approving commits the factory to a price, so it has its own grant:
+              without it the primary action on this workflow would 403.
+            -->
+            @if (canApprove()) {
+              <sa-btn
+                *appHasPerm="PERM.purchaseOrdersApprove"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="approve()"
+              >
+                {{ t('factory.purchaseOrders.approve') }}
+              </sa-btn>
+            }
+            <!-- The real next step on an approved order — not Edit. -->
+            @if (canReceive()) {
+              <sa-btn
+                *appHasPerm="PERM.goodsReceiptsCreate"
+                variant="primary"
+                color="success"
+                icon="shipping-truck"
+                (clicked)="receive()"
+              >
+                {{ t('factory.purchaseOrders.receive') }}
+              </sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          NOT clamped. An over-delivered order is normal — recovered paper
+          arrives by the truckload — and a bar pinned at full says the opposite
+          of what happened. Only the CSS width is capped; the figure is true.
+        -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-ink-secondary">
+              {{ t('factory.purchaseOrders.fields.progress') }}
+            </span>
+            <span class="text-ink">{{ progressPercent() }}%</span>
+          </div>
+          <div class="mt-1 h-2 overflow-hidden rounded-full bg-panel-secondary">
+            <div
+              class="h-full rounded-full transition-[width]"
+              [class.bg-success-500]="!overDelivered()"
+              [class.bg-warning-500]="overDelivered()"
+              [style.width.%]="barWidth()"
+            ></div>
+          </div>
+        </div>
+
+        @if (order.cancellationReason) {
+          <sa-alert color="error" class="mt-4 block">
+            {{ order.cancellationReason }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the figures ──────────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.purchaseOrders.fields.totalAmount')"
+          [value]="order.totalAmount | money"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="list"
+          color="neutral"
+          [label]="t('factory.purchaseOrders.fields.lineCount')"
+          [value]="lineCount()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="clock"
+          [color]="order.approvedAt ? 'success' : 'neutral'"
+          [label]="t('factory.purchaseOrders.approvedAt')"
+          [value]="order.approvedAt ? (order.approvedAt | date: 'yyyy-MM-dd HH:mm') : null"
+          [hint]="order.approvedAt ? '' : t('factory.purchaseOrders.notApprovedHint')"
+        ></sa-kpi>
+      </div>
+
+      @if (readOnly()) {
+        <!-- ══ a RECORD, not a disabled form ═════════════════════════════════ -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.purchaseOrders.view')"
+          [description]="t('factory.purchaseOrders.immutableHint')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="order.code"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.partners.supplier')">
+              {{ order.partner?.name || '—' }}
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.purchaseOrders.fields.orderDate')"
+              [value]="order.orderDate | date: 'yyyy-MM-dd'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.purchaseOrders.fields.expectedDate')"
+              [value]="order.expectedDate ? (order.expectedDate | date: 'yyyy-MM-dd') : null"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.purchaseOrders.fields.reference')"
+              [value]="order.reference"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.common.fields.notes')"
+              [value]="order.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+
+        <sa-card
+          title_icon="list"
+          color="primary"
+          [title]="t('factory.purchaseOrders.linesTitle')"
+          [description]="t('factory.purchaseOrders.linesHint')"
+        >
+          <sa-table [rows]="documentLines()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.items.title')">
+              <ng-template let-line>
+                <!-- Straight off the row. The DETAIL read attaches `item` beside
+                     the untouched `itemId`, so the code is already here — it
+                     used to be fetched again, one request per distinct item. -->
+                <span class="font-mono text-xs">{{ line.item?.code || '—' }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.purchaseOrders.fields.quantity')">
+              <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+            </sa-column>
+
+            <!--
+              Recomputed server-side from the receipts, so it has no control —
+              and it can go DOWN when a receipt is reversed.
+            -->
+            <sa-column [head]="t('factory.purchaseOrders.fields.received')">
+              <ng-template let-line>{{ quantity(line.receivedQuantity) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.purchaseOrders.fields.unitPrice')">
+              <ng-template let-line>{{ line.unitPrice | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.purchaseOrders.fields.lineTotal')">
+              <ng-template let-line>{{ line.lineTotal | money }}</ng-template>
+            </sa-column>
+          </sa-table>
+
+          <div class="mt-3 flex justify-end border-t border-edge pt-3 text-sm">
+            <span class="text-ink-secondary">
+              {{ t('factory.purchaseOrders.fields.totalAmount') }}
+            </span>
+            <span class="ms-3 font-medium text-ink">{{ order.totalAmount | money }}</span>
+          </div>
+        </sa-card>
+      } @else {
+        <!-- ══ a DRAFT: the whole order is still the buyer's ═════════════════ -->
+        <sa-card
+          title_icon="edit"
+          color="primary"
+          [title]="t('factory.purchaseOrders.edit')"
+          [description]="t('factory.purchaseOrders.draftEditHint')"
+        >
+          <form appForm [formGroup]="form" class="flex flex-col gap-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <sa-select
+                #supplierPicker
+                api="supplier"
+                formControlName="partnerId"
+                [show_search]="true"
+                [required]="true"
+                [label]="t('factory.partners.supplier')"
+              >
+                @for (option of supplierPicker.data(); track option._id) {
+                  <sa-option
+                    [value]="option._id"
+                    [label]="
+                      option.paymentTermDays
+                        ? option.label +
+                          ' · ' +
+                          t('factory.partners.days', { days: option.paymentTermDays })
+                        : option.label
+                    "
+                  ></sa-option>
+                }
+              </sa-select>
+
+              <sa-datepicker
+                formControlName="orderDate"
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="false"
+                [required]="true"
+                [label]="t('factory.purchaseOrders.fields.orderDate')"
+              ></sa-datepicker>
+
+              <sa-datepicker
+                formControlName="expectedDate"
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="true"
+                [label]="t('factory.purchaseOrders.fields.expectedDate')"
+                [hint]="t('factory.purchaseOrders.fields.expectedDateHint')"
+              ></sa-datepicker>
+
+              <sa-select
+                #warehouses
+                api="warehouses"
+                formControlName="warehouseId"
+                [show_search]="true"
+                [label]="t('factory.warehouses.title')"
+                [hint]="t('factory.purchaseOrders.fields.warehouseHint')"
+              >
+                <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                @for (option of warehouses.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-control
+                formControlName="reference"
+                autocomplete="off"
+                [label]="t('factory.purchaseOrders.fields.reference')"
+                [hint]="t('factory.purchaseOrders.fields.referenceHint')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="notes"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+            </div>
+
+            <!--
+              Quantity AND price are per BASE unit. A price entered per ton
+              against a kilogramme quantity is out by a thousand and nothing
+              downstream can detect it.
+            -->
+            <!--
+              A grid, not a `<table>`. The header, the lines and the total all
+              lay out on `LINE_GRID` — one declared track, so the three cannot
+              drift out of alignment the way three copies would.
+            -->
+            <div class="overflow-x-auto rounded-2xl border border-edge">
+              <div class="min-w-[52rem]">
+                <div
+                  class="{{ LINE_GRID }} bg-panel-secondary px-3 py-2 text-xs font-medium text-ink-secondary"
+                >
+                  <span>{{ t('factory.items.title') }}</span>
+                  <span>{{ t('factory.purchaseOrders.fields.quantity') }}</span>
+                  <span>{{ t('factory.purchaseOrders.fields.unitPrice') }}</span>
+                  <span>{{ t('factory.purchaseOrders.fields.lineTotal') }}</span>
+                  <!-- The remove button's column. Empty, but it has to exist or
+                       the header sits one track short of every row. -->
+                  <span class="w-9"></span>
+                </div>
+
+                <div formArrayName="lines">
+                  @for (line of lines.controls; track line) {
+                    <div
+                      class="{{ LINE_GRID }} items-start border-t border-edge px-3 py-2"
+                      [formGroup]="line"
+                    >
+                      <sa-select
+                        #itemPicker
+                        api="items"
+                        class="block w-full"
+                        formControlName="itemId"
+                        [show_search]="true"
+                        [required]="true"
+                        (chosed)="onItemPicked($index, itemPicker.data())"
+                      >
+                        @for (option of itemPicker.data(); track option._id) {
+                          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                        }
+                      </sa-select>
+
+                      <!--
+                        The quantity AS TYPED, in the unit picked beside it — the
+                        server converts. It used to be typed in base units with a
+                        badge showing the purchase unit, so the label and the
+                        value disagreed and 25 tons was saved as 25 kg.
+                      -->
+                      <sa-control
+                        class="w-full"
+                        formControlName="quantity"
+                        type="number"
+                        [min]="0"
+                        [required]="true"
+                        [hint]="t('factory.purchaseOrders.fields.enteredUnitHint')"
+                      >
+                        <!--
+                          The unit lives IN the field it labels, so the two
+                          cannot drift apart: the trigger names the unit the
+                          figure is in, and picking a different one is the same
+                          gesture as reading it.
+
+                          Only the item's own two units — the server enforces
+                          that `purchaseUomId` shares the base unit's dimension,
+                          so anything else would be a pick the save refuses.
+                        -->
+                        <sa-popup control-extra>
+                          <span
+                            popup-trigger
+                            class="cursor-pointer select-none pe-2.5 text-xs font-medium flex items-center gap-1 text-ink-secondary"
+                          >
+                            {{
+                              unitLabel(
+                                itemPicker.selectedData(),
+                                line.controls['enteredUomId'].value
+                              )
+                            }}
+                            <sa-icon [size]="20" icon="down"></sa-icon>
+                          </span>
+
+                          @for (unit of unitOptions(itemPicker.selectedData()); track unit._id) {
+                            <menu-item
+                              [select]="true"
+                              [selected]="unit._id === line.controls['enteredUomId'].value"
+                              (clicked)="line.controls['enteredUomId'].setValue(unit._id)"
+                            >
+                              {{ unit.label }}
+                            </menu-item>
+                          }
+                        </sa-popup>
+                      </sa-control>
+
+                      <!-- Per the unit beside it, not per base. -->
+                      <sa-control
+                        class="w-full"
+                        formControlName="unitPrice"
+                        type="number"
+                        [min]="0"
+                        [required]="true"
+                      ></sa-control>
+
+                      <!-- `py-2` so the figure sits on the controls' first line
+                           rather than at the top of a taller cell. -->
+                      <span class="py-2 text-ink">{{ lineTotal($index) | money }}</span>
+
+                      <span class="py-1">
+                        @if (lines.length > 1) {
+                          <sa-btn
+                            variant=""
+                            color="error"
+                            icon="delete"
+                            [saTooltip]="t('common.remove')"
+                            (clicked)="removeLine($index)"
+                          ></sa-btn>
+                        }
+                      </span>
+                    </div>
+                  }
+                </div>
+
+                <div
+                  class="{{ LINE_GRID }} border-t-2 border-edge bg-panel-secondary px-3 py-2"
+                >
+                  <!-- Spans the three columns the total does not belong to,
+                       which is what `colspan` did on the table. -->
+                  <span class="col-span-3 text-sm font-medium text-ink">
+                    {{ t('factory.purchaseOrders.fields.totalAmount') }}
+                  </span>
+                  <span class="font-medium text-ink">{{ total() | money }}</span>
+                  <span></span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <sa-btn icon="plus" (clicked)="addLine()">
+                {{ t('factory.purchaseOrders.addLine') }}
+              </sa-btn>
+            </div>
+
+            <!--
+              The floating bar, not a button at the foot of the form.
+
+              `embedded` is the modal-footer shape: a plain row that sits
+              wherever the form ends — which on a page this long is below the
+              fold, so somebody editing a line at the top had to scroll to a
+              button to find out whether anything had changed at all.
+
+              `toolbar` is the default for a reason: it pins itself to the
+              bottom of the viewport, says "no changes" when there are none,
+              and when there are it carries the CHANGE STACK — how many, what
+              each one was, undo the last, discard them all. On a form with a
+              line array that is the difference between saving confidently and
+              saving hopefully.
+            -->
+            <app-form-save-bar />
+          </form>
+        </sa-card>
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

@@ -1,0 +1,128 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="reasonRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="category"
+          [label]="t('factory.downtimeReasons.fields.category')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (category of categories(); track category) {
+              <sa-option
+                [value]="category"
+                [label]="t('factory.downtimeCategory.' + category)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!--
+          The filter that answers "how much of our downtime did we choose?" —
+          which is the first question anybody asks of a Pareto.
+        -->
+        <ng-template
+          filterField="isPlanned"
+          [label]="t('factory.downtimeReasons.fields.isPlanned')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.downtimeReasons.planned')"></sa-option>
+            <sa-option
+              value="false"
+              [label]="t('factory.downtimeReasons.unplanned')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.downtimeReasonsCreate"
+        (clicked)="reasonRoute.open('new')"
+      >
+        {{ t('factory.downtimeReasons.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.downtimeCategory.' + row.category) }}
+      </td>
+
+      <!--
+        Words, not a tick. This flag decides whether the time leaves the
+        availability denominator or is charged to the machine, and a quiet
+        boolean column is not a place to hide that.
+      -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.isPlanned ? 'primary' : 'warning'">
+          {{
+            row.isPlanned
+              ? t('factory.downtimeReasons.planned')
+              : t('factory.downtimeReasons.unplanned')
+          }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.suggestsMaintenance ? t('common.yes') : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.isActive ? 'success' : 'neutral'">
+          {{ row.isActive ? t('factory.common.active') : t('factory.common.retired') }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.downtimeReasonsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); reasonRoute.open(row._id)"
+          ></sa-btn>
+
+          <!--
+            The realistic alternative to deleting: a used reason cannot be
+            removed, because its hours would vanish from every past Pareto.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.downtimeReasonsUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.downtimeReasonsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

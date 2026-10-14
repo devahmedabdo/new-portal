@@ -4,9 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { of } from 'rxjs';
-import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { SaControl, Selection } from '@space-ui/ui';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { SaControl, StatusChanger } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../../core/models/erp.models';
 import { ItemCategoriesApi } from '../data-access/inventory.api';
@@ -47,7 +47,7 @@ interface CategoryFormValue {
     Form,
     FormSaveBar,
     SaControl,
-    Selection,
+    StatusChanger,
   ],
   providers: [
     provideFormStore<ItemCategoryRow | null, ItemCategoryRow>({

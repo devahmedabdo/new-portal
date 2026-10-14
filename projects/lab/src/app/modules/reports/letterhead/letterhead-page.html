@@ -1,0 +1,43 @@
+<ng-container *transloco="let t">
+  <!-- `pb-20`: room under the last card for the floating save bar. -->
+  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content]">
+    <sa-card class="min-w-0">
+      <form appForm [formGroup]="form" class="grid gap-4">
+        <sa-alert color="neutral">{{ t('lis.letterhead.hint') }}</sa-alert>
+        @if (!saved()) {
+          <sa-alert color="warning">{{ t('lis.letterhead.derived') }}</sa-alert>
+        }
+
+        <!-- Every report, whatever its template, prints its own words in this language. -->
+        <sa-select
+          formControlName="language"
+          class="max-w-xs"
+          [can_clear]="false"
+          [label]="t('lis.letterhead.language')"
+          [tooltip]="t('lis.letterhead.languageHint')"
+          data-report-language
+        >
+          @for (language of languages; track language) {
+            <sa-option [value]="language" [label]="t('lis.reportLanguage.' + language)"></sa-option>
+          }
+        </sa-select>
+
+        <!-- A ready header from the platform, instead of drawing one. -->
+        <div *appHasPerm="PERM.reportTemplatesUpdate" class="flex justify-start">
+          <sa-btn icon="cloud-download" (clicked)="openLibrary()">
+            {{ t('lis.letterhead.library.open') }}
+          </sa-btn>
+        </div>
+
+        <lab-letterhead-designer [group]="form" [customFields]="customFields()"></lab-letterhead-designer>
+
+        <!-- Floating at the foot of the screen: the designer runs long, and the preview beside it is what is checked. -->
+        <app-form-save-bar *appHasPerm="PERM.reportTemplatesUpdate" />
+      </form>
+    </sa-card>
+
+    <sa-card class="min-w-0 2xl:sticky 2xl:top-0" [title]="t('reportDesign.preview.title')">
+      <lab-report-preview [report]="sample()" [letterhead]="letterhead()"></lab-report-preview>
+    </sa-card>
+  </div>
+</ng-container>

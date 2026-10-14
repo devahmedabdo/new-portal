@@ -1,0 +1,202 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="rounded-2xl border border-edge bg-panel p-4">
+      <form [formGroup]="filters" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-control
+          type="number"
+          formControlName="year"
+          [label]="t('factory.leaveBalances.fields.year')"
+          [hint]="t('factory.reports.yearHint')"
+        ></sa-control>
+
+        <!-- Applied inside the query, so it narrows what is summed rather than
+             what is displayed. -->
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          icon="network"
+          [show_search]="true"
+          [label]="t('factory.hr.fields.department')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <div class="flex items-end gap-2">
+          <sa-btn variant="primary" color="success" icon="search" [loading]="loading()" (clicked)="load()">
+            {{ t('factory.attendanceSummary.run') }}
+          </sa-btn>
+          <sa-btn icon="list" routerLink="/hr/reports">
+            {{ t('factory.reports.backToOverview') }}
+          </sa-btn>
+        </div>
+      </form>
+    </div>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (report(); as liab) {
+      <sa-alert color="primary">{{ t('factory.reports.liabilityRule') }}</sa-alert>
+
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          size="sm"
+          icon="calendar"
+          color="neutral"
+          [value]="liab.totals.entitledDays"
+          [label]="t('factory.leaveBalances.fields.entitled')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="check-mark"
+          color="success"
+          [value]="liab.totals.usedDays"
+          [label]="t('factory.leaveBalances.fields.used')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="hour-glass"
+          color="primary"
+          [value]="liab.totals.pendingDays"
+          [label]="t('factory.leaveBalances.fields.pending')"
+        ></sa-kpi>
+        <!-- The one an accountant came for: days the factory still owes. -->
+        <sa-kpi
+          size="sm"
+          icon="coupon"
+          color="warning"
+          [value]="liab.totals.remainingDays"
+          [label]="t('factory.reports.owed')"
+          [hint]="t('factory.reports.acrossEmployees', { count: employees() })"
+        ></sa-kpi>
+      </div>
+
+      @if (byType().length) {
+        <app-chart
+          [data]="chart()"
+          [loading]="loading()"
+          valueFormat="number"
+          [palette]="['warning']"
+          [title]="t('factory.hrReports.leaveLiability')"
+          [empty]="t('factory.charts.empty')"
+          [otherLabel]="t('factory.charts.other')"
+        ></app-chart>
+
+        <!-- ----- per type: the report ------------------------------------- -->
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full min-w-[40rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.leaveType') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.entitled') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.used') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.pending') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">{{ t('factory.reports.owed') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of byType(); track row.code) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-2 text-ink">
+                    {{ row.name ? (row.name | localized) : row.code }}
+                    <span class="block font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                  </td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.entitledDays }}</td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.usedDays }}</td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.pendingDays }}</td>
+                  <td class="px-4 py-2 font-medium text-ink">{{ row.remainingDays }}</td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-4 py-2">
+                  {{ t('factory.reports.acrossEmployees', { count: employees() }) }}
+                </td>
+                <td class="px-4 py-2">{{ liab.totals.entitledDays }}</td>
+                <td class="px-4 py-2">{{ liab.totals.usedDays }}</td>
+                <td class="px-4 py-2">{{ liab.totals.pendingDays }}</td>
+                <td class="px-4 py-2">{{ liab.totals.remainingDays }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <!-- ----- per employee: the evidence behind it ---------------------- -->
+        <div>
+          <h3 class="mb-2 text-sm text-ink">{{ t('factory.reports.perEmployeeBalances') }}</h3>
+          <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+            <table class="w-full min-w-[44rem] border-collapse">
+              <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                <tr>
+                  <th class="px-4 py-3 text-start font-medium">
+                    {{ t('factory.hr.fields.employee') }}
+                  </th>
+                  <th class="px-4 py-3 text-start font-medium">
+                    {{ t('factory.leaveBalances.fields.leaveType') }}
+                  </th>
+                  <th class="px-4 py-3 text-start font-medium">
+                    {{ t('factory.leaveBalances.fields.entitled') }}
+                  </th>
+                  <th class="px-4 py-3 text-start font-medium">
+                    {{ t('factory.leaveBalances.fields.used') }}
+                  </th>
+                  <th class="px-4 py-3 text-start font-medium">
+                    {{ t('factory.leaveBalances.fields.pending') }}
+                  </th>
+                  <th class="px-4 py-3 text-start font-medium">{{ t('factory.reports.owed') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of liab.rows; track $index) {
+                  <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                    <!-- Null when the employee behind a balance was deleted —
+                         shown rather than dropped, the days are still owed. -->
+                    <td class="px-4 py-2 text-ink">
+                      {{ row.employeeName || '—' }}
+                      @if (row.employeeCode) {
+                        <span class="block font-mono text-xs text-ink-secondary">
+                          {{ row.employeeCode }}
+                        </span>
+                      }
+                    </td>
+                    <td class="px-4 py-2 text-ink-secondary">
+                      {{ row.leaveType ? (row.leaveType | localized) : row.leaveTypeCode }}
+                    </td>
+                    <td class="px-4 py-2 text-ink-secondary">{{ row.entitledDays }}</td>
+                    <td class="px-4 py-2 text-ink-secondary">{{ row.usedDays }}</td>
+                    <td class="px-4 py-2 text-ink-secondary">{{ row.pendingDays }}</td>
+                    <td class="px-4 py-2 text-ink">{{ row.remainingDays }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-2">
+            <sa-btn icon="list" routerLink="/hr/leave-balances">
+              {{ t('factory.leaveBalances.title') }}
+            </sa-btn>
+          </div>
+        </div>
+      } @else {
+        <sa-alert color="warning">
+          {{ t('factory.reports.noLiability', { year: liab.year }) }}
+        </sa-alert>
+      }
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    }
+  </div>
+</ng-container>

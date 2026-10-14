@@ -1,0 +1,52 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="type" [label]="t('lis.priceLists.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of types; track type) {
+              <sa-option [value]="type" [label]="t('lis.priceListType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.priceListsCreate" [routerLink]="['/price-lists/new']">
+        {{ t('lis.priceLists.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink">{{ row.name | localized }}</td>
+      <td>{{ t('lis.priceListType.' + row.type) }}</td>
+      <td>
+        @if (row.isDefault) {
+          <sa-badge color="success" icon="check-mark">{{ t('lis.priceLists.default') }}</sa-badge>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td>
+        @if (!row.isDefault) {
+          <sa-btn *appHasPerm="PERM.priceListsUpdate" icon="check-mark" variant="edge"
+            (clicked)="setDefault(row, $event)">
+            {{ t('lis.priceLists.makeDefault') }}
+          </sa-btn>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

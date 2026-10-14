@@ -1,0 +1,463 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <sa-btn icon="list" routerLink="/accounting">
+        {{ t('factory.accounting.backToOverview') }}
+      </sa-btn>
+
+      <div class="flex items-center gap-2">
+        <!-- Everything this has written, in one link. -->
+        <sa-btn
+          *appHasPerm="PERM.journalEntriesView"
+          icon="file"
+          routerLink="/accounting/journal-entries"
+          [queryParams]="{ 'f.source': 'payroll' }"
+        >
+          {{ t('factory.accountingSettings.postedEntries') }}
+        </sa-btn>
+
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    @if (loading() && !settings()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else {
+      <form [formGroup]="form" class="flex flex-col gap-4">
+        <!-- ── Automatic posting ───────────────────────────────────
+             The one switch in the app that changes what another module
+             does when it fails, so it says so in the open. -->
+        <div class="flex flex-col gap-3 rounded-2xl border border-edge bg-panel p-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-base font-medium text-ink">
+                {{ t('factory.accountingSettings.autoPostTitle') }}
+              </h2>
+              <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+                {{ t('factory.accountingSettings.autoPostBody') }}
+              </p>
+            </div>
+
+            @if (settings()?.autoPostPayroll) {
+              <sa-badge color="success" [full_rounded]="true">
+                {{ t('factory.accountingSettings.on') }}
+              </sa-badge>
+            } @else {
+              <sa-badge color="neutral" [full_rounded]="true">
+                {{ t('factory.accountingSettings.off') }}
+              </sa-badge>
+            }
+          </div>
+
+          <sa-selection
+            type="switch"
+            formControlName="autoPostPayroll"
+            [disabled]="!mappable() || !canEdit()"
+          >
+            {{ t('factory.accountingSettings.autoPostSwitch') }}
+          </sa-selection>
+
+          <!-- Blocked rather than warned about: a switch that turns on and then
+               fails the next approval is discovered on the last day of the
+               month. -->
+          @if (!mappable()) {
+            <sa-alert color="warning">
+              {{ t('factory.accountingSettings.needsRequiredAccounts') }}
+            </sa-alert>
+          } @else if (partial()) {
+            <sa-alert color="warning">
+              {{ t('factory.accountingSettings.partialMapping') }}
+            </sa-alert>
+          }
+
+          <!-- What is unlike everything else in this app, said plainly. -->
+          <sa-alert color="error">
+            {{ t('factory.accountingSettings.failureWarning') }}
+          </sa-alert>
+        </div>
+
+        <!-- ── The mapping ─────────────────────────────────────────── -->
+        <div class="flex flex-col gap-3 rounded-2xl border border-edge bg-panel p-4">
+          <div>
+            <h2 class="text-base font-medium text-ink">
+              {{ t('factory.accountingSettings.payrollTitle') }}
+            </h2>
+            <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+              {{ t('factory.accountingSettings.payrollBody') }}
+            </p>
+          </div>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            @for (row of slots; track row.slot) {
+              <div class="flex flex-col gap-1">
+                <!-- The picker is the lookup, which is already leaf-and-active:
+                     the same set a journal line may reference. -->
+                <sa-select
+                  [formControlName]="row.slot"
+                  [show_search]="true"
+                  [required]="row.required"
+                  [disabled]="!canEdit()"
+                  [label]="t('factory.accountingSettings.slots.' + row.slot)"
+                >
+                  <sa-option value="" [label]="t('factory.accountingSettings.unmapped')"></sa-option>
+                  @for (account of accounts(); track account._id) {
+                    <sa-option
+                      [value]="account._id"
+                      [label]="account.code + ' — ' + account.label"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <p class="text-xs text-ink-secondary">
+                  {{ t('factory.accountingSettings.slotHints.' + row.slot) }}
+                </p>
+              </div>
+            }
+          </div>
+
+          <!-- Absence has no slot, and that is a decision worth stating: the
+               reader will look for it. -->
+          <div class="flex items-start gap-2 rounded-xl bg-panel-secondary p-3 text-sm text-ink-secondary">
+            <sa-icon class="mt-0.5 shrink-0" icon="circle-info" [size]="18"></sa-icon>
+            <p class="m-0">{{ t('factory.accountingSettings.absenceNote') }}</p>
+          </div>
+        </div>
+
+        <!-- ── What gets posted ────────────────────────────────────
+             The two entries, spelled out, so nobody has to run a payroll
+             to find out what this does. -->
+        <div class="flex flex-col gap-3 rounded-2xl border border-edge bg-panel p-4">
+          <h2 class="text-base font-medium text-ink">
+            {{ t('factory.accountingSettings.previewTitle') }}
+          </h2>
+
+          <div class="grid gap-4 lg:grid-cols-2">
+            <div class="rounded-xl border border-edge p-3">
+              <h3 class="text-sm font-medium text-ink">
+                {{ t('factory.accountingSettings.onApprove') }}
+              </h3>
+              <table class="mt-2 w-full text-sm">
+                <tbody class="text-ink-secondary">
+                  <tr>
+                    <td class="py-1 text-ink">{{ t('factory.journal.fields.debit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.salariesExpenseId') }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 ps-4 text-ink">{{ t('factory.journal.fields.credit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.deductionsId') }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 ps-4 text-ink">{{ t('factory.journal.fields.credit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.advancesId') }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 ps-4 text-ink">{{ t('factory.journal.fields.credit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.taxId') }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 ps-4 text-ink">{{ t('factory.journal.fields.credit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.accruedSalariesId') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="mt-2 text-xs text-ink-secondary">
+                {{ t('factory.accountingSettings.approveNote') }}
+              </p>
+            </div>
+
+            <div class="rounded-xl border border-edge p-3">
+              <h3 class="text-sm font-medium text-ink">
+                {{ t('factory.accountingSettings.onPay') }}
+              </h3>
+              <table class="mt-2 w-full text-sm">
+                <tbody class="text-ink-secondary">
+                  <tr>
+                    <td class="py-1 text-ink">{{ t('factory.journal.fields.debit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.accruedSalariesId') }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 ps-4 text-ink">{{ t('factory.journal.fields.credit') }}</td>
+                    <td class="py-1">{{ t('factory.accountingSettings.slots.paymentAccountId') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p class="mt-2 text-xs text-ink-secondary">
+                {{ t('factory.accountingSettings.payNote') }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- Stock. Every movement type needs an account; a transfer has none by design,
+             because inventory is one asset account and a transfer would debit and
+             credit it for the same amount. -->
+        <div class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-5">
+          <div>
+            <h2 class="text-lg font-semibold text-ink">
+              {{ t('factory.accountingSettings.inventoryTitle') }}
+            </h2>
+            <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+              {{ t('factory.accountingSettings.inventoryBody') }}
+            </p>
+          </div>
+
+          <sa-selection
+            type="switch"
+            formControlName="autoPostInventory"
+            [disabled]="!inventoryMappable() || !canEdit()"
+          >
+            {{ t('factory.accountingSettings.inventorySwitch') }}
+          </sa-selection>
+
+          <!-- Blocked rather than warned about: every slot in this block is
+               required once the switch is on, because an unmapped account
+               FAILS the posting — and a document in the books with no entry
+               behind it is a discrepancy nobody would discover in time. -->
+          @if (!inventoryMappable()) {
+            <sa-alert color="warning">
+              {{ t('factory.accountingSettings.inventoryNeedsAccounts') }}
+            </sa-alert>
+          }
+
+          <div class="grid gap-4 lg:grid-cols-2" formGroupName="inventory">
+            @for (row of inventorySlots; track row.slot) {
+              <div class="flex flex-col gap-1">
+                <!-- The maintenance slot is optional: a factory that never
+                     issues stock to a work order has nothing to map, and
+                     demanding it would block the switch. -->
+                <sa-select
+                  [formControlName]="row.slot"
+                  [show_search]="true"
+                  [required]="!row.optional"
+                  [disabled]="!canEdit()"
+                  [label]="t('factory.accountingSettings.slots.' + row.slot)"
+                >
+                  <sa-option
+                    value=""
+                    [label]="t('factory.accountingSettings.unmapped')"
+                  ></sa-option>
+                  @for (account of accounts(); track account._id) {
+                    <sa-option
+                      [value]="account._id"
+                      [label]="account.code + ' — ' + account.label"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <p class="text-xs text-ink-secondary">
+                  {{ t('factory.accountingSettings.slotHints.' + row.slot) }}
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Receivables and payables. These are what finally DEBIT
+             goods-received-not-invoiced — the account that only ever grew until
+             this layer existed — and what CREDIT revenue, which nothing in this
+             ERP had ever done. -->
+        <div class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-5">
+          <div>
+            <h2 class="text-lg font-semibold text-ink">
+              {{ t('factory.accountingSettings.receivablesTitle') }}
+            </h2>
+            <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+              {{ t('factory.accountingSettings.receivablesBody') }}
+            </p>
+          </div>
+
+          <sa-selection
+            type="switch"
+            formControlName="autoPostInvoices"
+            [disabled]="!receivablesMappable() || !canEdit()"
+          >
+            {{ t('factory.accountingSettings.receivablesSwitch') }}
+          </sa-selection>
+
+          <!-- Blocked rather than warned about: every slot in this block is
+               required once the switch is on, because an unmapped account
+               FAILS the posting — and a document in the books with no entry
+               behind it is a discrepancy nobody would discover in time. -->
+          @if (!receivablesMappable()) {
+            <sa-alert color="warning">
+              {{ t('factory.accountingSettings.receivablesNeedsAccounts') }}
+            </sa-alert>
+          }
+
+          <div class="grid gap-4 lg:grid-cols-2" formGroupName="receivables">
+            @for (row of receivableSlots; track row.slot) {
+              <div class="flex flex-col gap-1">
+                <!-- The exchange slots are optional: an installation that never
+                     transacts in a foreign currency has no difference to book,
+                     and the posting demands them only when one arises. -->
+                <sa-select
+                  [formControlName]="row.slot"
+                  [show_search]="true"
+                  [required]="!row.optional"
+                  [disabled]="!canEdit()"
+                  [label]="t('factory.accountingSettings.slots.' + row.slot)"
+                >
+                  <sa-option
+                    value=""
+                    [label]="t('factory.accountingSettings.unmapped')"
+                  ></sa-option>
+                  @for (account of accounts(); track account._id) {
+                    <sa-option
+                      [value]="account._id"
+                      [label]="account.code + ' — ' + account.label"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <p class="text-xs text-ink-secondary">
+                  {{ t('factory.accountingSettings.slotHints.' + row.slot) }}
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Operating expenses. The DEBIT is not mapped here: it comes from
+             the expense category the voucher named, which is the whole reason
+             that catalogue exists. What is left is the two ends a voucher
+             cannot decide for itself. -->
+        <div class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-5">
+          <div>
+            <h2 class="text-lg font-semibold text-ink">
+              {{ t('factory.accountingSettings.expensesTitle') }}
+            </h2>
+            <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+              {{ t('factory.accountingSettings.expensesBody') }}
+            </p>
+          </div>
+
+          <sa-selection
+            type="switch"
+            formControlName="autoPostExpenses"
+            [disabled]="!expensesMappable() || !canEdit()"
+          >
+            {{ t('factory.accountingSettings.expensesSwitch') }}
+          </sa-selection>
+
+          @if (!expensesMappable()) {
+            <sa-alert color="warning">
+              {{ t('factory.accountingSettings.expensesNeedsAccounts') }}
+            </sa-alert>
+          }
+
+          <div class="grid gap-4 lg:grid-cols-2" formGroupName="expenses">
+            @for (row of expenseSlots; track row.slot) {
+              <div class="flex flex-col gap-1">
+                <!-- The recoverable-tax slot is optional: a factory whose tax is
+                     not reclaimable never types the figure, and the posting
+                     demands the account only when a voucher carries one. -->
+                <sa-select
+                  [formControlName]="row.slot"
+                  [show_search]="true"
+                  [required]="!row.optional"
+                  [disabled]="!canEdit()"
+                  [label]="t('factory.accountingSettings.slots.' + row.slot)"
+                >
+                  <sa-option
+                    value=""
+                    [label]="t('factory.accountingSettings.unmapped')"
+                  ></sa-option>
+                  @for (account of accounts(); track account._id) {
+                    <sa-option
+                      [value]="account._id"
+                      [label]="account.code + ' — ' + account.label"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <p class="text-xs text-ink-secondary">
+                  {{ t('factory.accountingSettings.slotHints.' + row.slot) }}
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Treasury. One slot, and it is optional — a transfer's two real
+             accounts come from the treasury records themselves, so whoever keys
+             the movement never names a ledger account. That is why this switch
+             has no "map the accounts first" gate: there is nothing to map. -->
+        <div class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-5">
+          <div>
+            <h2 class="text-lg font-semibold text-ink">
+              {{ t('factory.accountingSettings.treasuryTitle') }}
+            </h2>
+            <p class="mt-1 max-w-2xl text-sm text-ink-secondary">
+              {{ t('factory.accountingSettings.treasuryBody') }}
+            </p>
+          </div>
+
+          <sa-selection
+            type="switch"
+            formControlName="autoPostTreasury"
+            [disabled]="!canEdit()"
+          >
+            {{ t('factory.accountingSettings.treasurySwitch') }}
+          </sa-selection>
+
+          <div class="grid gap-4 lg:grid-cols-2" formGroupName="treasury">
+            @for (row of treasurySlots; track row.slot) {
+              <div class="flex flex-col gap-1">
+                <!-- Demanded only when a transfer actually carries a fee, so a
+                     factory that only walks cash to the branch maps nothing. -->
+                <sa-select
+                  [formControlName]="row.slot"
+                  [show_search]="true"
+                  [required]="false"
+                  [disabled]="!canEdit()"
+                  [label]="t('factory.accountingSettings.slots.' + row.slot)"
+                >
+                  <sa-option
+                    value=""
+                    [label]="t('factory.accountingSettings.unmapped')"
+                  ></sa-option>
+                  @for (account of accounts(); track account._id) {
+                    <sa-option
+                      [value]="account._id"
+                      [label]="account.code + ' — ' + account.label"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <p class="text-xs text-ink-secondary">
+                  {{ t('factory.accountingSettings.slotHints.' + row.slot) }}
+                </p>
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Every block is submitted, so there is one save for the page. -->
+        @if (canEdit()) {
+          <div class="flex flex-wrap items-center justify-end gap-2">
+            @if (dirty()) {
+              <span class="me-auto text-sm text-ink-secondary">
+                {{ t('factory.accountingSettings.unsaved') }}
+              </span>
+              <sa-btn (clicked)="revert()">{{ t('common.cancel') }}</sa-btn>
+            }
+            <sa-btn
+              variant="primary"
+              color="success"
+              icon="check-mark"
+              [loading]="saving()"
+              (clicked)="save()"
+            >
+              {{ t('common.save') }}
+            </sa-btn>
+          </div>
+        }
+      </form>
+    }
+  </div>
+</ng-container>

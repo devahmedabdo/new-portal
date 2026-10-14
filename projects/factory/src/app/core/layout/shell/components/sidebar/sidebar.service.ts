@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { ViewportService } from '@space-core-bootstrap';
-import { PermissionsService } from '@space-core-permissions';
+import { ViewportService } from '@space/core-bootstrap';
+import { PermissionsService } from '@space/core-permissions';
 
 import { FACTORY_SIDEBAR } from './sidebar.config';
 import { ResolvedSidebarLink, ResolvedSidebarSection, SidebarLink } from './sidebar.interface';

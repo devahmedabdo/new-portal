@@ -1,0 +1,443 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as doc) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this document is, and what can be done to it ────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h2 class="font-mono text-lg font-semibold text-ink">{{ doc.code }}</h2>
+            <p class="mt-1 text-sm text-ink-secondary">{{ doc.partner?.name || '—' }}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.salesReturnsPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="postDoc()"
+              >
+                {{ t('factory.salesReturns.post') }}
+              </sa-btn>
+            }
+
+            @if (canReverse()) {
+              <sa-btn
+                *appHasPerm="PERM.salesReturnsPost"
+                color="warning"
+                icon="undo"
+                [loading]="busy()"
+                (clicked)="reverseDoc()"
+              >
+                {{ t('factory.salesReturns.reverse') }}
+              </sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.salesReturnsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="removeDoc()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A posted document has moved stock. The server refuses the PATCH, so
+          the way back is Reverse rather than Edit.
+        -->
+        @if (readOnly()) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.salesReturns.readOnly') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+    <!--
+      ══ a POSTED return is a RECORD, not a disabled form ════════════════════
+      The paper has already been booked back in (or to waste); the server
+      refuses the PATCH, and the way back is Reverse.
+    -->
+    @if (readOnly()) {
+      <sa-card
+        title_icon="file-text"
+        color="neutral"
+        [title]="t('factory.salesReturns.title')"
+        [description]="t('factory.salesReturns.readOnly')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <app-view-field [label]="t('factory.common.fields.code')" [value]="doc.code"></app-view-field>
+
+          <app-view-field [label]="t('factory.salesReturns.fields.customer')">
+            {{ doc.partner?.name || '—' }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.deliveryNotes.title')"
+            [value]="doc.deliveryNote?.code"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesReturns.fields.returnDate')"
+            [value]="doc.returnDate | date: 'yyyy-MM-dd'"
+          ></app-view-field>
+
+          <!-- What happens to the paper, and it is not derivable from the
+               reason: the same complaint can be restocked or re-pulped. -->
+          <app-view-field [label]="t('factory.salesReturns.fields.disposition')">
+            {{ t('factory.returnDisposition.' + doc.disposition) }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesReturns.fields.vehicleNo')"
+            [value]="doc.vehicleNo"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.salesReturns.fields.reason')"
+            [value]="doc.reason"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.common.fields.notes')"
+            [value]="doc.notes"
+          ></app-view-field>
+        </dl>
+      </sa-card>
+
+      <sa-card
+        title_icon="list"
+        color="success"
+        [title]="t('factory.salesReturns.linesTitle')"
+      >
+        <sa-table [rows]="doc.lines" [compact]="true" [show_empty]="false">
+          <sa-column [head]="t('factory.salesOrders.fields.item')">
+            <ng-template let-line>
+              <span class="font-mono text-xs text-ink-secondary">{{ line.item?.code || '—' }}</span>
+              @if (line.item) {
+                <span class="ms-1">{{ line.item.name | localized }}</span>
+              }
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesReturns.fields.quantity')">
+            <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.unitPrice')">
+            <ng-template let-line>
+              {{ line.unitPrice ? (line.unitPrice | money) : '—' }}
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.lineTotal')">
+            <ng-template let-line>{{ line.lineTotal | money }}</ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesReturns.fields.noteLine')">
+            <ng-template let-line>
+              {{ line.deliveryNoteLineIndex !== null && line.deliveryNoteLineIndex !== undefined ? line.deliveryNoteLineIndex + 1 : '—' }}
+            </ng-template>
+          </sa-column>
+        </sa-table>
+
+        <div class="mt-4 flex flex-wrap items-center gap-4 border-t border-edge pt-3 text-sm">
+          <span class="text-ink-secondary">
+            {{ t('factory.salesOrders.fields.totalAmount') }}:
+            <span class="text-ink">{{ doc.totalAmount | money }}</span>
+          </span>
+        </div>
+      </sa-card>
+    } @else {
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <sa-card
+        title_icon="reversed-arrow"
+        color="primary"
+        [title]="t('factory.salesReturns.returnSection')"
+        [description]="t('factory.salesReturns.returnSectionHint')"
+      >
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <sa-select
+          #partners
+          api="customer"
+          formControlName="partnerId"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.salesOrders.fields.customer')"
+        >
+          @for (option of partners.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!--
+          Optional: the paperwork for a delivery is not always findable, and the
+          stock is standing in the yard regardless. Refusing to record it would
+          put it outside the system.
+        -->
+        <sa-select
+          #notes
+          api="delivery-notes"
+          formControlName="deliveryNoteId"
+          [show_search]="true"
+          [label]="t('factory.deliveryNotes.title')"
+          [hint]="t('factory.salesReturns.fields.noteHint')"
+          (chosed)="loadNote(notes.value)"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of notes.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="returnDate"
+          type="text"
+          [required]="true"
+          [label]="t('factory.salesReturns.fields.returnDate')"
+        ></sa-control>
+
+        <!--
+          REQUIRED, and the point of the record: a return with no reason is a
+          stock adjustment wearing a customer's name.
+        -->
+        <sa-control
+          class="sm:col-span-2"
+          formControlName="reason"
+          [required]="true"
+          [label]="t('factory.salesReturns.fields.reason')"
+          [hint]="t('factory.salesReturns.fields.reasonHint')"
+        ></sa-control>
+
+        <sa-select
+          formControlName="disposition"
+          [required]="true"
+          [label]="t('factory.salesReturns.fields.disposition')"
+          [hint]="t('factory.salesReturns.fields.dispositionHint')"
+        >
+          @for (value of enums().dispositions; track value) {
+            <sa-option
+              [value]="value"
+              [label]="t('factory.returnDisposition.' + value)"
+            ></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #warehouses
+          api="warehouses"
+          formControlName="warehouseId"
+          [show_search]="true"
+          [label]="t('factory.warehouses.title')"
+          [hint]="t('factory.salesReturns.fields.warehouseHint')"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of warehouses.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="vehicleNo"
+          [label]="t('factory.deliveryNotes.fields.vehicleNo')"
+        ></sa-control>
+      </div>
+      </sa-card>
+
+      <!--
+        The destructive choice, said plainly: it writes the stock in and then
+        off, so the waste account carries the loss and the on-hand figure does
+        not move.
+      -->
+      @if (isScrap()) {
+        <sa-alert color="error">
+          {{ t('factory.salesReturns.scrapWarning') }}
+        </sa-alert>
+      }
+
+      <!-- ===== what came back ======================================== -->
+      <sa-card
+        title_icon="list"
+        color="success"
+        [title]="t('factory.salesReturns.linesTitle')"
+        [description]="t('factory.salesReturns.linesHint')"
+      >
+        <div formArrayName="lines">
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.salesReturns.linesHint') }}
+        </p>
+
+        @if (note() && !readOnly()) {
+          <div class="mb-3">
+            <sa-btn icon="list-plus" (clicked)="fillFromNote()">
+              {{ t('factory.salesReturns.fillFromNote') }}
+            </sa-btn>
+          </div>
+        }
+
+        <div class="flex flex-col gap-3">
+          @for (line of lines.controls; track line) {
+            <div class="rounded-xl border border-edge p-3" [formGroup]="line">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <sa-select
+                  #lineItems
+                  api="items"
+                  formControlName="itemId"
+                  [required]="true"
+                  [show_search]="true"
+                  [label]="t('factory.salesOrders.fields.item')"
+                >
+                  @for (option of lineItems.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <!--
+                  The reel that shipped, where identifiable — that is what closes
+                  the trace. Left empty the server creates a NEW lot, which is
+                  right for a pallet of mixed offcuts.
+                -->
+                <sa-select
+                  #lots
+                  api="stock-lots"
+                  formControlName="lotId"
+                  [show_search]="true"
+                  [label]="t('factory.stockLots.title')"
+                  [hint]="t('factory.salesReturns.fields.lotHint')"
+                >
+                  <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                  @for (option of lots.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <sa-control
+                  formControlName="quantity"
+                  type="number"
+                  [required]="true"
+                  [label]="t('factory.salesReturns.fields.quantity')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="deliveryNoteLineIndex"
+                  type="number"
+                  [label]="t('factory.salesReturns.fields.noteLine')"
+                  [hint]="t('factory.salesReturns.fields.noteLineHint')"
+                ></sa-control>
+
+                <div class="flex items-end justify-between gap-2">
+                  <!--
+                    What is left of that line of the shipment. The server's check
+                    is CUMULATIVE, so showing the ceiling saves the round trip.
+                  -->
+                  @if (allowance($index) !== null) {
+                    <div class="text-xs text-ink-secondary">
+                      {{ t('factory.salesReturns.fields.allowance') }}
+                      <div
+                        class="text-sm"
+                        [class.text-error]="exceedsAllowance($index)"
+                        [class.text-ink]="!exceedsAllowance($index)"
+                      >
+                        {{ quantity(allowance($index)!) }}
+                      </div>
+                    </div>
+                  }
+
+                  @if (!readOnly() && lines.length > 1) {
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [saTooltip]="t('common.remove')"
+                      (clicked)="removeLine($index)"
+                    ></sa-btn>
+                  }
+                </div>
+              </div>
+
+              @if (exceedsAllowance($index)) {
+                <p class="mt-2 text-xs text-error">
+                  {{ t('factory.salesReturns.exceedsAllowance') }}
+                </p>
+              }
+
+              <div class="mt-3 grid gap-3 sm:grid-cols-3">
+                <sa-control
+                  formControlName="unitPrice"
+                  type="number"
+                  [label]="t('factory.salesOrders.fields.unitPrice')"
+                  [hint]="t('factory.salesReturns.fields.unitPriceHint')"
+                ></sa-control>
+
+                <sa-select
+                  #lineWarehouses
+                  api="warehouses"
+                  formControlName="warehouseId"
+                  [show_search]="true"
+                  [label]="t('factory.deliveryNotes.fields.lineWarehouse')"
+                >
+                  <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                  @for (option of lineWarehouses.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <sa-control
+                  formControlName="notes"
+                  [label]="t('factory.common.fields.notes')"
+                ></sa-control>
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (!readOnly()) {
+          <div class="mt-3">
+            <sa-btn icon="plus" (clicked)="addLine()">
+              {{ t('factory.salesReturns.addLine') }}
+            </sa-btn>
+          </div>
+        }
+
+        <div class="mt-4 border-t border-edge pt-3 text-sm text-ink-secondary">
+          {{ t('factory.salesReturns.fields.quantity') }}:
+          <span class="text-ink">{{ quantity(total()) }}</span>
+        </div>
+        </div>
+      </sa-card>
+
+      <sa-control
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      @if (!readOnly()) {
+        <div class="flex justify-end border-t border-edge pt-4">
+          <app-form-save-bar mode="embedded" />
+        </div>
+      }
+    </form>
+    }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

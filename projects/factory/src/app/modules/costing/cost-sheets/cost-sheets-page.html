@@ -1,0 +1,190 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="sheetRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="sheetStatus"
+          [label]="t('factory.costSheets.fields.sheetStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.costSheetStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="productId" [label]="t('factory.costSheets.fields.product')">
+          <sa-select #items api="items" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionLineId"
+          [label]="t('factory.productionLines.title')"
+        >
+          <sa-select #lines api="production-lines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of lines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="costDate"
+          segment="range-date"
+          [label]="t('factory.costSheets.fields.costDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end icon="pie-chart" routerLink="/costing/reports">
+        {{ t('factory.costReports.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.costSheetsCreate"
+        (clicked)="sheetRoute.open('new')"
+      >
+        {{ t('factory.costSheets.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        {{ row.productionOrder?.code || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.product?.name | localized }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.costDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ quantity(row.producedQuantity) }}
+        @if (yieldOf(row) !== null) {
+          <span class="ms-1 text-xs text-ink-secondary">{{ yieldOf(row) }}%</span>
+        }
+      </td>
+
+      <!--
+        The figure the screen is opened for, over the GOOD output. A
+        per-planned-tonne column would flatter every batch that fell short.
+      -->
+      <td class="px-4 py-3 font-medium text-ink">
+        {{ row.costPerUnit | money }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.actualTotal | money }}</td>
+
+      <!--
+        Coloured by DIRECTION, never by size — and an underrun is not good news:
+        it usually means the batch made less than planned at the same rate.
+      -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="varianceTone(row.variance)">
+          <span>{{ row.variance | money }}</span>
+        </sa-badge>
+      </td>
+
+      <!-- Its own column, and never added to the total: the same money again. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.wasteCost | money }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <sa-badge [color]="tone(row.sheetStatus)">
+            {{ t('factory.costSheetStatus.' + row.sheetStatus) }}
+          </sa-badge>
+
+          @if (notProcessed(row)) {
+            <span
+              class="text-xs text-ink-secondary"
+              [saTooltip]="t('factory.costSheets.notProcessedHint')"
+              >—</span
+            >
+          } @else if (hasUnfilled(row)) {
+            <span
+              class="text-warning"
+              [saTooltip]="t('factory.costSheets.unfilledHint')"
+              >⚠</span
+            >
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Re-runnable and wholesale: a sheet drawn before the last run posted
+            is fixed by pressing it again, so it is an ordinary action.
+          -->
+          @if (canProcess(row)) {
+            <sa-btn
+              *appHasPerm="PERM.costSheetsUpdate"
+              variant=""
+              icon="reload"
+              [saTooltip]="t('factory.costSheets.process')"
+              (clicked)="$event.stopPropagation(); process(row)"
+            ></sa-btn>
+          }
+
+          <!-- Computing a figure is not signing it. -->
+          @if (canApprove(row)) {
+            <sa-btn
+              *appHasPerm="PERM.costSheetsApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.costSheets.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.costSheetsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); sheetRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.costSheetsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); sheetRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

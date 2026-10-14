@@ -13,15 +13,6 @@
 
       <sa-btn
         toolbar-end
-        icon="delete"
-        *appHasPerm="PERM.rolesViewDeleted"
-        routerLink="/roles/deleted"
-      >
-        {{ t('factory.roles.deletedTitle') }}
-      </sa-btn>
-
-      <sa-btn
-        toolbar-end
         variant="primary"
         color="success"
         icon="plus"
@@ -33,19 +24,22 @@
     </app-toolbar>
 
     <ng-template #rowTpl let-row>
-      <td class="px-4 py-3 text-ink">
-        {{ row.name | localized }}
-        @if (row.isSystem) {
-          <sa-badge classes="ms-2" color="neutral">{{ t('factory.common.system') }}</sa-badge>
-        }
+      <td  >
+
+         <div class="flex gap-2 items-center">
+          @if (row.isSystem) {
+            <sa-icon  icon="settings" [size]="20"  class="text-warning-500" saTooltip="{{ t('factory.common.system') }}"></sa-icon>
+          }
+          {{ row.name | localized }}
+        </div>
       </td>
-      <td class="px-4 py-3">
+      <td  >
         <sa-badge color="primary">{{ row.permissions?.length ?? 0 }}</sa-badge>
       </td>
-      <td class="px-4 py-3">
+      <td  >
         <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
       </td>
-      <td class="px-4 py-3">
+      <td  >
         <div class="flex items-center gap-1">
           <sa-btn
             *appHasPerm="PERM.rolesUpdate"

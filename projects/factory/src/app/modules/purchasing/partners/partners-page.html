@@ -1,0 +1,132 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="partnerRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!--
+          Two independent filters, not one "type" picker: a partner can be both,
+          and "which suppliers are also customers" is a real question here.
+        -->
+        <ng-template filterField="isSupplier" [label]="t('factory.partners.fields.isSupplier')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.yes')"></sa-option>
+            <sa-option value="false" [label]="t('common.no')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isCustomer" [label]="t('factory.partners.fields.isCustomer')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.yes')"></sa-option>
+            <sa-option value="false" [label]="t('common.no')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.partnersCreate"
+        (clicked)="partnerRoute.open('new')"
+      >
+        {{ t('factory.partners.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <!-- A plain string: a company has one name. -->
+      <td class="px-4 py-3 text-ink">
+        {{ row.name }}
+        @if (row.contactPerson) {
+          <span class="ms-2 text-xs text-ink-secondary">{{ row.contactPerson }}</span>
+        }
+      </td>
+
+      <!-- Both roles, as a pair. Either, neither shown as a warning. -->
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap gap-1">
+          @if (row.isSupplier) {
+            <sa-badge color="primary">{{ t('factory.partners.supplier') }}</sa-badge>
+          }
+          @if (row.isCustomer) {
+            <sa-badge color="success">{{ t('factory.partners.customer') }}</sa-badge>
+          }
+          @if (!row.isSupplier && !row.isCustomer) {
+            <sa-badge color="warning">{{ t('factory.partners.noRole') }}</sa-badge>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.taxNumber || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.phone || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.city || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{
+          row.paymentTermDays != null
+            ? t('factory.partners.days', { days: row.paymentTermDays })
+            : '—'
+        }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="row.isActive"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.partnersUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); partnerRoute.open(row._id)"
+          ></sa-btn>
+
+          <!--
+            Retiring is the ordinary path once a partner has been traded with:
+            deletion is refused in that case, and retiring keeps the history
+            readable while taking the partner out of the pickers.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.partnersUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="
+              row.isActive ? t('factory.partners.retire') : t('factory.partners.reinstate')
+            "
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.partnersDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

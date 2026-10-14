@@ -1,0 +1,808 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as run) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this sheet is, and what can be done to it ─────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">{{ run.code }}</h2>
+
+              <sa-badge [color]="tone(run.runStatus)" [full_rounded]="true">
+                {{ t('factory.runStatus.' + run.runStatus) }}
+              </sa-badge>
+
+              @if (stage(); as declaration) {
+                <sa-badge color="neutral" [full_rounded]="true">{{ declaration.code }}</sa-badge>
+
+                @if (declaration.isQualityCheckpoint) {
+                  <sa-badge color="warning" [full_rounded]="true">
+                    {{ t('factory.productionStages.fields.isQualityCheckpoint') }}
+                  </sa-badge>
+                }
+              }
+            </div>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              @if (run.startedAt) {
+                {{ run.startedAt | date: 'yyyy-MM-dd HH:mm' }}
+              }
+              @if (run.endedAt) {
+                → {{ run.endedAt | date: 'yyyy-MM-dd HH:mm' }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.productionRunsPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                [disabled]="recordsNothing()"
+                [saTooltip]="recordsNothing() ? t('factory.productionRuns.recordsNothing') : ''"
+                (clicked)="post()"
+              >
+                {{ t('factory.productionRuns.post') }}
+              </sa-btn>
+            }
+
+            @if (canReverse()) {
+              <sa-btn
+                *appHasPerm="PERM.productionRunsPost"
+                color="warning"
+                icon="undo"
+                [loading]="busy()"
+                (clicked)="reverse()"
+              >
+                {{ t('factory.productionRuns.reverse') }}
+              </sa-btn>
+            }
+
+            <sa-btn
+              icon="workflow"
+              [saTooltip]="t('factory.productionOrders.title')"
+              (clicked)="openOrder()"
+            ></sa-btn>
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.productionRunsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A posted run has moved material out of the store and a reel into it;
+          the server refuses the PATCH. Say so, and name the way back.
+        -->
+        @if (readOnly()) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.productionRuns.readOnly') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── what the sheet records ──────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="arrow-down"
+          color="neutral"
+          [label]="t('factory.productionRuns.fields.inputs')"
+          [value]="inputs.length"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="cube"
+          color="success"
+          [label]="t('factory.productionRuns.fields.outputs')"
+          [value]="outputs.length"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="delete"
+          [color]="wastes.length ? 'warning' : 'neutral'"
+          [label]="t('factory.productionRuns.fields.wastes')"
+          [value]="wastes.length"
+        ></sa-kpi>
+      </div>
+
+    <!--
+      ══ a POSTED run is a RECORD, not a disabled form ═══════════════════════
+      The stock moved when it posted: the furnish left the store, the reels came
+      into finished goods and the broke went to waste. The way back is Reverse.
+    -->
+    @if (readOnly()) {
+      <sa-card
+        title_icon="file-text"
+        color="neutral"
+        [title]="t('factory.productionRuns.title')"
+        [description]="t('factory.productionRuns.readOnly')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <app-view-field [label]="t('factory.common.fields.code')" [value]="run.code"></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.productionOrders.title')"
+            [value]="run.productionOrder?.code"
+          ></app-view-field>
+
+          <app-view-field [label]="t('factory.productionStages.title')">
+            {{ run.productionStage ? (run.productionStage.name | localized) : '—' }}
+          </app-view-field>
+
+          <app-view-field [label]="t('factory.machines.title')">
+            {{ run.machine ? (run.machine.name | localized) : '—' }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.productionRuns.fields.startedAt')"
+            [value]="run.startedAt | date: 'yyyy-MM-dd HH:mm'"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.productionRuns.fields.endedAt')"
+            [value]="run.endedAt ? (run.endedAt | date: 'yyyy-MM-dd HH:mm') : null"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.common.fields.notes')"
+            [value]="run.notes"
+          ></app-view-field>
+        </dl>
+      </sa-card>
+
+      <!-- What it consumed, what it made, what it lost — three facts of one
+           shift, and the ledger has a movement for each. -->
+      <sa-card title_icon="arrow-down" color="warning" [title]="t('factory.productionRuns.fields.inputs')">
+        <sa-table [rows]="run.inputs" [compact]="true" [show_empty]="false">
+          <sa-column [head]="t('factory.salesOrders.fields.item')">
+            <ng-template let-line>
+              <span class="font-mono text-xs text-ink-secondary">{{ line.item?.code || '—' }}</span>
+              @if (line.item) {
+                <span class="ms-1">{{ line.item.name | localized }}</span>
+              }
+            </ng-template>
+          </sa-column>
+          <sa-column [head]="t('factory.salesReturns.fields.quantity')">
+            <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+          </sa-column>
+        </sa-table>
+      </sa-card>
+
+      <sa-card title_icon="arrow-up" color="success" [title]="t('factory.productionRuns.fields.outputs')">
+        <sa-table [rows]="run.outputs" [compact]="true" [show_empty]="false">
+          <sa-column [head]="t('factory.salesOrders.fields.item')">
+            <ng-template let-line>
+              <span class="font-mono text-xs text-ink-secondary">{{ line.item?.code || '—' }}</span>
+              @if (line.item) {
+                <span class="ms-1">{{ line.item.name | localized }}</span>
+              }
+            </ng-template>
+          </sa-column>
+          <sa-column [head]="t('factory.salesReturns.fields.quantity')">
+            <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+          </sa-column>
+          <!-- The reel's own number, printed by the labeller or generated. -->
+          <sa-column [head]="t('factory.productionRuns.fields.lotCode')">
+            <ng-template let-line>
+              <span class="font-mono text-xs">{{ line.lotCode || '—' }}</span>
+            </ng-template>
+          </sa-column>
+          <sa-column [head]="t('factory.productionRuns.fields.measuredGsm')">
+            <ng-template let-line>{{ line.measured?.['gsm'] ?? '—' }}</ng-template>
+          </sa-column>
+          <sa-column [head]="t('factory.productionRuns.fields.measuredWidth')">
+            <ng-template let-line>{{ line.measured?.['width'] ?? '—' }}</ng-template>
+          </sa-column>
+          <sa-column [head]="t('factory.productionRuns.fields.measuredMoisture')">
+            <ng-template let-line>{{ line.measured?.['moisture'] ?? '—' }}</ng-template>
+          </sa-column>
+        </sa-table>
+      </sa-card>
+
+      @if (run.wastes.length) {
+        <sa-card title_icon="delete" color="error" [title]="t('factory.productionRuns.fields.wastes')">
+          <sa-table [rows]="run.wastes" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.wasteTypes.title')">
+              <ng-template let-line>
+                {{ line.wasteType ? (line.wasteType.name | localized) : '—' }}
+              </ng-template>
+            </sa-column>
+            <sa-column [head]="t('factory.salesReturns.fields.quantity')">
+              <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+            </sa-column>
+            <sa-column [head]="t('factory.productionRuns.fields.reason')">
+              <ng-template let-line>{{ line.reason || '—' }}</ng-template>
+            </sa-column>
+          </sa-table>
+        </sa-card>
+      }
+    } @else {
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <sa-card
+        title_icon="workflow"
+        color="primary"
+        [title]="t('factory.productionRuns.sheetTitle')"
+        [description]="t('factory.productionRuns.sheetHint')"
+      >
+        <div class="grid gap-4 sm:grid-cols-3">
+          <sa-control
+            formControlName="code"
+            autocomplete="off"
+            [label]="t('factory.common.fields.code')"
+            [hint]="t('factory.common.fields.codeHint')"
+          ></sa-control>
+
+          <!-- Only a released or in-progress order accepts a run. -->
+          <sa-select
+            #orders
+            api="production-orders"
+            formControlName="productionOrderId"
+            [required]="true"
+            [show_search]="true"
+            [label]="t('factory.productionOrders.title')"
+            [hint]="t('factory.productionRuns.fields.orderHint')"
+          >
+            @for (option of orders.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <!--
+            The stage is not one field among many: it decides which panels exist
+            below and which readings the sheet asks for.
+          -->
+          <sa-select
+            #stages
+            api="production-stages"
+            formControlName="productionStageId"
+            [required]="true"
+            [show_search]="true"
+            [label]="t('factory.productionStages.title')"
+            [hint]="t('factory.productionRuns.fields.stageHint')"
+            (chosed)="loadStage(stages.value)"
+          >
+            @for (option of stages.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <!--
+            Scoped to the ORDER's line — the server refuses a machine from
+            another line (`RUN_LINE_MISMATCH`), and an unscoped picker offers
+            that choice after the whole sheet has been filled in. Fetched in the
+            component because `<sa-select api>` cannot carry a dynamic scope.
+          -->
+          <sa-select
+            formControlName="machineId"
+            [show_search]="true"
+            [label]="t('factory.machines.title')"
+            [hint]="t('factory.productionRuns.fields.machineHint')"
+          >
+            <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+            @for (option of machines(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.name | localized"></sa-option>
+            }
+          </sa-select>
+
+          <!--
+            WHO ran it. `operatorIds` has been on the payload since this module
+            shipped and was rendered on no screen, so every run in the books
+            said nobody made it — a sheet that cannot name its operators is one
+            nobody can be asked about afterwards.
+
+            Multiple, because a shift is a crew and not a person.
+          -->
+          <sa-select
+            #operators
+            api="employees"
+            formControlName="operatorIds"
+            class="sm:col-span-2"
+            [multiple]="true"
+            [show_search]="true"
+            [label]="t('factory.productionRuns.fields.operators')"
+            [hint]="t('factory.productionRuns.fields.operatorsHint')"
+          >
+            @for (option of operators.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control
+            formControlName="startedAt"
+            type="text"
+            [label]="t('factory.productionRuns.fields.startedAt')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="endedAt"
+            type="text"
+            [label]="t('factory.productionRuns.fields.endedAt')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="notes"
+            class="sm:col-span-3"
+            [label]="t('factory.common.fields.notes')"
+          ></sa-control>
+        </div>
+      </sa-card>
+
+      @if (!stage()) {
+        <!--
+          Nothing below exists until the stage is known: the whole sheet is
+          rendered from its declaration.
+        -->
+        <sa-alert color="primary">
+          {{ t('factory.productionRuns.pickStageFirst') }}
+        </sa-alert>
+      } @else {
+        <!-- ===== the readings the STAGE declares ======================== -->
+        @if (stage()!.measurements.length) {
+          <sa-card
+            title_icon="flask"
+            color="warning"
+            [title]="t('factory.productionRuns.measurementsTitle')"
+            [description]="t('factory.productionRuns.measurementsHint')"
+          >
+
+            <div class="grid gap-4 sm:grid-cols-3">
+              @for (spec of stage()!.measurements; track spec.key) {
+                <div>
+                  <label class="mb-1 block text-xs text-ink-secondary">
+                    {{ spec.name | localized }}
+                    @if (spec.unit) {
+                      <span class="ms-1">({{ spec.unit }})</span>
+                    }
+                    @if (spec.required) {
+                      <span class="ms-1 text-error">*</span>
+                    }
+                  </label>
+
+                  <!-- One control per DECLARED type. Nothing here is per-stage. -->
+                  @switch (spec.dataType) {
+                    @case ('number') {
+                      <input
+                        type="number"
+                        class="w-full rounded-lg border border-edge bg-surface px-3 py-2 text-sm text-ink"
+                        [disabled]="readOnly()"
+                        [value]="measurementValue(spec.key) ?? ''"
+                        (input)="onMeasurementInput(spec.key, $event, 'number')"
+                      />
+                    }
+                    @case ('select') {
+                      <select
+                        class="w-full rounded-lg border border-edge bg-surface px-3 py-2 text-sm text-ink"
+                        [disabled]="readOnly()"
+                        [value]="measurementValue(spec.key) ?? ''"
+                        (change)="onMeasurementInput(spec.key, $event, 'select')"
+                      >
+                        <option value="">—</option>
+                        @for (choice of spec.options; track choice) {
+                          <option [value]="choice">{{ choice }}</option>
+                        }
+                      </select>
+                    }
+                    @case ('boolean') {
+                      <input
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-edge"
+                        [disabled]="readOnly()"
+                        [checked]="!!measurementValue(spec.key)"
+                        (change)="onMeasurementInput(spec.key, $event, 'boolean')"
+                      />
+                    }
+                    @default {
+                      <input
+                        type="text"
+                        class="w-full rounded-lg border border-edge bg-surface px-3 py-2 text-sm text-ink"
+                        [disabled]="readOnly()"
+                        [value]="measurementValue(spec.key) ?? ''"
+                        (input)="onMeasurementInput(spec.key, $event, 'text')"
+                      />
+                    }
+                  }
+
+                  @if (spec.hint) {
+                    <p class="mt-1 text-xs text-ink-secondary">{{ spec.hint }}</p>
+                  }
+
+                  <!--
+                    OUT OF BAND IS A WARNING, NOT AN ERROR. The server posts it:
+                    a drying temperature of 300 is a real reading of a machine
+                    misbehaving, and refusing to record it loses the diagnosis.
+                  -->
+                  @if (outOfBand(spec, measurementValue(spec.key))) {
+                    <p class="mt-1 text-xs text-warning">
+                      {{
+                        t('factory.productionRuns.outOfBand', {
+                          min: spec.min,
+                          max: spec.max
+                        })
+                      }}
+                    </p>
+                  }
+
+                  <!-- These four DO block: the server refuses them at post. -->
+                  @if (problemFor(spec.key); as problem) {
+                    <p class="mt-1 text-xs text-error">
+                      {{ t('factory.productionRuns.problem.' + problem) }}
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          </sa-card>
+        }
+
+        <!-- ===== consumed — only if the stage says it consumes ========== -->
+        @if (stage()!.consumesInput) {
+          <sa-card
+            title_icon="arrow-down"
+            color="neutral"
+            [title]="t('factory.productionRuns.inputsTitle')"
+            [description]="t('factory.productionRuns.inputsHint')"
+          >
+            <div formArrayName="inputs">
+
+            <div class="flex flex-col gap-3">
+              @for (line of inputs.controls; track line) {
+                <fieldset class="rounded-2xl border border-edge p-4" [formGroup]="line">
+                  <legend class="px-2 text-sm font-medium text-ink">
+                    {{ t('factory.productionRuns.inputLine', { no: $index + 1 }) }}
+                  </legend>
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <sa-select
+                      #inputItems
+                      api="items"
+                      formControlName="itemId"
+                      [required]="true"
+                      [show_search]="true"
+                      [label]="t('factory.recipes.fields.item')"
+                    >
+                      @for (option of inputItems.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <!--
+                      A tracked item MUST name its lot — the ledger refuses
+                      otherwise, and this is what makes the reel's ancestry real.
+                    -->
+                    <sa-select
+                      #lots
+                      api="stock-lots"
+                      formControlName="lotId"
+                      [show_search]="true"
+                      [label]="t('factory.stockLots.title')"
+                      [hint]="t('factory.productionRuns.fields.lotHint')"
+                    >
+                      <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+                      @for (option of lots.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control
+                      formControlName="quantity"
+                      type="number"
+                      [required]="true"
+                      [label]="t('factory.recipes.fields.quantity')"
+                    ></sa-control>
+
+                    <!--
+                      Stock has to be SOMEWHERE. The server falls back to the ORDER's warehouse
+                      and refuses the movement when neither names one — an order released
+                      without one cannot be edited afterwards, so without this control the run
+                      was unpostable with no way out but cancelling the order.
+                    -->
+                    <sa-select
+                      #lineWarehouses
+                      api="warehouses"
+                      formControlName="warehouseId"
+                      [show_search]="true"
+                      [label]="t('factory.warehouses.title')"
+                      [hint]="t('factory.productionRuns.fields.warehouseHint')"
+                    >
+                      <sa-option
+                        [value]="null"
+                        [label]="t('factory.productionRuns.fields.warehouseFromOrder')"
+                      ></sa-option>
+                      @for (option of lineWarehouses.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <div class="flex items-end justify-end">
+                      @if (!readOnly()) {
+                        <sa-btn
+                          variant=""
+                          color="error"
+                          icon="delete"
+                          [saTooltip]="t('common.remove')"
+                          (clicked)="removeInput($index)"
+                        ></sa-btn>
+                      }
+                    </div>
+                  </div>
+                </fieldset>
+              }
+            </div>
+
+            @if (!readOnly()) {
+              <div class="mt-3">
+                <sa-btn icon="plus" (clicked)="addInput()">
+                  {{ t('factory.productionRuns.addInput') }}
+                </sa-btn>
+              </div>
+            }
+            </div>
+          </sa-card>
+        }
+
+        <!-- ===== produced — only if the stage says it produces ========== -->
+        @if (stage()!.producesOutput) {
+          <sa-card
+            title_icon="cube"
+            color="success"
+            [title]="t('factory.productionRuns.outputsTitle')"
+            [description]="t('factory.productionRuns.outputsHint')"
+          >
+            <div formArrayName="outputs">
+
+            <div class="flex flex-col gap-3">
+              @for (line of outputs.controls; track line) {
+                <fieldset class="rounded-2xl border border-edge p-4" [formGroup]="line">
+                  <legend class="px-2 text-sm font-medium text-ink">
+                    {{ t('factory.productionRuns.outputLine', { no: $index + 1 }) }}
+                  </legend>
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <sa-select
+                      #outputItems
+                      api="items"
+                      formControlName="itemId"
+                      [required]="true"
+                      [show_search]="true"
+                      [label]="t('factory.recipes.fields.item')"
+                    >
+                      @for (option of outputItems.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control
+                      formControlName="quantity"
+                      type="number"
+                      [required]="true"
+                      [label]="t('factory.recipes.fields.quantity')"
+                    ></sa-control>
+
+                    <sa-control
+                      formControlName="lotCode"
+                      [label]="t('factory.productionRuns.fields.lotCode')"
+                      [hint]="t('factory.productionRuns.fields.lotCodeHint')"
+                    ></sa-control>
+
+                    <!--
+                      Stock has to be SOMEWHERE. The server falls back to the ORDER's warehouse
+                      and refuses the movement when neither names one — an order released
+                      without one cannot be edited afterwards, so without this control the run
+                      was unpostable with no way out but cancelling the order.
+                    -->
+                    <sa-select
+                      #lineWarehouses
+                      api="warehouses"
+                      formControlName="warehouseId"
+                      [show_search]="true"
+                      [label]="t('factory.warehouses.title')"
+                      [hint]="t('factory.productionRuns.fields.warehouseHint')"
+                    >
+                      <sa-option
+                        [value]="null"
+                        [label]="t('factory.productionRuns.fields.warehouseFromOrder')"
+                      ></sa-option>
+                      @for (option of lineWarehouses.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <div class="flex items-end justify-end">
+                      @if (!readOnly()) {
+                        <sa-btn
+                          variant=""
+                          color="error"
+                          icon="delete"
+                          [saTooltip]="t('common.remove')"
+                          (clicked)="removeOutput($index)"
+                        ></sa-btn>
+                      }
+                    </div>
+                  </div>
+
+                  <!--
+                    Measured PER REEL, not per run: a run that makes two reels
+                    has two sets of readings, and one set on the run would
+                    silently describe only one of them.
+                  -->
+                  <div class="mt-3 grid gap-3 sm:grid-cols-4">
+                    <sa-control
+                      formControlName="measuredGsm"
+                      type="number"
+                      [label]="t('factory.productionRuns.fields.measuredGsm')"
+                    ></sa-control>
+                    <sa-control
+                      formControlName="measuredWidth"
+                      type="number"
+                      [label]="t('factory.productionRuns.fields.measuredWidth')"
+                    ></sa-control>
+                    <sa-control
+                      formControlName="measuredMoisture"
+                      type="number"
+                      [label]="t('factory.productionRuns.fields.measuredMoisture')"
+                    ></sa-control>
+                    <sa-control
+                      formControlName="notes"
+                      [label]="t('factory.common.fields.notes')"
+                    ></sa-control>
+                  </div>
+                </fieldset>
+              }
+            </div>
+
+            @if (!readOnly()) {
+              <div class="mt-3">
+                <sa-btn icon="plus" (clicked)="addOutput()">
+                  {{ t('factory.productionRuns.addOutput') }}
+                </sa-btn>
+              </div>
+            }
+            </div>
+          </sa-card>
+        }
+
+        <!-- ===== waste — only if the stage says it wastes =============== -->
+        @if (stage()!.producesWaste) {
+          <sa-card
+            title_icon="delete"
+            color="warning"
+            [title]="t('factory.productionRuns.wastesTitle')"
+            [description]="t('factory.productionRuns.wastesHint')"
+          >
+            <div formArrayName="wastes">
+
+            <div class="flex flex-col gap-3">
+              @for (line of wastes.controls; track line) {
+                <fieldset class="rounded-2xl border border-edge p-4" [formGroup]="line">
+                  <legend class="px-2 text-sm font-medium text-ink">
+                    {{ t('factory.productionRuns.wasteLine', { no: $index + 1 }) }}
+                  </legend>
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                    <sa-select
+                      #wasteTypes
+                      api="waste-types"
+                      formControlName="wasteTypeId"
+                      [required]="true"
+                      [show_search]="true"
+                      [label]="t('factory.wasteTypes.title')"
+                    >
+                      @for (option of wasteTypes.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control
+                      formControlName="quantity"
+                      type="number"
+                      [required]="true"
+                      [label]="t('factory.recipes.fields.quantity')"
+                    ></sa-control>
+
+                    <sa-control
+                      formControlName="reason"
+                      [label]="t('factory.productionRuns.fields.reason')"
+                    ></sa-control>
+
+                    <!--
+                      Stock has to be SOMEWHERE. The server falls back to the ORDER's warehouse
+                      and refuses the movement when neither names one — an order released
+                      without one cannot be edited afterwards, so without this control the run
+                      was unpostable with no way out but cancelling the order.
+                    -->
+                    <sa-select
+                      #lineWarehouses
+                      api="warehouses"
+                      formControlName="warehouseId"
+                      [show_search]="true"
+                      [label]="t('factory.warehouses.title')"
+                      [hint]="t('factory.productionRuns.fields.warehouseHint')"
+                    >
+                      <sa-option
+                        [value]="null"
+                        [label]="t('factory.productionRuns.fields.warehouseFromOrder')"
+                      ></sa-option>
+                      @for (option of lineWarehouses.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <div class="flex items-end justify-end">
+                      @if (!readOnly()) {
+                        <sa-btn
+                          variant=""
+                          color="error"
+                          icon="delete"
+                          [saTooltip]="t('common.remove')"
+                          (clicked)="removeWaste($index)"
+                        ></sa-btn>
+                      }
+                    </div>
+                  </div>
+                </fieldset>
+              }
+            </div>
+
+            @if (!readOnly()) {
+              <div class="mt-3">
+                <sa-btn icon="plus" (clicked)="addWaste()">
+                  {{ t('factory.productionRuns.addWaste') }}
+                </sa-btn>
+              </div>
+            }
+            </div>
+          </sa-card>
+        }
+
+        @if (recordsNothing()) {
+          <sa-alert color="warning">
+            {{ t('factory.productionRuns.recordsNothing') }}
+          </sa-alert>
+        }
+      }
+
+      @if (run.postedAt) {
+        <p class="text-xs text-ink-secondary">
+          {{ t('factory.productionRuns.fields.postedAt') }}:
+          {{ run.postedAt | date: 'yyyy-MM-dd HH:mm' }}
+        </p>
+      }
+      <!--
+        The floating bar, not a button at the foot of a sheet this long.
+
+        `embedded` is the modal-footer shape: a plain row wherever the form
+        ends — which here is below three line arrays and every reading the
+        stage declares, so somebody correcting a quantity at the top had to
+        scroll past all of it to find out whether anything had changed.
+
+        `toolbar` pins itself to the bottom of the viewport, says "no changes"
+        when there are none, and when there are it carries the CHANGE STACK:
+        how many, what each one was, undo the last, discard them all. On a
+        shift sheet that is the difference between saving confidently and
+        saving hopefully.
+
+        Rendered on a posted run too, and correctly: the store knows the form
+        is untouched, so the bar reports no changes rather than offering a save
+        the server would refuse.
+      -->
+      @if (!readOnly()) {
+        <app-form-save-bar />
+      }
+    </form>
+    }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

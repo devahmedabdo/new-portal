@@ -1,0 +1,55 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="isActive" [label]="t('lis.suppliers.fields.isActive')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.active')"></sa-option>
+            <sa-option value="false" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <!-- When it was added, as exact instants of the viewer's days. -->
+        <ng-template filterField="createdAt" segment="range-date" [label]="t('lis.suppliers.fields.createdAt')">
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <!-- The bin is declared by the route, beside the title. -->
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.suppliersCreate" (clicked)="supplierRoute.open('new')">
+        {{ t('lis.suppliers.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td>
+        <div class="font-medium text-ink" data-row-name>{{ row.name }}</div>
+        @if (row.contactPerson) {
+          <div class="text-xs text-ink-secondary">{{ row.contactPerson }}</div>
+        }
+      </td>
+      <td>
+        <bdi class="whitespace-nowrap text-ink-secondary">{{ row.phone || '—' }}</bdi>
+      </td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.taxNumber || '—' }}</td>
+      <td>
+        <sa-badge [color]="row.isActive === false ? 'neutral' : 'success'" data-row-active>
+          {{ row.isActive === false ? t('common.inactive') : t('common.active') }}
+        </sa-badge>
+      </td>
+      <td (click)="$event.stopPropagation()">
+        <div class="flex items-center gap-1">
+          <sa-btn icon="eye" variant="edge" [title]="t('lis.suppliers.view')"
+            [routerLink]="['/suppliers', row._id]" data-row-open></sa-btn>
+          <sa-btn *appHasPerm="PERM.suppliersUpdate" icon="edit" variant="edge"
+            [title]="t('common.edit')" (clicked)="supplierRoute.open(row._id)" data-row-edit></sa-btn>
+          <sa-btn *appHasPerm="PERM.suppliersDelete" icon="delete" color="error"
+            [title]="t('common.delete')" (clicked)="remove(row)" data-row-delete></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

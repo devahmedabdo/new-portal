@@ -11,9 +11,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { of, switchMap } from 'rxjs';
-import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { Alert, Datepicker, Option, SaControl, Select } from '@space-ui/ui';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { Alert, Datepicker, Option, SaControl, Select } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/erp.models';
 import {
@@ -94,6 +94,7 @@ function num(value: unknown): number | null {
           id: fb.control<ObjectId | null>(null),
           code: fb.control(''),
           name: fb.control('', Validators.required),
+          deviceUserId: fb.control(''),
           nationalId: fb.control(''),
           gender: fb.control<string | null>(null),
           birthDate: fb.control(''),
@@ -133,6 +134,7 @@ function num(value: unknown): number | null {
               id: row._id,
               code: row.code,
               name: row.name,
+              deviceUserId: row.deviceUserId ?? '',
               nationalId: row.nationalId ?? '',
               gender: row.gender ?? null,
               birthDate: (row.birthDate ?? '').slice(0, 10),
@@ -161,6 +163,7 @@ function num(value: unknown): number | null {
               id: null,
               code: '',
               name: '',
+              deviceUserId: '',
               nationalId: '',
               gender: null,
               birthDate: '',
@@ -190,6 +193,9 @@ function num(value: unknown): number | null {
         const body: EmployeePayload = {
           name: str('name'),
           nationalId: str('nationalId'),
+          // Null, not '', so clearing it actually unlinks the terminal id —
+          // the field is uniquely indexed and an empty string would collide.
+          deviceUserId: str('deviceUserId') || null,
           gender: (v['gender'] as EmployeePayload['gender']) || null,
           birthDate: str('birthDate') || null,
           phone: str('phone'),

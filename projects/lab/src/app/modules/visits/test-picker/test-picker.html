@@ -1,0 +1,188 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,20rem)]" data-test-picker>
+    <!-- ----- the catalogue ----------------------------------------------------- -->
+    <div class="flex min-w-0 flex-col rounded-lg border border-edge">
+      <div class="border-b border-edge p-2">
+        <label class="flex items-center gap-2 rounded-lg bg-panel-secondary px-3">
+          <sa-icon icon="search" [size]="18" class="text-ink-secondary"></sa-icon>
+          <input
+            #searchBox
+            type="search"
+            class="h-10 w-full min-w-0 bg-transparent text-sm text-ink outline-none"
+            autocomplete="off"
+            [placeholder]="t('lis.visits.picker.search')"
+            [ngModel]="search()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="typed($event)"
+            (keydown)="onKey($event)"
+            data-picker-search
+          />
+        </label>
+
+        @if (groups().length) {
+          <!-- One click adds everything in the group that is not already on the visit. -->
+          <div class="mt-2 flex items-center gap-2 overflow-x-auto pb-1" data-picker-groups>
+            <span class="shrink-0 text-xs text-ink-secondary">{{ t('lis.groups.pickerLabel') }}</span>
+            @for (group of groups(); track group._id) {
+              <button
+                type="button"
+                class="shrink-0 rounded-full border border-edge px-3 py-1 text-xs text-ink-secondary duration-200 hover:bg-panel-secondary disabled:opacity-50"
+                [disabled]="groupAdded(group)"
+                [title]="group.name"
+                (click)="addGroup(group)"
+                data-picker-group
+              >
+                + {{ group.name }}
+                <span class="ms-1 text-ink-muted">{{ group.tests?.length || 0 }}</span>
+              </button>
+            }
+          </div>
+        }
+
+        @if (categories().length) {
+          <div class="mt-2 flex gap-2 overflow-x-auto pb-1" data-picker-categories>
+            <button
+              type="button"
+              class="shrink-0 rounded-full border px-3 py-1 text-xs duration-200"
+              [class]="!category() ? 'border-primary-500 bg-brand-light text-ink' : 'border-edge text-ink-secondary hover:bg-panel-secondary'"
+              (click)="pickCategory(null)"
+            >
+              {{ t('common.all') }}
+            </button>
+            @for (option of categories(); track option._id) {
+              <button
+                type="button"
+                class="flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs duration-200"
+                [class]="category() === option._id ? 'border-primary-500 bg-brand-light text-ink' : 'border-edge text-ink-secondary hover:bg-panel-secondary'"
+                (click)="pickCategory(option._id)"
+              >
+                {{ option.name | localized }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!--
+        Virtual: the whole catalogue is here, and the CDK viewport draws only
+        the rows on screen. That is why a row's height is fixed — the viewport
+        places rows by `rowHeight`, not by measuring them — and why the meta
+        line below the name never wraps.
+      -->
+      <div class="h-80">
+        @if (failed()) {
+          <div class="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-ink-secondary">
+            {{ t('lis.visits.picker.loadFailed') }}
+            <sa-btn icon="reload" (clicked)="retry()">{{ t('common.retry') }}</sa-btn>
+          </div>
+        } @else if (loading() && !catalogue().length) {
+          <sa-loading classes="h-full"></sa-loading>
+        } @else if (!results().length) {
+          <p class="p-6 text-center text-sm text-ink-secondary">{{ t('lis.visits.picker.noMatch') }}</p>
+        } @else {
+          <cdk-virtual-scroll-viewport
+            [itemSize]="rowHeight"
+            class="h-full"
+            role="listbox"
+            aria-multiselectable="true"
+            data-picker-list
+          >
+            <div
+              *cdkVirtualFor="let test of results(); trackBy: trackTest; let i = index"
+              class="px-1 py-0.5"
+              [style.height.px]="rowHeight"
+              role="option"
+              [attr.aria-selected]="isSelected(test._id) || excluded().has(test._id)"
+            >
+              @let picked = isSelected(test._id);
+              @let taken = excluded().has(test._id);
+              <!-- `mousemove`, not `mouseenter`: rows scrolling under a still pointer must not take the keyboard's place. -->
+              <button
+                type="button"
+                class="flex size-full cursor-pointer items-center gap-3 rounded-lg px-3 text-start duration-150 disabled:cursor-not-allowed disabled:opacity-60"
+                [class.bg-brand-light]="i === active()"
+                [disabled]="taken"
+                (click)="toggle(test)"
+                (mousemove)="active.set(i)"
+                data-picker-option
+              >
+                <span
+                  class="flex size-5 shrink-0 items-center justify-center rounded border"
+                  [class]="picked || taken ? 'border-primary-600 bg-primary-600 text-white' : 'border-edge'"
+                >
+                  @if (picked || taken) {
+                    <sa-icon icon="check-mark" [size]="14"></sa-icon>
+                  }
+                </span>
+                <span class="min-w-0 grow">
+                  <span class="block truncate text-sm text-ink">{{ test.name | localized }}</span>
+                  <span class="flex gap-x-2 overflow-hidden whitespace-nowrap text-xs text-ink-secondary">
+                    <span class="font-mono">{{ test.code }}</span>
+                    <span>{{ t('lis.sampleType.' + test.sampleType) }}</span>
+                    @if (test.turnaroundTime) {
+                      <span>{{ t('lis.tests.hours', { count: test.turnaroundTime }) }}</span>
+                    }
+                  </span>
+                </span>
+                @if (taken) {
+                  <span class="shrink-0 text-xs text-ink-secondary">{{ t('lis.visits.picker.onVisit') }}</span>
+                }
+              </button>
+            </div>
+          </cdk-virtual-scroll-viewport>
+        }
+      </div>
+    </div>
+
+    <!-- ----- the basket -------------------------------------------------------- -->
+    <div class="flex min-w-0 flex-col rounded-lg border border-edge" data-picker-selected>
+      <div class="flex items-center justify-between gap-2 border-b border-edge px-3 py-2">
+        <span class="text-sm font-medium text-ink">
+          {{ t('lis.visits.picker.selected', { count: selectedIds().length }) }}
+        </span>
+        @if (selectedIds().length) {
+          <button type="button" class="cursor-pointer text-xs text-error-600 hover:underline" (click)="clear()">
+            {{ t('lis.visits.picker.clear') }}
+          </button>
+        }
+      </div>
+
+      <ul class="max-h-72 min-h-24 grow overflow-y-auto p-1">
+        @for (test of selected(); track test._id) {
+          <li class="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-panel-secondary" data-picker-picked>
+            <span class="min-w-0 grow">
+              <span class="block truncate text-sm text-ink">{{ test.name | localized }}</span>
+            </span>
+            <button
+              type="button"
+              class="cursor-pointer rounded p-1 text-ink-secondary hover:bg-panel hover:text-error-600"
+              [attr.aria-label]="t('lis.visits.picker.remove')"
+              [title]="t('lis.visits.picker.remove')"
+              (click)="remove(test._id)"
+            >
+              <sa-icon icon="x" [size]="16"></sa-icon>
+            </button>
+          </li>
+        } @empty {
+          <li class="px-3 py-6 text-center text-xs text-ink-secondary">{{ t('lis.visits.picker.empty') }}</li>
+        }
+      </ul>
+
+      <!-- What reception has to collect for these tests -->
+      @if (samples().length) {
+        <div class="flex flex-wrap gap-1 border-t border-edge px-3 py-2" data-picker-samples>
+          @for (group of samples(); track group.type) {
+            <sa-badge color="neutral">{{ t('lis.sampleType.' + group.type) }} · {{ group.count }}</sa-badge>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- The server's words when it refused the tests; otherwise what is missing. -->
+  @if (errorShown()) {
+    <p class="mt-2 text-xs text-error-600 dark:text-error-400" role="alert" data-picker-error>
+      {{ serverError() ?? t('lis.visits.picker.required') }}
+    </p>
+  }
+</ng-container>

@@ -1,0 +1,209 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4 p-4">
+    <!-- ----- which item ---------------------------------------------------- -->
+    @if (result()) {
+      <div class="flex flex-wrap items-baseline gap-3">
+        <h2 class="text-lg font-medium text-ink">
+          {{ result()!.item.name | localized }}
+        </h2>
+        <span class="font-mono text-xs text-ink-secondary">{{ result()!.item.code }}</span>
+        @if (result()!.item.tracking && result()!.item.tracking !== 'none') {
+          <sa-badge color="primary">
+            {{ t('factory.tracking.' + result()!.item.tracking) }}
+          </sa-badge>
+        }
+      </div>
+    }
+
+    <!-- ----- the window ---------------------------------------------------- -->
+    <form [formGroup]="filters" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-select
+        #warehouses
+        api="warehouses"
+        formControlName="warehouseId"
+        [show_search]="true"
+        [label]="t('factory.warehouses.title')"
+      >
+        <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+        @for (option of warehouses.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="from"
+        [range]="false"
+        [label]="t('factory.itemLedger.from')"
+        [hint]="t('factory.itemLedger.fromHint')"
+      ></sa-datepicker>
+
+      <sa-datepicker
+        formControlName="to"
+        [range]="false"
+        [label]="t('factory.itemLedger.to')"
+      ></sa-datepicker>
+
+      <label class="flex items-end gap-2 pb-2 text-sm text-ink">
+        <input type="checkbox" formControlName="includeDrafts" />
+        {{ t('factory.itemLedger.includeDrafts') }}
+      </label>
+    </form>
+
+    @if (error()) {
+      <sa-alert color="error">{{ t(error()!) }}</sa-alert>
+    }
+
+    <!--
+      A self-check, not a feature: the running total and the closing balance come
+      from the same server pipeline, so a disagreement means they have diverged
+      and that is worth seeing rather than smoothing over.
+    -->
+    @if (result() && !balanceAgrees()) {
+      <sa-alert color="error">{{ t('factory.itemLedger.balanceMismatch') }}</sa-alert>
+    }
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else if (result()) {
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[62rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2 text-start font-medium">
+                {{ t('factory.common.fields.date') }}
+              </th>
+              <th class="px-4 py-2 text-start font-medium">
+                {{ t('factory.common.fields.code') }}
+              </th>
+              <th class="px-4 py-2 text-start font-medium">
+                {{ t('factory.stockMovements.fields.type') }}
+              </th>
+              <th class="px-4 py-2 text-start font-medium">
+                {{ t('factory.common.fields.description') }}
+              </th>
+              <th class="px-4 py-2 font-medium">
+                {{ t('factory.stockDirection.in') }}
+              </th>
+              <th class="px-4 py-2 font-medium">
+                {{ t('factory.stockDirection.out') }}
+              </th>
+              <th class="px-4 py-2 font-medium">
+                {{ t('factory.itemLedger.balance') }}
+              </th>
+              <th class="px-4 py-2 font-medium">
+                {{ t('factory.stockMovements.fields.unitCost') }}
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <!--
+              The opening balance as its own row. Without it the first movement's
+              balance looks wrong: a ledger that starts at zero mid-year reads as
+              though the factory had nothing.
+            -->
+            <tr class="border-t border-edge bg-surface-2 text-sm">
+              <td class="px-4 py-2 text-ink-secondary" colspan="4">
+                {{ t('factory.itemLedger.openingBalance') }}
+              </td>
+              <td class="px-4 py-2"></td>
+              <td class="px-4 py-2"></td>
+              <td class="px-4 py-2 font-medium text-ink">
+                {{ quantity(result()!.openingBalance) }}
+              </td>
+              <td class="px-4 py-2 text-ink-secondary">
+                {{ result()!.openingValue | money }}
+              </td>
+            </tr>
+
+            @for (row of rows(); track row.movementId + row.direction + $index) {
+              <tr
+                class="cursor-pointer border-t border-edge hover:bg-surface-2"
+                [class.opacity-60]="!row.countsInBalance"
+                (click)="openMovement(row)"
+              >
+                <td class="px-4 py-3 text-xs text-ink-secondary">
+                  {{ row.date | date: 'yyyy-MM-dd' }}
+                </td>
+
+                <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+                  {{ row.code }}
+                </td>
+
+                <td class="px-4 py-3 text-xs">
+                  {{ t('factory.movementType.' + row.movementType) }}
+                  <!--
+                    A draft is visible and must read as not-counted, or stock
+                    appears on the screen before it exists in the ledger.
+                  -->
+                  @if (!row.countsInBalance) {
+                    <sa-badge class="ms-1" color="neutral">
+                      {{ t('factory.movementStatus.draft') }}
+                    </sa-badge>
+                  }
+                  @if (row.movementStatus === 'reversed') {
+                    <sa-badge class="ms-1" color="warning">
+                      {{ t('factory.movementStatus.reversed') }}
+                    </sa-badge>
+                  }
+                </td>
+
+                <td class="px-4 py-3 text-ink">
+                  {{ row.description | localized }}
+                  @if (row.reference) {
+                    <span class="ms-1 font-mono text-xs text-ink-secondary">{{
+                      row.reference
+                    }}</span>
+                  }
+                </td>
+
+                <!-- Two columns, one filled — the same shape as debit and credit. -->
+                <td class="px-4 py-3 text-success">
+                  {{ row.direction === 'in' ? quantity(row.quantity) : '' }}
+                </td>
+
+                <td class="px-4 py-3 text-error">
+                  {{ row.direction === 'out' ? quantity(row.quantity) : '' }}
+                </td>
+
+                <td class="px-4 py-3 font-medium text-ink">
+                  {{ quantity(row.balance) }}
+                </td>
+
+                <td class="px-4 py-3 text-ink-secondary">
+                  {{ row.unitCost | money }}
+                </td>
+              </tr>
+            }
+
+            @if (!hasRows()) {
+              <tr class="border-t border-edge">
+                <td class="px-4 py-6 text-center text-ink-secondary" colspan="8">
+                  {{ t('factory.itemLedger.empty') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+
+          <tfoot class="border-t-2 border-edge bg-panel-secondary">
+            <tr>
+              <td class="px-4 py-3 text-sm font-medium text-ink" colspan="6">
+                {{ t('factory.itemLedger.closingBalance') }}
+              </td>
+              <td class="px-4 py-3 font-medium text-ink">
+                {{ quantity(result()!.closingBalance) }}
+              </td>
+              <td class="px-4 py-3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <div>
+        <sa-btn icon="arrow-left" routerLink="/inventory/stock/on-hand">
+          {{ t('factory.stockOnHand.title') }}
+        </sa-btn>
+      </div>
+    }
+  </div>
+</ng-container>

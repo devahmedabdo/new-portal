@@ -1,0 +1,79 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.productionRuns.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.productionRuns.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <!-- Only a released or in-progress order accepts a run. -->
+      <sa-select
+        #orders
+        api="production-orders"
+        formControlName="productionOrderId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productionOrders.title')"
+        [hint]="t('factory.productionRuns.fields.orderHint')"
+        (get_value)="orderRows.set($event)"
+      >
+        @for (option of orders.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Not one field among many: the stage decides which panels the sheet has
+        and which readings it asks for. All of that is rendered on the run's own
+        page, from this choice.
+      -->
+      <sa-select
+        #stages
+        api="production-stages"
+        formControlName="productionStageId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productionStages.title')"
+        [hint]="t('factory.productionRuns.fields.stageHint')"
+      >
+        @for (option of stages.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Scoped to the ORDER's line, and fetched here rather than through
+        `api="machines"`: the server refuses a machine from another line
+        (`RUN_LINE_MISMATCH`), and `<sa-select api>` cannot carry a dynamic
+        scope — it concatenates `extra_url + first_init_filter + search`, and
+        the search string already starts with `?`.
+      -->
+      <sa-select
+        formControlName="machineId"
+        [show_search]="true"
+        [label]="t('factory.machines.title')"
+        [hint]="t('factory.productionRuns.fields.machineHint')"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of machines(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.name | localized"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        A DATETIME, and the format says so. `[show_time]` only adds the clock to
+        the popup — the value is emitted THROUGH `format`, so without this a
+        06:00 start and an 18:00 one are stored as the same shift.
+      -->
+      <sa-datepicker
+        formControlName="startedAt"
+        [range]="false"
+        format="yyyy-MM-dd'T'HH:mm:ss"
+        [show_time]="true"
+        [can_clear]="true"
+        [label]="t('factory.productionRuns.fields.startedAt')"
+      ></sa-datepicker>
+
+      <sa-alert color="primary">{{ t('factory.productionRuns.draftHint') }}</sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

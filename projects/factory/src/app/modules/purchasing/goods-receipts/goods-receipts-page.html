@@ -1,0 +1,180 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openReceipt($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="partnerId" [label]="t('factory.partners.supplier')">
+          <sa-select
+            #supplierPicker
+            api="supplier"
+            class="w-full"
+            [show_search]="true"
+            filterColumn
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of supplierPicker.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!--
+          Every status, `reversed` included. A gate log that hid reversed
+          receipts would hide the fact that a load came back out.
+        -->
+        <ng-template
+          filterField="receiptStatus"
+          [label]="t('factory.goodsReceipts.fields.receiptStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.receiptStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="pie-chart"
+        *appHasPerm="PERM.goodsReceiptsView"
+        routerLink="/purchasing/supplier-quality"
+      >
+        {{ t('factory.supplierQuality.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.goodsReceiptsCreate"
+        (clicked)="receiptRoute.open('new')"
+      >
+        {{ t('factory.goodsReceipts.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class=" font-mono text-xs text-ink-secondary">
+        {{ row.code }}
+        @if (row.purchaseOrder?.code) {
+          <span class="ms-1 text-neutral-400">→ {{ row.purchaseOrder.code }}</span>
+        }
+      </td>
+
+      <td class=" text-xs text-ink-secondary">
+        {{ row.receiptDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class=" text-ink">
+        {{ row.partner?.name || '—' }}
+        @if (row.reference) {
+          <span class="ms-2 font-mono text-xs text-ink-secondary">{{ row.reference }}</span>
+        }
+      </td>
+
+      <td class=" text-xs text-ink-secondary">
+        {{ row.vehicleNo || '—' }}
+        @if (row.driverName) {
+          <span class="ms-1 text-neutral-400">· {{ row.driverName }}</span>
+        }
+      </td>
+
+      <!-- Derived from gross less tare. Zero when no weighbridge was used. -->
+      <td class=" text-ink-secondary">
+        {{ row.netWeight ? quantity(row.netWeight) : '—' }}
+      </td>
+
+      <!--
+        The accepted total — what actually entered stock. A marker when anything
+        was deducted or refused, because those are the receipts worth reading.
+      -->
+      <td >
+        <div class="flex items-center gap-1">
+          <span class="text-ink">{{ quantity(acceptedOf(row)) }}</span>
+          @if (hasShortfall(row)) {
+            <sa-badge
+              class="ms-2"
+              color="warning"
+              [saTooltip]="t('factory.goodsReceipts.shortfallHint')"
+              >{{ t('factory.goodsReceipts.shortfall') }}</sa-badge
+            >
+          }
+        </div>
+      </td>
+
+      <td class=" text-ink">{{ row.totalAmount | money }}</td>
+
+      <td >
+        <sa-badge [color]="tone(row.receiptStatus)">
+          {{ t('factory.receiptStatus.' + row.receiptStatus) }}
+        </sa-badge>
+      </td>
+
+      <td >
+        <div class="flex items-center gap-1">
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.goodsReceiptsPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.goodsReceipts.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.goodsReceiptsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); receiptRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.goodsReceiptsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <!-- A posted receipt is immutable: the correction is a reversal. -->
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.goodsReceiptsPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.goodsReceipts.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          <!-- Through to the ledger row this receipt produced. -->
+          @if (row.stockMovementId) {
+            <sa-btn
+              variant=""
+              icon="link"
+              [saTooltip]="t('factory.goodsReceipts.openMovement')"
+              (clicked)="$event.stopPropagation(); openMovement(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); receiptRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

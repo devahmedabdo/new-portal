@@ -1,0 +1,641 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as doc) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this document is, and what can be done to it ────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <h2 class="font-mono text-lg font-semibold text-ink">{{ doc.code }}</h2>
+            <p class="mt-1 text-sm text-ink-secondary">{{ doc.partner?.name || '—' }}</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Offered in every state: the sheet carries its own banner when
+                 the order is a draft or cancelled, which is a better answer
+                 than a button that disappears exactly when somebody wants a
+                 copy of what was cancelled. -->
+            <sa-btn
+              icon="print"
+              *appHasPerm="PERM.salesOrdersView"
+              [disabled]="!row()"
+              (clicked)="printDoc()"
+            >
+              {{ t('factory.print.action') }}
+            </sa-btn>
+
+            @if (canConfirm()) {
+              <sa-btn
+                *appHasPerm="PERM.salesOrdersApprove"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="confirmOrder()"
+              >
+                {{ t('factory.salesOrders.confirm') }}
+              </sa-btn>
+            }
+
+            @if (canCancel()) {
+              <sa-btn
+                *appHasPerm="PERM.salesOrdersApprove"
+                color="error"
+                icon="x"
+                [loading]="busy()"
+                (clicked)="cancelOrder()"
+              >
+                {{ t('factory.salesOrders.cancel') }}
+              </sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.salesOrdersDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="removeDoc()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A posted document has moved stock. The server refuses the PATCH, so
+          the way back is Reverse rather than Edit.
+        -->
+        @if (readOnly()) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.salesOrders.readOnly') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+    <!--
+      ══ an APPROVED order is a RECORD, not a disabled form ═══════════════════
+      The server refuses the PATCH, so a screen full of inputs invites a click
+      that can only fail. The same facts read as text, and the lines as a table.
+    -->
+    @if (readOnly()) {
+      <sa-card
+        title_icon="file-text"
+        color="neutral"
+        [title]="t('factory.salesOrders.orderSection')"
+        [description]="t('factory.salesOrders.readOnly')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-3">
+          <app-view-field
+            [label]="t('factory.common.fields.code')"
+            [value]="doc.code"
+          ></app-view-field>
+
+          <app-view-field [label]="t('factory.salesOrders.fields.customer')">
+            {{ doc.partner?.name || '—' }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesOrders.fields.orderDate')"
+            [value]="doc.orderDate | date: 'yyyy-MM-dd'"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesOrders.fields.requiredDate')"
+            [value]="doc.requiredDate ? (doc.requiredDate | date: 'yyyy-MM-dd') : null"
+          ></app-view-field>
+
+          <app-view-field [label]="t('factory.warehouses.title')">
+            {{ doc.warehouse ? (doc.warehouse.name | localized) : '—' }}
+          </app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesOrders.fields.reference')"
+            [value]="doc.reference"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesOrders.fields.deliveryTerms')"
+            [value]="doc.deliveryTerms"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.salesOrders.fields.paymentTerms')"
+            [value]="doc.paymentTerms"
+          ></app-view-field>
+
+          <app-view-field
+            class="sm:col-span-3"
+            [label]="t('factory.common.fields.notes')"
+            [value]="doc.notes"
+          ></app-view-field>
+        </dl>
+      </sa-card>
+
+      <sa-card
+        title_icon="list"
+        color="success"
+        [title]="t('factory.salesOrders.linesTitle')"
+        [description]="t('factory.salesOrders.linesHint')"
+      >
+        <sa-table [rows]="doc.lines" [compact]="true" [show_empty]="false">
+          <sa-column [head]="t('factory.salesOrders.fields.item')">
+            <ng-template let-line>
+              <!-- Straight off the row: the DETAIL read attaches the item beside
+                   the untouched itemId. -->
+              <span class="font-mono text-xs text-ink-secondary">
+                {{ line.item?.code || '—' }}
+              </span>
+              @if (line.item) {
+                <span class="ms-1">{{ line.item.name | localized }}</span>
+              }
+            </ng-template>
+          </sa-column>
+
+          <!-- A requirement, not a description: 1,200 mm reels of a grade. -->
+          <sa-column [head]="t('factory.salesOrders.fields.width')">
+            <ng-template let-line>
+              {{ line.width ? quantity(line.width) + ' mm' : '—' }}
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.quantity')">
+            <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+          </sa-column>
+
+          <!-- Recomputed net of posted returns, so it can go DOWN. -->
+          <sa-column [head]="t('factory.salesOrders.fields.delivered')">
+            <ng-template let-line let-index="index">
+              <span [class.text-warning]="lineIsOver(index)">
+                {{ quantity(line.deliveredQuantity) }}
+              </span>
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.outstanding')">
+            <ng-template let-line let-index="index">
+              {{ quantity(lineOutstanding(index)) }}
+              @if (requirementFor(index); as need) {
+                @if (need.toProduce > 0) {
+                  <sa-badge
+                    class="ms-1"
+                    color="primary"
+                    [saTooltip]="t('factory.salesOrders.toProduceHint')"
+                  >
+                    {{ t('factory.salesOrders.fields.toProduce') }}
+                    <span class="ms-1">{{ quantity(need.toProduce) }}</span>
+                  </sa-badge>
+                }
+              }
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.unitPrice')">
+            <ng-template let-line>{{ line.unitPrice | money }}</ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.salesOrders.fields.lineTotal')">
+            <ng-template let-line>{{ line.lineTotal | money }}</ng-template>
+          </sa-column>
+
+          <sa-column [head]="''">
+            <ng-template let-index="index">
+              <!-- Reading which reels could serve a line is not editing it, so
+                   it stays available on an approved order — this is exactly
+                   when somebody is trying to ship one. -->
+              <sa-btn
+                variant=""
+                icon="search"
+                [saTooltip]="t('factory.salesOrders.candidates')"
+                (clicked)="showCandidates(index)"
+              ></sa-btn>
+            </ng-template>
+          </sa-column>
+        </sa-table>
+
+        @if (candidatesFor() !== null) {
+          <div class="mt-3 rounded-xl border border-edge bg-surface-2 p-3">
+            @if (!candidates()) {
+              <p class="text-xs text-ink-secondary">{{ t('common.loading') }}</p>
+            } @else if (!candidates()!.lots.length) {
+              <p class="text-xs text-ink-secondary">
+                {{ t('factory.salesOrders.noCandidates') }}
+              </p>
+            } @else {
+              <p class="mb-2 text-xs text-ink-secondary">
+                {{ t('factory.salesOrders.candidatesHint') }}
+              </p>
+
+              <div class="flex flex-col gap-2">
+                @for (lot of candidates()!.lots; track lot.lotId) {
+                  <div class="flex flex-wrap items-center gap-3 text-xs">
+                    <span class="font-mono text-ink">{{ lot.code }}</span>
+                    <span class="text-ink">{{ quantity(lot.remaining) }}</span>
+
+                    @if (lot.width) {
+                      <span
+                        [class.text-warning]="lot.widthMatches === false"
+                        [class.text-ink-secondary]="lot.widthMatches !== false"
+                      >
+                        {{ quantity(lot.width) }} mm
+                      </span>
+                    }
+
+                    @if (lot.satisfiesSpec === true) {
+                      <sa-badge color="success">
+                        {{ t('factory.productSpecs.satisfies') }}
+                      </sa-badge>
+                    } @else if (lot.satisfiesSpec === false) {
+                      <sa-badge color="error">
+                        {{ t('factory.productSpecs.doesNotSatisfy') }}
+                      </sa-badge>
+                    }
+
+                    <span class="text-ink-secondary">{{ lot.qcStatus }}</span>
+                  </div>
+                }
+              </div>
+
+              <p class="mt-2 text-xs text-ink-secondary">
+                {{ t('factory.salesOrders.fields.available') }}:
+                <span class="text-ink">
+                  {{ quantity(candidates()!.availableTotal) }}
+                </span>
+              </p>
+            }
+          </div>
+        }
+
+        <div class="mt-4 flex flex-wrap items-center gap-4 border-t border-edge pt-3 text-sm">
+          <span class="text-ink-secondary">
+            {{ t('factory.salesOrders.fields.totalAmount') }}:
+            <span class="text-ink">{{ doc.totalAmount | money }}</span>
+          </span>
+
+          @if (requirement(); as need) {
+            <span class="text-ink-secondary">
+              {{ t('factory.salesOrders.fields.outstanding') }}:
+              <span class="text-ink">{{ quantity(need.totalOutstanding) }}</span>
+            </span>
+            <span class="text-ink-secondary">
+              {{ t('factory.salesOrders.fields.toProduce') }}:
+              <span class="text-ink">{{ quantity(need.totalToProduce) }}</span>
+            </span>
+          }
+        </div>
+      </sa-card>
+    } @else {
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <sa-card
+        title_icon="shopping-cart"
+        color="primary"
+        [title]="t('factory.salesOrders.orderSection')"
+        [description]="t('factory.salesOrders.orderSectionHint')"
+      >
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <sa-select
+          #partners
+          api="customer"
+          formControlName="partnerId"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.salesOrders.fields.customer')"
+          [hint]="t('factory.salesOrders.fields.customerHint')"
+        >
+          @for (option of partners.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="orderDate"
+          type="text"
+          [required]="true"
+          [label]="t('factory.salesOrders.fields.orderDate')"
+          [hint]="t('factory.salesOrders.fields.orderDateHint')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="requiredDate"
+          type="text"
+          [label]="t('factory.salesOrders.fields.requiredDate')"
+        ></sa-control>
+
+        <sa-select
+          #warehouses
+          api="warehouses"
+          formControlName="warehouseId"
+          [show_search]="true"
+          [label]="t('factory.warehouses.title')"
+          [hint]="t('factory.salesOrders.fields.warehouseHint')"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of warehouses.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="reference"
+          [label]="t('factory.salesOrders.fields.reference')"
+          [hint]="t('factory.salesOrders.fields.referenceHint')"
+        ></sa-control>
+      </div>
+      </sa-card>
+
+      <!-- ===== the lines ============================================== -->
+      <sa-card
+        title_icon="list"
+        color="success"
+        [title]="t('factory.salesOrders.linesTitle')"
+        [description]="t('factory.salesOrders.linesHint')"
+      >
+        <div formArrayName="lines">
+
+        <div class="flex flex-col gap-3">
+          @for (line of lines.controls; track line) {
+            <div class="rounded-xl border border-edge p-3" [formGroup]="line">
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <sa-select
+                  #lineItems
+                  api="items"
+                  formControlName="itemId"
+                  [required]="true"
+                  [show_search]="true"
+                  [label]="t('factory.salesOrders.fields.item')"
+                >
+                  @for (option of lineItems.data(); track option._id) {
+                    <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                  }
+                </sa-select>
+
+                <sa-control
+                  formControlName="quantity"
+                  type="number"
+                  [required]="true"
+                  [label]="t('factory.salesOrders.fields.quantity')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="unitPrice"
+                  type="number"
+                  [required]="true"
+                  [label]="t('factory.salesOrders.fields.unitPrice')"
+                  [hint]="t('factory.salesOrders.fields.unitPriceHint')"
+                ></sa-control>
+
+                <!--
+                  A requirement, not a description: a customer buys 1,200 mm
+                  reels of a grade, not "the grade".
+                -->
+                <sa-control
+                  formControlName="width"
+                  type="number"
+                  [label]="t('factory.salesOrders.fields.width')"
+                  [hint]="t('factory.salesOrders.fields.widthHint')"
+                ></sa-control>
+
+                <div class="flex items-end justify-between gap-2">
+                  <div class="text-xs text-ink-secondary">
+                    {{ t('factory.salesOrders.fields.lineTotal') }}
+                    <div class="text-sm text-ink">
+                      {{ lineTotal($index) | money }}
+                    </div>
+                  </div>
+
+                  @if (!readOnly() && lines.length > 1) {
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [saTooltip]="t('common.remove')"
+                      (clicked)="removeLine($index)"
+                    ></sa-btn>
+                  }
+                </div>
+              </div>
+
+              <!--
+                What has actually shipped. Read-only, and it can go DOWN — it is
+                recomputed net of posted returns.
+              -->
+              @if (row()) {
+                <div
+                  class="mt-3 flex flex-wrap items-center gap-4 border-t border-edge pt-3 text-xs"
+                >
+                  <span class="text-ink-secondary">
+                    {{ t('factory.salesOrders.fields.delivered') }}:
+                    <span
+                      [class.text-warning]="lineIsOver($index)"
+                      [class.text-ink]="!lineIsOver($index)"
+                    >
+                      {{ quantity(delivered($index)) }}
+                    </span>
+                  </span>
+
+                  <span class="text-ink-secondary">
+                    {{ t('factory.salesOrders.fields.outstanding') }}:
+                    <span class="text-ink">
+                      {{ quantity(lineOutstanding($index)) }}
+                    </span>
+                  </span>
+
+                  @if (lineIsOver($index)) {
+                    <sa-badge color="warning">
+                      {{ t('factory.salesOrders.overDelivered') }}
+                    </sa-badge>
+                  }
+
+                  <!-- What is still owed against what the ledger actually has. -->
+                  @if (requirementFor($index); as need) {
+                    <span class="text-ink-secondary">
+                      {{ t('factory.salesOrders.fields.onHand') }}:
+                      <span class="text-ink">
+                        {{ quantity(need.onHand) }}
+                      </span>
+                    </span>
+
+                    @if (need.toProduce > 0) {
+                      <sa-badge
+                        color="primary"
+                        [saTooltip]="t('factory.salesOrders.toProduceHint')"
+                      >
+                        {{ t('factory.salesOrders.fields.toProduce') }}
+                        <span class="ms-1">
+                          {{ quantity(need.toProduce) }}
+                        </span>
+                      </sa-badge>
+                    }
+
+                    @if (need.specCode) {
+                      <span class="text-ink-secondary">
+                        {{ t('factory.productSpecs.title') }}:
+                        <span class="font-mono text-ink">
+                          {{ need.specCode }} · v{{ need.specVersion }}
+                        </span>
+                      </span>
+                    } @else {
+                      <span class="text-warning">
+                        {{ t('factory.salesOrders.noSpec') }}
+                      </span>
+                    }
+                  }
+
+                  <sa-btn
+                    variant=""
+                    icon="search"
+                    (clicked)="showCandidates($index)"
+                  >
+                    {{ t('factory.salesOrders.candidates') }}
+                  </sa-btn>
+                </div>
+              }
+
+              <!-- ===== which reels could serve this line ================ -->
+              @if (candidatesFor() === $index) {
+                <div class="mt-3 rounded-xl border border-edge bg-surface-2 p-3">
+                  @if (!candidates()) {
+                    <p class="text-xs text-ink-secondary">{{ t('common.loading') }}</p>
+                  } @else if (!candidates()!.lots.length) {
+                    <p class="text-xs text-ink-secondary">
+                      {{ t('factory.salesOrders.noCandidates') }}
+                    </p>
+                  } @else {
+                    <p class="mb-2 text-xs text-ink-secondary">
+                      {{ t('factory.salesOrders.candidatesHint') }}
+                    </p>
+
+                    <div class="flex flex-col gap-2">
+                      @for (lot of candidates()!.lots; track lot.lotId) {
+                        <div class="flex flex-wrap items-center gap-3 text-xs">
+                          <span class="font-mono text-ink">{{ lot.code }}</span>
+
+                          <span class="text-ink">
+                            {{ quantity(lot.remaining) }}
+                          </span>
+
+                          @if (lot.width) {
+                            <span
+                              [class.text-warning]="lot.widthMatches === false"
+                              [class.text-ink-secondary]="lot.widthMatches !== false"
+                            >
+                              {{ quantity(lot.width) }} mm
+                            </span>
+                          }
+
+                          <!--
+                            JUDGED, never filtered: a reel that fails a
+                            non-critical tolerance is a conversation, and hiding
+                            it would leave the clerk wondering where the stock
+                            went.
+                          -->
+                          @if (lot.satisfiesSpec === true) {
+                            <sa-badge color="success">
+                              {{ t('factory.productSpecs.satisfies') }}
+                            </sa-badge>
+                          } @else if (lot.satisfiesSpec === false) {
+                            <sa-badge color="error">
+                              {{ t('factory.productSpecs.doesNotSatisfy') }}
+                            </sa-badge>
+                          }
+
+                          @if (lot.unmeasured) {
+                            <sa-badge
+                              color="neutral"
+                              [saTooltip]="t('factory.productSpecs.unmeasuredHint')"
+                            >
+                              {{
+                                t('factory.productSpecs.unmeasuredCount', {
+                                  count: lot.unmeasured
+                                })
+                              }}
+                            </sa-badge>
+                          }
+
+                          <span class="text-ink-secondary">{{ lot.qcStatus }}</span>
+                        </div>
+                      }
+                    </div>
+
+                    <p class="mt-2 text-xs text-ink-secondary">
+                      {{ t('factory.salesOrders.fields.available') }}:
+                      <span class="text-ink">
+                        {{ quantity(candidates()!.availableTotal) }}
+                      </span>
+                    </p>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        @if (!readOnly()) {
+          <div class="mt-3">
+            <sa-btn icon="plus" (clicked)="addLine()">
+              {{ t('factory.salesOrders.addLine') }}
+            </sa-btn>
+          </div>
+        }
+
+        <div class="mt-4 flex flex-wrap items-center gap-4 border-t border-edge pt-3 text-sm">
+          <span class="text-ink-secondary">
+            {{ t('factory.salesOrders.fields.totalAmount') }}:
+            <span class="text-ink">{{ total() | money }}</span>
+          </span>
+
+          @if (requirement(); as need) {
+            <span class="text-ink-secondary">
+              {{ t('factory.salesOrders.fields.outstanding') }}:
+              <span class="text-ink">
+                {{ quantity(need.totalOutstanding) }}
+              </span>
+            </span>
+            <span class="text-ink-secondary">
+              {{ t('factory.salesOrders.fields.toProduce') }}:
+              <span class="text-ink">
+                {{ quantity(need.totalToProduce) }}
+              </span>
+            </span>
+          }
+        </div>
+        </div>
+      </sa-card>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-control
+          formControlName="deliveryTerms"
+          [label]="t('factory.salesOrders.fields.deliveryTerms')"
+        ></sa-control>
+        <sa-control
+          formControlName="paymentTerms"
+          [label]="t('factory.salesOrders.fields.paymentTerms')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      @if (!readOnly()) {
+        <div class="flex justify-end border-t border-edge pt-4">
+          <app-form-save-bar mode="embedded" />
+        </div>
+      }
+    </form>
+    }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

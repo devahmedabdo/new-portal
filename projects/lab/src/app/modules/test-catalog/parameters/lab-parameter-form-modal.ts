@@ -1,0 +1,276 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import {
+  FormArray,
+  FormGroup,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { TranslocoDirective } from '@jsverse/transloco';
+import { of } from 'rxjs';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalService, ModalShell } from '@space/ui-modal';
+import { Alert, Btn, Option, SaControl, Select, Tab, Tabs } from '@space/ui';
+import { LangService, localize } from '@space/core-translate';
+
+import { RESULT_FLAGS, VALUE_TYPES, ValueType } from '../../../core/models/lis.enums';
+import { ObjectId } from '../../../core/models/lis.models';
+import {
+  ParameterReferencesData,
+  ParameterReferencesModal,
+} from '../../reference-profiles/parameter-references-modal';
+import { LabParametersApi } from '../data-access/test-catalog.api';
+import {
+  INPUT_TYPES,
+  InputType,
+  InterpretationRule,
+  LabParameterPayload,
+  LabParameterRow,
+  LabParameterUsage,
+} from '../data-access/test-catalog.models';
+
+interface ParameterModalData {
+  value: string;
+}
+
+/** Options are edited as one line per value; the API takes an array. */
+function linesOf(text: string): string[] {
+  return String(text ?? '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+const blank = (value: number | null | undefined): number | null =>
+  value === undefined || value === null || (value as unknown) === '' ? null : Number(value);
+
+/**
+ * Create / edit ONE reusable parameter — the definition every analysis that
+ * measures it shares.
+ *
+ * Four tabs, each answering one question:
+ *
+ *  - **Definition** — what it is: name, code, unit, value type.
+ *  - **Entry** — how it is typed: the input type, decimals, the pick-list, and
+ *    the ENTRY bounds. Those bounds catch a typing slip; they are not the
+ *    reference interval, and the form says so, because a technologist who
+ *    believes the normal range blocks entry stops entering abnormal results.
+ *  - **Calculation** — a formula over other parameters' codes, when the value
+ *    is derived rather than measured.
+ *  - **Interpretation** — what a word means, for qualitative results.
+ *
+ * Reference values (the intervals per population) open in their own modal once
+ * the parameter exists — and the usage panel shows every analysis an edit here
+ * will change.
+ */
+@Component({
+  selector: 'app-lab-parameter-form-modal',
+  templateUrl: './lab-parameter-form-modal.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [
+    ReactiveFormsModule,
+    TranslocoDirective,
+    ModalShell,
+    Form,
+    FormSaveBar,
+    SaControl,
+    Select,
+    Option,
+    Btn,
+    Alert,
+    Tabs,
+    Tab,
+  ],
+  providers: [
+    provideFormStore<LabParameterRow | null, LabParameterRow>({
+      form: () => {
+        const fb = inject(NonNullableFormBuilder);
+        return fb.group({
+          id: fb.control<ObjectId | null>(null),
+          name: fb.control('', Validators.required),
+          code: fb.control('', Validators.required),
+          reportKey: fb.control(''),
+          unit: fb.control(''),
+          valueType: fb.control<ValueType>('numeric', Validators.required),
+          inputType: fb.control<InputType>('number', Validators.required),
+          decimals: fb.control<number | null>(null),
+          entryMin: fb.control<number | null>(null),
+          entryMax: fb.control<number | null>(null),
+          // Named `options` so a 422 on `options` lands on this control.
+          options: fb.control(''),
+          calculation: fb.group({
+            formula: fb.control(''),
+            precision: fb.control<number | null>(null),
+          }),
+          interpretation: fb.array<FormGroup>([]),
+        });
+      },
+      load: () => {
+        const { value } = inject<ParameterModalData>(DIALOG_DATA);
+        return value === 'new' ? of(null) : inject(LabParametersApi).get(value);
+      },
+      toForm: (row) => ({
+        id: row?._id ?? null,
+        name: row?.name ?? '',
+        code: row?.code ?? '',
+        reportKey: row?.reportKey ?? '',
+        unit: row?.unit ?? '',
+        valueType: row?.valueType ?? 'numeric',
+        inputType: row?.inputType ?? 'number',
+        decimals: row?.decimals ?? null,
+        entryMin: row?.entryMin ?? null,
+        entryMax: row?.entryMax ?? null,
+        options: (row?.options ?? []).join('\n'),
+        calculation: {
+          formula: row?.calculation?.formula ?? '',
+          precision: row?.calculation?.precision ?? null,
+        },
+      }),
+      submit: (value) => {
+        const v = value as {
+          id: ObjectId | null;
+          name: string;
+          code: string;
+          reportKey: string;
+          unit: string;
+          valueType: ValueType;
+          inputType: InputType;
+          decimals: number | null;
+          entryMin: number | null;
+          entryMax: number | null;
+          options: string;
+          calculation: { formula: string; precision: number | null };
+          interpretation: InterpretationRule[];
+        };
+        const api = inject(LabParametersApi);
+        const formula = v.calculation.formula.trim();
+        const body: LabParameterPayload = {
+          name: v.name.trim(),
+          code: v.code.trim().toUpperCase(),
+          // As typed: `WBCs` is not `WBCS`. Empty clears it, and the name prints.
+          reportKey: v.reportKey.trim(),
+          unit: v.unit.trim(),
+          valueType: v.valueType,
+          inputType: v.inputType,
+          decimals: blank(v.decimals),
+          entryMin: blank(v.entryMin),
+          entryMax: blank(v.entryMax),
+          options: linesOf(v.options),
+          // No formula → no calculation, rather than an empty one the server
+          // would have to interpret.
+          calculation: formula
+            ? { formula, precision: blank(v.calculation.precision) }
+            : null,
+          interpretation: (v.interpretation ?? []).filter((rule) => rule.when?.trim()),
+        };
+        return v.id ? api.update(v.id, body) : api.create(body);
+      },
+      successToastKey: 'lis.parameters.saved',
+      embedded: true,
+    }),
+  ],
+})
+export class LabParameterFormModal {
+  protected readonly store = inject(FormStoreProvider) as FormStore<LabParameterRow | null, unknown>;
+  protected readonly form = this.store.form;
+  protected readonly isNew = inject<ParameterModalData>(DIALOG_DATA).value === 'new';
+
+  protected readonly valueTypes = VALUE_TYPES;
+  protected readonly inputTypes = INPUT_TYPES;
+  protected readonly flags = RESULT_FLAGS;
+
+  private readonly api = inject(LabParametersApi);
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly dialogRef = inject(DialogRef);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly modals = inject(ModalService);
+  private readonly lang = inject(LangService);
+
+  /** Every analysis this parameter's edits will reach. */
+  protected readonly usage = signal<LabParameterUsage | null>(null);
+
+  protected get rules(): FormArray<FormGroup> {
+    return this.form.get('interpretation') as FormArray<FormGroup>;
+  }
+
+  constructor() {
+    // Closes WITH the saved row, so an opener can link a parameter it just
+    // asked for — the test form's "new parameter" does exactly that.
+    this.store.saved$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((row) => this.dialogRef.close(row));
+
+    const { value } = inject<ParameterModalData>(DIALOG_DATA);
+    if (value === 'new') return;
+
+    // The rules are a FormArray, which `toForm` does not build — seed it from
+    // the row the same way the lines of other editors are primed.
+    this.api
+      .get(value)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((row) => {
+        this.rules.clear();
+        for (const rule of row.interpretation ?? []) this.rules.push(this.ruleGroup(rule));
+        this.rules.markAsPristine();
+      });
+
+    this.api
+      .usage(value)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((usage) => this.usage.set(usage));
+  }
+
+  private ruleGroup(seed: Partial<InterpretationRule> = {}): FormGroup {
+    return this.fb.group({
+      when: this.fb.control(seed.when ?? ''),
+      flag: this.fb.control(seed.flag ?? 'positive'),
+    });
+  }
+
+  protected addRule(): void {
+    this.rules.push(this.ruleGroup());
+    this.rules.markAsDirty();
+  }
+
+  protected removeRule(index: number): void {
+    this.rules.removeAt(index);
+    this.rules.markAsDirty();
+  }
+
+  /** Whether the pick-list matters for the chosen input type. */
+  protected needsOptions(): boolean {
+    const type = this.form.get('inputType')?.value as InputType;
+    return type === 'select' || type === 'radio';
+  }
+
+  protected testName(test: unknown): string {
+    const row = test as { name?: string; code?: string } | string;
+    if (typeof row === 'string') return row;
+    return row?.name || row?.code || '';
+  }
+
+  protected openReferences(): void {
+    const id = this.form.get('id')?.value as ObjectId | null;
+    if (!id) return;
+    const raw = this.form.getRawValue() as {
+      name: string;
+      code: string;
+      unit: string;
+      valueType: ValueType;
+    };
+    this.modals.open(
+      ParameterReferencesModal,
+      {
+        data: {
+          parameterId: id,
+          parameterLabel: `${raw.name} · ${raw.code}`,
+          unit: raw.unit || null,
+          valueType: raw.valueType,
+        } satisfies ParameterReferencesData,
+      },
+      'top',
+    );
+  }
+}

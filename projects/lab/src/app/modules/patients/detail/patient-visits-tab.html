@@ -1,0 +1,80 @@
+<ng-container *transloco="let t">
+  @if (visits(); as visits) {
+    <section class="rounded-xl border border-edge bg-panel transition-opacity" [class.opacity-60]="loading()"
+      data-patient-visits>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge p-4">
+        <p class="text-sm text-ink-secondary" data-visits-count>
+          {{ t('lis.patients.detail.showing', { shown: rows().length, total: filtered().length }) }}
+        </p>
+        <sa-select class="w-full sm:w-56" [formControl]="status" [placeholder]="t('common.status')">
+          <sa-option value="" [label]="t('common.all')"></sa-option>
+          @for (value of statuses; track value) {
+            <sa-option [value]="value" [label]="t('lis.visit.' + value)"></sa-option>
+          }
+        </sa-select>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[48rem] text-sm">
+          <thead class="text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.visits.fields.code') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.visits.fields.when') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('common.status') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.visits.fields.doctor') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.total') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.remaining') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (visit of rows(); track visit._id) {
+              <tr class="cursor-pointer hover:bg-panel-secondary" (click)="open(visit)" data-visit-row>
+                <td class="px-4 py-3">
+                  <span class="font-mono text-xs text-ink">{{ visit.code }}</span>
+                  @if (visit.priority !== 'normal') {
+                    <span class="ms-2 inline-block"><app-status-badge kind="priority" [value]="visit.priority"></app-status-badge></span>
+                  }
+                </td>
+                <td class="px-4 py-3 text-ink-secondary">{{ visit.createdAt | date: 'medium' }}</td>
+                <td class="px-4 py-3"><app-status-badge kind="visit" [value]="visit.status"></app-status-badge></td>
+                <td class="px-4 py-3 text-ink">
+                  @if (doctor(visit); as doctor) {
+                    {{ doctor.name }}
+                    @if (doctor.specialty) {
+                      <span class="block text-xs text-ink-secondary">{{ doctor.specialty }}</span>
+                    }
+                  } @else if (visit.referringDoctor) {
+                    {{ visit.referringDoctor | localized }}
+                  } @else {
+                    <span class="text-ink-secondary">—</span>
+                  }
+                </td>
+                <td class="px-4 py-3 text-end tabular-nums text-ink">{{ invoice(visit)?.total | money }}</td>
+                <td class="px-4 py-3 text-end tabular-nums"
+                  [class]="(invoice(visit)?.remainingAmount ?? 0) > 0 && invoice(visit)?.status !== 'cancelled' ? 'text-error-700 dark:text-error-300' : 'text-ink-secondary'">
+                  {{ invoice(visit)?.remainingAmount | money }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="px-4 py-12 text-center text-ink-secondary" data-visits-empty>
+                  {{ visits.length ? t('lis.patients.detail.noMatch') : t('lis.patients.detail.overview.noVisits') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (rows().length < filtered().length) {
+        <div class="flex justify-center border-t border-edge p-3">
+          <sa-btn variant="edge" icon="down" (clicked)="showMore()" data-visits-more>
+            {{ t('lis.patients.detail.showMore') }}
+          </sa-btn>
+        </div>
+      }
+    </section>
+  } @else if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  }
+</ng-container>

@@ -3,16 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
 import {
   ConfirmService,
   injectModalHost,
   ModalRouteService,
   ModalService,
   provideModal,
-} from '@space-ui/modal';
-import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space-ui/ui';
+} from '@space/ui-modal';
+import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -21,7 +21,7 @@ import {
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../../core/permissions/perm-keys';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
@@ -193,20 +193,19 @@ export class PositionsPage {
         titleKey: 'factory.positions.deleteTitle',
         messageKey: 'factory.positions.deleteMessage',
         color: 'error',
+        action: () =>
+          this.api
+            .remove(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .remove(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'delete',
-              message: this.transloco.translate('factory.positions.deleted'),
-              type: 'error',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'delete',
+          message: this.transloco.translate('factory.positions.deleted'),
+          type: 'error',
+        });
+        this.store.revalidate();
       });
   }
 }

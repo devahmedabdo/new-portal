@@ -4,17 +4,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { map, Observable } from 'rxjs';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { ListQuery, Paginated } from '@space-core-http';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
-import { ConfirmService } from '@space-ui/modal';
-import { Btn, ToastService, TooltipDirective } from '@space-ui/ui';
+import { ListQuery, Paginated } from '@space/core-http';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
+import { ConfirmService } from '@space/ui-modal';
+import { Btn, ToastService, TooltipDirective } from '@space/ui';
 import {
   DataTable,
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { LocalizedText, ObjectId } from '../../core/models/erp.models';
 import { PermKey } from '../../core/permissions/perm-keys';
@@ -154,20 +154,19 @@ export class DeletedRecordsPage {
         messageKey: 'factory.deleted.restoreMessage',
         color: 'success',
         confirmKey: 'common.restore',
+        action: () =>
+          this.api
+            .restore(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .restore(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
+      .then((done) => {
+        if (!done) return;
             this.toaster.show({
               icon: 'reload',
               message: this.transloco.translate(this.config.restoredToastKey),
               type: 'success',
             });
             this.store.revalidate();
-          });
       });
   }
 }

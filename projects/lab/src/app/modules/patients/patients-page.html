@@ -1,0 +1,56 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="gender" [label]="t('lis.patients.fields.gender')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="male" [label]="t('lis.gender.male')"></sa-option>
+            <sa-option value="female" [label]="t('lis.gender.female')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="bloodGroup" [label]="t('lis.patients.fields.bloodGroup')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (group of ['A+','A-','B+','B-','AB+','AB-','O+','O-']; track group) {
+              <sa-option [value]="group" [label]="group"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.patientsCreate" (clicked)="patientRoute.open('new')">
+        {{ t('lis.patients.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ row.name }}</td>
+      <td>{{ t('lis.gender.' + row.gender) }}</td>
+      <td>{{ age(row.dateOfBirth) ?? '—' }}</td>
+      <td dir="ltr">{{ row.phone }}</td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td (click)="$event.stopPropagation()">
+        <div class="flex items-center gap-1">
+          <sa-btn icon="eye" variant="edge" [title]="t('lis.patients.view')"
+            [routerLink]="['/patients', row._id]" data-row-open></sa-btn>
+          <sa-btn *appHasPerm="PERM.patientsUpdate" icon="edit" variant="edge"
+            [title]="t('common.edit')" (clicked)="patientRoute.open(row._id)" data-row-edit></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

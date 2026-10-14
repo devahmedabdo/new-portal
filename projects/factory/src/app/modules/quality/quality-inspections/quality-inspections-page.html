@@ -1,0 +1,149 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openInspection($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="inspectionStatus"
+          [label]="t('factory.qualityInspections.fields.inspectionStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.inspectionStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="decision"
+          [label]="t('factory.qualityInspections.fields.decision')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (choice of enums().decisions; track choice) {
+              <sa-option
+                [value]="choice"
+                [label]="t('factory.qualityDecision.' + choice)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="itemId" [label]="t('factory.items.title')">
+          <sa-select #items api="items" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.qualityInspectionsCreate"
+        (clicked)="inspectionRoute.open('new')"
+      >
+        {{ t('factory.qualityInspections.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink">{{ row.lot?.code || '—' }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.item?.name | localized }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.inspectedAt | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <!--
+        What the READINGS say — from each line's snapshotted bounds, never from
+        the parameter as it stands now.
+      -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="verdictTone(result(row))">
+          {{ t('factory.qualityResult.' + result(row)) }}
+        </sa-badge>
+      </td>
+
+      <!--
+        …and what the INSPECTOR concluded. Both columns, deliberately: they
+        differ every week, and showing one would hide a decision made against
+        the numbers.
+      -->
+      <td class="px-4 py-3">
+        @if (row.decision) {
+          <sa-badge [color]="decisionTone(row.decision)">
+            {{ t('factory.qualityDecision.' + row.decision) }}
+          </sa-badge>
+          @if (row.decisionReason) {
+            <span
+              class="ms-2 text-xs text-warning"
+              [saTooltip]="row.decisionReason"
+              >{{ t('factory.qualityInspections.concession') }}</span
+            >
+          }
+        } @else {
+          <span class="text-xs text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusTone(row.inspectionStatus)">
+          {{ t('factory.inspectionStatus.' + row.inspectionStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Signing off the decision is not the same right as keying readings. -->
+          @if (canComplete(row)) {
+            <sa-btn
+              *appHasPerm="PERM.qualityInspectionsApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.qualityInspections.complete')"
+              (clicked)="$event.stopPropagation(); inspectionRoute.open(row._id)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.qualityInspectionsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); inspectionRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.qualityInspectionsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); inspectionRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

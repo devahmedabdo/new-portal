@@ -1,0 +1,62 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="parameterRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="valueType" [label]="t('lis.parameters.fields.valueType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of valueTypes; track type) {
+              <sa-option [value]="type" [label]="t('lis.valueType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="inputType" [label]="t('lis.parameters.fields.inputType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of inputTypes; track type) {
+              <sa-option [value]="type" [label]="t('lis.parameters.inputType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.labParametersCreate" (clicked)="parameterRoute.open('new')">
+        {{ t('lis.parameters.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">
+        {{ row.name | localized }}
+        @if (row.calculation?.formula) {
+          <sa-badge color="primary" class="ms-1">{{ t('lis.parameters.calculated') }}</sa-badge>
+        }
+        @if (row.needsReview) {
+          <!-- The migration's work queue: flagged, never guessed at. -->
+          <sa-badge color="warning" class="ms-1" [title]="row.reviewNote ?? ''">
+            {{ t('lis.parameters.needsReview') }}
+          </sa-badge>
+        }
+      </td>
+      <td>{{ row.unit || '—' }}</td>
+      <td>{{ t('lis.parameters.inputType.' + row.inputType) }}</td>
+      <td>
+        <sa-badge color="neutral">{{ t('lis.parameters.intervalCount', { count: row.references?.length ?? 0 }) }}</sa-badge>
+      </td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

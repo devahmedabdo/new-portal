@@ -1,0 +1,61 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.fiscalYears.add') : t('factory.fiscalYears.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-control
+        formControlName="name"
+        [required]="true"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.name')"
+        [hint]="t('factory.fiscalYears.fields.nameHint')"
+      ></sa-control>
+
+      <!-- Read-only on an edit: the year is its identity, and the twelve periods
+           were built from it. -->
+      <sa-control
+        formControlName="year"
+        type="number"
+        [required]="true"
+        [readonly]="!isNew"
+        [label]="t('factory.fiscalYears.fields.year')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.fiscalYears.fields.codeHint')"
+      ></sa-control>
+
+      <!-- Both default to the calendar year server-side. A factory running
+           April-to-March fills them in; everyone else leaves them empty. -->
+      <sa-datepicker
+        formControlName="startDate"
+        [range]="false"
+        [label]="t('factory.fiscalYears.fields.startDate')"
+      ></sa-datepicker>
+      <sa-datepicker
+        formControlName="endDate"
+        [range]="false"
+        [label]="t('factory.fiscalYears.fields.endDate')"
+      ></sa-datepicker>
+
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.fiscalYears.datesHint') }}
+      </sa-alert>
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="3"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

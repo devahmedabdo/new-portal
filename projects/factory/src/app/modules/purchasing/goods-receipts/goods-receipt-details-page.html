@@ -1,0 +1,661 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as receipt) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what arrived, and what can be done about it ──────────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">{{ receipt.code }}</h2>
+
+              <sa-badge [color]="tone(receipt.receiptStatus)" [full_rounded]="true">
+                {{ t('factory.receiptStatus.' + receipt.receiptStatus) }}
+              </sa-badge>
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">{{ receipt.partner?.name || '—' }}</p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ receipt.receiptDate | date: 'yyyy-MM-dd' }}
+              @if (receipt.vehicleNo) {
+                · {{ receipt.vehicleNo }}
+              }
+              @if (receipt.driverName) {
+                · {{ receipt.driverName }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Offered in every state. The document itself carries a banner
+                 when it is a draft or has been reversed, which is a better
+                 answer than a button that vanishes. -->
+            <sa-btn
+              icon="print"
+              *appHasPerm="PERM.goodsReceiptsView"
+              [disabled]="!row()"
+              (clicked)="printDoc()"
+            >
+              {{ t('factory.print.action') }}
+            </sa-btn>
+
+            @if (canReverse()) {
+              <sa-btn
+                *appHasPerm="PERM.goodsReceiptsPost"
+                color="warning"
+                icon="undo"
+                [loading]="busy()"
+                (clicked)="reverse()"
+              >
+                {{ t('factory.goodsReceipts.reverse') }}
+              </sa-btn>
+            }
+
+            @if (receipt.stockMovementId) {
+              <sa-btn
+                icon="logs"
+                [saTooltip]="t('factory.goodsReceipts.openMovement')"
+                (clicked)="openMovement()"
+              ></sa-btn>
+            }
+
+            @if (receipt.purchaseOrderId) {
+              <sa-btn
+                icon="shopping-cart"
+                [saTooltip]="t('factory.goodsReceipts.openOrder')"
+                (clicked)="openOrder()"
+              ></sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.goodsReceiptsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+              @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.goodsReceiptsPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                [disabled]="nothingAccepted()"
+                [saTooltip]="nothingAccepted() ? t('factory.goodsReceipts.nothingAccepted') : ''"
+                (clicked)="post()"
+              >
+                {{ t('factory.goodsReceipts.post') }}
+              </sa-btn>
+            }
+
+          </div>
+        </div>
+      </sa-card>
+
+      <!-- ── the figures ──────────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <!-- What will ENTER STOCK: received less deduction less rejection. -->
+        <sa-kpi
+          icon="cube"
+          color="success"
+          [label]="t('factory.goodsReceipts.fields.accepted')"
+          [value]="quantity(acceptedTotal())"
+          [hint]="t('factory.goodsReceipts.acceptedHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.goodsReceipts.fields.totalAmount')"
+          [value]="valueTotal() | money"
+          [hint]="t('factory.goodsReceipts.valueHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="scale"
+          [color]="weightMismatch() ? 'error' : 'neutral'"
+          [label]="t('factory.goodsReceipts.fields.netWeight')"
+          [value]="netWeight() ? quantity(netWeight()) : null"
+          [hint]="netWeight() ? '' : t('factory.goodsReceipts.notWeighed')"
+        ></sa-kpi>
+      </div>
+
+      <!--
+        The cross-check. The lines' received total is an INDEPENDENT measurement
+        of the same truck, and the threshold is the server's own — a stricter one
+        would warn about saves that succeed, a looser one would stay silent about
+        saves that fail.
+      -->
+      @if (tareAboveGross()) {
+        <sa-alert color="error">{{ t('factory.goodsReceipts.tareAboveGross') }}</sa-alert>
+      } @else if (weightMismatch()) {
+        <sa-alert color="warning">
+          {{
+            t('factory.goodsReceipts.weightMismatch', {
+              gap: quantity(weightGap()),
+              tolerance: tolerance,
+            })
+          }}
+        </sa-alert>
+      }
+
+      @if (readOnly()) {
+        <!-- ══ a RECORD, not a disabled form ═════════════════════════════════ -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.goodsReceipts.view')"
+          [description]="t('factory.goodsReceipts.immutableHint')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="receipt.code"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.partners.supplier')">
+              {{ receipt.partner?.name || '—' }}
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.receiptDate')"
+              [value]="receipt.receiptDate | date: 'yyyy-MM-dd'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.vehicleNo')"
+              [value]="receipt.vehicleNo"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.driverName')"
+              [value]="receipt.driverName"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.grossWeight')"
+              [value]="receipt.grossWeight"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.tareWeight')"
+              [value]="receipt.tareWeight"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.netWeight')"
+              [value]="receipt.netWeight"
+            ></app-view-field>
+
+            <!--
+              Where the three weights above came from.
+              Shown as a LINK rather than a code, because "where did 20,448 come
+              from" is answered by the ticket — which cites the device event the
+              scale produced, and that event is retained so the TTL cannot
+              delete the evidence. A receipt with no ticket was not weighed, and
+              says so rather than showing a blank.
+            -->
+            <app-view-field [label]="t('factory.goodsReceipts.fields.weighingTicket')">
+              @if (receipt.weighingTicketId) {
+                <a
+                  class="text-primary hover:underline"
+                  [routerLink]="['/weighbridge/tickets']"
+                  [queryParams]="{ search: receipt.vehicleNo }"
+                >
+                  {{ receipt.vehicleNo }}
+                </a>
+              } @else {
+                <span class="text-ink-secondary">
+                  {{ t('factory.goodsReceipts.noWeighing') }}
+                </span>
+              }
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.purchaseOrders.title')"
+              [value]="receipt.purchaseOrder?.code"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.goodsReceipts.fields.reference')"
+              [value]="receipt.reference"
+            ></app-view-field>
+
+            <app-view-field
+              class="sm:col-span-2"
+              [label]="t('factory.common.fields.notes')"
+              [value]="receipt.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+
+        <sa-card
+          title_icon="list"
+          color="primary"
+          [title]="t('factory.goodsReceipts.linesTitle')"
+          [description]="t('factory.goodsReceipts.linesHint')"
+        >
+          <sa-table [rows]="documentLines()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.items.title')">
+              <ng-template let-line>
+                <span class="font-mono text-xs">{{ label(line.itemId) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.goodsReceipts.fields.receivedQuantity')">
+              <ng-template let-line>{{ quantity(line.receivedQuantity) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.goodsReceipts.fields.deduction')">
+              <ng-template let-line>{{ quantity(line.deductionQuantity) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.goodsReceipts.fields.rejected')">
+              <ng-template let-line>
+                {{ quantity(line.rejectedQuantity) }}
+                @if (line.rejectionReason) {
+                  <span class="ms-1 text-xs text-error">{{ line.rejectionReason }}</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <!-- Derived, both here and on the server, from the same arithmetic. -->
+            <sa-column [head]="t('factory.goodsReceipts.fields.accepted')">
+              <ng-template let-line>{{ quantity(line.acceptedQuantity) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.goodsReceipts.fields.unitPrice')">
+              <ng-template let-line>{{ line.unitPrice | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.goodsReceipts.fields.lineTotal')">
+              <ng-template let-line>{{ line.lineTotal | money }}</ng-template>
+            </sa-column>
+          </sa-table>
+
+          <div class="mt-3 flex justify-end border-t border-edge pt-3 text-sm">
+            <span class="text-ink-secondary">
+              {{ t('factory.goodsReceipts.fields.totalAmount') }}
+            </span>
+            <span class="ms-3 font-medium text-ink">{{ receipt.totalAmount | money }}</span>
+          </div>
+        </sa-card>
+      } @else {
+        <!-- ══ a DRAFT: the weighbridge and the grading ══════════════════════ -->
+        <form appForm [formGroup]="form" class="flex flex-col gap-4">
+          <sa-card
+            title_icon="scale"
+            color="warning"
+            [title]="t('factory.goodsReceipts.weighbridgeSection')"
+            [description]="t('factory.goodsReceipts.weighbridgeHint')"
+          >
+            <div class="grid gap-4 sm:grid-cols-3">
+              <sa-select
+                #supplierPicker
+                api="supplier"
+                formControlName="partnerId"
+                [show_search]="true"
+                [required]="true"
+                [label]="t('factory.partners.supplier')"
+              >
+                @for (option of supplierPicker.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-datepicker
+                formControlName="receiptDate"
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="false"
+                [required]="true"
+                [label]="t('factory.goodsReceipts.fields.receiptDate')"
+              ></sa-datepicker>
+
+              <sa-control
+                formControlName="reference"
+                autocomplete="off"
+                [label]="t('factory.goodsReceipts.fields.reference')"
+              ></sa-control>
+
+<!--
+                ── the gate ticket ─────────────────────────────────────────
+                Attachable here and not only at creation: a receipt is usually
+                opened before its truck has been weighed OUT, so at that moment
+                there is no closed ticket for the create modal to offer.
+
+                Naming one makes the six fields below read-only — the server
+                copies the plate, the driver, both weights and both times from
+                it and discards anything sent for them.
+              -->
+              @if (tickets().length || ticketId()) {
+                <sa-select
+                  #ticketPicker
+                  formControlName="weighingTicketId"
+                  class="sm:col-span-2"
+                  [show_search]="true"
+                  [label]="t('factory.goodsReceipts.fields.weighingTicket')"
+                  [hint]="t('factory.goodsReceipts.fields.weighingTicketHint')"
+                >
+                  @for (ticket of tickets(); track ticket._id) {
+                    <sa-option
+                      [value]="ticket._id"
+                      [label]="ticketLabel(ticket)"
+                    ></sa-option>
+                  }
+                </sa-select>
+              }
+                            <sa-control
+                formControlName="notes"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+
+              <!--
+                Typed only when no ticket is cited. A delivery of chemicals in
+                drums is counted, not weighed, and still names its lorry.
+              -->
+              @if (!ticketId()) {
+                <sa-control
+                  formControlName="vehicleNo"
+                  autocomplete="off"
+                  [label]="t('factory.goodsReceipts.fields.vehicleNo')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="driverName"
+                  [label]="t('factory.goodsReceipts.fields.driverName')"
+                ></sa-control>
+                    <sa-control
+                  formControlName="grossWeight"
+                  type="number"
+                  [min]="0"
+                  [label]="t('factory.goodsReceipts.fields.grossWeight')"
+                  [hint]="t('factory.goodsReceipts.fields.grossHint')"
+                ></sa-control>
+
+                <sa-control
+                  formControlName="tareWeight"
+                  type="number"
+                  [min]="0"
+                  [label]="t('factory.goodsReceipts.fields.tareWeight')"
+                  [hint]="t('factory.goodsReceipts.fields.tareHint')"
+                ></sa-control>
+                   <sa-datepicker
+                  formControlName="weighInAt"
+                  [range]="false"
+                  format="yyyy-MM-dd"
+                  [can_clear]="true"
+                  [label]="t('factory.goodsReceipts.fields.weighInAt')"
+                ></sa-datepicker>
+
+                <sa-datepicker
+                  formControlName="weighOutAt"
+                  [range]="false"
+                  format="yyyy-MM-dd"
+                  [can_clear]="true"
+                  [label]="t('factory.goodsReceipts.fields.weighOutAt')"
+                ></sa-datepicker>
+              } @else {
+                <app-view-field
+                  [label]="t('factory.goodsReceipts.fields.vehicleNo')"
+                  [value]="receipt.vehicleNo"
+                ></app-view-field>
+
+                <app-view-field
+                  [label]="t('factory.goodsReceipts.fields.driverName')"
+                  [value]="receipt.driverName"
+                ></app-view-field>
+                <app-view-field
+                  [label]="t('factory.goodsReceipts.fields.grossWeight')"
+                  [value]="receipt.grossWeight"
+                ></app-view-field>
+
+                <app-view-field
+                  [label]="t('factory.goodsReceipts.fields.tareWeight')"
+                  [value]="receipt.tareWeight"
+                ></app-view-field>
+                  <p class="text-xs text-ink-secondary sm:col-span-2">
+                  {{ t('factory.goodsReceipts.weighingCopied', { plate: receipt.vehicleNo || '—' }) }}
+                </p>
+              }
+
+
+
+              <!--
+                The two weighings are the FACTS; the net is derived from them. A
+                net typed beside them would be a third figure free to contradict
+                both, which is why the server does not accept one.
+              -->
+
+
+              <app-view-field
+                [label]="t('factory.goodsReceipts.fields.netWeight')"
+                [value]="netWeight() ? quantity(netWeight()) : null"
+              ></app-view-field>
+
+
+            </div>
+          </sa-card>
+
+          <sa-card
+            title_icon="list"
+            color="primary"
+            [title]="t('factory.goodsReceipts.linesTitle')"
+            [description]="t('factory.goodsReceipts.gradingHint')"
+          >
+            <!--
+              received − deduction − rejected = accepted, and `accepted` has no
+              input: it is computed here for display and again on the server for
+              the save. A deduction is not a rejection — wet paper is paid dry,
+              a rejection is a complaint about the load.
+            -->
+            <!--
+              ── one FIELDSET per line, not a row in a 72rem table ───────────
+              The table needed `min-w-[72rem]` and scrolled sideways, so nine
+              columns of inputs were read through a window — and the header that
+              said which was which was off-screen the moment somebody scrolled to
+              the price. A receipt has two or three lines, not two hundred; there
+              was nothing to scan and everything to fill in.
+
+              Every field carries its own label above it, so no column heading
+              has to stay in view for an input to mean something.
+            -->
+            <div class="flex flex-col gap-4" formArrayName="lines">
+              @for (line of lines.controls; track line) {
+                <!--
+                  One signal read per row, then plain property access.
+
+                  Every figure below used to be a METHOD call — and a method in
+                  a template runs on every change-detection pass, for every row,
+                  whatever caused the pass. `lineVms` derives them once, when
+                  the form value actually changes.
+                -->
+                @let vm = lineVms()[$index];
+
+                <fieldset class="rounded-2xl border border-edge p-4" [formGroup]="line">
+                  <legend class="px-2 text-sm font-medium text-ink">
+                    {{ t('factory.goodsReceipts.lineNo', { no: $index + 1 }) }}
+                  </legend>
+
+                  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <sa-select
+                      #itemPicker
+                      api="items"
+                      class="block sm:col-span-2 lg:col-span-3"
+                      formControlName="itemId"
+                      [show_search]="true"
+                      [required]="true"
+                      [label]="t('factory.items.title')"
+                    >
+                      @for (option of itemPicker.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+                     <sa-select
+                      #warehousePicker
+                      api="warehouses"
+                      class="block"
+                      formControlName="warehouseId"
+                      [show_search]="true"
+                      [required]="true"
+                      [label]="t('factory.warehouses.title')"
+                    >
+                      @for (option of warehousePicker.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control
+                      formControlName="receivedQuantity"
+                      type="number"
+                      [min]="0"
+                      [required]="true"
+                      [label]="t('factory.goodsReceipts.fields.receivedQuantity')"
+                    ></sa-control>
+
+                    <!-- Wet paper is paid dry. Not a complaint about the load. -->
+                    <sa-control
+                      formControlName="deductionQuantity"
+                      type="number"
+                      [min]="0"
+                      [label]="t('factory.goodsReceipts.fields.deduction')"
+                    ></sa-control>
+
+                    <sa-control
+                      formControlName="moisture"
+                      type="number"
+                      [min]="0"
+                      [max]="100"
+                      [label]="t('factory.goodsReceipts.fields.moisture')"
+                    ></sa-control>
+
+                    <sa-control
+                      formControlName="rejectedQuantity"
+                      type="number"
+                      [min]="0"
+                      [label]="t('factory.goodsReceipts.fields.rejected')"
+                    ></sa-control>
+
+                    <!-- The server requires a reason only when there IS one. -->
+                    @if (vm.rejected) {
+                      <sa-control
+
+                        formControlName="rejectionReason"
+                        [required]="true"
+                        [label]="t('factory.goodsReceipts.fields.rejectionReason')"
+                      ></sa-control>
+                       
+                    }
+
+                    <sa-control
+                      formControlName="unitPrice"
+                      type="number"
+                      [min]="0"
+                      [label]="t('factory.goodsReceipts.fields.unitPrice')"
+                    ></sa-control>
+
+
+
+                    <sa-control
+                      formControlName="supplierLotNo"
+                      [label]="t('factory.stockLots.fields.supplierLotNo')"
+                    ></sa-control>
+                  </div>
+
+                  <!--
+                    DERIVED, and shown as a record rather than a disabled input.
+                    `accepted` is received less deduction less rejection and has
+                    no input by design; the line's value follows the price.
+                  -->
+                  <dl
+                    class="mt-4 grid gap-4 border-t border-edge pt-4 sm:grid-cols-2 lg:grid-cols-3"
+                  >
+                    <app-view-field
+                      [label]="t('factory.goodsReceipts.fields.accepted')"
+                      [value]="quantity(vm.accepted)"
+                    ></app-view-field>
+
+                    <app-view-field
+                      [label]="t('factory.goodsReceipts.fields.lineTotal')"
+                      [value]="vm.value | money"
+                    ></app-view-field>
+
+                    @if (lines.length > 1) {
+                      <div class="flex items-end justify-end">
+                        <sa-btn
+                          color="error"
+                          icon="delete"
+                          (clicked)="removeLine($index)"
+                        >
+                          {{ t('common.remove') }}
+                        </sa-btn>
+                      </div>
+                    }
+                  </dl>
+
+                  @if (vm.overrun) {
+                    <p class="mt-2 text-xs text-error-500">
+                      {{ t('factory.goodsReceipts.overrun') }}
+                    </p>
+                  }
+                </fieldset>
+              }
+            </div>
+
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <sa-btn icon="plus" (clicked)="addLine()">
+                {{ t('factory.goodsReceipts.addLine') }}
+              </sa-btn>
+
+              <div class="flex flex-wrap gap-6 text-sm">
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.goodsReceipts.fields.accepted') }}
+                  </span>
+                  <span class="ms-2 font-medium text-ink">{{ quantity(acceptedTotal()) }}</span>
+                </span>
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.goodsReceipts.fields.totalAmount') }}
+                  </span>
+                  <span class="ms-2 font-medium text-ink">{{ valueTotal() | money }}</span>
+                </span>
+              </div>
+            </div>
+
+            @if (nothingAccepted()) {
+              <sa-alert color="warning" class="mt-4 block">
+                {{ t('factory.goodsReceipts.nothingAccepted') }}
+              </sa-alert>
+            }
+
+            <!--
+              The floating bar, not a button at the foot of the form.
+
+              `embedded` is the modal-footer shape: a plain row that sits
+              wherever the form ends — which on a page this long is below the
+              fold, so somebody editing a line at the top had to scroll to a
+              button to find out whether anything had changed at all.
+
+              `toolbar` is the default for a reason: it pins itself to the
+              bottom of the viewport, says "no changes" when there are none,
+              and when there are it carries the CHANGE STACK — how many, what
+              each one was, undo the last, discard them all. On a form with a
+              line array that is the difference between saving confidently and
+              saving hopefully.
+            -->
+            <app-form-save-bar />
+          </sa-card>
+        </form>
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

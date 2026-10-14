@@ -1,0 +1,122 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew ? t('factory.productionLines.add') : t('factory.productionLines.edit')
+    "
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usableHint')"
+      ></status-changer>
+
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <!-- One control name per `formControlName`: a nested group needs its own
+             `formGroupName`, or Angular throws while rendering and the modal never
+             appears. -->
+        <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <sa-control
+            formControlName="ar"
+            [required]="true"
+            [label]="t('factory.common.fields.nameAr')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="en"
+            [required]="true"
+            [label]="t('factory.common.fields.nameEn')"
+          ></sa-control>
+        </div>
+
+        <sa-select
+          #warehouses
+          api="warehouses"
+          formControlName="outputWarehouseId"
+          [show_search]="true"
+          [label]="t('factory.productionLines.fields.outputWarehouse')"
+          [hint]="t('factory.productionLines.fields.outputWarehouseHint')"
+        >
+          @for (option of warehouses.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          [show_search]="true"
+          [label]="t('factory.departments.title')"
+          [hint]="t('factory.productionLines.fields.departmentHint')"
+        >
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="description"
+          [label]="t('factory.common.fields.description')"
+        ></sa-control>
+      </div>
+
+      <!--
+        Planning figures, and the legend says so. Nothing refuses an order that
+        exceeds them — a mill runs over its nameplate for a shift, and software
+        that blocked it would describe the brochure rather than the factory.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.productionLines.capacityTitle') }}
+        </legend>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.productionLines.capacityHint') }}
+        </p>
+
+        <div class="grid gap-4 sm:grid-cols-4">
+          <sa-control
+            formControlName="capacityPerHour"
+            type="number"
+            [min]="0"
+            [label]="t('factory.productionLines.fields.capacity')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="maxWidth"
+            type="number"
+            [min]="0"
+            [label]="t('factory.productionLines.fields.maxWidth')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="minGsm"
+            type="number"
+            [min]="0"
+            [label]="t('factory.productionLines.fields.minGsm')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="maxGsm"
+            type="number"
+            [min]="0"
+            [label]="t('factory.productionLines.fields.maxGsm')"
+          ></sa-control>
+        </div>
+      </fieldset>
+
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

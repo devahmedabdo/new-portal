@@ -1,0 +1,79 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.salesOrders.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.salesOrders.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #partners
+        api="customer"
+        formControlName="partnerId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.salesOrders.fields.customer')"
+        [hint]="t('factory.salesOrders.fields.customerHint')"
+      >
+        @for (option of partners.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="requiredDate"
+        class="sm:col-span-2"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="true"
+        [label]="t('factory.salesOrders.fields.requiredDate')"
+        [hint]="t('factory.salesOrders.fields.requiredDateHint')"
+      ></sa-datepicker>
+
+      <!--
+        ONE line. The rest, with the running total and the delivery progress
+        beside them, belong to the order's own page.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.salesOrders.firstLine') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-select
+            #items
+            api="items"
+            formControlName="itemId"
+            class="sm:col-span-2"
+            [required]="true"
+            [show_search]="true"
+            [label]="t('factory.items.title')"
+          >
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control
+            formControlName="quantity"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.salesOrders.fields.quantity')"
+            [hint]="t('factory.salesOrders.fields.baseUnitHint')"
+          ></sa-control>
+
+          <!-- Zero is a real price: a free sample is a real despatch. -->
+          <sa-control
+            formControlName="unitPrice"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.salesOrders.fields.unitPrice')"
+            [hint]="t('factory.salesOrders.fields.unitPriceHint')"
+          ></sa-control>
+        </div>
+      </fieldset>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

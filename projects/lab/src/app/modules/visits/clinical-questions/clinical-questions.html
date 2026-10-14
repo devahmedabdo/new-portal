@@ -1,0 +1,33 @@
+<div class="grid gap-3" [formGroup]="form" data-clinical-questions>
+  @for (row of rows(); track row.key) {
+    <!-- The question, and beside it its follow-up once the answer is yes. -->
+    <div class="grid items-end gap-x-4 gap-y-2 sm:grid-cols-2" [formGroupName]="row.key" [attr.data-clinical-question]="row.key">
+      @if (row.numeric) {
+        <sa-control type="number" formControlName="value" [min]="row.min" [max]="row.max"
+          [label]="row.label | localized"></sa-control>
+      } @else {
+        <sa-selection formControlName="value" type="switch">{{ row.label | localized }}</sa-selection>
+
+        @if (row.followUp && isYes(row.key)) {
+          @switch (row.followUp.kind) {
+            @case ('number') {
+              <sa-control type="number" formControlName="detail" [min]="row.followUp.min" [max]="row.followUp.max"
+                [label]="row.followUp.label | localized" data-clinical-detail></sa-control>
+            }
+            @case ('choice') {
+              <sa-select formControlName="detail" [label]="row.followUp.label | localized" data-clinical-detail>
+                @for (option of row.followUp.options; track option.value) {
+                  <sa-option [value]="option.value" [label]="option.label | localized"></sa-option>
+                }
+              </sa-select>
+            }
+            @default {
+              <sa-control formControlName="detail" [maxLength]="maxText"
+                [label]="row.followUp.label | localized" data-clinical-detail></sa-control>
+            }
+          }
+        }
+      }
+    </div>
+  }
+</div>

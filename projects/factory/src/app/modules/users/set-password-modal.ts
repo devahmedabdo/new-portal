@@ -12,9 +12,9 @@ import {
   FormStore,
   FormStoreProvider,
   provideFormStore,
-} from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { Alert, SaControl } from '@space-ui/ui';
+} from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { Alert, SaControl } from '@space/ui';
 
 import { ObjectId } from '../../core/models/erp.models';
 import { UsersApi } from './data-access/users.api';

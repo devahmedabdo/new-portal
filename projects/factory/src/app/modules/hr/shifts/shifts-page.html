@@ -1,0 +1,103 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="shiftRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.shiftsCreate"
+        (clicked)="shiftRoute.open('new')"
+      >
+        {{ t('factory.shifts.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <!--
+        Forced LTR: the times are direction-neutral digits, so in Arabic the
+        pair would otherwise render reversed and claim the night shift starts
+        at 07:00.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-xs text-ink">{{ span(row) }}</span>
+          @if (row.crossesMidnight) {
+            <sa-badge color="primary">{{ t('factory.shifts.crossesMidnight') }}</sa-badge>
+          }
+        </div>
+      </td>
+
+      <!-- Net of the break — the hours the shift owes, not the gross span. -->
+      <td class="px-4 py-3 text-ink-secondary">
+        @if (duration(row.durationMinutes); as parts) {
+          {{ t('factory.shifts.durationValue', parts) }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ t('factory.shifts.minutesValue', { count: row.breakMinutes ?? 0 }) }}
+      </td>
+
+      <!-- Two separate tolerances: factories routinely allow the first and not
+           the second, so they are shown as a pair rather than one number. -->
+      <td class="px-4 py-3 text-ink-secondary">
+        <span class="font-mono text-xs">
+          {{ row.graceInMinutes ?? 0 }} / {{ row.graceOutMinutes ?? 0 }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.shiftsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); shiftRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.shiftsUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'play'"
+            [saTooltip]="row.isActive ? t('factory.hr.deactivate') : t('factory.hr.activate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.shiftsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

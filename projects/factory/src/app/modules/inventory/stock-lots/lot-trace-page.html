@@ -1,0 +1,258 @@
+<ng-container *transloco="let t">
+  <!--
+    One lot per card, ancestors above and descendants below, so the direction of
+    the page is the direction of time. Each hop is a LINK to its own trace: the
+    server returns one hop per request and the screen walks the chain.
+  -->
+  <div class="flex flex-col gap-4">
+    @if (error()) {
+      <sa-alert color="error">{{ t(error()!) }}</sa-alert>
+    }
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else if (lot(); as focus) {
+      <!-- ----- upstream: where it came from ------------------------------- -->
+      <sa-card
+        color="neutral"
+        title_icon="arrow-up"
+        [title]="t('factory.lotTrace.parents')"
+      >
+        @if (parents().length) {
+          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            @for (parent of parents(); track parent._id) {
+              <ng-container
+                *ngTemplateOutlet="lotChip; context: { $implicit: parent }"
+              ></ng-container>
+            }
+          </div>
+        } @else {
+          <p class="text-sm text-ink-secondary">{{ t('factory.lotTrace.noParents') }}</p>
+        }
+      </sa-card>
+
+      <!-- ----- the lot itself --------------------------------------------- -->
+      <!--
+        The primary border is what marks this card as the one the page is about,
+        between two cards that look otherwise identical. `!` because the card
+        declares `border-edge` itself, and without it the winner is whichever
+        rule Tailwind happened to emit last.
+      -->
+      <sa-card
+        color="primary"
+        title_icon="cube"
+        classes="border-primary!"
+        [title]="focus.code"
+        [description]="(focus.item?.name | localized) || '—'"
+      >
+        <div title-end class="flex flex-wrap items-center gap-2">
+          <sa-badge [color]="qcTone(focus.qcStatus)">
+            {{ t('factory.lotQcStatus.' + focus.qcStatus) }}
+          </sa-badge>
+          @if (focus.isConsumed) {
+            <sa-badge color="neutral">{{ t('factory.stockLots.consumed') }}</sa-badge>
+          }
+
+          <!-- A replacement label, for the reel whose own has been torn off. -->
+          <sa-btn icon="print" (clicked)="printLabels([focus])">
+            {{ t('factory.labels.printOne') }}
+          </sa-btn>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <!--
+            `remaining` is the stock; `initialQuantity` is what the parcel
+            weighed when it was created and never changes. The hint carries the
+            second so the two are never read as the same number.
+          -->
+          <sa-kpi
+            size="sm"
+            icon="scale"
+            color="primary"
+            [value]="quantity(focus.remainingQuantity)"
+            [label]="t('factory.stockLots.fields.remaining')"
+            [hint]="'/ ' + quantity(focus.initialQuantity)"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="money"
+            color="success"
+            [value]="focus.stockValue | money"
+            [label]="t('factory.stockLots.fields.stockValue')"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="warehouse"
+            color="neutral"
+            [value]="(focus.warehouse?.name | localized) || '—'"
+            [label]="t('factory.warehouses.title')"
+            [hint]="focus.location || ''"
+          ></sa-kpi>
+
+          <sa-kpi
+            size="sm"
+            icon="calendar"
+            color="neutral"
+            [value]="focus.producedAt ? (focus.producedAt | date: 'yyyy-MM-dd') : null"
+            [label]="t('factory.stockLots.fields.producedAt')"
+          ></sa-kpi>
+        </div>
+
+        <!--
+          The measured actuals, which QC compares against the item's spec. One
+          chip each rather than a run-on line: a reel is looked up for ONE of
+          these — the grade, or the width — and a chip is what the eye finds.
+        -->
+        @if (measurements(focus).length) {
+          <div class="mt-4 border-t border-edge pt-3">
+            <p class="mb-2 text-xs text-ink-secondary">
+              {{ t('factory.stockLots.measuredTitle') }}
+            </p>
+            <div class="flex flex-wrap gap-1.5">
+              @for (measurement of measurements(focus); track measurement) {
+                <sa-badge color="neutral" [full_rounded]="true">{{ measurement }}</sa-badge>
+              }
+            </div>
+          </div>
+        }
+      </sa-card>
+
+      <!-- ----- downstream: what came out of it ---------------------------- -->
+      <sa-card
+        color="neutral"
+        title_icon="arrow-down"
+        [title]="t('factory.lotTrace.children')"
+      >
+        <!--
+          Labels for the whole downstream hop in one job — the pallet that just
+          came off the slitter. The trace already holds these rows, so unlike the
+          cutting order's button this needs no extra request.
+        -->
+        <sa-btn [hidden]="!children().length" title-end icon="print" (clicked)="printLabels(children())">
+          {{ t('factory.labels.printSelected') }} ({{ children().length }})
+        </sa-btn>
+        @if (children().length) {
+
+          <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            @for (child of children(); track child._id) {
+              <ng-container
+                *ngTemplateOutlet="lotChip; context: { $implicit: child }"
+              ></ng-container>
+            }
+          </div>
+        } @else {
+          <p class="text-sm text-ink-secondary">{{ t('factory.lotTrace.noChildren') }}</p>
+        }
+      </sa-card>
+
+      @if (isIsolated()) {
+        <sa-alert color="primary">{{ t('factory.lotTrace.isolatedHint') }}</sa-alert>
+      }
+
+      <!-- ----- the ledger lines naming this lot --------------------------- -->
+      <sa-card
+        color="neutral"
+        title_icon="arrow-transfer"
+        [title]="t('factory.lotTrace.movements')"
+      >
+        @if (movements().length) {
+          <!--
+            `sa-table` in compact mode: the default cell carries a 165px minimum
+            width that is right for a records list and wrong for a six-column
+            panel. Not `[interactive]` — these rows do nothing when clicked.
+          -->
+          <sa-table [rows]="movements()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.common.fields.date')">
+              <ng-template let-row>
+                <span class="text-xs text-ink-secondary">
+                  {{ row.date | date: 'yyyy-MM-dd' }}
+                </span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.common.fields.code')">
+              <ng-template let-row>
+                <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockMovements.fields.type')">
+              <ng-template let-row>
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-xs">{{ t('factory.movementType.' + row.movementType) }}</span>
+                  <!--
+                    A reversed line is still counted, together with its reversal
+                    — so it is marked, not hidden.
+                  -->
+                  @if (row.movementStatus === 'reversed') {
+                    <sa-badge [color]="movementTone(row.movementStatus)">
+                      {{ t('factory.movementStatus.reversed') }}
+                    </sa-badge>
+                  }
+                </span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.common.fields.description')">
+              <ng-template let-row>
+                <span class="text-ink">{{ row.description | localized }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockDirection.in')">
+              <ng-template let-row>
+                @if (row.direction === 'in') {
+                  <span class="text-success">{{ quantity(row.quantity) }}</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockDirection.out')">
+              <ng-template let-row>
+                @if (row.direction === 'out') {
+                  <span class="text-error">{{ quantity(row.quantity) }}</span>
+                }
+              </ng-template>
+            </sa-column>
+          </sa-table>
+        } @else {
+          <p class="text-sm text-ink-secondary">{{ t('factory.lotTrace.noMovements') }}</p>
+        }
+      </sa-card>
+
+
+    }
+  </div>
+
+  <!--
+    ONE definition of a hop, rendered by both directions.
+
+    Parents and children were two verbatim copies of this markup, which is how a
+    fix to one of them silently stops applying to the other.
+  -->
+  <ng-template #lotChip let-hop>
+    <button
+      type="button"
+      class="flex flex-col gap-1.5 rounded-2xl border border-edge bg-panel p-3 text-start transition-colors hover:border-edge-strong hover:bg-panel-hover"
+      (click)="walk(hop)"
+    >
+      <span class="font-mono text-xs text-ink-secondary">{{ hop.code }}</span>
+      <span class="text-sm text-ink">{{ (hop.item?.name | localized) || '—' }}</span>
+
+      @if (summary(hop)) {
+        <span class="text-xs text-ink-secondary">{{ summary(hop) }}</span>
+      }
+
+      <span class="mt-auto flex items-center gap-2 pt-1">
+        <sa-badge [color]="qcTone(hop.qcStatus)">
+          {{ t('factory.lotQcStatus.' + hop.qcStatus) }}
+        </sa-badge>
+        <span class="text-xs text-ink-secondary">
+          {{ quantity(hop.initialQuantity) }}
+        </span>
+      </span>
+    </button>
+  </ng-template>
+</ng-container>

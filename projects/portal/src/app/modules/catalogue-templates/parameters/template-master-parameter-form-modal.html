@@ -1,0 +1,199 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('portal.catalogue.parameters.newParameter') : t('portal.catalogue.parameters.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <!-- Every analysis this edit reaches — the thing worth knowing first. -->
+      @if (usage(); as used) {
+        <sa-alert [color]="used.total ? 'warning' : 'neutral'">
+          @if (used.total) {
+            {{ t('portal.catalogue.parameters.usedBy', { count: used.total }) }}:
+            @for (entry of used.tests; track entry.link; let last = $last) {
+              <span class="font-medium">{{ testName(entry.test) }}</span>@if (!last) {، }
+            }
+          } @else {
+            {{ t('portal.catalogue.parameters.notUsed') }}
+          }
+        </sa-alert>
+      }
+
+      <sa-tabs>
+        <!-- ----- what it is ----- -->
+        <tab [label]="t('portal.catalogue.parameters.sections.definition')">
+          <div class="grid gap-4 pt-4">
+            <sa-control formControlName="name" [required]="true"
+              [label]="t('portal.catalogue.fields.name')"></sa-control>
+
+            <div class="grid gap-4 sm:grid-cols-2">
+              <sa-control formControlName="code" autocomplete="off" [required]="true"
+                [readonly]="!isNew"
+                [label]="t('portal.catalogue.fields.code')"
+                [hint]="isNew ? t('portal.catalogue.parameters.fields.codeHint') : t('portal.catalogue.parameters.codeLocked')"></sa-control>
+
+              <!-- Printed INSTEAD of the name on a report. Not the code. -->
+              <sa-control formControlName="reportKey" autocomplete="off"
+                [label]="t('portal.catalogue.parameters.fields.reportKey')"
+                [hint]="t('portal.catalogue.parameters.fields.reportKeyHint')"></sa-control>
+            </div>
+
+            <sa-control formControlName="unit" [label]="t('portal.catalogue.parameters.fields.unit')"></sa-control>
+
+            <sa-select formControlName="valueType" [required]="true"
+              [label]="t('portal.catalogue.parameters.fields.valueType')">
+              @for (type of valueTypes; track type) {
+                <sa-option [value]="type" [label]="t('portal.catalogue.valueType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <div class="rounded-lg border border-edge p-3">
+              <sa-selection type="switch" formControlName="isActive">
+                <span class="text-sm text-ink">{{ t('portal.catalogue.fields.isActive') }}</span>
+              </sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.fields.isActiveHint') }}</p>
+            </div>
+          </div>
+        </tab>
+
+        <!-- ----- how it is entered ----- -->
+        <tab [label]="t('portal.catalogue.parameters.sections.entry')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select formControlName="inputType" [required]="true"
+              [label]="t('portal.catalogue.parameters.fields.inputType')">
+              @for (type of inputTypes; track type) {
+                <sa-option [value]="type" [label]="t('portal.catalogue.parameters.inputType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" formControlName="decimals" [min]="0" [max]="6"
+              [label]="t('portal.catalogue.parameters.fields.decimals')"></sa-control>
+
+            @if (needsOptions()) {
+              <sa-control type="textarea" [rows]="4" formControlName="options" class="sm:col-span-2"
+                [required]="true"
+                [label]="t('portal.catalogue.parameters.fields.options')"
+                [hint]="t('portal.catalogue.parameters.fields.optionsHint')"></sa-control>
+            }
+
+            <!-- NOT the reference interval. See the note. -->
+            <sa-alert color="primary" class="sm:col-span-2">
+              {{ t('portal.catalogue.parameters.fields.entryHint') }}
+            </sa-alert>
+            <sa-control type="number" formControlName="entryMin"
+              [label]="t('portal.catalogue.parameters.fields.entryMin')"></sa-control>
+            <sa-control type="number" formControlName="entryMax"
+              [label]="t('portal.catalogue.parameters.fields.entryMax')"></sa-control>
+          </div>
+        </tab>
+
+        <!-- ----- derived values ----- -->
+        <tab [label]="t('portal.catalogue.parameters.sections.calculation')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-3">
+            <sa-control formControlName="formula" class="sm:col-span-2" autocomplete="off"
+              [label]="t('portal.catalogue.parameters.fields.formula')"
+              [hint]="t('portal.catalogue.parameters.fields.formulaHint')"></sa-control>
+            <sa-control type="number" formControlName="precision" [min]="0" [max]="6"
+              [label]="t('portal.catalogue.parameters.fields.precision')"></sa-control>
+          </div>
+        </tab>
+
+        <!-- ----- what a word means ----- -->
+        <tab [label]="t('portal.catalogue.parameters.sections.interpretation')" [badge]="rules.length">
+          <div class="pt-4">
+            <sa-alert color="primary" class="mb-4">{{ t('portal.catalogue.parameters.interpretationHint') }}</sa-alert>
+
+            <div formArrayName="interpretation" class="grid gap-2">
+              @for (rule of rules.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  <sa-control formControlName="when" [label]="t('portal.catalogue.parameters.fields.when')"></sa-control>
+                  <sa-select formControlName="flag" [label]="t('portal.catalogue.parameters.fields.flag')">
+                    @for (flag of flags; track flag) {
+                      <sa-option [value]="flag" [label]="t('portal.catalogue.parameters.flag.' + flag)"></sa-option>
+                    }
+                  </sa-select>
+                  <sa-btn variant="" color="error" icon="delete" (clicked)="removeRule(i)"></sa-btn>
+                </div>
+              }
+            </div>
+
+            <sa-btn class="mt-3" icon="plus" (clicked)="addRule()">{{ t('portal.catalogue.parameters.addRule') }}</sa-btn>
+          </div>
+        </tab>
+
+        <!-- ----- per population ----- -->
+        <tab [label]="t('portal.catalogue.parameters.referencesTitle')" [badge]="references.length">
+          <div class="pt-4">
+            <!-- A template interval reaches a lab unvalidated; only the lab can confirm it. -->
+            <sa-alert color="primary" class="mb-4">{{ t('portal.catalogue.parameters.referencesHint') }}</sa-alert>
+
+            <div formArrayName="references" class="flex flex-col gap-3">
+              @for (group of references.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="rounded-lg border border-edge p-3">
+                  <div class="mb-3 flex items-end justify-between gap-2">
+                    <sa-select #profilePicker api="catalogue-profiles" class="w-full" formControlName="profile"
+                      [required]="true" [show_search]="true"
+                      [label]="t('portal.catalogue.parameters.fields.profile')">
+                      @for (option of profilePicker.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+                    <sa-btn variant="" color="error" icon="delete" (clicked)="removeReference(i)"></sa-btn>
+                  </div>
+
+                  @if (isNumeric()) {
+                    <div class="grid gap-3 sm:grid-cols-4">
+                      <sa-control formControlName="normalFrom" type="number"
+                        [label]="t('portal.catalogue.parameters.fields.normalFrom')"></sa-control>
+                      <sa-control formControlName="normalTo" type="number"
+                        [label]="t('portal.catalogue.parameters.fields.normalTo')"></sa-control>
+                      <sa-control formControlName="criticalLow" type="number"
+                        [label]="t('portal.catalogue.parameters.fields.criticalLow')"></sa-control>
+                      <sa-control formControlName="criticalHigh" type="number"
+                        [label]="t('portal.catalogue.parameters.fields.criticalHigh')"></sa-control>
+                    </div>
+                  } @else {
+                    <!-- The NORMAL values — not the pick-list of what may be entered. -->
+                    <sa-control formControlName="textOptions"
+                      [label]="t('portal.catalogue.parameters.fields.textOptions')"
+                      [hint]="t('portal.catalogue.parameters.fields.textOptionsHint')"></sa-control>
+                  }
+
+                  <!-- A textarea: a banded interval is one band per line, and prints that way. -->
+                  <sa-control classes="mt-3" formControlName="displayText" type="textarea" [rows]="3"
+                    [label]="t('portal.catalogue.parameters.fields.displayText')"
+                    [hint]="t('portal.catalogue.parameters.fields.displayTextHint')"></sa-control>
+                </div>
+              }
+            </div>
+
+            <sa-btn class="mt-3" icon="plus" (clicked)="addReference()">
+              {{ t('portal.catalogue.parameters.addReference') }}
+            </sa-btn>
+          </div>
+        </tab>
+
+        <!-- ----- the migration's flag ----- -->
+        <tab [label]="t('portal.catalogue.parameters.sections.review')">
+          <div class="grid gap-4 pt-4">
+            <sa-alert color="neutral">{{ t('portal.catalogue.parameters.reviewHint') }}</sa-alert>
+            <div class="rounded-lg border border-edge p-3">
+              <sa-selection type="switch" formControlName="needsReview">
+                <span class="text-sm text-ink">{{ t('portal.catalogue.parameters.needsReview') }}</span>
+              </sa-selection>
+            </div>
+            <sa-control type="textarea" [rows]="3" formControlName="reviewNote"
+              [label]="t('portal.catalogue.parameters.fields.reviewNote')"></sa-control>
+          </div>
+        </tab>
+      </sa-tabs>
+
+      @if (!isNew) {
+        <!-- The import is a copy: edits here never reach a lab that already took it. -->
+        <sa-alert color="neutral">{{ t('portal.catalogue.editNote') }}</sa-alert>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

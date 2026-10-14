@@ -1,0 +1,233 @@
+<ng-container *transloco="let t">
+  <!--
+    `appForm` owns the load lifecycle: the spinner, the illustrated error with
+    a retry, and the form-level server-error banner. The page no longer carries
+    its own `loading()` / `loadFailed()` branches.
+  -->
+  <form appForm [formGroup]="store.form" class="grid gap-4">
+    <!--
+      Said before the first box, not after the last: whoever fills this in is
+      typing what a customer reads at the top of an invoice, and knowing that
+      changes how carefully they type it.
+    -->
+    <sa-alert color="primary" class="block">
+      {{ t('factory.companyProfile.hint') }}
+    </sa-alert>
+
+    <!-- ── identity ─────────────────────────────────────────────────── -->
+    <sa-card
+      title_icon="factory"
+      [title]="t('factory.companyProfile.sections.identity')"
+      [description]="t('factory.companyProfile.sections.identityHint')"
+    >
+      <div class="grid gap-4 sm:grid-cols-2">
+        @if (canEdit()) {
+          <!--
+            One control, not a preview stacked on a drop zone. The uploader
+            shows the CURRENT logo when there is one, with a change badge, and
+            falls back to the empty zone when there is not — so the card says
+            "replace this" or "add one" rather than showing an empty zone
+            underneath an image, which read as though nothing was saved.
+
+            `existing` takes an object URL, never the endpoint: it is
+            authenticated, so a bare src arrives with no bearer token — and it
+            is served as an attachment, so a browser would download rather
+            than paint it. `preview_on_white` because a logo is drawn for
+            paper, and one with a transparent background disappears against a
+            dark surface.
+
+            It is deliberately OUTSIDE the form store: the bytes save on pick
+            through their own endpoint, so the logo never appears in the
+            change-stack and the save bar never claims an unsaved change that
+            has in fact already been written.
+          -->
+          <sa-uploader
+            class="w-full sm:col-span-full"
+            [formControl]="logoControl"
+            [existing]="logoUrl()"
+            [preview_on_white]="true"
+            [allow_remove_existing]="true"
+            [existing_busy]="logoBusy()"
+            [accept]="LOGO_ACCEPT"
+            [max_size]="LOGO_MAX_MB"
+            [label]="t('factory.companyProfile.chooseLogo')"
+            [hint]="t('factory.companyProfile.logoHint')"
+            (removeExisting)="removeLogo()"
+          ></sa-uploader>
+        } @else {
+          <!--
+            Read-only: the uploader is a picker, so somebody who may not edit
+            never renders one — and without this branch the card would show
+            nothing at all rather than the logo they are allowed to see.
+          -->
+          <div
+            class="flex h-24 w-full items-center justify-center rounded-lg border border-border bg-white p-2 sm:col-span-full"
+          >
+            @if (logoUrl(); as url) {
+              <img [src]="url" alt="" class="max-h-full max-w-full object-contain" />
+            } @else {
+              <span class="text-sm text-ink-secondary">
+                {{ t('factory.companyProfile.noLogo') }}
+              </span>
+            }
+          </div>
+        }
+
+        <!--
+          `appFormFieldRegister` is what makes the change-stack readable: it
+          registers the control's translated label, so the popover says
+          "الاسم بالعربية: سيليو → سيليو بيبر" rather than "nameAr: … → …".
+          The one `[label]` binding feeds both the input and the registration.
+        -->
+        <!--
+          `formGroupName` on a wrapper, NEVER `formControlName="name.ar"` —
+          the dotted path compiles, passes `ng build`, and then throws
+          `Cannot find control with name` while rendering, which kills the whole
+          screen.
+        -->
+        <!--
+          Registered on the GROUP, because a `{ ar, en }` pair is one entry on
+          the change-stack app-wide (`isLeafObject`) — so the popover reads
+          "اسم الشركة: … → …" once rather than an Arabic row and an English row.
+          The leaf registrations below still matter: they are what names a
+          missing field in the disabled-Save tooltip.
+        -->
+        <div
+          formGroupName="name"
+          class="grid gap-4 sm:col-span-full sm:grid-cols-2"
+          [appFormFieldRegister]="store.form.get('name')"
+          [label]="t('factory.companyProfile.fields.name')"
+        >
+          <sa-control
+            formControlName="ar"
+            [appFormFieldRegister]="store.form.get('name.ar')"
+            [readonly]="!canEdit()"
+            [label]="t('factory.companyProfile.fields.nameAr')"
+          ></sa-control>
+          <sa-control
+            formControlName="en"
+            [appFormFieldRegister]="store.form.get('name.en')"
+            [readonly]="!canEdit()"
+            [label]="t('factory.companyProfile.fields.nameEn')"
+          ></sa-control>
+        </div>
+
+        <div
+          formGroupName="address"
+          class="grid gap-4 sm:col-span-full sm:grid-cols-2"
+          [appFormFieldRegister]="store.form.get('address')"
+          [label]="t('factory.companyProfile.fields.address')"
+        >
+          <sa-control
+            formControlName="ar"
+            [appFormFieldRegister]="store.form.get('address.ar')"
+            [readonly]="!canEdit()"
+            [label]="t('factory.companyProfile.fields.addressAr')"
+          ></sa-control>
+          <sa-control
+            formControlName="en"
+            [appFormFieldRegister]="store.form.get('address.en')"
+            [readonly]="!canEdit()"
+            [label]="t('factory.companyProfile.fields.addressEn')"
+          ></sa-control>
+        </div>
+      </div>
+    </sa-card>
+
+    <!-- ── contact ──────────────────────────────────────────────────── -->
+    <sa-card title_icon="call" [title]="t('factory.companyProfile.sections.contact')">
+      <div class="grid gap-4">
+        <sa-control
+          formControlName="phone"
+          [appFormFieldRegister]="store.form.get('phone')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.phone')"
+        ></sa-control>
+        <!--
+          The only client-side rule on this screen, and it checks FORMAT rather
+          than presence: the server makes every field optional on purpose, so a
+          `required` here would block a partial save the API accepts.
+        -->
+        <sa-control
+          formControlName="email"
+          type="email"
+          [appFormFieldRegister]="store.form.get('email')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.email')"
+        ></sa-control>
+        <sa-control
+          formControlName="website"
+          [appFormFieldRegister]="store.form.get('website')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.website')"
+        ></sa-control>
+      </div>
+    </sa-card>
+
+    <!-- ── the legal numbers ────────────────────────────────────────────
+         Their own card, and first among equals: the tax number is why this
+         entity exists. -->
+    <sa-card
+      title_icon="file-text"
+      color="warning"
+      [title]="t('factory.companyProfile.sections.legal')"
+      [description]="t('factory.companyProfile.sections.legalHint')"
+    >
+      <div class="grid gap-4">
+        <sa-control
+          formControlName="taxNumber"
+          [appFormFieldRegister]="store.form.get('taxNumber')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.taxNumber')"
+          [hint]="t('factory.companyProfile.fields.taxNumberHint')"
+        ></sa-control>
+        <sa-control
+          formControlName="commercialRegister"
+          [appFormFieldRegister]="store.form.get('commercialRegister')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.commercialRegister')"
+        ></sa-control>
+      </div>
+    </sa-card>
+
+    <!-- ── the footer line ──────────────────────────────────────────── -->
+    <sa-card
+      title_icon="note"
+      [title]="t('factory.companyProfile.sections.footer')"
+      [description]="t('factory.companyProfile.fields.footerHint')"
+    >
+      <div
+        formGroupName="documentFooter"
+        class="grid gap-4"
+        [appFormFieldRegister]="store.form.get('documentFooter')"
+        [label]="t('factory.companyProfile.fields.footer')"
+      >
+        <sa-control
+          formControlName="ar"
+          [appFormFieldRegister]="store.form.get('documentFooter.ar')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.footerAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [appFormFieldRegister]="store.form.get('documentFooter.en')"
+          [readonly]="!canEdit()"
+          [label]="t('factory.companyProfile.fields.footerEn')"
+        ></sa-control>
+      </div>
+    </sa-card>
+  </form>
+
+  <!--
+    Only once something has actually changed. The bar is the answer to "have I
+    saved?", so a permanently-present one reading "No changes" is answering a
+    question nobody asked, from the bottom of every screen.
+
+    No wrapper here: `FormSaveBar` carries its own floating chrome in toolbar
+    mode. Putting a second panel around it nests one bordered bar inside
+    another.
+  -->
+  @if (canEdit() && store.dirty()) {
+    <app-form-save-bar></app-form-save-bar>
+  }
+</ng-container>

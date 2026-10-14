@@ -1,0 +1,115 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.maintenanceOrders.complete')"
+    [subtitle]="order().code"
+    size="lg"
+    variant="top"
+    [busy]="busy()"
+  >
+    <!--
+      Shown, not swallowed. "Insufficient stock" and "the maintenance expense
+      account is not mapped" are both answers somebody can act on, and a closed
+      dialog with a red toast loses which line was the problem.
+    -->
+    @if (serverError(); as message) {
+      <sa-alert color="error" class="mb-4">{{ message }}</sa-alert>
+    }
+
+    @if (hasParts()) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.maintenanceOrders.completeMovesStock') }}
+      </sa-alert>
+    } @else {
+      <sa-alert color="primary" class="mb-4">
+        {{ t('factory.maintenanceOrders.completeNoParts') }}
+      </sa-alert>
+    }
+
+    <!--
+      The last moment anybody sees this list before the stock moves. An issue
+      from the wrong warehouse is corrected afterwards only by a reversing
+      movement, so it is worth the four lines of markup.
+    -->
+    @if (hasParts()) {
+      <section class="mb-4 rounded-xl border border-edge">
+        <h3 class="border-b border-edge px-4 py-2 text-xs font-medium text-ink-secondary">
+          {{ t('factory.maintenanceOrders.partsToIssue') }}
+        </h3>
+        <ul class="divide-y divide-edge text-sm">
+          @for (part of order().parts; track $index) {
+            <li class="flex items-center justify-between gap-2 px-4 py-2">
+              <span class="text-ink">{{ part.item?.code || '—' }}</span>
+              <span class="text-ink-secondary">{{ part.quantity }}</span>
+            </li>
+          }
+        </ul>
+        <!-- No cost preview: the ledger prices these at the moving average at
+             the moment of issue, and a guess beside two real figures would be a
+             projection in a column of facts. -->
+        <p class="px-4 py-2 text-xs text-ink-secondary">
+          {{ t('factory.maintenanceOrders.partsPricedByLedger') }}
+        </p>
+      </section>
+    }
+
+    <div class="grid gap-4 sm:grid-cols-2">
+      <sa-datepicker
+        [range]="false"
+        format="yyyy-MM-dd'T'HH:mm:ss"
+        [label]="t('factory.maintenanceOrders.fields.completedAt')"
+        [show_time]="true"
+        [can_clear]="true"
+        [ngModel]="completedAt()"
+        (ngModelChange)="completedAt.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-datepicker>
+
+      <sa-control
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.labourHours')"
+        [ngModel]="labourHours()"
+        (ngModelChange)="labourHours.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-control>
+
+      <sa-control
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.labourRate')"
+        [hint]="labourCost() ? t('factory.maintenanceOrders.fields.labourCost') + ': ' + labourCost() : ''"
+        [ngModel]="labourRate()"
+        (ngModelChange)="labourRate.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-control>
+
+      <sa-control
+        type="number"
+        [label]="t('factory.maintenanceOrders.fields.externalCost')"
+        [ngModel]="externalCost()"
+        (ngModelChange)="externalCost.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-control>
+
+      <sa-control
+        class="sm:col-span-2"
+        [label]="t('factory.maintenanceOrders.fields.workPerformed')"
+        [hint]="t('factory.maintenanceOrders.fields.workPerformedHint')"
+        [ngModel]="workPerformed()"
+        (ngModelChange)="workPerformed.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-control>
+    </div>
+
+    <div modalFooter class="flex w-full items-center gap-2">
+      <sa-btn class="ms-auto" (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+        color="success"
+        icon="check-mark"
+        [loading]="busy()"
+        (clicked)="confirm()"
+      >
+        {{ t('factory.maintenanceOrders.complete') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

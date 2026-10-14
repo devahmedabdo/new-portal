@@ -1,0 +1,486 @@
+<ng-container *transloco="let t">
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as spec) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this specification is, and what can be done to it ──────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">
+                {{ spec.code }}
+              </h2>
+
+              <sa-badge [color]="tone(spec.specStatus)" [full_rounded]="true">
+                {{ t('factory.productSpecStatus.' + spec.specStatus) }}
+              </sa-badge>
+
+              <sa-badge color="neutral" [full_rounded]="true">
+                v{{ spec.version }}
+              </sa-badge>
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ spec.partner?.name || '—' }}
+              <span class="mx-1 text-ink-muted">·</span>
+              {{ spec.item?.name ? (spec.item?.name | localized) : '—' }}
+            </p>
+
+            <!--
+              The WINDOW, not the newest row, answers "which specification did
+              we accept this reel against" — which is the entire reason the
+              entity is versioned.
+            -->
+            <p class="mt-1 text-xs text-ink-muted">
+              @if (spec.effectiveFrom) {
+                {{ spec.effectiveFrom | date: 'yyyy-MM-dd' }} →
+                {{ spec.effectiveTo ? (spec.effectiveTo | date: 'yyyy-MM-dd') : '…' }}
+              } @else {
+                {{ t('factory.productSpecs.notInForce') }}
+              }
+              @if (spec.customerReference) {
+                · {{ spec.customerReference }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!--
+              The supported change to a specification in force: the running
+              version stays exactly as it was for everything already shipped.
+            -->
+            @if (canVersion()) {
+              <sa-btn
+                *appHasPerm="PERM.productSpecsCreate"
+                variant="primary"
+          color="success"
+                icon="copy"
+                (clicked)="newVersion()"
+              >
+                {{ t('factory.productSpecs.newVersion') }}
+              </sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.productSpecsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+      </sa-card>
+
+      <!-- ── what the agreement contains ─────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="list"
+          color="primary"
+          [label]="t('factory.productSpecs.fields.lines')"
+          [value]="readOnly() ? documentLines().length : lineCount()"
+        ></sa-kpi>
+
+        <!--
+          Critical decides what a failure MEANS, not whether it is measured:
+          outside a critical tolerance the reel is unshippable to this customer,
+          outside a non-critical one it is a conversation.
+        -->
+        <sa-kpi
+          icon="triangle-info"
+          [color]="criticalCount() ? 'warning' : 'neutral'"
+          [label]="t('factory.productSpecs.fields.criticalCount')"
+          [value]="criticalCount()"
+          [hint]="t('factory.productSpecs.criticalHint')"
+        ></sa-kpi>
+
+        <!--
+          A tolerance whose bounds are unfilled is a test that can never fail,
+          which is worse than no test because somebody will rely on it.
+        -->
+        <sa-kpi
+          icon="edit"
+          [color]="incomplete() ? 'error' : 'success'"
+          [label]="t('factory.productSpecs.fields.incomplete')"
+          [value]="incomplete()"
+          [hint]="t('factory.productSpecs.boundsRequired')"
+        ></sa-kpi>
+      </div>
+
+      @if (readOnly()) {
+        <!-- ══ a RECORD: a document two companies signed ═══════════════════ -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.productSpecs.view')"
+          [description]="t('factory.productSpecs.readOnly')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.widths')"
+              [value]="(spec.widths ?? []).length ? spec.widths.join(' · ') : null"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.coreDiameter')"
+              [value]="spec.coreDiameter"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.maxRollDiameter')"
+              [value]="spec.maxRollDiameter"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.maxRollWeight')"
+              [value]="spec.maxRollWeight"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.packing')"
+              [value]="spec.packing"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.productSpecs.fields.marking')"
+              [value]="spec.marking"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.common.fields.notes')"
+              [value]="spec.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+
+        <sa-card
+          title_icon="scale"
+          color="primary"
+          [title]="t('factory.productSpecs.linesTitle')"
+          [description]="t('factory.productSpecs.linesHint')"
+        >
+          <sa-table [rows]="documentLines()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.qualityParameters.title')">
+              <ng-template let-line>
+                <span class="font-mono text-xs">{{ line.code || '—' }}</span>
+                @if (line.name) {
+                  <span class="ms-2">{{ line.name | localized }}</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.productSpecs.fields.toleranceMode')">
+              <ng-template let-line>
+                {{ t('factory.toleranceMode.' + line.toleranceMode) }}
+              </ng-template>
+            </sa-column>
+
+            <!-- What the spec sheet will actually print. -->
+            <sa-column [head]="t('factory.productSpecs.fields.preview')">
+              <ng-template let-line>
+                <span class="font-medium text-ink">{{ bounds(line) }}</span>
+                @if (line.unit) {
+                  <span class="ms-1 text-xs text-ink-secondary">{{ line.unit }}</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.productSpecs.fields.critical')">
+              <ng-template let-line>
+                @if (line.isCritical) {
+                  <sa-badge color="warning">
+                    {{ t('factory.productSpecs.criticalShort') }}
+                  </sa-badge>
+                } @else {
+                  <span class="text-ink-secondary">—</span>
+                }
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.common.fields.notes')">
+              <ng-template let-line>{{ line.notes || '—' }}</ng-template>
+            </sa-column>
+          </sa-table>
+        </sa-card>
+      } @else {
+        <!-- ══ a DRAFT: still being negotiated ═════════════════════════════ -->
+        <form appForm [formGroup]="form" class="flex flex-col gap-4">
+          <!-- ── the agreed tolerances ────────────────────────────────── -->
+          <sa-card
+            title_icon="scale"
+            color="primary"
+            [title]="t('factory.productSpecs.linesTitle')"
+            [description]="t('factory.productSpecs.linesHint')"
+          >
+            <div class="flex flex-col gap-3" formArrayName="lines">
+              @for (line of lines.controls; track line) {
+                <fieldset class="rounded-xl border border-edge p-3" [formGroup]="line">
+                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <sa-select
+                      #params
+                      api="quality-parameters"
+                      formControlName="qualityParameterId"
+                      [required]="true"
+                      [show_search]="true"
+                      [label]="t('factory.qualityParameters.title')"
+                    >
+                      @for (option of params.data(); track option._id) {
+                        <sa-option
+                          [value]="option._id"
+                          [label]="option.label"
+                        ></sa-option>
+                      }
+                    </sa-select>
+
+                    <!--
+                      NOT inherited from the parameter: a customer routinely
+                      tightens a range into a maximum, and inheriting would make
+                      that unsayable.
+                    -->
+                    <sa-select
+                      formControlName="toleranceMode"
+                      [required]="true"
+                      [label]="t('factory.productSpecs.fields.toleranceMode')"
+                    >
+                      @for (mode of enums().toleranceModes; track mode) {
+                        <sa-option
+                          [value]="mode"
+                          [label]="t('factory.toleranceMode.' + mode)"
+                        ></sa-option>
+                      }
+                    </sa-select>
+
+                    <sa-control
+                      formControlName="unit"
+                      [label]="t('factory.productSpecs.fields.unit')"
+                    ></sa-control>
+
+                    <div class="flex items-end justify-between gap-2">
+                      <div class="text-xs text-ink-secondary">
+                        {{ t('factory.productSpecs.fields.preview') }}
+                        <div class="text-sm text-ink">{{ preview($index) }}</div>
+                      </div>
+
+                      <sa-btn
+                        variant=""
+                        color="error"
+                        icon="delete"
+                        [saTooltip]="t('common.remove')"
+                        (clicked)="removeLine($index)"
+                      ></sa-btn>
+                    </div>
+                  </div>
+
+                  <!--
+                    Only the bounds the chosen mode uses. A tolerance whose
+                    bounds are unfilled is a test that can never fail, which is
+                    worse than no test because somebody will rely on it.
+                  -->
+                  <div class="mt-3 grid gap-3 sm:grid-cols-4">
+                    @if (uses($index, 'target')) {
+                      <sa-control
+                        formControlName="target"
+                        type="number"
+                        [required]="true"
+                        [label]="t('factory.productSpecs.fields.target')"
+                      ></sa-control>
+                    }
+                    @if (uses($index, 'tolerance')) {
+                      <sa-control
+                        formControlName="tolerance"
+                        type="number"
+                        [required]="true"
+                        [label]="t('factory.productSpecs.fields.tolerance')"
+                      ></sa-control>
+                    }
+                    @if (uses($index, 'minValue')) {
+                      <sa-control
+                        formControlName="minValue"
+                        type="number"
+                        [required]="true"
+                        [label]="t('factory.productSpecs.fields.minValue')"
+                      ></sa-control>
+                    }
+                    @if (uses($index, 'maxValue')) {
+                      <sa-control
+                        formControlName="maxValue"
+                        type="number"
+                        [required]="true"
+                        [label]="t('factory.productSpecs.fields.maxValue')"
+                      ></sa-control>
+                    }
+                  </div>
+
+                  @if (missing($index).length) {
+                    <sa-alert color="error" class="mt-2 block">
+                      {{ t('factory.productSpecs.boundsRequired') }}
+                    </sa-alert>
+                  }
+
+                  <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                    <!--
+                      Critical decides what a failure MEANS, not whether it is
+                      measured: outside it the reel is unshippable to this
+                      customer, outside a non-critical one it is a conversation.
+                    -->
+                    <sa-selection type="switch" formControlName="isCritical">
+                      {{ t('factory.productSpecs.criticalHint') }}
+                    </sa-selection>
+
+                    <sa-control
+                      formControlName="notes"
+                      [label]="t('factory.common.fields.notes')"
+                    ></sa-control>
+                  </div>
+                </fieldset>
+              }
+            </div>
+
+            <!--
+              A specification with NO tolerances is a legitimate draft: they are
+              agreed one instrument at a time, and an invented one is worse than
+              an absent one because the line will be trusted.
+            -->
+            @if (!lines.length) {
+              <sa-alert color="primary">
+                {{ t('factory.productSpecs.noLinesYet') }}
+              </sa-alert>
+            }
+
+            <div class="mt-3">
+              <sa-btn icon="plus" (clicked)="addLine()">
+                {{ t('factory.productSpecs.addLine') }}
+              </sa-btn>
+            </div>
+          </sa-card>
+
+          <!-- ── what the reel has to be, physically ──────────────────── -->
+          <sa-card
+            title_icon="ruler"
+            color="neutral"
+            [title]="t('factory.productSpecs.physicalTitle')"
+            [description]="t('factory.productSpecs.physicalHint')"
+          >
+            <div class="grid gap-4 sm:grid-cols-4">
+              <sa-control
+                class="sm:col-span-2"
+                formControlName="widths"
+                [label]="t('factory.productSpecs.fields.widths')"
+                [hint]="t('factory.productSpecs.fields.widthsHint')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="coreDiameter"
+                type="number"
+                [label]="t('factory.productSpecs.fields.coreDiameter')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="maxRollDiameter"
+                type="number"
+                [label]="t('factory.productSpecs.fields.maxRollDiameter')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="maxRollWeight"
+                type="number"
+                [label]="t('factory.productSpecs.fields.maxRollWeight')"
+                [hint]="t('factory.productSpecs.fields.maxRollWeightHint')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="customerReference"
+                [label]="t('factory.productSpecs.fields.customerReference')"
+              ></sa-control>
+
+              <sa-control
+                class="sm:col-span-2"
+                formControlName="packing"
+                [label]="t('factory.productSpecs.fields.packing')"
+              ></sa-control>
+
+              <sa-control
+                class="sm:col-span-2"
+                formControlName="marking"
+                [label]="t('factory.productSpecs.fields.marking')"
+              ></sa-control>
+
+              <sa-control
+                class="sm:col-span-2"
+                formControlName="notes"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+            </div>
+
+            <div class="mt-4 flex justify-end border-t border-edge pt-4">
+              <app-form-save-bar mode="embedded" />
+            </div>
+          </sa-card>
+        </form>
+
+        <!-- ── putting it into force ────────────────────────────────────── -->
+        @if (canActivate()) {
+          <sa-card
+            title_icon="check-mark"
+            color="success"
+            [title]="t('factory.productSpecs.activateTitle')"
+            [description]="t('factory.productSpecs.activateHint')"
+          >
+            <div class="grid gap-3 sm:grid-cols-3">
+              <sa-datepicker
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="true"
+                [label]="t('factory.productSpecs.fields.effectiveFrom')"
+                [ngModel]="effectiveFrom()"
+                (ngModelChange)="effectiveFrom.set($event ?? '')"
+                [ngModelOptions]="{ standalone: true }"
+              ></sa-datepicker>
+
+              <!--
+                Leaving this empty is a SUCCESSION: it closes the running
+                version the day before and archives it. Filling it is an
+                INSERTION, and the server refuses it on overlap rather than
+                truncating a period somebody set deliberately.
+              -->
+              <sa-datepicker
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="true"
+                [label]="t('factory.productSpecs.fields.effectiveTo')"
+                [hint]="t('factory.productSpecs.fields.effectiveToHint')"
+                [ngModel]="effectiveTo()"
+                (ngModelChange)="effectiveTo.set($event ?? '')"
+                [ngModelOptions]="{ standalone: true }"
+              ></sa-datepicker>
+
+              <div class="flex items-end">
+                <sa-btn
+                  *appHasPerm="PERM.productSpecsApprove"
+                  variant="primary"
+                  color="success"
+                  icon="check-mark"
+                  [loading]="busy()"
+                  (clicked)="activate()"
+                >
+                  {{ t('factory.productSpecs.activate') }}
+                </sa-btn>
+              </div>
+            </div>
+
+            @if (incomplete()) {
+              <sa-alert color="warning" class="mt-3 block">
+                {{ t('factory.productSpecs.incompleteLines', { count: incomplete() }) }}
+              </sa-alert>
+            }
+          </sa-card>
+        }
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

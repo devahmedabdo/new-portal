@@ -3,9 +3,9 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { Alert, Datepicker, SaControl } from '@space-ui/ui';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { Alert, Datepicker, SaControl } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/erp.models';
 import { EmployeesApi } from '../data-access/hr.api';

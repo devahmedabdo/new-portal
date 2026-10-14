@@ -1,0 +1,275 @@
+<sa-popup *transloco="let t" #panel [width]="360" [auto_close]="false">
+  <!--
+    The trigger is the bell alone, with the count riding on it through the
+    button's own `notify` input rather than a badge projected into the slot —
+    one round counter pinned to the corner, in the shape the rest of the shell
+    uses, instead of a pill that widens the header when a number arrives.
+
+    `notify_class` is where priority lands: RED for anything urgent, amber
+    otherwise. Section 18's "priority affects presentation", applied to the one
+    element on screen whatever page somebody is on.
+
+    The rows are fetched from this click rather than from an "opened" output,
+    which the popup does not expose. Same moment, one less thing to keep in step.
+  -->
+  <sa-btn
+    popup-trigger
+    icon="bell"
+    variant="link"
+    classes="!rounded-full"
+    [icon_size]="24"
+    [notify]="unread()"
+    [notify_class]="hasUrgent() ? 'bg-error-500' : 'bg-warning-500'"
+    [attr.aria-label]="t('factory.notifications.title')"
+    (clicked)="onToggle(true)"
+  ></sa-btn>
+
+  <div class="font-medium">
+    <!--
+      The two tabs, and they live OUTSIDE the rows check on purpose.
+
+      Inside it, an empty "unread" tab would hide the tabs themselves and strand
+      somebody on the one view with nothing in it — no way back to "all" except
+      closing the panel. They are always here, so the empty state is somewhere
+      you can leave.
+
+      Unread is the default: the bell is answering "what have I not seen", and
+      somebody clicking it has just noticed a number.
+    -->
+    <div class="flex items-center gap-2 border-b border-edge text-sm">
+      @for (tab of tabs; track tab) {
+        <span
+          class="flex items-center gap-2 cursor-pointer border-b border-current p-2 {{ view() === tab ? 'text-success-500 dark:text-success-400' : 'border-transparent' }}"
+          (click)="setView(tab)"
+        >
+          {{
+            t(
+              tab === 'unread'
+                ? 'factory.notifications.tab.unread'
+                : 'factory.notifications.tab.all'
+            )
+          }}
+
+          <!--
+            The number that actually matters in a factory rides the unread tab:
+            how much of this is WORK. "Twelve notifications" and "two things you
+            must do" are different questions, and only the second changes
+            anybody's day.
+          -->
+          @if (tab === 'unread' && actionableCount()) {
+            <sa-badge color="warning" [full_rounded]="true">{{ actionableCount() }}</sa-badge>
+          }
+        </span>
+      }
+
+      <!--
+        Shown only when live delivery is DOWN, and quietly.
+
+        The inbox is correct either way — the row is stored before it is ever
+        pushed — so this says "you may not see these the instant they arrive",
+        which is true and not alarming. A green "live" badge on the happy path
+        would be decoration that trains people to ignore it.
+      -->
+      @if (!live()) {
+        <span
+          class="ms-auto p-2 text-[10px] text-ink-muted"
+          [title]="t('factory.notifications.offlineHint')"
+        >
+          {{ t('factory.notifications.offline') }}
+        </span>
+      }
+
+      <!--
+        The door to the notification centre, where the inbox is filtered,
+        searched and paged — and where the delivery settings and the chime's own
+        switch live. The panel is the newest work, not the archive.
+
+        `ms-auto` only when the offline chip is absent — it is the flex item
+        that pushes to the end, and two of them would strand the chip in the
+        middle. It goes on the HOST, which is the flex child; `classes` lands on
+        the inner button and would do nothing.
+      -->
+      <sa-btn
+        variant=""
+        icon="settings"
+        classes="!h-7 !w-7"
+        [class.ms-auto]="live()"
+        [icon_size]="16"
+        [attr.aria-label]="t('factory.notifications.title')"
+        [title]="t('factory.notifications.title')"
+        (clicked)="openCentre(panel)"
+      ></sa-btn>
+    </div>
+
+    <div class="my-2 flex max-h-72 flex-col gap-2 overflow-auto">
+      @if (loading() && !rows().length) {
+        <sa-loading classes="h-24"></sa-loading>
+      } @else {
+        @for (row of rows(); track row._id) {
+          <a
+            class="group flex cursor-pointer gap-2 rounded-lg p-2 hover:bg-panel-hover"
+            role="button"
+            tabindex="0"
+            (click)="open(row, panel)"
+            (keydown.enter)="open(row, panel)"
+            (keydown.space)="open(row, panel)"
+          >
+            <!--
+              A read row goes neutral whatever colour it was sent with — the
+              tint is what marks a row as still needing attention. The icon and
+              its colour come from the server that raised it, so a new kind of
+              event needs no change here.
+            -->
+            <sa-tone
+              [color]="row.isRead ? 'neutral' : row.style.color"
+              classes="flex size-9 shrink-0 items-center justify-center rounded-full"
+            >
+              <sa-icon [icon]="row.style.icon" [size]="20"></sa-icon>
+            </sa-tone>
+
+            <span class="min-w-0 grow text-sm">
+              <!--
+                The TITLE, where the event has one. Two lines — what happened,
+                then which document — read far better in a list than one long
+                sentence, and this is the half somebody scans.
+
+                Both halves are a key and its parameters, never a stored
+                sentence, so a notification raised in August still reads in the
+                language its reader chose in December.
+              -->
+              @if (row.titleKey) {
+                <span class="block font-semibold text-ink">
+                  {{ t(row.titleKey, row.params || {}) }}
+                </span>
+              }
+
+              <span class="block text-ink">{{ t(row.key, row.params || {}) }}</span>
+
+              <span class="mt-1 flex flex-wrap items-center gap-1">
+                <!--
+                  Section 18: priority affects presentation, and only URGENT
+                  earns it. A scheme that decorates three of four levels is one
+                  where none of them reads as special.
+                -->
+                @if (isUrgent(row)) {
+                  <sa-badge color="error">{{ t('factory.notificationPriority.urgent') }}</sa-badge>
+                }
+
+                <!--
+                  "This is asking something of you", which is the difference
+                  between a work inbox and a news feed.
+                -->
+                @if (isActionable(row)) {
+                  <sa-badge color="warning">
+                    {{ t('factory.notifications.actionRequired') }}
+                  </sa-badge>
+                }
+
+                <!--
+                  A resolved item stays visible and stops asking. Without the
+                  badge it would read as still-outstanding work.
+                -->
+                @if (row.notificationStatus === 'cancelled') {
+                  <sa-badge color="neutral">
+                    {{ t('factory.notificationStatus.cancelled') }}
+                  </sa-badge>
+                } @else if (row.notificationStatus === 'acknowledged') {
+                  <sa-badge color="success">
+                    {{ t('factory.notificationStatus.acknowledged') }}
+                  </sa-badge>
+                } @else if (row.notificationStatus === 'expired') {
+                  <sa-badge color="neutral">
+                    {{ t('factory.notificationStatus.expired') }}
+                  </sa-badge>
+                }
+
+                <!--
+                  How many times a throttled condition recurred. One row saying
+                  "×6" is the whole anti-spam design made visible — without it,
+                  folding would look like lost notifications.
+                -->
+                @if (row.occurrenceCount && row.occurrenceCount > 1) {
+                  <span class="text-[10px] text-ink-muted">×{{ row.occurrenceCount }}</span>
+                }
+
+                <!--
+                  Elapsed time, not a stamp: a bell is read against NOW. The
+                  inbox screen keeps the exact date.
+                -->
+                <span class="grow text-xs text-ink-secondary">{{ row.createdAt | timeAgo }}</span>
+
+                @if (row.isRead) {
+                  <sa-icon icon="double-check" [size]="16" class="text-ink-muted"></sa-icon>
+                }
+              </span>
+            </span>
+
+            <!--
+              Dismiss stays out of the way until the pointer is on the row: it
+              is the rarest thing anybody does here, and a column of × marks
+              turns a feed into a chore list. Keyboard focus reveals it too, so
+              it is not mouse-only.
+            -->
+            <sa-btn
+              variant=""
+              icon="x"
+              classes="rounded-full! shrink-0 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+              [attr.aria-label]="t('factory.notifications.dismiss')"
+              (clicked)="dismiss(row, $event)"
+            ></sa-btn>
+          </a>
+        } @empty {
+          <!--
+            An empty UNREAD tab is good news and says so; an empty "all" means
+            nothing has ever arrived, which is a different thing. Reading "no
+            notifications" while the other tab holds forty would be simply wrong.
+          -->
+          <div class="my-4 flex flex-col items-center gap-2 text-center">
+            <span
+              class="flex size-9 items-center justify-center rounded-full bg-success-50 text-success-500 dark:bg-success-950 dark:text-success-300"
+            >
+              <sa-icon icon="bell" [size]="20"></sa-icon>
+            </span>
+            <p class="font-semibold">
+              {{
+                view() === 'unread'
+                  ? t('factory.notifications.noUnread')
+                  : t('factory.notifications.empty')
+              }}
+            </p>
+            <p class="text-sm text-ink-secondary">{{ t('factory.notifications.emptyHint') }}</p>
+          </div>
+        }
+      }
+    </div>
+
+    <div class="flex items-center gap-2 empty:hidden">
+      <!-- The way out of an empty unread tab, without closing the panel. -->
+      @if (view() === 'unread' && !rows().length) {
+        <sa-btn class="grow" classes="w-full" (clicked)="setView('all')">
+          {{ t('factory.notifications.tab.all') }}
+        </sa-btn>
+      }
+
+      <!--
+        More rows first, then the action that clears them: the order of the two
+        is the order somebody uses them — you look before you dismiss, and a
+        "mark all read" sitting where the next page should be is the button that
+        gets pressed by mistake.
+      -->
+      @if (hasMore()) {
+        <sa-btn class="grow" classes="w-full" [loading]="loadingMore()" (clicked)="loadMore()">
+          {{ t('factory.notifications.loadMore') }}
+        </sa-btn>
+      }
+
+      @if (unread() && rows().length) {
+        <sa-btn class="grow" classes="w-full" variant="semi-primary" color="success" (clicked)="markAllRead()">
+          {{ t('factory.notifications.markAllRead') }}
+        </sa-btn>
+      }
+    </div>
+
+   
+  </div>
+</sa-popup>

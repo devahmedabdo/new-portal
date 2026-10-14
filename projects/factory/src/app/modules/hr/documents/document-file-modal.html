@@ -1,0 +1,71 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.documents.fileTitle')" size="md" variant="top">
+    <div class="grid gap-4">
+      <div class="rounded-lg border border-edge bg-surface-2 p-3 text-sm">
+        <div class="text-ink">{{ t('factory.documentType.' + document().documentType) }}</div>
+        <div class="font-mono text-xs text-ink-secondary">{{ document().code }}</div>
+      </div>
+
+      @if (document().hasFile) {
+        <div class="rounded-lg border border-edge p-3 text-sm">
+          <div class="text-ink">{{ document().fileName }}</div>
+          <div class="text-xs text-ink-secondary">
+            {{ document().fileMimeType }}
+            @if (document().fileSize) {
+              · {{ document().fileSize }} {{ t('factory.documents.bytes') }}
+            }
+          </div>
+        </div>
+      } @else {
+        <sa-alert color="primary">{{ t('factory.documents.noFileYetHint') }}</sa-alert>
+      }
+
+      <!--
+        The shared drop zone, the same control the portal uses for a payment
+        receipt. It replaced a bare `<input type="file">`: that worked, but read
+        as nothing on the screen, and a scanner operator could not find the one
+        action this modal exists for. It rejects the wrong type or an oversized
+        file itself, with its own translated message — `problem()` below is for
+        what only the server can refuse.
+      -->
+      <sa-uploader
+        [formControl]="file"
+        [accept]="accept"
+        [max_size]="maxMb"
+        [label]="t('factory.documents.chooseFile')"
+        [tooltip]="t('factory.documents.maxSize', { max: maxMb })"
+      ></sa-uploader>
+
+      @if (chosen(); as file) {
+        <sa-alert color="primary">
+          {{ document().hasFile
+            ? t('factory.documents.replaceWarning', { name: file.name })
+            : t('factory.documents.readyToUpload', { name: file.name }) }}
+        </sa-alert>
+      }
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+    </div>
+
+    <div modalFooter class="flex flex-wrap justify-end gap-2">
+      @if (document().hasFile) {
+        <sa-btn variant="" color="error" [disabled]="busy()" (clicked)="removeFile()">
+          {{ t('factory.documents.removeFile') }}
+        </sa-btn>
+      }
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+        color="success"
+        icon="cloud-upload"
+        [disabled]="!chosen() || busy()"
+        [loading]="busy()"
+        (clicked)="upload()"
+      >
+        {{ document().hasFile ? t('factory.documents.replaceFile') : t('factory.documents.attachFile') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

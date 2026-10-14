@@ -1,8 +1,8 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ViewportService } from '@space-core-bootstrap';
-import { PageHead } from '@space-ui/ui';
+import { ViewportService } from '@space/core-bootstrap';
+import { PageHead } from '@space/ui';
 
 import { Header } from './components/header/header';
 import { Sidebar } from './components/sidebar/sidebar';
@@ -11,7 +11,7 @@ import { SidebarService } from './components/sidebar/sidebar.service';
 /** The signed-in shell: rail + header + routed page. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, Header, Sidebar, PageHead, NgClass],
+  imports: [RouterOutlet, Header, Sidebar, NgClass, PageHead],
   templateUrl: './shell.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

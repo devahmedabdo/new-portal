@@ -1,0 +1,247 @@
+<ng-container *transloco="let t">
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-2">
+      @if (form.get('isDefault')?.value) {
+        <sa-badge color="success" icon="check-mark">{{ t('lis.priceLists.default') }}</sa-badge>
+      }
+      @if (!isNew()) {
+        <span class="text-sm text-ink-secondary">
+          {{ t('lis.priceLists.priceCount', { count: items().length }) }}
+        </span>
+      }
+    </div>
+    <sa-btn icon="arrow-left" variant="edge" [routerLink]="['/price-lists']">
+      {{ t('lis.priceLists.backToList') }}
+    </sa-btn>
+  </div>
+
+  <div class="mx-auto grid max-w-5xl gap-4">
+    <!-- ----- the list itself ------------------------------------------------ -->
+    <sa-card [title]="t('lis.priceLists.tabs.details')">
+      <form appForm [formGroup]="form" class="grid gap-4">
+        <!-- One name: a price list is what the laboratory calls it, not a
+             bilingual record. It is stored in both languages all the same. -->
+        <sa-control formControlName="name" [required]="true"
+          [label]="t('lis.priceLists.fields.name')"></sa-control>
+
+        <sa-select formControlName="type" [required]="true" [label]="t('lis.priceLists.fields.type')">
+          @for (type of types; track type) {
+            <sa-option [value]="type" [label]="t('lis.priceListType.' + type)"></sa-option>
+          }
+        </sa-select>
+
+        <sa-selection formControlName="isDefault" type="switch">
+          {{ t('lis.priceLists.fields.isDefault') }}
+        </sa-selection>
+      </form>
+
+      <div class="mt-4 flex justify-end">
+        <app-form-save-bar mode="embedded" />
+      </div>
+    </sa-card>
+
+    <!-- ----- the prices ----------------------------------------------------- -->
+    <sa-card [title]="t('lis.priceLists.tabs.prices')">
+      @if (isNew()) {
+        <sa-alert color="primary">{{ t('lis.priceLists.saveFirst') }}</sa-alert>
+      } @else {
+        <!--
+          How the spreadsheet round trip works, in the order it happens. It is
+          collapsed by default — somebody who has done it once does not need the
+          explanation again, and somebody who has not cannot guess that the id
+          column is what the import matches on.
+        -->
+        <div class="mb-4 rounded-lg border border-edge bg-panel-secondary p-3" data-import-how>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="flex items-center gap-2 text-sm font-medium text-ink">
+              <sa-icon icon="circle-info" [size]="18"></sa-icon>
+              {{ t('lis.priceLists.import.title') }}
+            </span>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <sa-btn icon="cloud-download" variant="edge" [loading]="downloading()"
+                (clicked)="downloadTemplate()" data-download-template>
+                {{ t('lis.priceLists.import.download') }}
+              </sa-btn>
+              <sa-btn *appHasPerm="PERM.priceListsUpdate" icon="cloud-upload" variant="primary"
+                [loading]="importing()" (clicked)="picker.click()" data-import-prices>
+                {{ t('lis.priceLists.import.action') }}
+              </sa-btn>
+              <input #picker type="file" class="hidden" data-price-file
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                (change)="importFile(picker)" />
+              <sa-btn variant="" icon="down" [title]="t('lis.priceLists.import.how')"
+                (clicked)="howToOpen.set(!howToOpen())" data-how-toggle></sa-btn>
+            </div>
+          </div>
+
+          @if (howToOpen()) {
+            <ol class="mt-3 grid gap-2 text-sm text-ink-secondary" data-import-steps>
+              <li class="flex gap-2">
+                <span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-xs font-semibold text-ink">1</span>
+                {{ t('lis.priceLists.import.step1') }}
+              </li>
+              <li class="flex gap-2">
+                <span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-xs font-semibold text-ink">2</span>
+                {{ t('lis.priceLists.import.step2') }}
+              </li>
+              <li class="flex gap-2">
+                <span class="flex size-5 shrink-0 items-center justify-center rounded-full bg-panel text-xs font-semibold text-ink">3</span>
+                {{ t('lis.priceLists.import.step3') }}
+              </li>
+            </ol>
+            <p class="mt-2 flex items-start gap-2 text-xs text-warning-600 dark:text-warning-400">
+              <sa-icon icon="circle-warning" [size]="16" class="mt-0.5 shrink-0"></sa-icon>
+              {{ t('lis.priceLists.import.warning') }}
+            </p>
+          }
+        </div>
+
+        <!--
+          What the last import did. The table below shows those rows and only
+          those: a file of 900 rows that moved four prices has to be readable as
+          four prices, not as the same wall of numbers it was before.
+        -->
+        @if (result(); as summary) {
+          <div class="mb-4 rounded-lg border border-success-500/40 bg-success-50 p-3 dark:bg-success-950"
+            data-import-result>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="flex items-center gap-2 text-sm font-medium text-ink">
+                <sa-icon icon="circle-check" [size]="18"></sa-icon>
+                {{ t('lis.priceLists.import.done') }}
+              </span>
+              <sa-btn variant="edge" icon="list" (clicked)="showEverything()" data-show-all>
+                {{ t('lis.priceLists.import.showAll', { count: items().length }) }}
+              </sa-btn>
+            </div>
+
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-secondary">
+              <span>{{ t('lis.priceLists.import.updated', { count: summary.updated }) }}</span>
+              <span>{{ t('lis.priceLists.import.added', { count: summary.added }) }}</span>
+              <span>{{ t('lis.priceLists.import.unchanged', { count: summary.unchanged }) }}</span>
+              @if (summary.skipped.length || summary.blank) {
+                <span class="text-warning-600 dark:text-warning-400">
+                  {{ t('lis.priceLists.import.notImported', { count: summary.skipped.length + (summary.blank ?? 0) }) }}
+                </span>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- One price by hand — the picker stays, since a single new test is
+             not worth a spreadsheet. -->
+        <div class="mb-4 grid items-end gap-2 sm:grid-cols-[2fr_1fr_auto]" *appHasPerm="PERM.priceListsUpdate">
+          <sa-select #tests api="test-definitions" [show_search]="true" [server_search]="true" [fetch_cache]="false"
+            [label]="t('lis.priceLists.fields.test')"
+            [ngModel]="newTestId()" [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="newTestId.set($event)">
+            @for (option of tests.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control type="number" [label]="t('lis.priceLists.fields.price')"
+            [ngModel]="newPrice()" [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="newPrice.set($event)"></sa-control>
+
+          <sa-btn variant="primary" icon="plus" [loading]="savingItem()"
+            (clicked)="saveItem()">{{ t('lis.priceLists.addPrice') }}</sa-btn>
+        </div>
+
+        <!--
+          Search over the rows already in hand: the whole list arrives in one
+          document, so finding one test among 900 is a filter, not a request.
+        -->
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <sa-control class="w-full sm:w-80" icon="search" [ngModel]="search()"
+            [ngModelOptions]="{ standalone: true }" (ngModelChange)="search.set($event)"
+            [placeholder]="t('lis.priceLists.searchPrices')" data-price-search></sa-control>
+          <span class="text-xs text-ink-secondary" data-price-count>
+            {{ t('lis.priceLists.showing', { shown: rows().length, total: items().length }) }}
+          </span>
+        </div>
+
+        <!--
+          A CSS GRID, not a table.
+
+          The prices are edited in place — a number typed into its row and a
+          switch beside it — and a grid is what lets a row BE a row of controls
+          with its columns still lined up: a `<table>` fights every input put in
+          a cell for width, and the shared `sa-table` can only draw text.
+
+          Virtualised all the same, because a catalogue is hundreds of rows: the
+          CDK viewport draws the dozen that are on screen, so the page stays
+          quick while the grid stays a grid. That is why the row height is fixed.
+        -->
+        <div class="price-grid-shell">
+          <div class="price-row price-head">
+            <span>{{ t('lis.priceLists.fields.test') }}</span>
+            <span>{{ t('lis.priceLists.fields.price') }}</span>
+            <span>{{ t('lis.priceLists.hidden') }}</span>
+            <span></span>
+          </div>
+
+          @if (rows().length) {
+            <cdk-virtual-scroll-viewport [itemSize]="56" class="price-grid-scroll" data-price-rows>
+              <div class="price-row" *cdkVirtualFor="let row of rows(); trackBy: trackRow"
+                [class.price-row-hidden]="row.hidden" [attr.data-price-row]="row.testId">
+                <span class="price-cell">
+                  <span class="truncate text-ink">{{ row.name }}</span>
+                  @if (row.code) {
+                    <span class="ms-1 font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                  }
+                  @if (row.action) {
+                    <sa-badge class="ms-2" [color]="row.action === 'added' ? 'success' : 'primary'">
+                      {{ t('lis.priceLists.import.' + (row.action === 'added' ? 'addedOne' : 'updatedOne')) }}
+                    </sa-badge>
+                  }
+                </span>
+
+                <!--
+                  The shared control, as every other field in the app: no label,
+                  because the grid header names the column, and `[readonly]`
+                  rather than `[disabled]`, which is the input `sa-control`
+                  actually has.
+
+                  `focusout`, not `blur`: blur does not bubble, so a listener on
+                  the component would never hear the input inside it fire.
+                -->
+                <span class="price-cell">
+                  <sa-control class="price-input" type="number" [min]="0" [step]="0.01"
+                    [formControl]="controlFor(row)"
+                    [readonly]="isSaving(row)"
+                    [placeholder]="t('lis.priceLists.fields.price')"
+                    (focusout)="commitPrice(row)"
+                    (keydown.enter)="commitPrice(row)"
+                    data-price-input></sa-control>
+                  @if (row.was !== null && row.was !== undefined) {
+                    <span class="text-xs text-ink-secondary line-through" data-old-price>
+                      {{ row.was | money }}
+                    </span>
+                  }
+                </span>
+
+                <span class="price-cell">
+                  <sa-selection type="switch" [checked]="row.hidden" [disabled]="isSaving(row)"
+                    (change)="toggleHidden(row, $any($event.target).checked)"
+                    data-hide-price></sa-selection>
+                </span>
+
+                <span class="price-cell justify-end">
+                  <sa-btn *appHasPerm="PERM.priceListsUpdate" icon="delete" color="error"
+                    (clicked)="removeItem(row)" data-remove-price></sa-btn>
+                </span>
+              </div>
+            </cdk-virtual-scroll-viewport>
+          } @else {
+            <p class="py-6 text-center text-sm text-ink-secondary">
+              {{ search() ? t('lis.priceLists.noMatch') : t('lis.priceLists.noPrices') }}
+            </p>
+          }
+        </div>
+
+        <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.priceLists.pricesHint') }}</p>
+      }
+    </sa-card>
+  </div>
+</ng-container>

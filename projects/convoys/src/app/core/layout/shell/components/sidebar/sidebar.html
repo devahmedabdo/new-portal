@@ -1,0 +1,84 @@
+<!--
+  `w-72!` is kept in its own NgClass key. NgClass removes every class in a key
+  when that key flips off, with no reference counting, so sharing the width
+  between the mobile and pinned keys makes unpinning on a phone collapse the
+  drawer that the still-true mobile key is asking to be wide.
+-->
+<nav
+  class="group top-0 z-20 flex h-dvh w-16 shrink-0 select-none flex-col overflow-hidden border-e border-edge bg-panel p-3 duration-300"
+  [ngClass]="{
+    'mobile fixed': isMobile(),
+    'sticky': !isMobile(),
+    'pinned': pinned(),
+    'w-72!': isMobile() || pinned(),
+    'translate-x-full': isMobile() && !pinned() && rtl(),
+    '-translate-x-full': isMobile() && !pinned() && !rtl()
+  }"
+>
+  @if (!isMobile()) {
+    <app-brand [showText]="pinned()"></app-brand>
+
+    <button
+      type="button"
+      (click)="pin(!pinned())"
+      class="fixed top-16 z-10 block translate-x-1/2 cursor-pointer rounded-full border border-edge bg-panel p-0.5 text-ink-secondary duration-300 hover:bg-panel-secondary"
+      [ngClass]="{ 'inset-s-72': pinned(), 'inset-s-16': !pinned() }"
+    >
+      <sa-icon
+        [size]="20"
+        class="block duration-300"
+        icon="left"
+        [ngClass]="{ 'rotate-180': !pinned() }"
+      ></sa-icon>
+    </button>
+  } @else {
+    <div class="flex items-center justify-between">
+      <app-brand [showText]="true"></app-brand>
+      <sa-btn (clicked)="pin(false)" icon="x" variant=""></sa-btn>
+    </div>
+  }
+
+  <ul class="mt-4 flex grow flex-col gap-3 overflow-y-auto overflow-x-hidden">
+    @for (section of sections; track section.id) {
+      <li>
+        <!-- The heading only has room once the rail is open; collapsed, the
+             gap between groups carries the same separation. -->
+        <span
+          class="mb-2 block h-4 whitespace-nowrap px-3 text-[11px] text-ink-muted opacity-0 duration-300 group-[.pinned]:opacity-100"
+        >
+          {{ section.name | localized }}
+        </span>
+
+        @for (item of section.items; track item.id) {
+          <a
+            class="relative mb-1 flex cursor-pointer items-center gap-3 rounded-lg p-2.5 text-ink-secondary duration-300 hover:bg-panel-hover hover:text-ink"
+            [routerLink]="[item.link]"
+            [routerLinkActiveOptions]="{ exact: item.link === '/' }"
+            [routerLinkActive]="activeClasses"
+            [saTooltip]="item.name | localized"
+            saTooltipPosition="r"
+            [saTooltipDelay]="400"
+            [saTooltipSkip]="pinned() || isMobile()"
+            (click)="isMobile() ? pin(false) : null"
+          >
+            <sa-icon class="shrink-0" [size]="20" [icon]="item.icon"></sa-icon>
+            <span
+              class="grow whitespace-nowrap text-start text-sm font-medium opacity-0 duration-300 group-[.pinned]:opacity-100"
+            >
+              {{ item.name | localized }}
+            </span>
+          </a>
+        }
+      </li>
+    }
+  </ul>
+</nav>
+
+@if (isMobile() && pinned()) {
+  <div
+    class="fixed inset-0 z-10 backdrop-brightness-75"
+    animate.enter="fade-enter"
+    animate.leave="fade-leave"
+    (click)="pin(false)"
+  ></div>
+}

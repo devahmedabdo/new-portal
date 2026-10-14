@@ -1,0 +1,122 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('lis.whatsapp.send.title')"
+    size="md"
+    variant="top"
+    [busy]="sending()"
+    [loading]="loading()"
+    [error]="loadError()"
+    [retryable]="true"
+    (retry)="load()"
+  >
+    @if (failure()?.kind === 'plan') {
+      <sa-alert color="warning" data-send-state="plan">
+        <p class="font-medium">{{ t('lis.whatsapp.settings.plan.title') }}</p>
+        <p class="mt-1 text-sm">{{ failure()?.message || t('lis.whatsapp.settings.plan.body') }}</p>
+      </sa-alert>
+    } @else if (report(); as r) {
+      @switch (availability()) {
+        @case ('unavailable') {
+          <sa-alert color="neutral" data-send-state="unavailable">
+            <p class="font-medium">{{ t('lis.whatsapp.settings.unavailable.title') }}</p>
+            <p class="mt-1 text-sm">{{ t('lis.whatsapp.settings.unavailable.body') }}</p>
+          </sa-alert>
+        }
+        @case ('disabled') {
+          <sa-alert color="warning" data-send-state="disabled">
+            <p class="font-medium">{{ t('lis.whatsapp.send.disabled.title') }}</p>
+            <p class="mt-1 text-sm">{{ t('lis.whatsapp.send.disabled.body') }}</p>
+          </sa-alert>
+        }
+        @case ('unlinked') {
+          <sa-alert color="warning" data-send-state="unlinked">
+            <p class="font-medium">{{ t('lis.whatsapp.settings.unlinked.title') }}</p>
+            <p class="mt-1 text-sm">{{ t('lis.whatsapp.send.unlinked') }}</p>
+          </sa-alert>
+        }
+        @default {
+          <!-- Who and which visit — what the patient is about to receive. -->
+          <dl class="mb-4 grid gap-x-6 gap-y-1 rounded-lg bg-panel p-3 text-sm sm:grid-cols-2" data-send-subject>
+            <div class="flex min-w-0 gap-2">
+              <dt class="shrink-0 text-ink-secondary">{{ t('lis.whatsapp.send.patient') }}</dt>
+              <dd class="truncate font-medium text-ink">{{ r.patient.name }}</dd>
+            </div>
+            <div class="flex min-w-0 gap-2">
+              <dt class="shrink-0 text-ink-secondary">{{ t('lis.whatsapp.send.visit') }}</dt>
+              <dd class="font-mono text-ink"><bdi>{{ r.visit.code }}</bdi></dd>
+            </div>
+          </dl>
+
+          @if (queued()) {
+            <!-- Sent, and waiting on the gateway: nothing is wrong with the send. -->
+            <sa-alert color="warning" data-send-state="queued">{{ t('lis.whatsapp.send.queuedOffline') }}</sa-alert>
+          } @else {
+            @if (availability() === 'offline') {
+              <sa-alert color="warning" class="mb-4" data-send-state="offline">{{ t('lis.whatsapp.send.offlineNow') }}</sa-alert>
+            }
+            @if (duplicate()) {
+              <sa-alert color="warning" class="mb-4" data-send-state="duplicate">
+                <p class="font-medium">{{ t('lis.whatsapp.send.alreadySent', { time: duplicateTime() }) }}</p>
+                <p class="mt-1 text-sm">{{ t('lis.whatsapp.send.alreadySentHint') }}</p>
+              </sa-alert>
+            }
+            @if (serverError(); as message) {
+              <sa-alert color="error" class="mb-4" data-send-error>{{ message }}</sa-alert>
+            }
+
+            <form [formGroup]="form" class="grid gap-4" (ngSubmit)="send()">
+              <sa-control
+                #phoneField
+                formControlName="phone"
+                type="tel"
+                autocomplete="tel"
+                [required]="true"
+                [readonly]="sending()"
+                [label]="t('lis.whatsapp.send.phone')"
+                [hint]="t('lis.whatsapp.send.phoneHint')"
+              ></sa-control>
+              <sa-control
+                formControlName="message"
+                type="textarea"
+                [rows]="5"
+                [required]="true"
+                [readonly]="sending()"
+                [label]="t('lis.whatsapp.send.message')"
+                [hint]="t('lis.whatsapp.send.messageHint')"
+              ></sa-control>
+              @if (attachPdf()) {
+                <sa-selection type="checkbox" formControlName="attach" data-send-attach>
+                  {{ t('lis.whatsapp.send.attach', { file: fileName() }) }}
+                </sa-selection>
+              }
+            </form>
+          }
+        }
+      }
+    }
+
+    <div modalFooter class="flex flex-wrap gap-2">
+      @if (!loading() && !failure() && report() && availability() !== 'ready' && availability() !== 'offline') {
+        <sa-btn icon="settings" (clicked)="openSettings()" data-open-settings>{{ t('lis.whatsapp.log.settings') }}</sa-btn>
+        <sa-btn variant="primary" (clicked)="close()">{{ t('lis.whatsapp.send.close') }}</sa-btn>
+      } @else if (queued()) {
+        <sa-btn icon="settings" (clicked)="openSettings()" data-open-settings>{{ t('lis.whatsapp.log.settings') }}</sa-btn>
+        <sa-btn variant="primary" (clicked)="close()">{{ t('lis.whatsapp.send.close') }}</sa-btn>
+      } @else {
+        <sa-btn [disabled]="sending()" (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+        @if (report() && !failure()) {
+          @if (duplicate()) {
+            <sa-btn variant="primary" icon="whatsapp" [loading]="sending()" (clicked)="sendAgain()" data-send-again>
+              {{ t('lis.whatsapp.send.sendAgain') }}
+            </sa-btn>
+          } @else {
+            <sa-btn variant="primary" icon="whatsapp" [loading]="sending()" [disabled]="form.invalid" (clicked)="send()"
+              data-send>
+              {{ t('lis.whatsapp.send.send') }}
+            </sa-btn>
+          }
+        }
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

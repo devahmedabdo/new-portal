@@ -1,0 +1,109 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="parameterRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="valueType" [label]="t('portal.catalogue.parameters.fields.valueType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of valueTypes; track type) {
+              <sa-option [value]="type" [label]="t('portal.catalogue.valueType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="inputType" [label]="t('portal.catalogue.parameters.fields.inputType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of inputTypes; track type) {
+              <sa-option [value]="type" [label]="t('portal.catalogue.parameters.inputType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- The migration's work queue: flagged rows, never guessed at. -->
+        <ng-template filterField="needsReview" [label]="t('portal.catalogue.parameters.needsReview')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('portal.catalogue.parameters.needsReview')"></sa-option>
+            <sa-option value="false" [label]="t('portal.catalogue.parameters.reviewed')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('portal.catalogue.fields.isActive')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.active')"></sa-option>
+            <sa-option value="false" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.catalogueCreate"
+        (clicked)="parameterRoute.open('new')"
+      >
+        {{ t('portal.catalogue.parameters.newParameter') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.calculation?.formula) {
+          <sa-badge classes="ms-1" color="primary">{{ t('portal.catalogue.parameters.calculated') }}</sa-badge>
+        }
+        @if (row.needsReview) {
+          <sa-badge classes="ms-1" color="warning" [saTooltip]="row.reviewNote || ''">
+            {{ t('portal.catalogue.parameters.needsReview') }}
+          </sa-badge>
+        }
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reportKey || '—' }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.unit || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <sa-badge color="neutral">{{ t('portal.catalogue.parameters.inputType.' + row.inputType) }}</sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge color="primary">
+          {{ t('portal.catalogue.parameters.refCount', { count: row.references?.length || 0 }) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.isActive === false ? 'neutral' : 'success'" [full_rounded]="true">
+          {{ row.isActive === false ? t('common.inactive') : t('common.active') }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.catalogueUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); parameterRoute.open(row._id)"
+          ></sa-btn>
+          <sa-btn
+            *appHasPerm="PERM.catalogueDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

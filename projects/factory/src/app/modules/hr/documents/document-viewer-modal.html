@@ -1,0 +1,73 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.documents.viewTitle')"
+    [subtitle]="document().fileName || document().code"
+    size="xl"
+    variant="top"
+    [loading]="loading()"
+  >
+    <div class="grid gap-3">
+      <!-- What is being looked at, so a scan is never confused for another. -->
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-edge bg-surface-2 p-3 text-sm">
+        <div>
+          <div class="text-ink">{{ t('factory.documentType.' + document().documentType) }}</div>
+          <div class="font-mono text-xs text-ink-secondary">
+            {{ document().code }}
+            @if (document().documentNumber) {
+              · {{ document().documentNumber }}
+            }
+          </div>
+        </div>
+        <div class="font-mono text-xs text-ink-secondary">{{ mimeType() }}</div>
+      </div>
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      } @else if (imageUrl(); as src) {
+        <!--
+          A raw object url on an `<img>`: an image cannot execute whatever the
+          file actually contains, so this needs no frame and no sandbox.
+        -->
+        <div class="flex max-h-[70vh] justify-center overflow-auto rounded-lg border border-dashed border-edge bg-surface-2 p-2">
+          <img [src]="src" [alt]="document().fileName || document().code" class="max-w-full" />
+        </div>
+      } @else if (frameUrl(); as src) {
+        <!--
+          `sandbox` with NO `allow-same-origin`: a blob url would otherwise carry
+          this app's origin, and a file that lied about being a PDF could then
+          reach its storage and cookies. Under the sandbox it runs in an opaque
+          origin instead.
+
+          This is the strictest setting, and some browsers' built-in PDF viewers
+          need script to draw. If PDFs come up blank here, `sandbox="allow-scripts"`
+          is the one relaxation to try: script is still confined to an opaque
+          origin, so it cannot reach this app — it is a real loosening, not a
+          free one, which is why it is not the default. Either way the Download
+          button below always works.
+        -->
+        <iframe
+          [src]="src"
+          sandbox
+          class="h-[70vh] w-full rounded-lg border border-edge bg-surface-2"
+          [title]="document().fileName || document().code"
+        ></iframe>
+      } @else if (isOther() && !loading()) {
+        <!-- Anything that is not an image or a PDF is not rendered at all. -->
+        <sa-alert color="primary">{{ t('factory.documents.previewUnavailable') }}</sa-alert>
+      }
+    </div>
+
+    <div modalFooter class="flex flex-wrap justify-end gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+          color="success"
+        icon="cloud-download"
+        [disabled]="loading() || !!problem()"
+        (clicked)="download()"
+      >
+        {{ t('factory.documents.download') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

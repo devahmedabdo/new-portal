@@ -1,0 +1,62 @@
+<ng-container *transloco="let t">
+  <header class="mb-6">
+    <h1 class="text-xl font-semibold text-ink">
+      {{ t('portal.overview.greeting', { name: operatorName() }) }}
+    </h1>
+    <p class="text-sm text-ink-secondary">{{ t('portal.overview.subtitle') }}</p>
+  </header>
+
+  <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    @for (tile of tiles(); track tile.key) {
+      <a
+        [routerLink]="[tile.link]"
+        class="flex items-start gap-3 rounded-xl border border-edge bg-panel p-5 transition-colors hover:border-edge-strong"
+      >
+        <span
+          class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-panel-secondary text-ink-secondary"
+        >
+          <sa-icon [icon]="tile.icon" [size]="20"></sa-icon>
+        </span>
+        <span class="min-w-0">
+          <span class="block text-2xl font-semibold text-ink">
+            @if (loading()) {
+              &hellip;
+            } @else {
+              {{ tile.value === null ? '—' : tile.value }}
+            }
+          </span>
+          <span class="block text-xs text-ink-secondary">{{ t(tile.labelKey) }}</span>
+        </span>
+      </a>
+    }
+  </div>
+
+  <section class="mt-6 rounded-xl border border-edge bg-panel p-5">
+    <h2 class="mb-1 text-sm font-medium text-ink">{{ t('portal.overview.quickTitle') }}</h2>
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('portal.overview.quickHint') }}</p>
+
+    <div class="flex flex-wrap gap-2">
+      <!-- `?tenant=new` is the tenants page's own deep link into the create modal. -->
+      <sa-btn
+        *appHasPerm="PERM.tenantsCreate"
+        icon="plus"
+        variant="primary"
+        color="success"
+        routerLink="/tenants"
+        [queryParams]="{ tenant: 'new' }"
+      >
+        {{ t('portal.tenants.add') }}
+      </sa-btn>
+
+      <sa-btn *appHasPerm="PERM.adminsCreate" icon="user-add" routerLink="/admins"
+        [queryParams]="{ admin: 'new' }">
+        {{ t('portal.admins.add') }}
+      </sa-btn>
+
+      <sa-btn *appHasPerm="PERM.adminRolesCreate" icon="lock-password" routerLink="/admin-roles"
+        [queryParams]="{ role: 'new' }">
+        {{ t('portal.adminRoles.add') }}
+      </sa-btn>
+    </div>
+  </section>
+</ng-container>

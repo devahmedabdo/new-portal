@@ -1,0 +1,90 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="deliveryStatus" [label]="t('lis.whatsapp.log.fields.deliveryStatus')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses; track status) {
+              <sa-option [value]="status" [label]="t('lis.whatsapp.status.' + status)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="kind" [label]="t('lis.whatsapp.log.fields.kind')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (kind of kinds; track kind) {
+              <sa-option [value]="kind" [label]="t('lis.whatsapp.kind.' + kind)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- One calendar for both ends, with its own quick picks; sent as createdAt[gte] / [lte]. -->
+        <ng-template filterField="createdAt" segment="range-date" [label]="t('lis.whatsapp.log.fields.when')">
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+
+        <!-- The search box reads the phone and the file name only; a patient is found by name here. -->
+        <ng-template filterField="patient" [label]="t('lis.whatsapp.log.fields.patient')">
+          <sa-select #patients api="patients" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of patients.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="edge" icon="whatsapp" [routerLink]="['/whatsapp']">
+        {{ t('lis.whatsapp.log.settings') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="whitespace-nowrap text-ink-secondary">{{ row.createdAt | date: 'short' }}</td>
+      <td>
+        @if (patientOf(row); as patient) {
+          <div class="font-medium text-ink" data-row-patient>{{ patient.name }}</div>
+          <div class="font-mono text-xs text-ink-secondary">{{ patient.code }}</div>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td>
+        <bdi class="whitespace-nowrap text-ink" data-row-phone>{{ row.phone || '—' }}</bdi>
+      </td>
+      <td class="text-ink-secondary">{{ t('lis.whatsapp.kind.' + row.kind) }}</td>
+      <td>
+        @if (documentOf(row); as document) {
+          <bdi class="font-mono text-xs text-ink">{{ document }}</bdi>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td>
+        <div class="grid justify-items-start gap-1" [attr.data-row-status]="row.deliveryStatus">
+          <app-whatsapp-delivery-status [status]="row.deliveryStatus" />
+          @if (row.deliveryStatus === 'failed' && row.error) {
+            <span class="max-w-xs text-xs text-error-600 dark:text-error-400" data-row-error>{{ row.error }}</span>
+          }
+        </div>
+      </td>
+      <td class="text-ink-secondary">
+        @if (senderOf(row); as sender) {
+          {{ (sender.name | localized) || sender.username }}
+        } @else {
+          —
+        }
+      </td>
+      <td>
+        @if (visitId(row); as visit) {
+          <sa-btn *appHasPerm="PERM.labReportsView" variant="edge" icon="file-text"
+            [routerLink]="['/reports/visits', visit]" data-open-report>
+            {{ t('lis.whatsapp.log.openReport') }}
+          </sa-btn>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

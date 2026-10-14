@@ -1,0 +1,68 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="direction === 'in' ? t('factory.punch.checkIn') : t('factory.punch.checkOut')"
+    size="md"
+    variant="top"
+  >
+    <form [formGroup]="form" class="grid gap-4">
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- Empty is the normal case: it means now, which is what a terminal
+           sends. A clerk fixing a missed punch fills it in. -->
+      <sa-datepicker
+        formControlName="at"
+        format="yyyy-MM-dd'T'HH:mm:ss"
+        [range]="false"
+        [show_time]="true"
+        [can_clear]="true"
+        [label]="t('factory.punch.fields.at')"
+        [hint]="t('factory.punch.fields.atHint')"
+      ></sa-datepicker>
+
+      <sa-control
+        formControlName="deviceId"
+        autocomplete="off"
+        [label]="t('factory.punch.fields.deviceId')"
+        [hint]="t('factory.punch.fields.deviceIdHint')"
+      ></sa-control>
+
+      <!-- Notes ride along on the arrival only; the check-out endpoint takes
+           none, because it closes a row that already has them. -->
+      @if (direction === 'in') {
+        <sa-control
+          type="textarea"
+          formControlName="notes"
+          [label]="t('factory.common.fields.notes')"
+        ></sa-control>
+      }
+
+      <sa-alert color="primary">
+        {{
+          direction === 'in' ? t('factory.punch.dayRule') : t('factory.punch.checkOutRule')
+        }}
+      </sa-alert>
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+    </form>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" (clicked)="cancel()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn variant="primary" color="success" [loading]="saving()" (clicked)="submit()">
+        {{ direction === 'in' ? t('factory.punch.checkIn') : t('factory.punch.checkOut') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

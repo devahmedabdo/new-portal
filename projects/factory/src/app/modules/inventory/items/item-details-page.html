@@ -1,0 +1,387 @@
+<ng-container *transloco="let t">
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as item) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this item is ────────────────────────────────────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-lg font-medium text-ink">{{ item.name | localized }}</h2>
+
+              <sa-badge color="neutral" [full_rounded]="true">
+                {{ t('factory.itemType.' + item.type) }}
+              </sa-badge>
+
+              <!-- Only when it is one: `none` is the default and says nothing. -->
+              @if (item.tracking && item.tracking !== 'none') {
+                <sa-badge color="primary" [full_rounded]="true">
+                  {{ t('factory.tracking.' + item.tracking) }}
+                </sa-badge>
+              }
+
+              <app-status-badge kind="usable" [value]="usable(item)"></app-status-badge>
+            </div>
+
+            <div class="mt-1 font-mono text-xs text-ink-secondary">
+              {{ item.code }}
+              @if (item.barcode) {
+                · {{ item.barcode }}
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ (item.category?.name | localized) || '—' }}
+              @if (item.baseUom) {
+                · {{ item.baseUom.symbol || item.baseUom.code }}
+              }
+              @if (item.paperSpec?.gsm) {
+                · <span>{{ item.paperSpec?.gsm }} g/m²</span>
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-btn
+              *appHasPerm="PERM.stockMovementsView"
+              icon="logs"
+              [saTooltip]="t('factory.itemLedger.title')"
+              (clicked)="openLedger()"
+            >
+              {{ t('factory.itemLedger.title') }}
+            </sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.itemsDelete"
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove()"
+            ></sa-btn>
+          </div>
+        </div>
+      </sa-card>
+
+      <!-- ── what the ledger says we hold ─────────────────────────────────────
+           Read per request from the movements, never stored — and behind a
+           different grant from the catalogue itself. -->
+      @if (valuation(); as stock) {
+        <div class="grid gap-3 sm:grid-cols-3">
+          <sa-kpi
+            icon="cube"
+            color="success"
+            [label]="t('factory.stockOnHand.quantity')"
+            [value]="quantity(stock.quantity)"
+            [hint]="item.baseUom?.symbol || item.baseUom?.code || ''"
+          ></sa-kpi>
+
+          <sa-kpi
+            icon="money"
+            color="primary"
+            [label]="t('factory.stockOnHand.value')"
+            [value]="stock.value | money"
+          ></sa-kpi>
+
+          <!--
+            What the NEXT issue will be priced at. Once a movement posts, its own
+            stamped `unitCost` is what that issue cost — this figure has moved on.
+          -->
+          <sa-kpi
+            icon="scale"
+            color="neutral"
+            [label]="t('factory.stockOnHand.averageCost')"
+            [value]="stock.averageCost | money"
+            [hint]="t('factory.items.averageCostHint')"
+          ></sa-kpi>
+        </div>
+      }
+
+      <form appForm [formGroup]="form" class="flex flex-col gap-4">
+        <!-- ── the record itself ───────────────────────────────────────────── -->
+        <sa-card
+          title_icon="certificate"
+          color="primary"
+          [title]="t('factory.items.basicsSection')"
+          [description]="t('factory.items.basicsHint')"
+        >
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control
+                formControlName="ar"
+                [required]="true"
+                [label]="t('factory.common.fields.nameAr')"
+              ></sa-control>
+              <sa-control
+                formControlName="en"
+                [required]="true"
+                [label]="t('factory.common.fields.nameEn')"
+              ></sa-control>
+            </div>
+
+            <sa-control
+              formControlName="code"
+              autocomplete="off"
+              [label]="t('factory.common.fields.code')"
+              [hint]="t('factory.common.fields.codeHint')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="barcode"
+              autocomplete="off"
+              [label]="t('factory.items.fields.barcode')"
+            ></sa-control>
+
+            <sa-select
+              #categories
+              api="item-categories"
+              formControlName="categoryId"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.items.fields.category')"
+              [hint]="t('factory.items.fields.categoryHint')"
+            >
+              @for (option of categories.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-select
+              formControlName="type"
+              [required]="true"
+              [label]="t('factory.items.fields.type')"
+            >
+              @for (type of enums().types; track type) {
+                <sa-option [value]="type" [label]="t('factory.itemType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control
+              formControlName="notes"
+              class="sm:col-span-2"
+              [label]="t('factory.items.fields.notes')"
+            ></sa-control>
+
+            <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
+              {{ t('factory.common.fields.usableHint') }}
+            </sa-selection>
+          </div>
+        </sa-card>
+
+        <!-- ── the units, and the rule that binds them ─────────────────────── -->
+        <sa-card
+          title_icon="ruler"
+          color="warning"
+          [title]="t('factory.items.unitsSection')"
+          [description]="t('factory.items.unitRule')"
+        >
+          <div class="grid gap-4 sm:grid-cols-3">
+            <sa-select
+              formControlName="baseUomId"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.items.fields.baseUom')"
+              [hint]="t('factory.items.fields.baseUomHint')"
+            >
+              @for (unit of allUnits(); track unit._id) {
+                <sa-option [value]="unit._id" [label]="unit.label"></sa-option>
+              }
+            </sa-select>
+
+            <!--
+              Only units sharing the base dimension are offered, so the
+              combination the server would reject cannot be selected at all.
+            -->
+            <sa-select
+              formControlName="purchaseUomId"
+              [show_search]="true"
+              [label]="t('factory.items.fields.purchaseUom')"
+              [hint]="
+                hasBase()
+                  ? t('factory.items.fields.sameDimensionHint')
+                  : t('factory.items.fields.pickBaseFirst')
+              "
+            >
+              <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+              @for (unit of convertibleUnits(); track unit._id) {
+                <sa-option [value]="unit._id" [label]="unit.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-select
+              formControlName="salesUomId"
+              [show_search]="true"
+              [label]="t('factory.items.fields.salesUom')"
+              [hint]="
+                hasBase()
+                  ? t('factory.items.fields.sameDimensionHint')
+                  : t('factory.items.fields.pickBaseFirst')
+              "
+            >
+              <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+              @for (unit of convertibleUnits(); track unit._id) {
+                <sa-option [value]="unit._id" [label]="unit.label"></sa-option>
+              }
+            </sa-select>
+          </div>
+        </sa-card>
+
+        <!-- ── how much of it to keep ──────────────────────────────────────── -->
+        <sa-card
+          title_icon="storage"
+          color="success"
+          [title]="t('factory.items.stockSection')"
+          [description]="t('factory.items.stockSectionHint')"
+        >
+          <div class="grid gap-4 sm:grid-cols-3">
+            <sa-select formControlName="tracking" [label]="t('factory.items.fields.tracking')">
+              @for (mode of enums().tracking; track mode) {
+                <sa-option [value]="mode" [label]="t('factory.tracking.' + mode)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control
+              type="number"
+              formControlName="standardCost"
+              [min]="0"
+              [label]="t('factory.items.fields.standardCost')"
+              [hint]="t('factory.items.fields.perBaseUnit')"
+            ></sa-control>
+
+            <sa-control
+              type="number"
+              formControlName="reorderLevel"
+              [min]="0"
+              [label]="t('factory.items.fields.reorderLevel')"
+              [hint]="t('factory.items.fields.inBaseUnits')"
+            ></sa-control>
+
+            <sa-control
+              type="number"
+              formControlName="minStock"
+              [min]="0"
+              [label]="t('factory.items.fields.minStock')"
+              [hint]="t('factory.items.fields.inBaseUnits')"
+            ></sa-control>
+
+            <sa-control
+              type="number"
+              formControlName="maxStock"
+              [min]="0"
+              [label]="t('factory.items.fields.maxStock')"
+              [hint]="t('factory.items.fields.inBaseUnits')"
+            ></sa-control>
+          </div>
+
+          <!--
+            The server's own rule, mirrored: `minStock` above `maxStock` is a 422
+            on `minStock`. Saying so here means nobody has to send the save to
+            find out.
+          -->
+          @if (stockBandInvalid()) {
+            <sa-alert color="error" class="mt-4 block">
+              {{ t('factory.items.minAboveMax') }}
+            </sa-alert>
+          }
+        </sa-card>
+
+        <!-- ── the laboratory half ─────────────────────────────────────────── -->
+        <sa-card
+          title_icon="flask"
+          color="neutral"
+          [title]="t('factory.items.paperSection')"
+          [description]="t('factory.items.paperHint')"
+        >
+          <sa-btn title-end (clicked)="togglePaper()">
+            {{ paperOpen() ? t('factory.items.hidePaper') : t('factory.items.showPaper') }}
+          </sa-btn>
+
+          @if (paperOpen()) {
+            <div formGroupName="paperSpec" class="grid gap-4 sm:grid-cols-3">
+              <sa-control
+                formControlName="grade"
+                [label]="t('factory.items.paper.grade')"
+                [hint]="t('factory.items.paper.gradeHint')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="gsm"
+                [min]="0"
+                [label]="t('factory.items.paper.gsm')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="width"
+                [min]="0"
+                [label]="t('factory.items.paper.width')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="reelDiameter"
+                [min]="0"
+                [label]="t('factory.items.paper.reelDiameter')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="coreDiameter"
+                [min]="0"
+                [label]="t('factory.items.paper.coreDiameter')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="bf"
+                [min]="0"
+                [label]="t('factory.items.paper.bf')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="cmt"
+                [min]="0"
+                [label]="t('factory.items.paper.cmt')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="moisture"
+                [min]="0"
+                [max]="100"
+                [label]="t('factory.items.paper.moisture')"
+              ></sa-control>
+              <sa-control
+                type="number"
+                formControlName="brightness"
+                [min]="0"
+                [max]="100"
+                [label]="t('factory.items.paper.brightness')"
+              ></sa-control>
+            </div>
+          } @else {
+            <!--
+              Closed, but not silent: a spec that exists and is hidden must still
+              be visible as a fact, or the screen appears to have lost it.
+            -->
+            <dl class="grid gap-4 sm:grid-cols-3">
+              <app-view-field
+                [label]="t('factory.items.paper.grade')"
+                [value]="item.paperSpec?.grade"
+              ></app-view-field>
+              <app-view-field
+                [label]="t('factory.items.paper.gsm')"
+                [value]="item.paperSpec?.gsm"
+              ></app-view-field>
+              <app-view-field
+                [label]="t('factory.items.paper.width')"
+                [value]="item.paperSpec?.width"
+              ></app-view-field>
+            </dl>
+          }
+        </sa-card>
+
+        <div class="flex justify-end">
+          <app-form-save-bar mode="embedded" />
+        </div>
+      </form>
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

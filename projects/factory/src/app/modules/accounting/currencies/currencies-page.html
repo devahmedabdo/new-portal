@@ -1,0 +1,85 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.currenciesCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.currencies.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs font-medium text-ink">{{ row.code }}</td>
+
+      <!-- Arabic first, English beneath: the product is Arabic-first and this is
+           the name an Egyptian accountant reads. -->
+      <td class="px-4 py-3">
+        <div class="text-ink">{{ row.nameAr }}</div>
+        <div class="text-xs text-ink-secondary">{{ row.name }}</div>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.symbol || '—' }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.decimals }}</td>
+
+      <td class="px-4 py-3">
+        @if (row.isBaseCurrency) {
+          <sa-badge color="primary" [full_rounded]="true">
+            {{ t('factory.currencies.base') }}
+          </sa-badge>
+        } @else {
+          <span class="text-neutral-400">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Offered only on a row that is NOT already the base. The server
+               refuses the rest, and the confirmation says what the change
+               actually means: nothing visibly happens, and every past figure now
+               claims to be in a different currency. -->
+          @if (!row.isBaseCurrency) {
+            <sa-btn
+              variant=""
+              icon="star"
+              *appHasPerm="PERM.currenciesUpdate"
+              [saTooltip]="t('factory.currencies.setBase')"
+              (clicked)="setBase(row, $event)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="edit"
+            *appHasPerm="PERM.currenciesUpdate"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); openRow(row)"
+          ></sa-btn>
+
+          <!-- Kept on the base row too: the server's refusal explains WHY, which
+               is more useful than a button that quietly is not there. -->
+          <sa-btn
+            variant=""
+            icon="delete"
+            color="error"
+            *appHasPerm="PERM.currenciesDelete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="remove(row, $event)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

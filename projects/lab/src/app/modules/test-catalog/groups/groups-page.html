@@ -1,0 +1,36 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="groupRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.testGroupsCreate" (clicked)="groupRoute.open('new')">
+        {{ t('lis.groups.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ row.name }}</td>
+      <td>
+        <!-- What it adds: the count, and the first few codes so the row says what is in it. -->
+        <span class="flex flex-wrap items-center gap-2">
+          <sa-badge color="primary">{{ t('lis.groups.testCount', { count: row.tests?.length || 0 }) }}</sa-badge>
+          <span class="font-mono text-xs text-ink-secondary">{{ firstCodes(row) }}</span>
+        </span>
+      </td>
+      <td class="text-ink-secondary">{{ row.order ?? 0 }}</td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

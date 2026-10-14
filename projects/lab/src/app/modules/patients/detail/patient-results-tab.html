@@ -1,0 +1,117 @@
+<ng-container *transloco="let t">
+  <section class="rounded-xl border border-edge bg-panel" data-patient-results>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge p-4">
+      <p class="text-sm text-ink-secondary" data-results-count>
+        @if (total() !== null) {
+          {{ t('lis.patients.detail.showing', { shown: rows().length, total: total() }) }}
+        }
+      </p>
+      <sa-select class="w-full sm:w-56" [formControl]="status" [placeholder]="t('common.status')">
+        <sa-option value="" [label]="t('common.all')"></sa-option>
+        @for (value of statuses; track value) {
+          <sa-option [value]="value" [label]="t('lis.result.' + value)"></sa-option>
+        }
+      </sa-select>
+    </div>
+
+    @if (failed() && !rows().length) {
+      <div class="flex flex-col items-center gap-3 p-10" data-results-error>
+        <sa-alert color="error">{{ t('common.loadError') }}</sa-alert>
+        <sa-btn icon="reload" (clicked)="load(true)">{{ t('common.retry') }}</sa-btn>
+      </div>
+    } @else if (loading() && !rows().length) {
+      <sa-loading classes="h-48"></sa-loading>
+    } @else {
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[52rem] text-sm">
+          <thead class="text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.patients.detail.results.date') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.results.queue.fields.test') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.results.queue.fields.readings') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('common.status') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.patients.detail.results.verified') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (row of rows(); track row._id) {
+              <tr data-result-row>
+                <td class="px-4 py-3 text-ink-secondary">{{ (row.performedAt ?? row.createdAt) | date: 'medium' }}</td>
+                <td class="px-4 py-3">
+                  @if (test(row); as test) {
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span class="font-medium text-ink">{{ test.name || '—' }}</span>
+                      @if (row.isAmended) {
+                        <sa-badge color="warning">{{ t('lis.result.amended') }}</sa-badge>
+                      }
+                    </div>
+                    @if (test.code) {
+                      <div class="mt-0.5 font-mono text-xs text-ink-secondary">{{ test.code }}</div>
+                    }
+                  } @else {
+                    <span class="text-ink-secondary">—</span>
+                  }
+                </td>
+                <!-- A critical is counted apart: "3 out of range" must never hide the one that raised an alert. -->
+                <td class="px-4 py-3" data-result-readings>
+                  @let counts = readings(row);
+                  <div class="flex flex-wrap items-center gap-1">
+                    @if (counts.critical) {
+                      <sa-badge color="error" icon="triangle-info">
+                        {{ t('lis.results.queue.critical', { count: counts.critical }) }}
+                      </sa-badge>
+                    }
+                    @if (counts.abnormal) {
+                      <sa-badge color="warning">{{ t('lis.results.queue.abnormal', { count: counts.abnormal }) }}</sa-badge>
+                    }
+                    @if (!counts.critical && !counts.abnormal) {
+                      @if (counts.total) {
+                        <sa-badge color="success">{{ t('lis.results.queue.allNormal', { count: counts.total }) }}</sa-badge>
+                      } @else {
+                        <sa-badge color="neutral">{{ t('lis.results.queue.noValues') }}</sa-badge>
+                      }
+                    }
+                    @if (row.images?.length) {
+                      <span class="inline-flex items-center gap-1 text-xs text-ink-secondary">
+                        <sa-icon icon="image" [size]="14"></sa-icon>
+                        {{ t('lis.results.queue.pictures', { count: row.images!.length }) }}
+                      </span>
+                    }
+                  </div>
+                  @if (counts.critical || counts.abnormal) {
+                    <div class="mt-0.5 text-xs text-ink-secondary">{{ t('lis.results.queue.ofTotal', { count: counts.total }) }}</div>
+                  }
+                </td>
+                <td class="px-4 py-3"><app-status-badge kind="result" [value]="row.status"></app-status-badge></td>
+                <td class="px-4 py-3 text-ink-secondary">
+                  @if (row.verifiedAt) {
+                    {{ row.verifiedAt | date: 'medium' }}
+                    @if (verifier(row); as verifier) {
+                      <span class="block text-xs">{{ (verifier.name | localized) || verifier.username }}</span>
+                    }
+                  } @else {
+                    —
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="px-4 py-12 text-center text-ink-secondary" data-results-empty>
+                  {{ status.value ? t('lis.patients.detail.noMatch') : t('lis.patients.detail.noResults') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (more()) {
+        <div class="flex justify-center border-t border-edge p-3">
+          <sa-btn variant="edge" icon="down" [loading]="loading()" (clicked)="load()" data-results-more>
+            {{ t('lis.patients.detail.showMore') }}
+          </sa-btn>
+        </div>
+      }
+    }
+  </section>
+</ng-container>

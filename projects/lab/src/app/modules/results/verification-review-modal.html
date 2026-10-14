@@ -1,0 +1,260 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell size="xl" variant="top" [title]="t('lis.results.queue.review.title')"
+    [subtitle]="test()?.name ?? ''" [busy]="saving()"
+    [error]="loadError()" [retryable]="true" (retry)="load()">
+
+    <!-- Who and what is being signed — shown from the queue's row while the rest loads. -->
+    <section class="mb-4 grid gap-3 rounded-lg border border-edge p-3 sm:grid-cols-2" data-review-header>
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-baseline gap-x-2">
+          <span class="font-medium text-ink" data-review-patient>{{ patient()?.name || '—' }}</span>
+          @if (patient()?.code; as code) {
+            <span class="font-mono text-xs text-ink-secondary">{{ code }}</span>
+          }
+        </p>
+        @if (patientLine(); as line) {
+          <p class="mt-0.5 text-xs text-ink-secondary">{{ line }}</p>
+        }
+      </div>
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-baseline gap-x-2">
+          <span class="font-medium text-ink" data-review-test>{{ test()?.name || '—' }}</span>
+          @if (test()?.code; as code) {
+            <span class="font-mono text-xs text-ink-secondary">{{ code }}</span>
+          }
+          @if (result()?.isAmended) {
+            <sa-badge color="warning">{{ t('lis.result.amended') }}</sa-badge>
+          }
+        </p>
+        @if (enteredByInstrument(); as analyser) {
+          <p class="mt-0.5 inline-flex items-center gap-1 text-xs text-ink-secondary" data-review-instrument>
+            <sa-icon icon="cpu" [size]="14"></sa-icon>
+            {{ t('lis.results.fromAnalyser', { name: analyser }) }}
+            @if (result()?.performedAt; as at) { · {{ at | date: 'short' }} }
+          </p>
+        } @else if (enteredBy(); as user) {
+          <p class="mt-0.5 text-xs text-ink-secondary">
+            {{ t('lis.results.queue.enteredBy', { name: userName(user) }) }}
+            @if (result()?.performedAt; as at) { · {{ at | date: 'short' }} }
+          </p>
+        }
+      </div>
+    </section>
+
+    <!-- What the supervisor must know before signing — each only when it applies. -->
+    @if (!loading() && !verifiable()) {
+      <sa-alert color="neutral" class="mb-3" data-review-not-verifiable>
+        @if (result()?.status === 'verified') {
+          {{ t('lis.results.queue.review.alreadyVerified', {
+            name: userName(verifiedBy()) || '—',
+            date: result()?.verifiedAt ? (result()?.verifiedAt | date: 'short') : '—'
+          }) }}
+        } @else {
+          {{ t('lis.results.queue.review.notVerifiable') }}
+        }
+      </sa-alert>
+    }
+    @if (readings().critical) {
+      <sa-alert color="error" class="mb-3" data-review-critical>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t('lis.results.queue.review.critical', { count: readings().critical }) }}</span>
+          <sa-btn *appHasPerm="PERM.criticalAlertsView" variant="edge" icon="bell"
+            (clicked)="openAlerts()">
+            {{ t('lis.results.queue.review.openAlerts') }}
+          </sa-btn>
+        </div>
+      </sa-alert>
+    }
+    @if (result()?.isAmended) {
+      <sa-alert color="warning" class="mb-3" data-review-amended>
+        {{ t('lis.results.queue.review.amended') }}
+        @if (result()?.amendmentReason; as reason) {
+          <span class="mt-1 block">{{ t('lis.results.queue.review.amendmentReason', { reason }) }}</span>
+        }
+      </sa-alert>
+    }
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else {
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+        <!-- Who the intervals were resolved for. "Normal" means nothing without it. -->
+        @if (contextLabel(); as who) {
+          <p>{{ t('lis.results.judgedFor') }}: <span class="font-medium text-ink">{{ who }}</span></p>
+        } @else {
+          <span></span>
+        }
+        @if (previousFailed()) {
+          <p data-review-previous-failed>{{ t('lis.results.queue.review.previousFailed') }}</p>
+        } @else if (previous()?.length === 0) {
+          <p>{{ t('lis.results.previous.none') }}</p>
+        }
+      </div>
+
+      <!--
+        A table, as the report reads: one line per reading, its value beside the
+        interval it was judged against and the patient's earlier values of it.
+        The values, units and intervals keep their own direction (a range read
+        right to left is a different range); the table follows the page.
+      -->
+      <div class="overflow-x-auto rounded-lg border border-edge">
+        <table class="w-full text-sm" data-review-values>
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.parameter') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.value') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.flag') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.fields.normalRange') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('lis.results.previous.show') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (group of groups(); track group.key) {
+              @if (group.title) {
+                <tr>
+                  <th colspan="5" class="border-t border-edge bg-panel-hover px-3 py-1.5 text-start text-xs font-semibold text-ink"
+                    data-review-section>{{ group.title }}</th>
+                </tr>
+              }
+              @for (line of group.lines; track line.key) {
+                <tr class="border-t border-edge align-top {{ isCritical(line.flag) ? 'bg-error-50 dark:bg-error-950' : '' }}"
+                  data-review-line>
+                  <td class="px-3 py-2">
+                    <span class="font-medium text-ink">{{ line.label }}</span>
+                    @if (line.calculated) {
+                      <sa-badge classes="ms-1" color="neutral">{{ t('lis.results.calculated') }}</sa-badge>
+                    }
+                    @if (line.fullName) {
+                      <span class="block text-xs text-ink-secondary">{{ line.fullName }}</span>
+                    }
+                    @if (line.note) {
+                      <span class="mt-1 block text-xs text-ink-secondary" data-review-note>{{ line.note }}</span>
+                    }
+                  </td>
+                  <td class="whitespace-nowrap px-3 py-2">
+                    @if (line.value !== null) {
+                      <span dir="ltr" class="inline-flex items-center gap-1 font-semibold {{ flagTone(line.flag) || 'text-ink' }}"
+                        data-review-value>
+                        {{ line.value }}
+                        @if (line.unit) {
+                          <span class="text-xs font-normal text-ink-secondary">{{ line.unit }}</span>
+                        }
+                        @if (flagIcon(line.flag); as icon) {
+                          <sa-icon [size]="16" [icon]="icon"></sa-icon>
+                        }
+                      </span>
+                      @if (line.instrumentFlags.length) {
+                        <span class="ms-1 rounded bg-panel-secondary px-1 font-mono text-xs text-ink-secondary"
+                          [title]="t('lis.results.analyserFlags')" data-review-instrument-flags>{{ line.instrumentFlags.join(' ') }}</span>
+                      }
+                    } @else {
+                      <span class="text-xs text-ink-secondary">{{ t('lis.results.queue.review.notEntered') }}</span>
+                    }
+                  </td>
+                  <td class="px-3 py-2">
+                    @if (showsFlag(line.flag)) {
+                      <app-status-badge kind="flag" [value]="line.flag"></app-status-badge>
+                    }
+                  </td>
+                  <td class="px-3 py-2 text-ink-secondary"
+                    [attr.title]="line.rangeTitle ? t('lis.results.queue.review.criticalBounds', { bounds: line.rangeTitle }) : null">
+                    <span dir="ltr">{{ line.range || '—' }}</span>
+                  </td>
+                  <td class="px-3 py-2">
+                    @for (earlier of line.previous; track $index) {
+                      <span class="me-3 inline-block whitespace-nowrap text-xs text-ink-secondary"
+                        [attr.title]="earlier.visitCode ?? null" data-review-previous>
+                        {{ earlier.date | date: 'dd/MM/yy' }}:
+                        <span dir="ltr" class="font-medium {{ flagTone(earlier.flag) || 'text-ink' }}">{{ earlier.value }}</span>
+                      </span>
+                    } @empty {
+                      <span class="text-xs text-ink-secondary">—</span>
+                    }
+                  </td>
+                </tr>
+              }
+            } @empty {
+              <tr>
+                <td colspan="5" class="px-3 py-8 text-center text-ink-secondary">{{ t('lis.results.noParameters') }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (blankCount(); as count) {
+        <p class="mt-2 text-xs text-ink-secondary" data-review-blank>
+          {{ t('lis.results.queue.review.blank', { count }) }}
+        </p>
+      }
+
+      <!-- Pictures attached to the result: signed together with the numbers. -->
+      @if (result()?.images?.length) {
+        <section class="mt-4" data-review-images>
+          <p class="mb-2 text-sm font-medium text-ink">
+            {{ t('lis.results.queue.review.images', { count: result()!.images!.length }) }}
+          </p>
+          <ul class="flex flex-wrap gap-3">
+            @for (image of result()!.images; track image._id) {
+              <li class="w-28">
+                @if (thumbnails()[image._id]; as url) {
+                  <img [src]="url" alt="" class="size-28 rounded object-cover" />
+                } @else {
+                  <div class="flex size-28 items-center justify-center rounded bg-panel-hover text-ink-secondary">
+                    <sa-icon icon="image" [size]="24"></sa-icon>
+                  </div>
+                }
+                <span class="mt-1 block truncate text-xs text-ink-secondary">{{ image.caption || image.name }}</span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <!--
+        The report note. Whatever is sent at sign-off REPLACES the one entered
+        with the result, so it starts as that note and is sent only if changed.
+      -->
+      <sa-control type="textarea" [rows]="2" class="mt-4 block" [ngModel]="note()"
+        [ngModelOptions]="{ standalone: true }" (ngModelChange)="note.set($event ?? '')"
+        [readonly]="!verifiable()" [label]="t('lis.results.queue.review.note')"
+        [tooltip]="t('lis.results.queue.review.noteHint')" [error]="noteError() || undefined"
+        data-review-note-field></sa-control>
+      @if (noteCleared()) {
+        <p class="mt-1 text-xs text-warning-600 dark:text-warning-400" data-review-note-kept>
+          {{ t('lis.results.queue.review.noteKept') }}
+        </p>
+      }
+
+      @if (verifyError(); as message) {
+        <sa-alert color="error" class="mt-3" data-review-error>{{ message }}</sa-alert>
+      }
+    }
+
+    <div modalFooter class="flex w-full flex-wrap items-center gap-2">
+      <!-- A result names no visit; its patient's visits are the way there. -->
+      @if (patient()) {
+        <sa-btn *appHasPerm="PERM.visitsView" icon="link" variant="edge"
+          (clicked)="openPatientVisits()" data-review-visits>
+          {{ t('lis.results.queue.patientVisits') }}
+        </sa-btn>
+      }
+      <span class="grow"></span>
+      <sa-btn (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+      @if (verifiable()) {
+        <ng-container *appHasPerm="PERM.resultsUpdate">
+          @if (data.hasNext) {
+            <sa-btn variant="edge" color="success" icon="check-mark" [disabled]="loading() || saving()"
+              (clicked)="verify(true)" data-review-verify-next>
+              {{ t('lis.results.queue.review.verifyNext') }}
+            </sa-btn>
+          }
+          <sa-btn variant="primary" color="success" icon="check-mark" [loading]="saving()"
+            [disabled]="loading()" (clicked)="verify(false)" data-review-verify>
+            {{ t('lis.results.verify') }}
+          </sa-btn>
+        </ng-container>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

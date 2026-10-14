@@ -1,0 +1,96 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew
+        ? t('factory.expenseCategories.add')
+        : t('factory.expenseCategories.edit')
+    "
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usableHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <div></div>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal
+           never appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- Expense accounts only. An expense booked to a revenue or a liability
+           account balances perfectly and reports the wrong figure, so the
+           choice is never offered. -->
+      <sa-select
+        formControlName="accountId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.expenseCategories.fields.account')"
+        [hint]="t('factory.expenseCategories.fields.accountHint')"
+      >
+        @for (account of expenseAccounts(); track account._id) {
+          <sa-option
+            [value]="account._id"
+            [label]="account.code + ' — ' + account.label"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- The default for a voucher line that states none. Any line may
+           override it, and changing it here re-attributes nothing already
+           written. -->
+      <sa-select
+        #departments
+        api="departments"
+        formControlName="departmentId"
+        class="w-full"
+        [show_search]="true"
+        [label]="t('factory.expenseCategories.fields.department')"
+        [hint]="t('factory.expenseCategories.fields.departmentHint')"
+      >
+        @for (option of departments.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      @if (noExpenseAccounts()) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.expenseCategories.noAccounts') }}
+        </sa-alert>
+      }
+
+
+      <sa-control
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

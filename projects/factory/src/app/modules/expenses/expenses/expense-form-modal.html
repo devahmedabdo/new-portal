@@ -1,0 +1,304 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.expenses.add') : t('factory.expenses.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-datepicker
+          formControlName="expenseDate"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.expenses.fields.expenseDate')"
+          [hint]="t('factory.expenses.fields.expenseDateHint')"
+        ></sa-datepicker>
+
+        <!-- Not a stage of anything: it decides which account is credited, so
+             the fields below swap with it rather than stacking. -->
+        <sa-select
+          formControlName="settlement"
+          class="w-full"
+          [required]="true"
+          [label]="t('factory.expenses.fields.settlement')"
+          [hint]="t('factory.expenses.fields.settlementHint')"
+        >
+          <sa-option value="paid" [label]="t('factory.settlement.paid')"></sa-option>
+          <sa-option
+            value="on_credit"
+            [label]="t('factory.settlement.on_credit')"
+          ></sa-option>
+        </sa-select>
+
+        <sa-control
+          formControlName="documentNo"
+          autocomplete="off"
+          [label]="t('factory.expenses.fields.documentNo')"
+          [hint]="t('factory.expenses.fields.documentNoHint')"
+        ></sa-control>
+
+        <!-- Optional, deliberately: a traffic fine and a stamp duty are paid to
+             bodies that are not suppliers and never will be. REQUIRED on
+             credit, because a debt owed to nobody can never be cleared. -->
+        <sa-select
+          #partners
+          api="partner"
+          formControlName="partnerId"
+          class="w-full"
+          [required]="onCredit()"
+          [show_search]="true"
+          [label]="t('factory.expenses.fields.partner')"
+          [hint]="t('factory.expenses.fields.partnerHint')"
+        >
+          <sa-option value="" [label]="t('factory.expenses.fields.noPartner')"></sa-option>
+          @for (partner of partners.data(); track partner._id) {
+            <sa-option [value]="partner._id" [label]="partner.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="payeeName"
+          autocomplete="off"
+          [label]="t('factory.expenses.fields.payeeName')"
+          [hint]="t('factory.expenses.fields.payeeNameHint')"
+        ></sa-control>
+
+        <!--
+          The two halves of `settlement`. A due date on a paid voucher would
+          state terms for a debt that does not exist, and a payment account on a
+          credit one is a field the entry ignores — so only one is ever shown.
+        -->
+        @if (onCredit()) {
+          <sa-datepicker
+            formControlName="dueDate"
+            [range]="false"
+            [label]="t('factory.expenses.fields.dueDate')"
+            [hint]="t('factory.expenses.fields.dueDateHint')"
+          ></sa-datepicker>
+        } @else {
+          <sa-select
+            formControlName="paymentAccountId"
+            class="w-full"
+            [show_search]="true"
+            [label]="t('factory.expenses.fields.paymentAccount')"
+            [hint]="t('factory.expenses.fields.paymentAccountHint')"
+          >
+            <sa-option
+              value=""
+              [label]="t('factory.expenses.fields.paymentAccountDefault')"
+            ></sa-option>
+            @for (account of cashAccounts(); track account._id) {
+              <sa-option
+                [value]="account._id"
+                [label]="account.code + ' — ' + account.label"
+              ></sa-option>
+            }
+          </sa-select>
+        }
+
+        <!-- Empty means the books' own currency, which is most bills. -->
+        <sa-select
+          formControlName="currencyCode"
+          class="w-full"
+          [label]="t('factory.expenses.fields.currency')"
+          [hint]="t('factory.expenses.fields.currencyHint')"
+        >
+          <sa-option value="" [label]="baseCode()"></sa-option>
+          @for (currency of foreignCurrencies(); track currency._id) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        </sa-select>
+
+        @if (isForeign()) {
+          <sa-control
+            formControlName="exchangeRate"
+            type="number"
+            [label]="t('factory.expenses.fields.exchangeRate')"
+            [hint]="t('factory.expenses.fields.exchangeRateHint')"
+          ></sa-control>
+        } @else {
+          <sa-control
+            formControlName="reference"
+            autocomplete="off"
+            [label]="t('factory.expenses.fields.reference')"
+          ></sa-control>
+        }
+      </div>
+
+      @if (payeeMissing()) {
+        <sa-alert color="warning">{{ t('factory.expenses.payeeRequired') }}</sa-alert>
+      }
+
+      <!-- The lines. A line names a CATEGORY and never an account: the server
+           resolves the account from it and snapshots it onto the line. -->
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[46rem] text-sm">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.expenses.fields.category') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.expenses.fields.department') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.common.fields.description') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.expenses.fields.amount') }}
+              </th>
+              <th class="w-px px-3 py-2"></th>
+            </tr>
+          </thead>
+
+          <tbody formArrayName="lines">
+            @for (line of lines.controls; track line) {
+              <tr class="border-t border-edge align-top" [formGroup]="line">
+                <td class="px-3 py-2">
+                  <!-- Through the cache, like every other server-fed select.
+                       The lookup is scoped to ACTIVE categories server-side, so
+                       the picker cannot offer a choice the save would reject —
+                       and the label arrives already localized from x-lang. -->
+                  <sa-select
+                    #categories
+                    api="expense-categories"
+                    class="w-full min-w-[13rem]"
+                    formControlName="categoryId"
+                    [show_search]="true"
+                    [required]="true"
+                  >
+                    @for (category of categories.data(); track category._id) {
+                      <sa-option
+                        [value]="category._id"
+                        [label]="category.label"
+                      ></sa-option>
+                    }
+                  </sa-select>
+                </td>
+
+                <!-- Blank inherits the category's own default. Any line may
+                     override it: the maintenance department buys most of the
+                     fuel and occasionally the lorry does. -->
+                <td class="px-3 py-2">
+                  <sa-select
+                    #departments
+                    api="departments"
+                    class="w-full min-w-[11rem]"
+                    formControlName="departmentId"
+                    [show_search]="true"
+                  >
+                    <sa-option
+                      value=""
+                      [label]="t('factory.expenses.fields.departmentInherited')"
+                    ></sa-option>
+                    @for (option of departments.data(); track option._id) {
+                      <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                    }
+                  </sa-select>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[10rem]"
+                    formControlName="description"
+                    autocomplete="off"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[8rem]"
+                    formControlName="amount"
+                    type="number"
+                    [required]="true"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-btn
+                    variant=""
+                    icon="delete"
+                    color="error"
+                    [disabled]="lines.length <= 1"
+                    (clicked)="removeLine($index)"
+                  ></sa-btn>
+                </td>
+              </tr>
+            }
+          </tbody>
+
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium">
+            <tr>
+              <td class="px-3 py-2 text-ink-secondary" colspan="3">
+                {{ t('factory.expenses.fields.subtotal') }}
+              </td>
+              <td class="px-3 py-2 text-ink-secondary" colspan="2">
+                {{ subtotal() | number: '1.2-2' }}
+              </td>
+            </tr>
+
+            <tr class="border-t border-edge">
+              <td class="px-3 py-2 text-ink" colspan="3">
+                {{ t('factory.reports.total') }}
+                @if (form.get('currencyCode')?.value) {
+                  <span class="text-xs text-ink-secondary">
+                    {{ form.get('currencyCode')?.value }}
+                  </span>
+                }
+              </td>
+              <td class="px-3 py-2 text-ink" colspan="2">
+                {{ total() | number: '1.2-2' }}
+              </td>
+            </tr>
+
+            <!-- What the voucher will be worth in the books. A 3,500 USD bill
+                 lands as 178,890 EGP, and somebody who cannot see that figure
+                 before saving cannot check it. -->
+            @if (baseTotal(); as base) {
+              <tr class="border-t border-edge text-ink-secondary">
+                <td class="px-3 py-2" colspan="3">
+                  {{ t('factory.journal.baseTotal', { currency: baseCode() }) }}
+                </td>
+                <td class="px-3 py-2" colspan="2">
+                  {{ base | number: '1.2-2' }}
+                </td>
+              </tr>
+            }
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-btn class="self-end" icon="plus" (clicked)="addLine()">
+          {{ t('factory.expenses.addLine') }}
+        </sa-btn>
+
+        <!-- The RECOVERABLE half only. A tax the factory cannot reclaim is part
+             of what the thing cost and belongs in a line above — putting it
+             here moves real cost off the income statement and into a receivable
+             nobody will ever collect. -->
+        <sa-control
+          class="sm:col-span-2"
+          formControlName="taxAmount"
+          type="number"
+          [label]="t('factory.expenses.fields.taxAmount')"
+          [hint]="t('factory.expenses.fields.taxAmountHint')"
+        ></sa-control>
+      </div>
+
+      <sa-alert color="primary">{{ t('factory.expenses.categoryHint') }}</sa-alert>
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

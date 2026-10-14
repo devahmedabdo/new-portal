@@ -1,0 +1,40 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="categoryRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.testCategoriesCreate" (clicked)="categoryRoute.open('new')">
+        {{ t('lis.categories.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">
+        <!--
+          The parent above the name rather than a tree: the list is paged,
+          sorted and filtered by the server, so a child and its parent are not
+          reliably on the same page — and a tree drawn over a page of rows
+          would lie about what it is showing.
+        -->
+        @if (parentName(row); as parent) {
+          <span class="block text-xs text-ink-secondary">{{ parent }}</span>
+        }
+        {{ row.name | localized }}
+      </td>
+      <td class="text-ink-secondary">{{ row.order ?? 0 }}</td>
+      <td>
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

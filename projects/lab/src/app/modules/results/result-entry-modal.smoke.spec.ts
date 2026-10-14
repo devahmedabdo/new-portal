@@ -1,0 +1,537 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { EMPTY, of, Subject } from 'rxjs';
+import { describe, expect, it } from 'vitest';
+
+import { provideSpaceUiTesting } from '@space/ui/testing';
+import { ResultEntryModal } from './result-entry-modal';
+
+/** Keys back as themselves — the render is what is under test, not the copy. */
+class EchoLoader implements TranslocoLoader {
+  getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
+    return of({} as Translation);
+  }
+}
+
+const ITEM = {
+  _id: 'item1',
+  test: { _id: 'cbc', name: 'CBC' },
+  result: null,
+};
+
+/**
+ * One column of each input type, plus a calculated one — the sheet a real CBC
+ * with a urine dipstick attached would produce. A template that mistypes one
+ * `@case` compiles and passes every other check; rendering it is the only thing
+ * that finds out.
+ */
+const SHEET = {
+  visitItem: 'item1',
+  context: { gender: 'female', ageDays: 10600, pregnant: false },
+  parameters: [
+    col('hgb', 'HGB', 0, { unit: 'g/dL', decimals: 1, required: true,
+      interval: { source: 'profile', normalFrom: 12, normalTo: 15, criticalLow: 7,
+        profileName: { ar: 'أنثى بالغة', en: 'Adult female' } } }),
+    col('hct', 'HCT', 1, { unit: '%' }),
+    col('rbc', 'RBC', 2, { unit: '10^6/µL' }),
+    col('mcv', 'MCV', 3, { unit: 'fL', isCalculated: true,
+      calculation: { formula: '(HCT / RBC) * 10', dependsOn: ['HCT', 'RBC'], precision: 1 } }),
+    col('glu', 'GLU-U', 4, { valueType: 'text', inputType: 'select', options: ['Nil', 'Trace', '+'] }),
+    col('hbs', 'HBSAG', 5, { valueType: 'text', inputType: 'radio', options: ['Reactive', 'Non-reactive'] }),
+    col('preg', 'PREG', 6, { valueType: 'boolean', inputType: 'boolean' }),
+    col('note', 'MORPH', 7, { valueType: 'text', inputType: 'textarea' }),
+    col('comm', 'COMMENT', 8, { valueType: 'text', inputType: 'text' }),
+  ],
+};
+
+function col(id: string, code: string, order: number, extra: Record<string, unknown> = {}) {
+  return {
+    _id: id,
+    code,
+    name: code,
+    unit: '',
+    valueType: 'numeric',
+    inputType: 'number',
+    options: [],
+    references: [],
+    interpretation: [],
+    order,
+    required: false,
+    visible: true,
+    isCalculated: false,
+    interval: null,
+    ...extra,
+  };
+}
+
+function render(item: unknown = ITEM) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      ...provideSpaceUiTesting(),
+      provideTransloco({
+        config: { availableLangs: ['ar', 'en'], defaultLang: 'ar', reRenderOnLangChange: false },
+        loader: EchoLoader,
+      }),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      { provide: DIALOG_DATA, useValue: { item } },
+      {
+        provide: DialogRef,
+        useValue: {
+          disableClose: false,
+          backdropClick: new Subject<MouseEvent>(),
+          keydownEvents: new Subject<KeyboardEvent>(),
+          close: () => undefined,
+          closed: EMPTY,
+        },
+      },
+    ] as never[],
+  });
+  const fixture = TestBed.createComponent(ResultEntryModal);
+  fixture.detectChanges();
+  return fixture;
+}
+
+describe('the result-entry form renders', () => {
+  it('renders before the sheet arrives', () => {
+    expect(render()).toBeTruthy();
+  });
+
+  it('renders every input type and fills the calculated column as sources are typed', async () => {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) {
+      request.flush(SHEET);
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    // Every row made it onto the screen.
+    for (const code of ['HGB', 'HCT', 'RBC', 'MCV', 'GLU-U', 'HBSAG', 'PREG', 'MORPH', 'COMMENT']) {
+      expect(host.textContent).toContain(code);
+    }
+    // One control per kind, from the domain word the server sent. A pick-list
+    // is the only thing left that opens; a radio and a yes/no are both rows of
+    // buttons now.
+    expect(host.querySelectorAll('sa-select').length).toBe(1);
+    expect(host.querySelectorAll('status-changer').length).toBe(2); // radio + boolean
+
+    // Type the sources; the derived value follows without a save.
+    const form = fixture.componentInstance as unknown as {
+      setValue(column: unknown, value: string): void;
+    };
+    form.setValue(SHEET.parameters[1], '42');
+    form.setValue(SHEET.parameters[2], '4.5');
+    fixture.detectChanges();
+    // A derived value shows in its own read-only FIELD, like every other value on
+    // the sheet — so it is an input's value and not text on the page, and
+    // `ngModel` writes it to the DOM a microtask later.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const values = [...host.querySelectorAll('input')].map((input) => input.value);
+    expect(values).toContain('93.3');
+
+    // And an abnormal value previews its reading against the patient's interval —
+    // as an arrow ON the field (the `[control-extra]` slot), not a badge beside it.
+    form.setValue(SHEET.parameters[0], '6');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const hgb = [...host.querySelectorAll('[data-result-field]')].find((field) =>
+      field.textContent!.includes('HGB'),
+    )!;
+    expect(hgb.querySelector('[control-extra] sa-icon')).not.toBeNull();
+    expect(host.textContent).not.toContain('[object Object]');
+  });
+});
+
+/**
+ * A picture can be attached before the result exists.
+ *
+ * On the server a picture hangs off a RESULT, and on a first entry there is no
+ * result until the numbers are saved. That was the technician's problem: save
+ * the numbers, reopen the item, then attach. Now the picture waits in the modal
+ * and the save that creates the result sends it — one pass at the bench.
+ */
+type PictureModal = {
+  waiting: () => { key: string; caption: string; name: string }[];
+  images: () => unknown[];
+  resultId: () => string | null;
+  caption: { set(value: string): void };
+  pickImage(event: Event): Promise<void>;
+  removeWaiting(key: string): void;
+  setValue(column: unknown, value: string): void;
+  submit(): void;
+};
+
+/** A file picked from the bench, through a real `change` on a real input. */
+function pick(fixture: { nativeElement: unknown }, name = 'sediment.png'): Event {
+  const input = (fixture.nativeElement as HTMLElement).querySelector('input[type="file"]')!;
+  const file = new File([new Uint8Array([1, 2, 3])], name, { type: 'image/png' });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  return { target: input } as unknown as Event;
+}
+
+describe('a picture attached before the result is saved', () => {
+  async function ready() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, modal: fixture.componentInstance as unknown as PictureModal };
+  }
+
+  it('offers the picker on a first entry, with nothing saved', async () => {
+    const { fixture, modal } = await ready();
+    const host = fixture.nativeElement as HTMLElement;
+
+    expect(modal.resultId()).toBeNull();
+    // The uploader is there; the old "save the numbers first" line is not.
+    expect(host.querySelector('input[type="file"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('lis.results.images.saveFirst');
+  });
+
+  it('holds the picked picture, shows it, and lets it be dropped again', async () => {
+    const { fixture, modal } = await ready();
+    modal.caption.set('Pus cells, ×400');
+    await modal.pickImage(pick(fixture));
+    fixture.detectChanges();
+
+    expect(modal.waiting()).toHaveLength(1);
+    expect(modal.waiting()[0].caption).toBe('Pus cells, ×400');
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('[data-waiting-image]')).toHaveLength(1);
+    // Nothing was sent: there is no result to send it to.
+    TestBed.inject(HttpTestingController).expectNone((req) => req.url.includes('/images'));
+
+    modal.removeWaiting(modal.waiting()[0].key);
+    fixture.detectChanges();
+    expect(modal.waiting()).toHaveLength(0);
+    expect(host.querySelector('[data-waiting-image]')).toBeNull();
+  });
+
+  it('sends it with the save, against the result that save just made', async () => {
+    const { fixture, http, modal } = await ready();
+    await modal.pickImage(pick(fixture));
+    modal.setValue(SHEET.parameters[0], '13.5');
+    fixture.detectChanges();
+
+    modal.submit();
+    http
+      .expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'))
+      .flush({ _id: 'r-1', items: [] });
+    await fixture.whenStable();
+
+    // Addressed to the new result, and carrying the file itself.
+    const upload = http.expectOne((req) => req.method === 'POST' && req.url.includes('/r-1/images'));
+    expect(upload.request.body).toBeInstanceOf(FormData);
+    expect((upload.request.body as FormData).get('file')).toBeInstanceOf(Blob);
+  });
+});
+
+
+/**
+ * The sheet is a FORM, not a spreadsheet.
+ *
+ * It used to be a table of five cells per parameter — name, value, unit,
+ * interval, reading — which reads across rather than down and fitted about
+ * eight parameters on a screen. Now each parameter is a labelled control in a
+ * grid: the unit rides beside the label, the interval sits under the field, and
+ * the reading is drawn ON the field as the arrow a technologist already looks
+ * for. Three of those fit where one row did.
+ *
+ * Rendering is the only check that sees any of this. A wrong `@case`, a slot
+ * name nothing selects, a label input a component does not have — every one of
+ * them compiles, and some of them fail silently forever.
+ */
+describe('how the sheet is laid out', () => {
+  async function ready() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as {
+      setValue(column: unknown, value: string): void;
+      valueOf(column: unknown): string;
+    };
+    return { fixture, host: fixture.nativeElement as HTMLElement, modal };
+  }
+
+  it('lays the parameters out as a grid, one field each, and not as a table', async () => {
+    const { host } = await ready();
+
+    expect(host.querySelector('[data-result-grid]')).not.toBeNull();
+    expect(host.querySelector('[data-result-grid] table')).toBeNull();
+    expect(host.querySelectorAll('[data-result-field]')).toHaveLength(SHEET.parameters.length);
+  });
+
+  it('gives every field its own label, with the unit beside it', async () => {
+    const { host } = await ready();
+
+    const labels = [...host.querySelectorAll('[data-result-field] label')].map((el) =>
+      el.textContent!.replace(/s+/g, ' ').trim(),
+    );
+    // Every parameter that carries a control is labelled by name.
+    for (const code of ['HGB', 'GLU-U', 'HBSAG', 'PREG', 'MORPH', 'COMMENT']) {
+      expect(labels.some((text) => text.includes(code))).toBe(true);
+    }
+    // And the unit is part of the label rather than a column of its own.
+    expect(labels.find((text) => text.startsWith('HGB'))).toContain('g/dL');
+  });
+
+  it('carries the interval on the field it judges, and says whose it is', async () => {
+    const { host } = await ready();
+
+    const hgb = [...host.querySelectorAll('[data-result-field]')].find((el) =>
+      el.textContent!.includes('HGB'),
+    )!;
+
+    // On the field itself rather than a line under it: the sheet is three
+    // columns of controls, and a line of small print per control doubled its
+    // height. `title` is what a technologist reads on hover.
+    const described = [...hgb.querySelectorAll('[title]')].map((el) => el.getAttribute('title')!);
+    expect(described.some((text) => text.includes('12'))).toBe(true);
+    expect(described.some((text) => text.includes('أنثى بالغة'))).toBe(true);
+  });
+
+  it('gives a paragraph the whole width and everything else one cell', async () => {
+    const { host } = await ready();
+
+    const wide = [...host.querySelectorAll('[data-result-field]')].filter((el) =>
+      el.classList.contains('col-span-full'),
+    );
+    expect(wide).toHaveLength(1);
+    expect(wide[0].textContent).toContain('MORPH');
+  });
+});
+
+/**
+ * The out-of-range mark, on the value rather than beside it.
+ *
+ * `<sa-control>` projects a slot at the end of the field — `[control-extra]` —
+ * and that is where an arrow belongs: a technologist reads the number and the
+ * arrow as one thing. The slot is claimed by a wrapper that is always rendered,
+ * because content projection matches the nodes a component was DECLARED with
+ * and a control-flow block is a template of its own: an `@if` written straight
+ * onto the projected element yields a slot nothing ever fills, silently.
+ */
+describe('the arrow beside a reading', () => {
+  async function ready() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as {
+      setValue(column: unknown, value: string): void;
+      valueOf(column: unknown): string;
+    };
+    return { fixture, host: fixture.nativeElement as HTMLElement, modal };
+  }
+
+  /** The arrow the HGB field is currently showing, and what it is painted with. */
+  function arrow(fixture: { debugElement: { query(by: unknown): unknown } }, host: HTMLElement) {
+    const slot = [...host.querySelectorAll('[data-result-field]')]
+      .find((el) => el.textContent!.includes('HGB'))!
+      .querySelector('[control-extra]')!;
+    const icon = fixture.debugElement.query(By.css('[control-extra] sa-icon')) as {
+      componentInstance?: { icon(): string };
+    } | null;
+    return { slot, name: icon?.componentInstance?.icon() ?? '' };
+  }
+
+  it('shows nothing while the field is empty, and nothing when it is in range', async () => {
+    const { fixture, host, modal } = await ready();
+
+    expect(arrow(fixture, host).name).toBe('');
+
+    modal.setValue(SHEET.parameters[0], '13.5');
+    fixture.detectChanges();
+    expect(host.querySelector('[control-extra] sa-icon')).toBeNull();
+  });
+
+  it('points DOWN for a low reading and paints a critical one red', async () => {
+    const { fixture, host, modal } = await ready();
+
+    // Under the profile's critical low of 7.
+    modal.setValue(SHEET.parameters[0], '6');
+    fixture.detectChanges();
+
+    const { slot, name } = arrow(fixture, host);
+    expect(name).toBe('arrow-down');
+    expect(slot.className).toContain('text-error-600');
+  });
+
+  it('points UP for a high reading, in the amber of an advisory flag', async () => {
+    const { fixture, host, modal } = await ready();
+
+    // Over the profile's normal top of 15, but not critical.
+    modal.setValue(SHEET.parameters[0], '16');
+    fixture.detectChanges();
+
+    const { slot, name } = arrow(fixture, host);
+    expect(name).toBe('arrow-up');
+    expect(slot.className).toContain('text-warning-600');
+  });
+});
+
+/**
+ * A set of options is a row of buttons.
+ *
+ * `status-changer` hands back the id of the option that was pressed, and here
+ * the ids ARE the readings — 'Reactive', 'yes'. It used to coerce every value
+ * through `Number()`, which is right for the catalogue screens it was written for
+ * and `NaN` for a word: the control painted nothing selected while the form held
+ * a perfectly good answer.
+ */
+describe('picking an option', () => {
+  async function ready() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as {
+      setValue(column: unknown, value: string): void;
+      valueOf(column: unknown): string;
+    };
+    return { fixture, host: fixture.nativeElement as HTMLElement, modal };
+  }
+
+  it('writes the option itself, and shows it as the one chosen', async () => {
+    const { fixture, host, modal } = await ready();
+
+    const group = host.querySelectorAll('status-changer')[0];
+    const buttons = [...group.querySelectorAll('button')];
+    expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Reactive', 'Non-reactive']);
+
+    buttons[0].click();
+    fixture.detectChanges();
+
+    expect(modal.valueOf(SHEET.parameters[5])).toBe('Reactive');
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('answers a yes/no the same way', async () => {
+    const { fixture, host, modal } = await ready();
+
+    const group = host.querySelectorAll('status-changer')[1];
+    [...group.querySelectorAll('button')][0].click();
+    fixture.detectChanges();
+
+    expect(modal.valueOf(SHEET.parameters[6])).toBe('yes');
+  });
+});
+
+describe('earlier results in the entry form', () => {
+  async function withSheet() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, host: fixture.nativeElement as HTMLElement };
+  }
+
+  it('fetches nothing until asked, then shows each field its own earlier readings', async () => {
+    const { fixture, http, host } = await withSheet();
+    expect(http.match((req) => req.url.includes('/previous'))).toHaveLength(0);
+    expect(host.querySelectorAll('[data-previous-readings]')).toHaveLength(0);
+
+    (fixture.componentInstance as unknown as { togglePrevious(): void }).togglePrevious();
+    const [request] = http.match((req) => req.url.includes('/visit-items/item1/previous'));
+    request.flush([
+      { date: '2026-03-12T09:00:00.000Z', values: { hgb: { value: '11.2', flag: 'low' } } },
+      { date: '2026-01-05T09:00:00.000Z', values: { hgb: { value: '12.8', flag: 'normal' }, hct: { value: '39', flag: 'normal' } } },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const lines = host.querySelectorAll('[data-previous-readings]');
+    // One line under every field.
+    expect(lines).toHaveLength(SHEET.parameters.length);
+    const hgb = lines[0].textContent!;
+    expect(hgb).toContain('12/03/26');
+    expect(hgb).toContain('11.2');
+    expect(hgb).toContain('12.8');
+    // A field no earlier visit entered says so rather than staying blank.
+    expect(lines[2].textContent).toContain('noneForField');
+  });
+
+  it('offers the earlier-results button once the sheet is in', async () => {
+    const { host } = await withSheet();
+    expect(host.querySelector('[data-toggle-previous]')).not.toBeNull();
+  });
+});
+
+describe('a column kept off the entry form', () => {
+  it('is not offered, while the rest of the sheet is', async () => {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    const sheet = {
+      ...SHEET,
+      parameters: SHEET.parameters.map((column) =>
+        column.code === 'RBC' ? { ...column, showInEntry: false } : column,
+      ),
+    };
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(sheet);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('[data-result-field]')).toHaveLength(SHEET.parameters.length - 1);
+    expect(host.textContent).not.toContain('RBC');
+    expect(host.textContent).toContain('HGB');
+  });
+});
+
+describe('amending what an analyser sent', () => {
+  const FROM_ANALYSER = {
+    ...ITEM,
+    result: {
+      _id: 'res1',
+      status: 'resulted',
+      entrySource: { kind: 'instrument', instrumentName: 'Sysmex XN-1000' },
+      items: [
+        { parameter: 'hgb', value: '13.1', flag: 'normal', instrumentFlags: ['H'] },
+        { parameter: 'hct', value: '39', flag: 'normal' },
+      ],
+    },
+  };
+
+  async function ready(item: unknown) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('says the analyser sent them, and keeps its flags under the field', async () => {
+    const host = await ready(FROM_ANALYSER);
+    expect(host.querySelector('[data-entry-instrument]')!.textContent).toContain('lis.results.enteredByAnalyser');
+    const flags = [...host.querySelectorAll('[data-entry-instrument-flags]')];
+    expect(flags).toHaveLength(1);
+    expect(flags[0].closest('[data-result-field]')!.textContent).toContain('HGB');
+    expect(flags[0].textContent).toContain('H');
+  });
+
+  it('says nothing of an analyser on a first entry', async () => {
+    const host = await ready(ITEM);
+    expect(host.querySelector('[data-entry-instrument]')).toBeNull();
+    expect(host.querySelector('[data-entry-instrument-flags]')).toBeNull();
+  });
+});

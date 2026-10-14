@@ -1,10 +1,13 @@
 <ng-container *transloco="let t">
-  <sa-modal-shell
-    [title]="isNew ? t('factory.items.add') : t('factory.items.edit')"
-    size="xl"
-    variant="top"
-  >
+  <sa-modal-shell [title]="t('factory.items.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.items.addHint') }}</p>
+
     <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!--
+        A nested group needs its own wrapper: `formControlName="name.ar"` takes a
+        dotted PATH, which `formControlName` does not accept — it compiles, then
+        throws while rendering and leaves an empty dialog.
+      -->
       <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -18,23 +21,11 @@
         ></sa-control>
       </div>
 
-      <sa-control
-        formControlName="code"
-        autocomplete="off"
-        [label]="t('factory.common.fields.code')"
-        [hint]="t('factory.common.fields.codeHint')"
-      ></sa-control>
-
-      <sa-control
-        formControlName="barcode"
-        autocomplete="off"
-        [label]="t('factory.items.fields.barcode')"
-      ></sa-control>
-
       <sa-select
         #categories
         api="item-categories"
         formControlName="categoryId"
+        [show_search]="true"
         [required]="true"
         [label]="t('factory.items.fields.category')"
         [hint]="t('factory.items.fields.categoryHint')"
@@ -44,27 +35,21 @@
         }
       </sa-select>
 
-      <sa-select
-        formControlName="type"
-        [required]="true"
-        [label]="t('factory.items.fields.type')"
-      >
+      <sa-select formControlName="type" [required]="true" [label]="t('factory.items.fields.type')">
         @for (type of enums().types; track type) {
           <sa-option [value]="type" [label]="t('factory.itemType.' + type)"></sa-option>
         }
       </sa-select>
 
-      <!-- ===== units ===================================================== -->
-      <h4 class="mt-2 text-sm font-medium text-ink sm:col-span-2">
-        {{ t('factory.items.unitsSection') }}
-      </h4>
-
-      <sa-alert color="primary" class="sm:col-span-2">
-        {{ t('factory.items.unitRule') }}
-      </sa-alert>
-
+      <!--
+        The anchor for everything: it says what every stored quantity of this
+        item means, and it cannot be inferred later from figures already stored
+        against it. The purchase and sales units are optional, default to this
+        one, and are chosen on the item's own page under the dimension rule.
+      -->
       <sa-select
         formControlName="baseUomId"
+        [show_search]="true"
         [required]="true"
         class="sm:col-span-2"
         [label]="t('factory.items.fields.baseUom')"
@@ -75,153 +60,13 @@
         }
       </sa-select>
 
-      <!--
-        Only units sharing the base dimension are offered, so the combination
-        the server would reject cannot be selected in the first place.
-      -->
-      <sa-select
-        formControlName="purchaseUomId"
-        [label]="t('factory.items.fields.purchaseUom')"
-        [hint]="
-          hasBase()
-            ? t('factory.items.fields.sameDimensionHint')
-            : t('factory.items.fields.pickBaseFirst')
-        "
-      >
-        @for (unit of convertibleUnits(); track unit._id) {
-          <sa-option [value]="unit._id" [label]="unit.label"></sa-option>
-        }
-      </sa-select>
-
-      <sa-select
-        formControlName="salesUomId"
-        [label]="t('factory.items.fields.salesUom')"
-        [hint]="
-          hasBase()
-            ? t('factory.items.fields.sameDimensionHint')
-            : t('factory.items.fields.pickBaseFirst')
-        "
-      >
-        @for (unit of convertibleUnits(); track unit._id) {
-          <sa-option [value]="unit._id" [label]="unit.label"></sa-option>
-        }
-      </sa-select>
-
-      <!-- ===== stock ===================================================== -->
-      <h4 class="mt-2 text-sm font-medium text-ink sm:col-span-2">
-        {{ t('factory.items.stockSection') }}
-      </h4>
-
-      <sa-select formControlName="tracking" [label]="t('factory.items.fields.tracking')">
-        @for (mode of enums().tracking; track mode) {
-          <sa-option [value]="mode" [label]="t('factory.tracking.' + mode)"></sa-option>
-        }
-      </sa-select>
-
       <sa-control
-        type="number"
-        formControlName="standardCost"
-        [label]="t('factory.items.fields.standardCost')"
-        [hint]="t('factory.items.fields.perBaseUnit')"
-      ></sa-control>
-
-      <sa-control
-        type="number"
-        formControlName="reorderLevel"
-        [label]="t('factory.items.fields.reorderLevel')"
-        [hint]="t('factory.items.fields.inBaseUnits')"
-      ></sa-control>
-
-      <sa-control
-        type="number"
-        formControlName="minStock"
-        [label]="t('factory.items.fields.minStock')"
-        [hint]="t('factory.items.fields.inBaseUnits')"
-      ></sa-control>
-
-      <sa-control
-        type="number"
-        formControlName="maxStock"
-        [label]="t('factory.items.fields.maxStock')"
-        [hint]="t('factory.items.fields.inBaseUnits')"
-      ></sa-control>
-
-      <!-- ===== paper spec ================================================ -->
-      <div class="mt-2 flex items-center justify-between sm:col-span-2">
-        <h4 class="text-sm font-medium text-ink">{{ t('factory.items.paperSection') }}</h4>
-        <button
-          type="button"
-          class="cursor-pointer text-xs font-medium text-primary-600 hover:underline"
-          (click)="togglePaper()"
-        >
-          {{ paperOpen() ? t('factory.items.hidePaper') : t('factory.items.showPaper') }}
-        </button>
-      </div>
-
-      @if (paperOpen()) {
-        <p class="text-xs text-ink-secondary sm:col-span-2">
-          {{ t('factory.items.paperHint') }}
-        </p>
-
-        <div formGroupName="paperSpec" class="grid gap-4 sm:col-span-2 sm:grid-cols-3">
-          <sa-control
-            formControlName="grade"
-            [label]="t('factory.items.paper.grade')"
-            [hint]="t('factory.items.paper.gradeHint')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="gsm"
-            [label]="t('factory.items.paper.gsm')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="width"
-            [label]="t('factory.items.paper.width')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="reelDiameter"
-            [label]="t('factory.items.paper.reelDiameter')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="coreDiameter"
-            [label]="t('factory.items.paper.coreDiameter')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="bf"
-            [label]="t('factory.items.paper.bf')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="cmt"
-            [label]="t('factory.items.paper.cmt')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="moisture"
-            [label]="t('factory.items.paper.moisture')"
-          ></sa-control>
-          <sa-control
-            type="number"
-            formControlName="brightness"
-            [label]="t('factory.items.paper.brightness')"
-          ></sa-control>
-        </div>
-      }
-
-      <!-- ===== other ===================================================== -->
-      <sa-control
-        formControlName="notes"
+        formControlName="code"
+        autocomplete="off"
         class="sm:col-span-2"
-        [label]="t('factory.items.fields.notes')"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
       ></sa-control>
-
-      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
-        {{ t('factory.common.fields.usableHint') }}
-      </sa-selection>
     </form>
 
     <app-form-save-bar modalFooter mode="embedded" />

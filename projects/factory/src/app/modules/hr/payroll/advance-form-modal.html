@@ -1,0 +1,81 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.advances.add') : t('factory.advances.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- The three terms below are frozen once money has been taken back. -->
+      @if (locked()) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.advances.termsLockedRule') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        type="number"
+        formControlName="amount"
+        [required]="true"
+        [label]="t('factory.advances.fields.amount')"
+      ></sa-control>
+
+      <sa-datepicker
+        formControlName="date"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.advances.fields.date')"
+      ></sa-datepicker>
+
+      <sa-control
+        type="number"
+        formControlName="installments"
+        [label]="t('factory.advances.fields.installments')"
+        [hint]="t('factory.advances.fields.installmentsHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="startPeriod"
+        autocomplete="off"
+        [label]="t('factory.advances.fields.startPeriod')"
+        [hint]="t('factory.advances.fields.startPeriodHint')"
+      ></sa-control>
+
+      <!--
+        An advance given late in the month is usually recovered from the NEXT
+        one, but the API defaults to the month of the date — so the better
+        answer is offered rather than either being applied silently.
+      -->
+      @if (isNew && !locked() && suggestedStart() && form.get('startPeriod')?.value !== suggestedStart()) {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.advances.startSuggestion', { period: suggestedStart() }) }}
+          <button type="button" class="underline" (click)="useSuggestedStart()">
+            {{ t('factory.advances.useSuggestion') }}
+          </button>
+        </sa-alert>
+      }
+
+      <sa-control
+        formControlName="reason"
+        [label]="t('factory.leaveRequests.fields.reason')"
+      ></sa-control>
+
+      <sa-control formControlName="notes" [label]="t('factory.common.fields.notes')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,179 @@
+<ng-container *transloco="let t">
+  @if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (loadError()) {
+    <div class="flex flex-col items-center gap-3 rounded-xl border border-edge bg-panel p-10">
+      <sa-icon icon="circle-error" [size]="32" class="text-error-500"></sa-icon>
+      <p class="font-medium text-ink">{{ t('common.errorTitle') }}</p>
+      <p class="text-sm text-ink-secondary">{{ t('common.errorHint') }}</p>
+      <sa-btn icon="reload" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+    </div>
+  } @else if (tenant(); as tenant) {
+    <div class="grid gap-6 lg:grid-cols-3">
+      <!-- ----- the record ------------------------------------------------ -->
+      <section class="rounded-xl border border-edge bg-panel p-5 lg:col-span-2">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div class="flex flex-wrap gap-6">
+            <div>
+              <p class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.code') }}</p>
+              <p class="font-mono text-sm text-ink">{{ tenant.code }}</p>
+            </div>
+            <div>
+              <p class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.type') }}</p>
+              <p class="text-sm text-ink">{{ t('portal.tenants.types.' + (tenant.type || 'lab')) }}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <app-status-badge kind="activation" [value]="activationOf(tenant)"></app-status-badge>
+            <app-status-badge kind="entity" [value]="tenant.status"></app-status-badge>
+            @if (tenant.isSystem) {
+              <sa-badge color="neutral">{{ t('portal.common.system') }}</sa-badge>
+            }
+          </div>
+        </div>
+
+        <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.email') }}</dt>
+            <dd class="text-sm text-ink">{{ tenant.email || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.phone') }}</dt>
+            <dd class="text-sm text-ink">{{ tenant.phone || '—' }}</dd>
+          </div>
+          <div class="sm:col-span-2">
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.address') }}</dt>
+            <dd class="text-sm text-ink">{{ tenant.address || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.createdAt') }}</dt>
+            <dd class="text-sm text-ink">
+              {{ tenant.createdAt ? (tenant.createdAt | date: 'medium') : '—' }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.updatedAt') }}</dt>
+            <dd class="text-sm text-ink">
+              {{ tenant.updatedAt ? (tenant.updatedAt | date: 'medium') : '—' }}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- ----- counts + actions ----------------------------------------- -->
+      <div class="flex flex-col gap-6">
+        <section class="rounded-xl border border-edge bg-panel p-5">
+          <h3 class="mb-3 text-sm font-medium text-ink">{{ t('portal.tenants.statsTitle') }}</h3>
+          @if (stats(); as stats) {
+            <div class="grid grid-cols-2 gap-3">
+              <div class="rounded-lg bg-panel-secondary p-3">
+                <span class="block text-2xl font-semibold text-ink">{{ stats.users }}</span>
+                <span class="text-xs text-ink-secondary">{{ t('portal.tenants.stats.users') }}</span>
+              </div>
+              <div class="rounded-lg bg-panel-secondary p-3">
+                <span class="block text-2xl font-semibold text-ink">{{ stats.roles }}</span>
+                <span class="text-xs text-ink-secondary">{{ t('portal.tenants.stats.roles') }}</span>
+              </div>
+            </div>
+          } @else {
+            <p class="text-sm text-ink-secondary">{{ t('common.noData') }}</p>
+          }
+        </section>
+
+        <section class="rounded-xl border border-edge bg-panel p-5">
+          <h3 class="mb-3 text-sm font-medium text-ink">{{ t('common.actions') }}</h3>
+          <div class="flex flex-col gap-2">
+            @if (isDeleted()) {
+              <!-- A deleted tenant only accepts restore; every write endpoint refuses it. -->
+              <sa-btn
+                *appHasPerm="PERM.tenantsRestore"
+                icon="reload"
+                variant="primary"
+                color="success"
+                [loading]="busy()"
+                classes="w-full" (clicked)="restore()"
+              >
+                {{ t('common.restore') }}
+              </sa-btn>
+            } @else {
+              <sa-btn
+                *appHasPerm="PERM.tenantsUpdate"
+                icon="edit"
+                [disabled]="!!tenant.isSystem"
+                classes="w-full" (clicked)="edit()"
+              >
+                {{ t('common.edit') }}
+              </sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.tenantsUpdate"
+                [icon]="tenant.isActive ? 'lock' : 'unlock'"
+                [color]="tenant.isActive ? 'warning' : 'success'"
+                [loading]="busy()"
+                classes="w-full" (clicked)="toggleActivation()"
+              >
+                {{ tenant.isActive ? t('portal.tenants.suspend') : t('portal.tenants.resume') }}
+              </sa-btn>
+
+              <!--
+                Guarded on catalogue-templates:import, not tenants:update — it
+                writes catalogue rows, so it belongs to whoever manages the
+                catalogue rather than to whoever may rename a lab.
+              -->
+              <sa-btn
+                *appHasPerm="PERM.catalogueImport"
+                icon="cloud-download"
+                classes="w-full" (clicked)="importCatalogue()"
+              >
+                {{ t('portal.catalogue.import.action') }}
+              </sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.tenantsUpdate"
+                icon="lock-password"
+                classes="w-full" (clicked)="resetOwnerPassword()"
+              >
+                {{ t('portal.tenants.resetOwner.action') }}
+              </sa-btn>
+
+              <!--
+                Irreversible, unlike Delete below (which Restore undoes) — so a
+                grant of its own, and a modal that makes the operator type the code.
+              -->
+              <sa-btn
+                *appHasPerm="PERM.tenantsPurge"
+                icon="delete"
+                color="error"
+                [disabled]="!!tenant.isSystem"
+                classes="w-full" (clicked)="purgeData()"
+              >
+                {{ t('portal.tenants.purge.action') }}
+              </sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.tenantsDelete"
+                icon="delete"
+                color="error"
+                [disabled]="!!tenant.isSystem"
+                [loading]="busy()"
+                classes="w-full" (clicked)="remove()"
+              >
+                {{ t('common.delete') }}
+              </sa-btn>
+            }
+          </div>
+        </section>
+      </div>
+
+      <!--
+        Billing sits below the record because it answers a different question,
+        and its two states are easy to confuse with the ones above: `isActive`
+        (there) is an operator blocking login; read-only (here) is a lapsed
+        subscription, which never hides a clinical record.
+      -->
+      <div class="lg:col-span-3">
+        <app-tenant-subscription-panel [tenantId]="tenantId"></app-tenant-subscription-panel>
+      </div>
+    </div>
+  }
+</ng-container>

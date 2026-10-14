@@ -1,0 +1,85 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.payrollInputs.add') : t('factory.payrollInputs.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- Not filtered to current staff: the month somebody leaves is exactly
+           the month with a settlement and a leaving bonus on it. -->
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="period"
+        autocomplete="off"
+        [required]="true"
+        [label]="t('factory.payrollInputs.fields.period')"
+        [hint]="t('factory.payrollInputs.fields.periodHint')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="type"
+        [required]="true"
+        [label]="t('factory.payrollInputs.fields.type')"
+      >
+        @for (info of types(); track info.type) {
+          <sa-option
+            [value]="info.type"
+            [label]="t('factory.payrollInputType.' + info.type)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- The type decides the sign, so it is shown back as confirmation of
+           what this line will do to the payslip. -->
+      @if (direction(); as dir) {
+        <sa-alert [color]="dir === 'earning' ? 'success' : 'warning'" class="sm:col-span-2">
+          {{ t('factory.payrollInputs.directionRule', { direction: t('factory.payrollDirection.' + dir) }) }}
+        </sa-alert>
+      }
+
+      <sa-control
+        type="number"
+        formControlName="amount"
+        [required]="true"
+        [label]="t('factory.payrollInputs.fields.amount')"
+        [hint]="t('factory.payrollInputs.fields.amountHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="reference"
+        autocomplete="off"
+        [label]="t('factory.payrollInputs.fields.reference')"
+        [hint]="t('factory.payrollInputs.fields.referenceHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="reason"
+        class="sm:col-span-2"
+        [label]="t('factory.leaveRequests.fields.reason')"
+        [hint]="t('factory.payrollInputs.fields.reasonHint')"
+      ></sa-control>
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

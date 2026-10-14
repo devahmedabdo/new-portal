@@ -1,0 +1,123 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.deliveryNotes.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.deliveryNotes.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #partners
+        api="customer"
+        formControlName="partnerId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.deliveryNotes.fields.customer')"
+        (chosed)="onCustomerChange()"
+      >
+        @for (option of partners.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Optional: a collection sale has no order. Naming one SCOPES the item
+        picker — the server refuses a line whose item is not on the order.
+      -->
+      <sa-select
+        #orders
+        api="sales-orders"
+        formControlName="salesOrderId"
+        [show_search]="true"
+        [label]="t('factory.salesOrders.title')"
+        [hint]="t('factory.deliveryNotes.fields.orderHint')"
+        (chosed)="onOrderChange()"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of orders.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="vehicleNo"
+        autocomplete="off"
+        [label]="t('factory.deliveryNotes.fields.vehicleNo')"
+      ></sa-control>
+
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.deliveryNotes.firstLine') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <!-- Restricted to the order's items when one is named. -->
+          @if (allowedItems(); as ordered) {
+            <sa-select
+              formControlName="itemId"
+              class="sm:col-span-2"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.items.title')"
+              [hint]="t('factory.deliveryNotes.fields.itemScopedHint')"
+            >
+              @for (option of ordered; track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          } @else {
+            <sa-select
+              #itemPicker
+              api="items"
+              formControlName="itemId"
+              class="sm:col-span-2"
+              [show_search]="true"
+              [required]="true"
+              [label]="t('factory.items.title')"
+            >
+              @for (option of itemPicker.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          }
+
+          <!--
+            What goes ON THE LORRY, not what was ordered. The load is picked and
+            weighed; assuming it from the order is how a despatch note stops
+            matching the delivery.
+          -->
+          <sa-control
+            formControlName="quantity"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.deliveryNotes.fields.quantity')"
+            [hint]="t('factory.deliveryNotes.fields.quantityHint')"
+          ></sa-control>
+
+          <sa-select
+            #warehouses
+            api="warehouses"
+            formControlName="warehouseId"
+            [show_search]="true"
+            [label]="t('factory.warehouses.title')"
+          >
+            <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+            @for (option of warehouses.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </div>
+      </fieldset>
+
+      <!--
+        A tracked item needs its reel named before the movement can post, and
+        that picker lives on the note's page where `/stock-lots/available` can
+        offer only reels that exist.
+      -->
+      <sa-alert color="primary" class="block sm:col-span-2">
+        {{ t('factory.deliveryNotes.draftHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

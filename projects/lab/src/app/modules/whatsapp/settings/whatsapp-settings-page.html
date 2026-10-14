@@ -1,0 +1,380 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    @if (failure(); as failed) {
+      <!-- ----- nothing to draw: a panel says why ------------------------------------ -->
+      @switch (failed.kind) {
+        @case ('plan') {
+          <sa-card data-panel="plan">
+            <div class="flex flex-col items-center gap-3 px-2 py-10 text-center">
+              <sa-tone color="warning" classes="flex size-14 items-center justify-center rounded-2xl">
+                <sa-icon icon="lock" [size]="26"></sa-icon>
+              </sa-tone>
+              <h2 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.plan.title') }}</h2>
+              <p class="max-w-md text-sm text-ink-secondary">{{ failed.message }}</p>
+              <p class="max-w-md text-xs text-ink-muted">{{ t('lis.whatsapp.settings.plan.body') }}</p>
+            </div>
+          </sa-card>
+        }
+        @case ('unavailable') {
+          <sa-card data-panel="unavailable">
+            <div class="flex flex-col items-center gap-3 px-2 py-10 text-center">
+              <sa-tone color="neutral" classes="flex size-14 items-center justify-center rounded-2xl">
+                <sa-icon icon="unavailable" [size]="26"></sa-icon>
+              </sa-tone>
+              <h2 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.unavailable.title') }}</h2>
+              <p class="max-w-md text-sm text-ink-secondary">{{ failed.message }}</p>
+              <p class="max-w-md text-xs text-ink-muted">{{ t('lis.whatsapp.settings.unavailable.body') }}</p>
+              <sa-btn variant="edge" icon="reload" classes="mt-2" [loading]="refreshing()" (clicked)="refresh()">
+                {{ t('common.retry') }}
+              </sa-btn>
+            </div>
+          </sa-card>
+        }
+        @default {
+          <sa-card data-panel="error">
+            <div class="flex flex-col items-center gap-3 px-2 py-10 text-center">
+              <sa-tone color="error" classes="flex size-14 items-center justify-center rounded-2xl">
+                <sa-icon icon="circle-error" [size]="26"></sa-icon>
+              </sa-tone>
+              <h2 class="text-base font-semibold text-ink">{{ t('common.loadError') }}</h2>
+              <p class="max-w-md text-sm text-ink-secondary">{{ failed.message }}</p>
+              <sa-btn variant="edge" icon="reload" classes="mt-2" [loading]="refreshing()" (clicked)="refresh()">
+                {{ t('common.retry') }}
+              </sa-btn>
+            </div>
+          </sa-card>
+        }
+      }
+    } @else if (!status()) {
+      <sa-loading data-loading></sa-loading>
+    } @else if (linkState() === 'unavailable') {
+      <!-- `configured: false` — the platform has no gateway. Nothing else applies. -->
+      <sa-card data-panel="not-configured">
+        <div class="flex flex-col items-center gap-3 px-2 py-10 text-center">
+          <sa-tone color="neutral" classes="flex size-14 items-center justify-center rounded-2xl">
+            <sa-icon icon="unavailable" [size]="26"></sa-icon>
+          </sa-tone>
+          <h2 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.unavailable.title') }}</h2>
+          <p class="max-w-md text-sm text-ink-secondary">{{ t('lis.whatsapp.settings.unavailable.body') }}</p>
+        </div>
+      </sa-card>
+    } @else {
+      <sa-alert color="neutral">{{ t('lis.whatsapp.settings.hint') }}</sa-alert>
+
+      @if (refreshError(); as message) {
+        <sa-alert color="error" data-refresh-error>{{ message }}</sa-alert>
+      }
+
+      <!-- ----- the number ------------------------------------------------------------ -->
+      <sa-card
+        [title]="t('lis.whatsapp.settings.connection.title')"
+        [description]="t('lis.whatsapp.settings.connection.description')"
+        title_icon="whatsapp"
+        color="primary"
+      >
+        <div title-end class="flex items-center gap-2">
+          <sa-btn variant="edge" icon="list" [routerLink]="['/whatsapp/messages']">
+            {{ t('lis.whatsapp.settings.messageLog') }}
+          </sa-btn>
+          <sa-btn
+            variant="edge"
+            icon="reload"
+            [loading]="refreshing()"
+            [disabled]="!!command()"
+            [title]="t('lis.whatsapp.settings.refresh')"
+            [attr.aria-label]="t('lis.whatsapp.settings.refresh')"
+            (clicked)="refresh()"
+          ></sa-btn>
+        </div>
+
+        <div [attr.data-link-state]="pairing() && canCommand && linkState() !== 'open' ? 'pairing' : linkState()">
+          @if (pairing() && canCommand && linkState() !== 'open') {
+            <app-whatsapp-pairing-panel (issued)="pairingIssued()" (useQr)="hidePairing()" />
+          } @else {
+            @switch (linkState()) {
+              @case ('unlinked') {
+                <!-- ----- no number yet ----- -->
+                <div class="flex flex-col items-center gap-3 py-8 text-center">
+                  <sa-tone color="neutral" classes="flex size-14 items-center justify-center rounded-full">
+                    <sa-icon icon="whatsapp" [size]="28"></sa-icon>
+                  </sa-tone>
+                  <h3 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.unlinked.title') }}</h3>
+                  <p class="max-w-md text-sm text-ink-secondary">{{ t('lis.whatsapp.settings.unlinked.body') }}</p>
+                  @if (canCommand) {
+                    <div class="mt-2 flex flex-wrap justify-center gap-2">
+                      <sa-btn variant="primary" icon="link" [loading]="command() === 'connect'" (clicked)="connect()">
+                        {{ t('lis.whatsapp.settings.link') }}
+                      </sa-btn>
+                      <sa-btn variant="edge" icon="call" [disabled]="!!command()" (clicked)="showPairing()">
+                        {{ t('lis.whatsapp.settings.pairingInstead') }}
+                      </sa-btn>
+                    </div>
+                  } @else {
+                    <p class="max-w-md text-xs text-ink-muted">{{ t('lis.whatsapp.settings.noCommandPermission') }}</p>
+                  }
+                </div>
+              }
+              @case ('qr') {
+                <!-- ----- waiting for a scan ----- -->
+                <div class="grid gap-6 md:grid-cols-[auto_1fr] md:items-center">
+                  @if (connection()?.qr; as qr) {
+                    <!-- White whatever the theme: a scanner needs the light quiet zone. -->
+                    <div class="mx-auto rounded-2xl border border-edge bg-white p-3">
+                      <img
+                        [src]="qr"
+                        [alt]="t('lis.whatsapp.settings.qr.alt')"
+                        width="240"
+                        height="240"
+                        class="block size-60 [image-rendering:pixelated]"
+                        data-qr
+                      />
+                    </div>
+                  }
+                  <div class="grid content-start gap-3">
+                    <h3 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.qr.title') }}</h3>
+                    <ol class="grid list-decimal gap-1.5 ps-5 text-sm text-ink marker:text-ink-muted">
+                      <li>{{ t('lis.whatsapp.settings.qr.steps.open') }}</li>
+                      <li>{{ t('lis.whatsapp.settings.qr.steps.linkedDevices') }}</li>
+                      <li>{{ t('lis.whatsapp.settings.qr.steps.linkDevice') }}</li>
+                      <li>{{ t('lis.whatsapp.settings.qr.steps.scan') }}</li>
+                    </ol>
+                    @if (watchStopped()) {
+                      <sa-alert color="warning" data-watch-stopped>{{ t('lis.whatsapp.settings.watchStopped') }}</sa-alert>
+                    } @else {
+                      <p class="flex items-center gap-2 text-xs text-ink-secondary">
+                        <span class="inline-block size-2 animate-pulse rounded-full bg-primary-500"></span>
+                        {{ t('lis.whatsapp.settings.qr.refreshing') }}
+                      </p>
+                    }
+                    @if (canCommand) {
+                      <div>
+                        <sa-btn variant="link" icon="call" (clicked)="showPairing()">
+                          {{ t('lis.whatsapp.settings.pairingInstead') }}
+                        </sa-btn>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+              @case ('connecting') {
+                <!-- ----- a socket is opening ----- -->
+                <div class="flex flex-col items-center gap-2 py-8 text-center">
+                  <sa-loading classes="h-12"></sa-loading>
+                  <p class="text-sm font-medium text-ink">{{ t('lis.whatsapp.settings.connecting') }}</p>
+                  @if (watchStopped()) {
+                    <sa-alert color="warning" class="mt-2" data-watch-stopped>{{ t('lis.whatsapp.settings.watchStopped') }}</sa-alert>
+                  } @else {
+                    <p class="text-xs text-ink-secondary">{{ t('lis.whatsapp.settings.connectingHint') }}</p>
+                  }
+                </div>
+              }
+              @case ('open') {
+                <!-- ----- linked and online ----- -->
+                <div class="grid gap-4">
+                  <div class="flex flex-wrap items-center gap-4">
+                    <sa-tone color="primary" classes="flex size-12 shrink-0 items-center justify-center rounded-full">
+                      <sa-icon icon="circle-check" [size]="26"></sa-icon>
+                    </sa-tone>
+                    <div class="min-w-0 grow">
+                      <p class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.open.title') }}</p>
+                      @if (phone(); as number) {
+                        <p class="text-sm text-ink-secondary">
+                          {{ t('lis.whatsapp.settings.open.connectedAs') }}
+                          <bdi class="font-medium text-ink" data-phone>{{ number }}</bdi>
+                          @if (accountName(); as name) {
+                            <span>(<bdi>{{ name }}</bdi>)</span>
+                          }
+                        </p>
+                      }
+                      @if (connection()?.openedAt; as openedAt) {
+                        <p class="text-xs text-ink-muted">
+                          {{ t('lis.whatsapp.settings.open.since') }}
+                          <bdi>{{ openedAt | date: 'yyyy-MM-dd HH:mm' }}</bdi>
+                        </p>
+                      }
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      @if (canCreate) {
+                        <sa-btn variant="primary" icon="whatsapp" [disabled]="!!command()" (clicked)="openTest()">
+                          {{ t('lis.whatsapp.settings.sendTest') }}
+                        </sa-btn>
+                      }
+                      @if (canCommand) {
+                        <sa-btn variant="edge" color="error" icon="unlink" [loading]="command() === 'logout'" (clicked)="unlink()">
+                          {{ t('lis.whatsapp.settings.unlink') }}
+                        </sa-btn>
+                      }
+                    </div>
+                  </div>
+
+                  @if (!sendingEnabled()) {
+                    <sa-alert color="warning" data-sending-off>{{ t('lis.whatsapp.settings.open.sendingOff') }}</sa-alert>
+                  }
+
+                  @if (lastTest(); as test) {
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-edge pt-3" data-last-test>
+                      <span class="text-sm text-ink-secondary">{{ t('lis.whatsapp.test.lastTitle') }}</span>
+                      <bdi class="text-sm font-medium text-ink">{{ test.phone }}</bdi>
+                      <app-whatsapp-delivery-status [status]="test.deliveryStatus" />
+                      @if (test.error) {
+                        <span class="text-xs text-error-600 dark:text-error-400">{{ test.error }}</span>
+                      }
+                      <sa-btn variant="link" classes="ms-auto" [routerLink]="['/whatsapp/messages']">
+                        {{ t('lis.whatsapp.test.viewLog') }}
+                      </sa-btn>
+                    </div>
+                  }
+                </div>
+              }
+              @default {
+                <!-- ----- linked, not online: disconnected / logged_out / anything unknown ----- -->
+                <div class="flex flex-col items-center gap-3 py-8 text-center">
+                  <sa-tone color="warning" classes="flex size-14 items-center justify-center rounded-full">
+                    <sa-icon [icon]="expired() ? 'hour-glass' : 'triangle-info'" [size]="26"></sa-icon>
+                  </sa-tone>
+                  @if (expired()) {
+                    <h3 class="text-base font-semibold text-ink" data-expired>{{ t('lis.whatsapp.settings.expired.title') }}</h3>
+                    <p class="max-w-md text-sm text-ink-secondary">{{ t('lis.whatsapp.settings.expired.body') }}</p>
+                  } @else {
+                    <h3 class="text-base font-semibold text-ink">{{ t('lis.whatsapp.settings.disconnected.title') }}</h3>
+                    <p class="max-w-md text-sm text-ink-secondary">
+                      {{
+                        connectionStatus() === 'logged_out'
+                          ? t('lis.whatsapp.settings.disconnected.loggedOut')
+                          : t('lis.whatsapp.settings.disconnected.body')
+                      }}
+                    </p>
+                  }
+                  @if (canCommand) {
+                    <div class="mt-2 flex flex-wrap justify-center gap-2">
+                      <sa-btn variant="primary" icon="link" [loading]="command() === 'connect'" (clicked)="connect()">
+                        {{ t('lis.whatsapp.settings.linkAgain') }}
+                      </sa-btn>
+                      <sa-btn variant="edge" icon="call" [disabled]="!!command()" (clicked)="showPairing()">
+                        {{ t('lis.whatsapp.settings.pairingInstead') }}
+                      </sa-btn>
+                    </div>
+                  } @else {
+                    <p class="max-w-md text-xs text-ink-muted">{{ t('lis.whatsapp.settings.noCommandPermission') }}</p>
+                  }
+                </div>
+              }
+            }
+          }
+        </div>
+      </sa-card>
+
+      <!-- ----- wording and switches ------------------------------------------------------ -->
+      <form appForm [formGroup]="form" class="grid gap-4" data-settings-form>
+        @if (!canUpdate) {
+          <sa-alert color="neutral" data-read-only>{{ t('lis.whatsapp.settings.readOnly') }}</sa-alert>
+        }
+
+        <sa-card [title]="t('lis.whatsapp.settings.sections.sending')">
+          <div class="grid gap-5 sm:grid-cols-2">
+            <div class="grid content-start gap-1">
+              <sa-selection type="switch" formControlName="enabled">
+                {{ t('lis.whatsapp.settings.fields.enabled') }}
+              </sa-selection>
+              <p class="text-xs text-ink-muted">{{ t('lis.whatsapp.settings.fields.enabledHint') }}</p>
+            </div>
+            <div class="grid content-start gap-1">
+              <sa-selection type="switch" formControlName="attachPdf">
+                {{ t('lis.whatsapp.settings.fields.attachPdf') }}
+              </sa-selection>
+              <p class="text-xs text-ink-muted">{{ t('lis.whatsapp.settings.fields.attachPdfHint') }}</p>
+            </div>
+            <sa-control
+              formControlName="defaultCountryCode"
+              type="tel"
+              [required]="true"
+              [label]="t('lis.whatsapp.settings.fields.defaultCountryCode')"
+              [hint]="t('lis.whatsapp.settings.fields.defaultCountryCodeHint')"
+              [tooltip]="t('lis.whatsapp.settings.fields.defaultCountryCodeTooltip')"
+              [external_message]="t('lis.whatsapp.settings.fields.countryCodeInvalid')"
+            ></sa-control>
+          </div>
+        </sa-card>
+
+        <sa-card
+          [title]="t('lis.whatsapp.settings.sections.message')"
+          [description]="t('lis.whatsapp.settings.fields.resultMessageHint')"
+        >
+          <div class="grid gap-5 lg:grid-cols-2">
+            <div class="grid content-start gap-3">
+              <sa-control
+                #messageField
+                formControlName="resultMessage"
+                type="textarea"
+                [rows]="7"
+                [required]="true"
+                [label]="t('lis.whatsapp.settings.fields.resultMessage')"
+              >
+                <span control-helper data-counter [class.text-error-600]="messageLength() > MAX_MESSAGE">
+                  <bdi>{{ messageLength() }} / {{ MAX_MESSAGE }}</bdi>
+                </span>
+              </sa-control>
+
+              @if (canUpdate) {
+                <div class="grid gap-2">
+                  <span class="text-xs font-medium text-ink-secondary">{{ t('lis.whatsapp.settings.placeholdersLabel') }}</span>
+                  <div class="flex flex-wrap gap-2">
+                    @for (name of PLACEHOLDERS; track name) {
+                      <!-- mousedown is cancelled so the textarea keeps its caret and focus. -->
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1.5 rounded-full border border-edge bg-panel-secondary px-3 py-1 text-xs text-ink duration-200 hover:border-primary-500 hover:text-primary-600 focus-visible:outline-2 focus-visible:outline-primary-500 dark:hover:text-primary-400"
+                        [attr.data-placeholder]="name"
+                        (mousedown)="$event.preventDefault()"
+                        (click)="insertPlaceholder(name)"
+                      >
+                        <sa-icon icon="plus" [size]="14"></sa-icon>
+                        {{ t('lis.whatsapp.settings.placeholders.' + name) }}
+                        <bdi class="font-mono text-[11px] text-ink-muted">{{ placeholderToken(name) }}</bdi>
+                      </button>
+                    }
+                  </div>
+                  <div>
+                    <sa-btn variant="link" icon="undo" (clicked)="restoreDefaultMessage()">
+                      {{ t('lis.whatsapp.settings.restoreDefault') }}
+                    </sa-btn>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- ----- how the patient receives it ----- -->
+            <div class="grid content-start gap-2" data-preview>
+              <span class="text-sm font-medium text-ink">{{ t('lis.whatsapp.settings.preview.title') }}</span>
+              <div class="rounded-xl border border-edge bg-panel-secondary p-4">
+                <div class="ms-auto max-w-[90%] rounded-2xl rounded-se-sm bg-primary-50 p-3 text-sm text-ink shadow-sm dark:bg-primary-950">
+                  @if (attachPdf()) {
+                    <div class="mb-2 flex items-center gap-2 rounded-lg bg-panel/70 p-2" data-preview-attachment>
+                      <sa-icon icon="pdf" [size]="22" class="shrink-0 text-error-500"></sa-icon>
+                      <bdi class="text-xs font-medium">{{ SAMPLE_VISIT_CODE }}.pdf</bdi>
+                    </div>
+                  }
+                  @if (preview(); as text) {
+                    <p dir="auto" class="whitespace-pre-wrap break-words" data-preview-text>{{ text }}</p>
+                  } @else {
+                    <p class="text-ink-muted">{{ t('lis.whatsapp.settings.preview.empty') }}</p>
+                  }
+                  <div class="mt-1 flex justify-end">
+                    <sa-icon icon="double-check" [size]="16" class="text-success-500 dark:text-success-400"></sa-icon>
+                  </div>
+                </div>
+              </div>
+              <p class="text-xs text-ink-muted">{{ t('lis.whatsapp.settings.preview.hint') }}</p>
+            </div>
+          </div>
+        </sa-card>
+
+        @if (canUpdate) {
+          <div class="flex justify-end" data-save-bar>
+            <app-form-save-bar mode="embedded" />
+          </div>
+        }
+      </form>
+    }
+  </div>
+</ng-container>

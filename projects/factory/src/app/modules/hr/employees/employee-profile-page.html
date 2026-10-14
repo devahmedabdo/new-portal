@@ -1,0 +1,173 @@
+<ng-container *transloco="let t">
+  <!--
+    The spinner is for arriving at the page, not for every read: once a person is
+    on screen a refresh dims the header card instead, so terminating somebody does
+    not throw the whole view away and rebuild it.
+  -->
+  @if (loading() && !employee()) {
+  <sa-loading></sa-loading>
+  } @else if (employee(); as employee) {
+  <div class="flex flex-col gap-4">
+    <!-- ----- who this is, and the three lifecycle actions ----------------- -->
+    <sa-card [loading]="loading()">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-medium text-ink">{{ employee.name }}</h2>
+            <sa-badge [color]="statusColor()" [full_rounded]="true">
+              {{ t('factory.employmentStatus.' + employee.employmentStatus) }}
+            </sa-badge>
+            @if (employee.userId) {
+            <sa-badge color="primary" [full_rounded]="true">
+              {{ t('factory.employees.hasLogin') }}
+            </sa-badge>
+            }
+          </div>
+
+          <div class="mt-1 font-mono text-xs text-ink-secondary">
+            {{ employee.code }}
+          </div>
+
+          <!-- Department · section · job, in one line, absent parts skipped. -->
+          @if (placement().length) {
+          <div class="mt-1 text-sm text-ink-secondary">
+            @for (name of placement(); track $index) {
+            {{ name | localized }}{{ $last ? '' : ' · ' }}
+            }
+          </div>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <sa-btn icon="reload" [saTooltip]="t('common.refresh')" [loading]="loading()" (clicked)="load()">
+          </sa-btn>
+
+
+          <sa-btn icon="user" [saTooltip]="t('factory.employees.linkUser')" (clicked)="linkUser()">
+          </sa-btn>
+
+          <!-- Terminate is the real end-of-employment action; reinstate is
+          offered only once somebody has actually left. -->
+          @if (employee.employmentStatus === 'terminated') {
+          <sa-btn color="success" icon="reload" [saTooltip]="t('factory.employees.reinstate')" (clicked)="reinstate()">
+          </sa-btn>
+          } @else {
+          <sa-btn color="error" icon="circle-error" [saTooltip]="t('factory.employees.terminate')" (clicked)="terminate()">
+          </sa-btn>
+        }
+        <sa-btn variant="primary" color="success" icon="edit" [saTooltip]="t('common.edit')" (clicked)="edit()">
+        </sa-btn>
+        </div>
+      </div>
+
+      <!-- The four facts that belong beside the name rather than in a tab. -->
+      <dl class="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.shift') }}</dt>
+          <dd class="text-ink">
+            {{ employee.shift ? (employee.shift.name | localized) : t('factory.employees.noShift') }}
+            @if (employee.shift?.startTime) {
+            <span class="font-mono text-xs text-ink-secondary">
+              {{ employee.shift?.startTime }}–{{ employee.shift?.endTime }}
+            </span>
+            }
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.employees.fields.hireDate') }}</dt>
+          <dd class="text-ink">{{ employee.hireDate | date: 'yyyy-MM-dd' }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">
+            {{ t('factory.employees.fields.employmentType') }}
+          </dt>
+          <dd class="text-ink">
+            {{ t('factory.employmentType.' + employee.employmentType) }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('factory.hr.fields.manager') }}</dt>
+          <dd class="text-ink">
+            {{ manager()?.name || '—' }}
+            @if (manager(); as line) {
+            <span class="block font-mono text-xs text-ink-secondary">
+              {{ line.code }}
+            </span>
+            }
+          </dd>
+        </div>
+      </dl>
+
+      <!-- A leaving date on the record is the first thing to say about it. -->
+      @if (employee.terminationDate) {
+      <sa-alert class="mt-3" color="warning">
+        {{
+        t('factory.employees.terminatedOn', {
+        date: (employee.terminationDate | date: 'yyyy-MM-dd') || '',
+        })
+        }}
+        @if (employee.terminationReason) {
+        — {{ employee.terminationReason }}
+        }
+      </sa-alert>
+      }
+    </sa-card>
+
+    <!--
+        Every tab is lazy: `render_if_active` with a `tabContent` template means a
+        panel is not constructed — and so does not fetch — until it is opened.
+        `url` keeps the open tab in `?tab_url=`, so a document review can be
+        linked to directly.
+      -->
+    <sa-tabs scroll_class="bg-panel-secondary" [render_if_active]="true" class="relative block">
+      <tab [label]="t('factory.employees.tab.overview')" url="overview">
+        <ng-template tabContent>
+          <app-employee-overview-tab [employee]="employee" [manager]="manager()"></app-employee-overview-tab>
+        </ng-template>
+      </tab>
+
+      @if (can().documents) {
+      <tab [label]="t('factory.documents.title')" url="documents">
+        <ng-template tabContent>
+          <app-employee-documents-tab [employeeId]="employee._id" [employeeName]="employee.name"></app-employee-documents-tab>
+        </ng-template>
+      </tab>
+      }
+
+      @if (can().shifts) {
+      <tab [label]="t('factory.shiftAssignments.title')" url="shifts">
+        <ng-template tabContent>
+          <app-employee-shifts-tab [employeeId]="employee._id"></app-employee-shifts-tab>
+        </ng-template>
+      </tab>
+      }
+
+      @if (can().attendance) {
+      <tab [label]="t('factory.attendance.title')" url="attendance">
+        <ng-template tabContent>
+          <app-employee-attendance-tab [employeeId]="employee._id"></app-employee-attendance-tab>
+        </ng-template>
+      </tab>
+      }
+
+      @if (can().leave) {
+      <tab [label]="t('factory.leaveBalances.title')" url="leave">
+        <ng-template tabContent>
+          <app-employee-leave-tab [employeeId]="employee._id"></app-employee-leave-tab>
+        </ng-template>
+      </tab>
+      }
+
+      @if (can().payroll) {
+      <tab [label]="t('factory.payrollLines.title')" url="payroll">
+        <ng-template tabContent>
+          <app-employee-payroll-tab [employeeId]="employee._id"></app-employee-payroll-tab>
+        </ng-template>
+      </tab>
+      }
+    </sa-tabs>
+  </div>
+  } @else if (loadFailed()) {
+  <sa-alert color="error">{{ t('factory.employees.notFound') }}</sa-alert>
+  }
+</ng-container>

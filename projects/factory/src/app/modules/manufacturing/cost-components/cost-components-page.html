@@ -1,0 +1,136 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="componentRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="componentType"
+          [label]="t('factory.costComponents.fields.componentType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.costComponentType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="basis" [label]="t('factory.costComponents.fields.basis')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (basis of enums().bases; track basis) {
+              <sa-option
+                [value]="basis"
+                [label]="t('factory.costBasis.' + basis)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionLineId"
+          [label]="t('factory.productionLines.title')"
+        >
+          <sa-select #lines api="production-lines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of lines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.costComponentsCreate"
+        (clicked)="componentRoute.open('new')"
+      >
+        {{ t('factory.costComponents.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.costComponentType.' + row.componentType) }}
+      </td>
+
+      <!-- The basis decides what the rate multiplies — same rate, different number. -->
+      <td class="px-4 py-3">
+        <sa-badge color="neutral">{{ t('factory.costBasis.' + row.basis) }}</sa-badge>
+      </td>
+
+      <!--
+        Three distinct states, deliberately not one blank cell: a figure, a
+        component the LEDGER answers for, and a rated component that silently
+        contributes nothing.
+      -->
+      <td class="px-4 py-3 text-xs">
+        @if (fromLedger(row)) {
+          <span class="text-ink-secondary">{{ t('factory.costComponents.fromLedger') }}</span>
+        } @else if (rateMissing(row)) {
+          <span class="text-error">{{ t('factory.costComponents.rateMissing') }}</span>
+        } @else {
+          <span class="text-ink">{{ row.rate | money }}</span>
+          @if (row.rateUnit) {
+            <span class="ms-1 text-ink-secondary">/ {{ row.rateUnit }}</span>
+          }
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.productionLine ? (row.productionLine.name | localized) : t('factory.costComponents.everyLine') }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.costComponentsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); componentRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.costComponentsUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.costComponentsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

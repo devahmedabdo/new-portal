@@ -1,0 +1,180 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.instruments.add') : t('lis.instruments.edit')" size="lg" variant="top">
+    <form appForm [formGroup]="form">
+      <sa-tabs>
+        <!-- ----- which analyser ----- -->
+        <tab [label]="t('lis.instruments.sections.general')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            @if (isNew) {
+              <sa-select formControlName="preset" class="sm:col-span-2" [show_search]="true"
+                [label]="t('lis.instruments.fields.preset')" [hint]="t('lis.instruments.fields.presetHint')"
+                data-instrument-preset>
+                <sa-option value="" [label]="t('lis.instruments.noPreset')"></sa-option>
+                @for (option of presets(); track option.key) {
+                  <sa-option [value]="option.key" [label]="presetLabel(option)"></sa-option>
+                }
+              </sa-select>
+            }
+
+            @if (preset(); as chosen) {
+              @if (chosen.proprietary) {
+                <sa-alert class="sm:col-span-2" color="error" data-preset-proprietary>{{ t('lis.instruments.proprietary') }}</sa-alert>
+              }
+              <sa-alert class="sm:col-span-2" [color]="chosen.confidence === 'high' ? 'primary' : 'warning'" data-preset-notes>
+                <div class="font-medium">{{ t('lis.instruments.confidence.' + chosen.confidence) }}</div>
+                <p class="mt-1 whitespace-pre-line text-sm">{{ chosen.notes }}</p>
+              </sa-alert>
+            }
+
+            <sa-control formControlName="name" [required]="true" class="sm:col-span-2"
+              [label]="t('lis.instruments.fields.name')"></sa-control>
+            <sa-control formControlName="manufacturer" [label]="t('lis.instruments.fields.manufacturer')"></sa-control>
+            <sa-control formControlName="model" [label]="t('lis.instruments.fields.model')"></sa-control>
+
+            <sa-select formControlName="discipline" [label]="t('lis.instruments.fields.discipline')">
+              @for (d of disciplines; track d) {
+                <sa-option [value]="d" [label]="t('lis.instruments.discipline.' + d)"></sa-option>
+              }
+            </sa-select>
+
+            <!-- The connector that holds its link — the desktop app on a PC in the lab. -->
+            <sa-select #connectors formControlName="connector" api="instrument-connectors"
+              [label]="t('lis.instruments.fields.connector')" [hint]="t('lis.instruments.fields.connectorHint')">
+              <sa-option value="" [label]="t('lis.instruments.noConnector')"></sa-option>
+              @for (option of connectors.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="textarea" [rows]="2" formControlName="notes" class="sm:col-span-2"
+              [label]="t('lis.instruments.fields.notes')"></sa-control>
+
+            <div class="flex flex-wrap gap-6 sm:col-span-2">
+              <sa-selection formControlName="isActive" type="switch">{{ t('lis.instruments.fields.isActive') }}</sa-selection>
+              <sa-selection formControlName="logQc" type="switch">{{ t('lis.instruments.fields.logQc') }}</sa-selection>
+            </div>
+          </div>
+        </tab>
+
+        <!-- ----- how it is reached ----- -->
+        <tab [label]="t('lis.instruments.sections.connection')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select formControlName="transport" [label]="t('lis.instruments.fields.transport')">
+              @for (tr of transports; track tr) {
+                <sa-option [value]="tr" [label]="t('lis.instruments.transport.' + tr)"></sa-option>
+              }
+            </sa-select>
+            <sa-select formControlName="encoding" [label]="t('lis.instruments.fields.encoding')">
+              @for (e of encodings; track e) {
+                <sa-option [value]="e" [label]="e"></sa-option>
+              }
+            </sa-select>
+
+            @if (transport() === 'serial') {
+              <div formGroupName="serial" class="grid gap-4 sm:col-span-2 sm:grid-cols-3" data-serial-settings>
+                <sa-control formControlName="port" [label]="t('lis.instruments.fields.serialPort')"
+                  [hint]="t('lis.instruments.fields.serialPortHint')"></sa-control>
+                <sa-select formControlName="baudRate" [label]="t('lis.instruments.fields.baudRate')">
+                  @for (b of baudRates; track b) {
+                    <sa-option [value]="b" [label]="'' + b"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="dataBits" [label]="t('lis.instruments.fields.dataBits')">
+                  <sa-option [value]="7" label="7"></sa-option>
+                  <sa-option [value]="8" label="8"></sa-option>
+                </sa-select>
+                <sa-select formControlName="parity" [label]="t('lis.instruments.fields.parity')">
+                  @for (p of parities; track p) {
+                    <sa-option [value]="p" [label]="t('lis.instruments.parity.' + p)"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="stopBits" [label]="t('lis.instruments.fields.stopBits')">
+                  <sa-option [value]="1" label="1"></sa-option>
+                  <sa-option [value]="1.5" label="1.5"></sa-option>
+                  <sa-option [value]="2" label="2"></sa-option>
+                </sa-select>
+                <sa-select formControlName="flowControl" [label]="t('lis.instruments.fields.flowControl')">
+                  @for (f of flowControls; track f) {
+                    <sa-option [value]="f" [label]="t('lis.instruments.flowControl.' + f)"></sa-option>
+                  }
+                </sa-select>
+              </div>
+            } @else {
+              <div formGroupName="tcp" class="grid gap-4 sm:col-span-2 sm:grid-cols-3" data-tcp-settings>
+                <sa-select formControlName="role" [label]="t('lis.instruments.fields.tcpRole')">
+                  @for (r of tcpRoles; track r) {
+                    <sa-option [value]="r" [label]="t('lis.instruments.tcpRole.' + r)"></sa-option>
+                  }
+                </sa-select>
+                @if (tcpRole() === 'client') {
+                  <sa-control formControlName="host" [label]="t('lis.instruments.fields.host')"
+                    [hint]="t('lis.instruments.fields.hostHint')"></sa-control>
+                }
+                <sa-control type="number" formControlName="port" [label]="t('lis.instruments.fields.port')"></sa-control>
+              </div>
+              <sa-alert color="primary" class="sm:col-span-2">{{ t('lis.instruments.tcpRoleHint.' + tcpRole()) }}</sa-alert>
+            }
+          </div>
+        </tab>
+
+        <!-- ----- what it speaks ----- -->
+        <tab [label]="t('lis.instruments.sections.protocol')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select formControlName="protocol" [label]="t('lis.instruments.fields.protocol')">
+              @for (p of protocols; track p) {
+                <sa-option [value]="p" [label]="t('lis.instruments.protocol.' + p)"></sa-option>
+              }
+            </sa-select>
+            <sa-select formControlName="direction" [label]="t('lis.instruments.fields.direction')"
+              [hint]="t('lis.instruments.fields.directionHint')">
+              @for (d of directions; track d) {
+                <sa-option [value]="d" [label]="t('lis.instruments.direction.' + d)"></sa-option>
+              }
+            </sa-select>
+
+            @if (protocol() === 'astm') {
+              <div formGroupName="astm" class="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-astm-settings>
+                <sa-select formControlName="lowLevel" [label]="t('lis.instruments.fields.lowLevel')">
+                  @for (l of astmLowLevels; track l) {
+                    <sa-option [value]="l" [label]="t('lis.instruments.lowLevel.' + l)"></sa-option>
+                  }
+                </sa-select>
+                <sa-control type="number" formControlName="frameSize" [label]="t('lis.instruments.fields.frameSize')"></sa-control>
+                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')">
+                  @for (f of astmSampleFields; track f) {
+                    <sa-option [value]="f" [label]="f"></sa-option>
+                  }
+                </sa-select>
+                <sa-control type="number" formControlName="codeComponent" [min]="1" [max]="10"
+                  [label]="t('lis.instruments.fields.codeComponent')"
+                  [hint]="t('lis.instruments.fields.astmCodeComponentHint')"></sa-control>
+              </div>
+            } @else {
+              <div formGroupName="hl7" class="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-hl7-settings>
+                <sa-select formControlName="version" [label]="t('lis.instruments.fields.hl7Version')">
+                  @for (v of hl7Versions; track v) {
+                    <sa-option [value]="v" [label]="v"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')">
+                  @for (f of hl7SampleFields; track f) {
+                    <sa-option [value]="f" [label]="f"></sa-option>
+                  }
+                </sa-select>
+                <sa-control type="number" formControlName="codeComponent" [min]="1" [max]="10"
+                  [label]="t('lis.instruments.fields.codeComponent')"
+                  [hint]="t('lis.instruments.fields.hl7CodeComponentHint')"></sa-control>
+                <div class="flex flex-wrap items-end gap-6">
+                  <sa-selection formControlName="mllp" type="switch">{{ t('lis.instruments.fields.mllp') }}</sa-selection>
+                  <sa-selection formControlName="ack" type="switch">{{ t('lis.instruments.fields.ack') }}</sa-selection>
+                </div>
+              </div>
+            }
+          </div>
+        </tab>
+      </sa-tabs>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

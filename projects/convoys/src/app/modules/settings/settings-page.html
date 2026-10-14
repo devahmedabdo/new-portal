@@ -1,0 +1,128 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4 lg:grid-cols-2">
+    <!-- LAB IDENTITY -->
+    <sa-card [title]="t('cv.settings.lab')" title_icon="store" color="primary">
+      <form [formGroup]="form" class="grid gap-4">
+        <sa-control formControlName="labName" [label]="t('cv.settings.labName')"></sa-control>
+        <sa-control formControlName="phone" type="tel" [label]="t('cv.settings.labPhone')"></sa-control>
+        <sa-control formControlName="address" [label]="t('cv.settings.labAddress')"></sa-control>
+        <sa-control
+          formControlName="receiptNote"
+          type="textarea"
+          [rows]="2"
+          [label]="t('cv.settings.receiptNote')"
+        ></sa-control>
+
+        <sa-btn class="w-fit" variant="primary" color="success" icon="save" (clicked)="save()">
+          {{ t('common.save') }}
+        </sa-btn>
+      </form>
+    </sa-card>
+
+    <!-- APPEARANCE -->
+    <sa-card [title]="t('cv.settings.appearance')" title_icon="sun" color="warning">
+      <div class="grid gap-4">
+        <sa-select
+          [label]="t('cv.settings.theme')"
+          [ngModel]="themeMode()"
+          [ngModelOptions]="{ standalone: true }"
+          (ngModelChange)="setTheme($event)"
+        >
+          <sa-option value="system" [label]="t('cv.settings.themeSystem')"></sa-option>
+          <sa-option value="light" [label]="t('cv.settings.themeLight')"></sa-option>
+          <sa-option value="dark" [label]="t('cv.settings.themeDark')"></sa-option>
+        </sa-select>
+
+        <div>
+          <p class="mb-2 text-sm text-ink-secondary">{{ t('cv.settings.language') }}</p>
+          <sa-btn icon="lang" (clicked)="lang.toggle()">
+            {{ lang.lang() === 'ar' ? 'English' : 'العربية' }}
+          </sa-btn>
+        </div>
+
+        <sa-selection
+          type="switch"
+          [checked]="sound.enabled()"
+          (change)="toggleSound()"
+        >
+          {{ t('cv.settings.sound') }}
+          <span class="block text-xs text-ink-secondary">{{ t('cv.settings.soundHint') }}</span>
+        </sa-selection>
+
+        @if (pwa.installable()) {
+          <div>
+            <p class="mb-2 text-sm text-ink-secondary">{{ t('cv.pwa.installHint') }}</p>
+            <sa-btn icon="cloud-download" (clicked)="pwa.install()">
+              {{ t('cv.pwa.install') }}
+            </sa-btn>
+          </div>
+        }
+      </div>
+    </sa-card>
+
+    <!-- BACKUP -->
+    <sa-card
+      class="lg:col-span-2"
+      [title]="t('cv.settings.backup')"
+      [description]="t('cv.settings.backupHint')"
+      title_icon="cloud-upload"
+      color="success"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <sa-btn variant="primary" color="success" icon="cloud-download" (clicked)="download()">
+          {{ t('cv.settings.download') }}
+        </sa-btn>
+
+        <!-- The input is hidden and driven by the button beside it: a bare
+             file input cannot be styled and reads as a foreign control. -->
+        <input #restoreFile type="file" accept="application/json,.json" hidden
+               (change)="restore(restoreFile)" />
+        <sa-btn icon="cloud-upload" (clicked)="restoreFile.click()">
+          {{ t('cv.settings.restore') }}
+        </sa-btn>
+
+        <span class="ms-auto flex items-center gap-2 text-sm text-ink-secondary">
+          <sa-icon icon="storage" [size]="18"></sa-icon>
+          {{ t('cv.settings.storageUsed', { size: usageLabel() }) }}
+          ·
+          {{
+            t('cv.settings.counts', {
+              convoys: counts().convoys,
+              visits: counts().visits,
+              tests: counts().tests
+            })
+          }}
+        </span>
+      </div>
+
+      <hr class="my-4 border-edge" />
+
+      <p class="mb-1 text-sm font-medium text-ink">{{ t('cv.settings.legacy') }}</p>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('cv.settings.legacyHint') }}</p>
+
+      <div class="flex flex-wrap gap-2">
+        <input #legacyTests type="file" accept="application/json,.json,text/plain" hidden
+               (change)="importLegacyTests(legacyTests)" />
+        <sa-btn icon="list" (clicked)="legacyTests.click()">
+          {{ t('cv.settings.legacyPriceList') }}
+        </sa-btn>
+
+        <input #legacyVisits type="file" accept="application/json,.json,text/plain" hidden
+               (change)="importLegacyVisits(legacyVisits)" />
+        <sa-btn icon="users" (clicked)="legacyVisits.click()">
+          {{ t('cv.settings.legacyPatients') }}
+        </sa-btn>
+      </div>
+    </sa-card>
+
+    <!-- DANGER -->
+    <sa-card class="lg:col-span-2" [title]="t('cv.settings.danger')" title_icon="triangle-info" color="error">
+      <sa-alert class="mb-3 block" color="error" icon="triangle-info">
+        {{ t('cv.settings.resetMessage') }}
+      </sa-alert>
+      <sa-btn variant="primary" color="error" icon="delete" (clicked)="reset()">
+        {{ t('cv.settings.reset') }}
+      </sa-btn>
+    </sa-card>
+  </div>
+</ng-container>

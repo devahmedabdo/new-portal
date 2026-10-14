@@ -1,0 +1,549 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as movement) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this movement is, and what can be done to it ────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">
+                {{ movement.code }}
+              </h2>
+
+              <sa-badge [color]="tone(movement.movementStatus)" [full_rounded]="true">
+                {{ t('factory.movementStatus.' + movement.movementStatus) }}
+              </sa-badge>
+
+              <sa-badge color="neutral" [full_rounded]="true">
+                {{ t('factory.movementType.' + movement.movementType) }}
+              </sa-badge>
+
+              @if (movement.reversalOf) {
+                <sa-badge color="warning" [full_rounded]="true">
+                  {{ t('factory.stockMovements.isReversal') }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">{{ movement.description | localized }}</p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              <span>{{ movement.date | date: 'yyyy-MM-dd' }}</span>
+              @if (movement.reference) {
+                · {{ movement.reference }}
+              }
+              · {{ t('factory.stockSource.' + movement.source) }}
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!--
+              Post is a SEPARATE grant from create: keying a truck ticket and
+              committing it to the ledger are routinely two people, so a
+              storekeeper who can create must not see an action that 403s.
+            -->
+            @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.stockMovementsPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="post()"
+              >
+                {{ t('factory.stockMovements.post') }}
+              </sa-btn>
+            }
+
+            @if (canReverse()) {
+              <sa-btn
+                *appHasPerm="PERM.stockMovementsPost"
+                color="warning"
+                icon="undo"
+                [loading]="busy()"
+                (clicked)="reverse()"
+              >
+                {{ t('factory.stockMovements.reverse') }}
+              </sa-btn>
+            }
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.stockMovementsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          Why there is no Reverse button on a movement a DOCUMENT created.
+
+          Hiding it silently would leave somebody hunting for a button that used
+          to be there. Reversing it here would move the stock and nothing else —
+          the receipt would go on saying posted, its order would go on counting
+          the quantity as received, and the receipt could then never be reversed
+          at all, because its own Reverse calls this same endpoint.
+        -->
+        @if (belongsToDocument()) {
+          <sa-alert color="neutral" class="mt-4 block">
+            {{ t('factory.stockMovements.correctOnSource', {
+                 source: t('factory.stockSource.' + movement.source)
+               }) }}
+          </sa-alert>
+        }
+
+        <!--
+          A reversed movement and its reversal net to zero only if BOTH are
+          counted, so neither is hidden and each links to the other.
+        -->
+        @if (movement.reversedBy) {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.stockMovements.reversedByHint') }}
+            <button
+              type="button"
+              class="ms-1 font-mono underline"
+              (click)="open(movement.reversedBy!)"
+            >
+              {{ t('factory.stockMovements.openReversal') }}
+            </button>
+          </sa-alert>
+        }
+
+        @if (movement.reversalOf) {
+          <sa-alert color="primary" class="mt-4 block">
+            {{ t('factory.stockMovements.reversalOfHint') }}
+            <button
+              type="button"
+              class="ms-1 font-mono underline"
+              (click)="open(movement.reversalOf!)"
+            >
+              {{ t('factory.stockMovements.openOriginal') }}
+            </button>
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the figures ──────────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <!--
+          Value and NOT a total quantity: summing kilogrammes of waste paper and
+          litres of size across one document gives a number with no unit.
+        -->
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.stockMovements.fields.totalValue')"
+          [value]="movement.totalValue | money"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="list"
+          color="neutral"
+          [label]="t('factory.stockMovements.fields.lineCount')"
+          [value]="lineCount()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="clock"
+          [color]="movement.postedAt ? 'success' : 'neutral'"
+          [label]="t('factory.stockMovements.fields.postedAt')"
+          [value]="movement.postedAt ? (movement.postedAt | date: 'yyyy-MM-dd HH:mm') : null"
+          [hint]="movement.postedAt ? '' : t('factory.stockMovements.notPostedHint')"
+        ></sa-kpi>
+      </div>
+
+      @if (readOnly()) {
+        <!-- ══ a RECORD, not a disabled form ═════════════════════════════════ -->
+        <sa-card
+          title_icon="file-text"
+          color="neutral"
+          [title]="t('factory.stockMovements.view')"
+          [description]="t('factory.stockMovements.immutableHint')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="movement.code"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.common.fields.date')"
+              [value]="movement.date | date: 'yyyy-MM-dd'"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.stockMovements.fields.type')"
+              [value]="t('factory.movementType.' + movement.movementType)"
+            ></app-view-field>
+
+            <app-view-field
+              class="sm:col-span-2"
+              [label]="t('factory.common.fields.description')"
+              [value]="movement.description | localized"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.stockMovements.fields.reference')"
+              [value]="movement.reference"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.stockMovements.fields.postedBy')">
+              @if (movement.postedBy) {
+                {{ $any(movement.postedBy).name || $any(movement.postedBy).username || '—' }}
+              }
+            </app-view-field>
+
+            <!--
+              A movement that reached the books should say so. It is the answer
+              to "why does the inventory account move and the register not".
+            -->
+            <app-view-field [label]="t('factory.stockMovements.fields.journalEntry')">
+              @if (movement.journalEntryId) {
+                <a
+                  class="text-primary-600 hover:underline"
+                  [href]="'/accounting/journal?entry=' + movement.journalEntryId"
+                >
+                  {{ t('factory.stockMovements.booked') }}
+                </a>
+              } @else {
+                <span class="text-ink-muted">{{ t('factory.stockMovements.notBooked') }}</span>
+              }
+            </app-view-field>
+
+            <app-view-field
+              class="sm:col-span-3"
+              [label]="t('factory.common.fields.notes')"
+              [value]="movement.notes"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+
+        <sa-card
+          title_icon="list"
+          color="primary"
+          [title]="t('factory.stockMovements.linesTitle')"
+          [description]="t('factory.stockMovements.linesHint')"
+        >
+          <sa-table [rows]="documentLines()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.items.title')">
+              <ng-template let-line>
+                <span class="font-mono text-xs">{{ label(line.itemId) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.warehouses.title')">
+              <ng-template let-line>
+                <span class="font-mono text-xs">{{ label(line.warehouseId) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockLots.title')">
+              <ng-template let-line>
+                <span class="font-mono text-xs">{{ label(line.lotId) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockMovements.fields.direction')">
+              <ng-template let-line>
+                <sa-badge [color]="line.direction === 'in' ? 'success' : 'warning'">
+                  {{ t('factory.stockDirection.' + line.direction) }}
+                </sa-badge>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockMovements.fields.quantity')">
+              <ng-template let-line>{{ quantity(line.quantity) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockMovements.fields.unitCost')">
+              <ng-template let-line>{{ line.unitCost | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.stockMovements.fields.lineValue')">
+              <ng-template let-line>{{ line.lineValue | money }}</ng-template>
+            </sa-column>
+          </sa-table>
+
+          <div class="mt-3 flex justify-end border-t border-edge pt-3 text-sm">
+            <span class="text-ink-secondary">
+              {{ t('factory.stockMovements.fields.totalValue') }}
+            </span>
+            <span class="ms-3 font-medium text-ink">
+              {{ movement.totalValue | money }}
+            </span>
+          </div>
+        </sa-card>
+      } @else {
+        <!-- ══ a DRAFT: the whole document is still editable ═════════════════ -->
+        <sa-card
+          title_icon="edit"
+          color="primary"
+          [title]="t('factory.stockMovements.edit')"
+          [description]="t('factory.stockMovements.draftEditHint')"
+        >
+          <form appForm [formGroup]="form" class="flex flex-col gap-4">
+            <div class="grid gap-4 sm:grid-cols-3">
+              <sa-select
+                formControlName="movementType"
+                [required]="true"
+                [label]="t('factory.stockMovements.fields.type')"
+                [hint]="t('factory.stockMovements.fields.typeHint')"
+              >
+                @for (type of enums().types; track type) {
+                  <sa-option
+                    [value]="type"
+                    [label]="t('factory.movementType.' + type)"
+                  ></sa-option>
+                }
+              </sa-select>
+
+              <sa-datepicker
+                formControlName="date"
+                [range]="false"
+                format="yyyy-MM-dd"
+                [can_clear]="false"
+                [required]="true"
+                [label]="t('factory.common.fields.date')"
+                [hint]="t('factory.stockMovements.fields.dateHint')"
+              ></sa-datepicker>
+
+              <sa-control
+                formControlName="reference"
+                autocomplete="off"
+                [label]="t('factory.stockMovements.fields.reference')"
+                [hint]="t('factory.stockMovements.fields.referenceHint')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="description"
+                class="sm:col-span-2"
+                [required]="true"
+                [label]="t('factory.common.fields.description')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="notes"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+            </div>
+
+            <!--
+              The lines. `direction` is a column only where the type offers a
+              choice; for every other type it is decided by the type and filled
+              in silently, because asking twice is how a form produces
+              `movementDirectionInvalid`.
+            -->
+            <div class="overflow-x-auto rounded-2xl border border-edge">
+              <table class="w-full min-w-[64rem] border-collapse">
+                <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                  <tr>
+                    <th class="px-3 py-2 text-start font-medium">
+                      {{ t('factory.items.title') }}
+                    </th>
+                    <th class="px-3 py-2 text-start font-medium">
+                      {{ t('factory.warehouses.title') }}
+                    </th>
+                    @if (directionIsChoice()) {
+                      <th class="px-3 py-2 text-start font-medium">
+                        {{ t('factory.stockMovements.fields.direction') }}
+                      </th>
+                    }
+                    <th class="px-3 py-2 text-start font-medium">
+                      {{ t('factory.stockLots.title') }}
+                    </th>
+                    <th class="px-3 py-2 text-start font-medium">
+                      {{ t('factory.stockMovements.fields.quantity') }}
+                    </th>
+                    <th class="px-3 py-2 text-start font-medium">
+                      {{ t('factory.stockMovements.fields.unitCost') }}
+                    </th>
+                    <th class="px-3 py-2 font-medium">
+                      {{ t('factory.stockMovements.fields.lineValue') }}
+                    </th>
+                    <th class="w-px px-3 py-2"></th>
+                  </tr>
+                </thead>
+
+                <tbody formArrayName="lines">
+                  @for (line of lines.controls; track line) {
+                    <tr class="border-t border-edge align-top" [formGroup]="line">
+                      <td class="px-3 py-2">
+                        <sa-select
+                          #itemPicker
+                          api="items"
+                          class="w-full min-w-[13rem]"
+                          formControlName="itemId"
+                          [show_search]="true"
+                          [required]="true"
+                          (chosed)="onItemChange($index)"
+                        >
+                          @for (option of itemPicker.data(); track option._id) {
+                            <sa-option
+                              [value]="option._id"
+                              [label]="option.label"
+                            ></sa-option>
+                          }
+                        </sa-select>
+                      </td>
+
+                      <td class="px-3 py-2">
+                        <sa-select
+                          #warehousePicker
+                          api="warehouses"
+                          class="w-full min-w-[11rem]"
+                          formControlName="warehouseId"
+                          [show_search]="true"
+                          [required]="true"
+                          (chosed)="onWarehouseChange($index)"
+                        >
+                          @for (option of warehousePicker.data(); track option._id) {
+                            <sa-option
+                              [value]="option._id"
+                              [label]="option.label"
+                            ></sa-option>
+                          }
+                        </sa-select>
+                      </td>
+
+                      @if (directionIsChoice()) {
+                        <td class="px-3 py-2">
+                          <sa-select class="w-full min-w-[7rem]" formControlName="direction">
+                            @for (dir of directions(); track dir) {
+                              <sa-option
+                                [value]="dir"
+                                [label]="t('factory.stockDirection.' + dir)"
+                              ></sa-option>
+                            }
+                          </sa-select>
+                        </td>
+                      }
+
+                      <!--
+                        A lot picker only for a tracked item — the server refuses
+                        a lot on bulk stock, and refuses its absence on a reel.
+                      -->
+                      <td class="px-3 py-2">
+                        @if (isTracked($index)) {
+                          <sa-select
+                            class="w-full min-w-[12rem]"
+                            formControlName="lotId"
+                            [show_search]="true"
+                            [required]="true"
+                          >
+                            @for (lot of lotsFor($index); track lot._id) {
+                              <sa-option
+                                [value]="lot._id"
+                                [label]="lot.code + ' — ' + quantity(lot.remainingQuantity)"
+                              ></sa-option>
+                            }
+                          </sa-select>
+                          @if (!lotsFor($index).length) {
+                            <p class="mt-1 text-xs text-warning">
+                              {{ t('factory.stockLots.noneAvailable') }}
+                            </p>
+                          }
+                        } @else {
+                          <span class="text-xs text-neutral-400">—</span>
+                        }
+                      </td>
+
+                      <td class="px-3 py-2">
+                        <sa-control
+                          class="w-full min-w-[8rem]"
+                          formControlName="quantity"
+                          type="number"
+                          [min]="0"
+                          [required]="true"
+                        ></sa-control>
+                        <!-- Quantities are ALWAYS base-unit; naming it stops a
+                             ton being keyed where a kilogramme is meant. -->
+                        @if (baseUnit($index)) {
+                          <p class="mt-1 text-xs text-ink-secondary">{{ baseUnit($index) }}</p>
+                        }
+                      </td>
+
+                      <!--
+                        Editable on the way IN, read-only on the way OUT: the
+                        server prices an issue at the moving average when it
+                        posts and stamps the figure.
+                      -->
+                      <td class="px-3 py-2">
+                        @if (costIsEditable($index)) {
+                          <sa-control
+                            class="w-full min-w-[8rem]"
+                            formControlName="unitCost"
+                            type="number"
+                            [min]="0"
+                          ></sa-control>
+                        } @else {
+                          <span class="text-ink-secondary">
+                            {{ t('factory.stockMovements.costOnPosting') }}
+                          </span>
+                        }
+                      </td>
+
+                      <td class="px-3 py-2 text-ink">
+                        {{ lineValue($index) | money }}
+                      </td>
+
+                      <td class="px-3 py-2">
+                        @if (lines.length > 1) {
+                          <sa-btn
+                            variant=""
+                            color="error"
+                            icon="delete"
+                            [saTooltip]="t('common.remove')"
+                            (clicked)="removeLine($index)"
+                          ></sa-btn>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div>
+              <sa-btn icon="plus" (clicked)="addLine()">
+                {{ t('factory.stockMovements.addLine') }}
+              </sa-btn>
+            </div>
+
+            <!--
+              A transfer's imbalance, live and per item/lot. Informational, never
+              blocking: a draft is allowed to be unbalanced — refusing to save
+              half-keyed work pushes people back onto paper — and it is Post that
+              the rule bites on, which is the server's own behaviour.
+            -->
+            @if (transferGaps().length) {
+              <sa-alert color="warning">
+                {{ t('factory.stockMovements.transferUnbalanced') }}
+                <span class="ms-1">
+                  @for (gap of transferGaps(); track gap.key) {
+                    {{ gap.gap > 0 ? '+' : '' }}{{ quantity(gap.gap) }}
+                    @if (!$last) {
+                      <span>, </span>
+                    }
+                  }
+                </span>
+              </sa-alert>
+            }
+
+            <div class="flex justify-end border-t border-edge pt-4">
+              <app-form-save-bar mode="embedded" />
+            </div>
+          </form>
+        </sa-card>
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

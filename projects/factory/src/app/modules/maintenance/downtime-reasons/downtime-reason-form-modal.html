@@ -1,0 +1,97 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.downtimeReasons.add') : t('factory.downtimeReasons.edit')"
+    size="lg"
+    variant="top"
+  >
+    <!--
+      On EDIT only: `isPlanned` lives on the reason rather than being snapshotted
+      onto each stoppage, so changing it restates every past stoppage classified
+      this way. That is deliberate — a mill correcting a misclassification wants
+      its history corrected — but it is not something to discover afterwards.
+    -->
+    @if (!isNew) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.downtimeReasons.retroactiveHint') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usableHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- A nested group needs its own `formGroupName`, or Angular throws while
+           rendering and the modal never appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!--
+        The category names who gets called; `isPlanned` decides the arithmetic.
+        They are deliberately not derived from each other: a mill that treats
+        changeovers as lost time is not wrong, and that is its decision.
+      -->
+      <sa-select
+        formControlName="category"
+        [label]="t('factory.downtimeReasons.fields.category')"
+        [hint]="t('factory.downtimeReasons.fields.categoryHint')"
+      >
+        @for (category of categories(); track category) {
+          <sa-option
+            [value]="category"
+            [label]="t('factory.downtimeCategory.' + category)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        The switch states the CONSEQUENCE, not the label. Somebody setting this
+        is deciding whether a class of stoppages is charged to the machine or
+        excused from its scheduled time.
+      -->
+      <div class="sm:col-span-2">
+        <sa-selection type="switch" formControlName="isPlanned">
+          {{ t('factory.downtimeReasons.plannedHint') }}
+        </sa-selection>
+      </div>
+
+      <div class="sm:col-span-3">
+        <sa-selection type="switch" formControlName="suggestsMaintenance">
+          {{ t('factory.downtimeReasons.suggestsMaintenanceHint') }}
+        </sa-selection>
+      </div>
+
+      <sa-control
+        formControlName="description"
+        class="sm:col-span-3"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+
+      <div class="sm:col-span-3">
+      </div>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

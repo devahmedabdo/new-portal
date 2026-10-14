@@ -1,0 +1,183 @@
+<ng-container *transloco="let t">
+  <!--
+    A row opens the ticket in a MODAL rather than routing.
+
+    "What did that load weigh, and which truck was it" is asked while somebody
+    is reading a list — reconciling an invoice, checking a plate. A route would
+    cost them their filters and their scroll position to answer it, and they
+    would come straight back.
+  -->
+  <app-data-table [stickyHeader]="true" (rowClick)="openTicket($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="ticketStatus"
+          [label]="t('factory.weighbridge.fields.status')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses(); track status) {
+              <sa-option
+                [value]="status"
+                [label]="t('factory.weighingTicketStatus.' + status)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="direction"
+          [label]="t('factory.weighbridge.fields.direction')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option
+              value="inbound"
+              [label]="t('factory.weighingDirection.inbound')"
+            ></sa-option>
+            <sa-option
+              value="outbound"
+              [label]="t('factory.weighingDirection.outbound')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="shipping-truck" routerLink="/weighbridge">
+        {{ t('factory.weighbridge.gateTitle') }}
+      </sa-btn>
+
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-mono text-ink">
+        {{ row.vehiclePlate }}
+        @if (row.driverName) {
+          <div class="font-sans text-xs text-ink-muted">{{ row.driverName }}</div>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.direction === 'inbound' ? 'primary' : 'secondary'">
+          {{ t('factory.weighingDirection.' + row.direction) }}
+        </sa-badge>
+      </td>
+
+      <!--
+        Gross and tare are DERIVED from the direction. Storing them as their own
+        pair would let them disagree with it; the net is `abs()` either way, so
+        which is which is a display decision.
+
+        Each carries its own manual flag: a hand-typed weight is the one way any
+        number can reach a ticket, and whoever reconciles a supplier's invoice
+        against the bridge needs to see which figures the scale produced without
+        opening every ticket.
+      -->
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        @if (grossFor(row); as capture) {
+          {{ capture.value }} {{ capture.unit }}
+          @if (capture.capturedManually) {
+            <sa-badge color="warning" class="ms-1" [saTooltip]="capture.notes || ''">
+              {{ t('factory.weighbridge.manual') }}
+            </sa-badge>
+          }
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        @if (tareFor(row); as capture) {
+          {{ capture.value }} {{ capture.unit }}
+          @if (capture.capturedManually) {
+            <sa-badge color="warning" class="ms-1" [saTooltip]="capture.notes || ''">
+              {{ t('factory.weighbridge.manual') }}
+            </sa-badge>
+          }
+        } @else {
+          <span class="text-ink-muted">{{ t('factory.weighbridge.awaitingSecond') }}</span>
+        }
+      </td>
+
+      <!-- The figure a supplier is paid on. Computed server-side, never typed. -->
+      <td class="px-4 py-3 font-mono text-sm font-semibold text-ink">
+        @if (row.netWeight !== undefined && row.netWeight !== null) {
+          {{ row.netWeight }} {{ row.weightUnit || 'KG' }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap items-center gap-1">
+          <sa-badge [color]="statusTone(row.ticketStatus)">
+            {{ t('factory.weighingTicketStatus.' + row.ticketStatus) }}
+          </sa-badge>
+
+          <!-- A cancellation with no reason cannot exist, so it is always shown. -->
+          @if (row.ticketStatus === 'cancelled' && row.cancelReason) {
+            <span class="text-xs text-ink-muted" [saTooltip]="row.cancelReason">
+              {{ t('factory.weighbridge.why') }}
+            </span>
+          }
+
+          <!--
+            Once a ticket has fed a receipt or a despatch its figure has reached
+            the ledger, and it can no longer be cancelled — the correction
+            belongs there. Marked, so nobody wonders why the button is gone.
+          -->
+          @if (row.goodsReceiptId || row.deliveryNoteId) {
+            <sa-badge color="neutral" [saTooltip]="t('factory.weighbridge.consumedHint')">
+              {{ t('factory.weighbridge.consumed') }}
+            </sa-badge>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.createdAt | date: 'yyyy-MM-dd HH:mm' }}
+      </td>
+
+      <!--
+        ── the photograph ─────────────────────────────────────────────────
+        Loaded on DEMAND, never with the row. The endpoint is authenticated, so
+        a bare src in a tag arrives with no bearer token — it is fetched as a
+        blob and object-URLed, the same way the company logo is. Doing that for
+        every row of a page would be twenty requests for pictures nobody asked
+        to see.
+
+        A ticket with no picture says so rather than showing a broken frame:
+        most weighings have none, and that is not a failure.
+      -->
+      <!--
+        The click stops here.
+
+        The row opens the ticket, and this cell has its own buttons inside it —
+        without this, loading a thumbnail would also open the modal behind it.
+      -->
+      <td class="px-4 py-3" (click)="$event.stopPropagation()">
+        @if (row.firstWeight?.imageKey) {
+          @if (photoFor(row._id); as url) {
+            <img
+              [src]="url"
+              [alt]="t('factory.devices.vehiclePhoto')"
+              class="h-12 w-16 cursor-zoom-in rounded-lg border border-edge object-cover"
+              (click)="openPhoto(url)"
+            />
+          } @else {
+            <sa-btn
+              icon="image"
+              [loading]="loadingPhoto() === row._id"
+              [saTooltip]="t('factory.devices.vehiclePhoto')"
+              (clicked)="loadPhoto(row)"
+            ></sa-btn>
+          }
+        } @else {
+          <span class="text-xs text-ink-muted">{{ t('factory.devices.noPhoto') }}</span>
+        }
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

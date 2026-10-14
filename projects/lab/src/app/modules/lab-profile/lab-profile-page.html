@@ -1,0 +1,191 @@
+<ng-container *transloco="let t">
+  <form appForm [formGroup]="form" class="grid max-w-5xl gap-4">
+    <sa-alert color="neutral">{{ t('lis.labProfile.hint') }}</sa-alert>
+
+    <!-- ----- identity ---------------------------------------------------------- -->
+    <sa-card [title]="t('lis.labProfile.sections.identity')">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <sa-control formControlName="ar" [required]="true"
+            [label]="t('lis.labProfile.fields.nameAr')"></sa-control>
+          <sa-control formControlName="en" [required]="true"
+            [label]="t('lis.labProfile.fields.nameEn')"
+            [hint]="t('lis.labProfile.fields.nameEnHint')"></sa-control>
+        </div>
+
+        <sa-control formControlName="code" [readonly]="true"
+          [label]="t('lis.labProfile.fields.code')"
+          [hint]="t('lis.labProfile.fields.codeHint')"></sa-control>
+        <span class="hidden sm:block"></span>
+
+        <!-- Images: picked here, stored in the profile as data URLs. -->
+        <sa-uploader formControlName="logo" accept="image/*" [max_size]="MAX_IMAGE_MB"
+          [existing]="storedImage(value()['logo'])" [allow_remove_existing]="true"
+          [preview_on_white]="true" (removeExisting)="clearImage(form.get('logo'))"
+          [label]="t('lis.labProfile.fields.logo')"></sa-uploader>
+        <sa-uploader formControlName="stamp" accept="image/*" [max_size]="MAX_IMAGE_MB"
+          [existing]="storedImage(value()['stamp'])" [allow_remove_existing]="true"
+          [preview_on_white]="true" (removeExisting)="clearImage(form.get('stamp'))"
+          [label]="t('lis.labProfile.fields.stamp')"
+          [hint]="t('lis.labProfile.fields.stampHint')"></sa-uploader>
+      </div>
+    </sa-card>
+
+    <!-- ----- contact ----------------------------------------------------------- -->
+    <sa-card [title]="t('lis.labProfile.sections.contact')">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-control formControlName="phone" [label]="t('lis.labProfile.fields.phone')"></sa-control>
+        <sa-control formControlName="whatsapp" [label]="t('lis.labProfile.fields.whatsapp')"></sa-control>
+        <sa-control formControlName="email" type="email" [label]="t('lis.labProfile.fields.email')"></sa-control>
+        <sa-control formControlName="website" [label]="t('lis.labProfile.fields.website')"></sa-control>
+        <sa-control formControlName="address" class="sm:col-span-2"
+          [label]="t('lis.labProfile.fields.address')"></sa-control>
+      </div>
+    </sa-card>
+
+    <!-- ----- registration -------------------------------------------------------- -->
+    <sa-card [title]="t('lis.labProfile.sections.registration')">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-control formControlName="licenseNumber" [label]="t('lis.labProfile.fields.licenseNumber')"></sa-control>
+        <sa-control formControlName="taxNumber" [label]="t('lis.labProfile.fields.taxNumber')"></sa-control>
+        <sa-control formControlName="accreditation" class="sm:col-span-2"
+          [label]="t('lis.labProfile.fields.accreditation')"
+          [placeholder]="t('lis.labProfile.fields.accreditationHint')"></sa-control>
+      </div>
+    </sa-card>
+
+    <!-- ----- on the report --------------------------------------------------------- -->
+    <sa-card [title]="t('lis.labProfile.sections.report')">
+      <sa-control formControlName="reportFooterNote" type="textarea" [rows]="2"
+        [label]="t('lis.labProfile.fields.reportFooterNote')"
+        [hint]="t('lis.labProfile.fields.reportFooterNoteHint')"></sa-control>
+    </sa-card>
+
+    <!-- ----- the lab's own fields: placed on the report by the letterhead designer -- -->
+    <sa-card [title]="t('lis.labProfile.sections.customFields')" data-custom-fields>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.labProfile.customFields.hint') }}</p>
+
+      <div formArrayName="customFields" class="grid gap-3">
+        @for (field of customFields.controls; track field; let i = $index) {
+          <div [formGroupName]="i" class="grid gap-3 rounded-lg border border-edge p-3 sm:grid-cols-2" data-custom-field>
+            <sa-control formControlName="label" [required]="true"
+              [label]="t('lis.labProfile.customFields.label')"
+              [placeholder]="t('lis.labProfile.customFields.labelPlaceholder')"></sa-control>
+
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="text-sm text-ink">{{ t('lis.labProfile.customFields.kind') }}</span>
+              <!-- One control, two boxes: the error prints once, under the last. -->
+              <sa-selection type="radio" formControlName="kind" [radio]="'text'" [show_error]="false">
+                {{ t('lis.labProfile.customFields.kindText') }}
+              </sa-selection>
+              <sa-selection type="radio" formControlName="kind" [radio]="'image'">
+                {{ t('lis.labProfile.customFields.kindImage') }}
+              </sa-selection>
+            </div>
+
+            @if (kindOf(i) === 'image') {
+              <div class="sm:col-span-2">
+                <sa-uploader formControlName="image" accept="image/*" [max_size]="MAX_IMAGE_MB"
+                  [existing]="storedImage(value()['customFields']?.[i]?.image)" [allow_remove_existing]="true"
+                  [preview_on_white]="true" (removeExisting)="clearImage(field.get('image'))"
+                  [label]="t('lis.labProfile.customFields.image')"></sa-uploader>
+                @if (missingFieldImage(i)) {
+                  <p class="mt-1 text-xs text-error-600 dark:text-error-400">{{ t('validation.required') }}</p>
+                }
+              </div>
+            } @else {
+              <sa-control formControlName="text" class="sm:col-span-2"
+                [label]="t('lis.labProfile.customFields.text')"></sa-control>
+            }
+
+            <div class="flex justify-end sm:col-span-2">
+              <sa-btn icon="delete" variant="edge" (clicked)="removeCustomField(i)">
+                {{ t('lis.labProfile.customFields.remove') }}
+              </sa-btn>
+            </div>
+          </div>
+        } @empty {
+          <p class="py-4 text-center text-sm text-ink-secondary">{{ t('lis.labProfile.customFields.none') }}</p>
+        }
+      </div>
+
+      <div class="mt-3">
+        @if (customFields.length < MAX_CUSTOM_FIELDS) {
+          <sa-btn icon="plus" variant="edge" (clicked)="addCustomField()">
+            {{ t('lis.labProfile.customFields.add') }}
+          </sa-btn>
+        } @else {
+          <p class="text-xs text-ink-secondary">{{ t('lis.labProfile.customFields.limit') }}</p>
+        }
+      </div>
+    </sa-card>
+
+    <!-- ----- signatures ------------------------------------------------------------ -->
+    <sa-card [title]="t('lis.labProfile.sections.signatures')">
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.labProfile.signatures.hint') }}</p>
+
+      <div formArrayName="signatures" class="grid gap-3">
+        @for (signature of signatures.controls; track signature; let i = $index) {
+          <div [formGroupName]="i" class="grid gap-3 rounded-lg border border-edge p-3 sm:grid-cols-2">
+            <sa-control formControlName="name" [required]="true"
+              [label]="t('lis.labProfile.signatures.name')"></sa-control>
+            <sa-control formControlName="title"
+              [label]="t('lis.labProfile.signatures.title')"
+              [placeholder]="t('lis.labProfile.signatures.titlePlaceholder')"></sa-control>
+
+            <div class="flex flex-wrap items-center gap-4 sm:col-span-2">
+              <span class="text-sm text-ink">{{ t('lis.labProfile.signatures.mode') }}</span>
+              <!-- One control, two boxes: the error prints once, under the last. -->
+              <sa-selection type="radio" formControlName="mode" [radio]="'text'" [show_error]="false">
+                {{ t('lis.labProfile.signatures.modeText') }}
+              </sa-selection>
+              <sa-selection type="radio" formControlName="mode" [radio]="'image'">
+                {{ t('lis.labProfile.signatures.modeImage') }}
+              </sa-selection>
+            </div>
+
+            @if (modeOf(i) === 'image') {
+              <div class="sm:col-span-2">
+                <sa-uploader formControlName="image" accept="image/*" [max_size]="MAX_IMAGE_MB"
+                  [existing]="storedImage(value()['signatures']?.[i]?.image)" [allow_remove_existing]="true"
+                  [preview_on_white]="true" (removeExisting)="clearImage(signature.get('image'))"
+                  [label]="t('lis.labProfile.signatures.image')"></sa-uploader>
+                @if (missingImage(i)) {
+                  <p class="mt-1 text-xs text-error-600 dark:text-error-400">{{ t('validation.required') }}</p>
+                }
+              </div>
+            } @else {
+              <sa-control formControlName="text" class="sm:col-span-2"
+                [label]="t('lis.labProfile.signatures.text')"></sa-control>
+            }
+
+            <div class="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
+              <sa-selection type="switch" formControlName="showOnReport">
+                {{ t('lis.labProfile.signatures.showOnReport') }}
+              </sa-selection>
+              <sa-btn icon="delete" variant="edge" (clicked)="removeSignature(i)">
+                {{ t('lis.labProfile.signatures.remove') }}
+              </sa-btn>
+            </div>
+          </div>
+        } @empty {
+          <p class="py-4 text-center text-sm text-ink-secondary">{{ t('lis.labProfile.signatures.none') }}</p>
+        }
+      </div>
+
+      <div class="mt-3">
+        @if (signatures.length < MAX_SIGNATURES) {
+          <sa-btn icon="plus" variant="edge" (clicked)="addSignature()">
+            {{ t('lis.labProfile.signatures.add') }}
+          </sa-btn>
+        } @else {
+          <p class="text-xs text-ink-secondary">{{ t('lis.labProfile.signatures.limit') }}</p>
+        }
+      </div>
+    </sa-card>
+
+    <div *appHasPerm="PERM.labProfileUpdate" class="flex justify-end">
+      <app-form-save-bar mode="embedded" />
+    </div>
+  </form>
+</ng-container>

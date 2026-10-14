@@ -1,0 +1,122 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- Says what a device key actually is, because "here is a secret on screen"
+         needs the reason it is safe to show. -->
+    <sa-alert color="primary">{{ t('factory.attendanceDevices.keyScopeRule') }}</sa-alert>
+
+    <app-data-table [stickyHeader]="true" (rowClick)="deviceRoute.open($event._id)">
+      <app-toolbar>
+        <sa-btn
+          toolbar-end
+          variant="primary"
+          color="success"
+          icon="plus"
+          *appHasPerm="PERM.attendanceDevicesCreate"
+          (clicked)="deviceRoute.open('new')"
+        >
+          {{ t('factory.attendanceDevices.add') }}
+        </sa-btn>
+      </app-toolbar>
+
+      <ng-template #rowTpl let-row>
+        <td class="px-4 py-3">
+          <div class="font-mono text-xs text-ink">{{ row.deviceId }}</div>
+
+          <!--
+            A ZKTeco terminal pushing over iClock/ADMS carries no key at all —
+            the serial number IS its identity — so `admsStamp` is what tells the
+            two kinds of device apart on a read. Only such a terminal has one.
+          -->
+          @if (row.admsStamp) {
+            <div class="mt-1" [saTooltip]="t('factory.attendanceDevices.admsHint')">
+              <sa-badge color="primary">{{ t('factory.attendanceDevices.adms') }}</sa-badge>
+            </div>
+          }
+        </td>
+        <td class="px-4 py-3 text-ink">{{ row.name }}</td>
+        <td class="px-4 py-3 text-ink-secondary">{{ row.location || '—' }}</td>
+
+        <!--
+          Two columns, not one: a device that authenticates but never delivers
+          anything is a device with a problem, and a combined "last contact"
+          would hide exactly that.
+        -->
+        <td class="px-4 py-3 text-xs text-ink-secondary">
+          {{ row.lastSeenAt ? (row.lastSeenAt | date: 'yyyy-MM-dd HH:mm') : '—' }}
+        </td>
+
+        <td class="px-4 py-3 text-xs">
+          @if (row.lastPunchAt) {
+            <span class="text-ink-secondary">{{ row.lastPunchAt | date: 'yyyy-MM-dd HH:mm' }}</span>
+          } @else if (row.lastSeenAt) {
+            <sa-badge color="warning">{{ t('factory.attendanceDevices.seenButSilent') }}</sa-badge>
+          } @else {
+            <span class="text-ink-secondary">—</span>
+          }
+        </td>
+
+        <td class="px-4 py-3">
+          <sa-badge [color]="row.isActive ? 'success' : 'neutral'">
+            {{ row.isActive ? t('factory.usable.true') : t('factory.usable.false') }}
+          </sa-badge>
+        </td>
+
+        <td class="px-4 py-3">
+          <div class="flex items-center gap-1">
+            <sa-btn
+              *appHasPerm="PERM.attendanceDevicesUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); deviceRoute.open(row._id)"
+            ></sa-btn>
+
+            <!--
+              Offered ONLY on a terminal the ERP dials. A device registered to
+              push has no address to pull from, so the button could do nothing
+              but refuse — and a row action that always fails teaches people to
+              distrust the whole screen.
+            -->
+            @if (row.pullProtocol) {
+              <sa-btn
+                *appHasPerm="PERM.attendanceDevicesUpdate"
+                variant=""
+                color="primary"
+                icon="cloud-download"
+                [saTooltip]="t('factory.attendanceDevices.pull')"
+                (clicked)="$event.stopPropagation(); pull(row)"
+              ></sa-btn>
+            }
+
+            <sa-btn
+              *appHasPerm="PERM.attendanceDevicesUpdate"
+              variant=""
+              color="warning"
+              icon="lock-password"
+              [saTooltip]="t('factory.attendanceDevices.rotate')"
+              (clicked)="$event.stopPropagation(); rotate(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.attendanceDevicesUpdate"
+              variant=""
+              [color]="row.isActive ? 'warning' : 'success'"
+              [icon]="row.isActive ? 'pause' : 'play'"
+              [saTooltip]="row.isActive ? t('factory.attendanceDevices.deactivate') : t('factory.attendanceDevices.activate')"
+              (clicked)="$event.stopPropagation(); toggleActive(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.attendanceDevicesDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          </div>
+        </td>
+      </ng-template>
+    </app-data-table>
+  </div>
+</ng-container>

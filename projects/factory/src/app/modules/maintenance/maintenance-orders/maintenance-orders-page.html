@@ -1,0 +1,185 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openOrder($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="machineId" [label]="t('factory.machines.title')">
+          <sa-select #machines api="machines" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of machines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!--
+          The preventive/corrective split is the ratio a maintenance manager is
+          judged on, so it is the first filter offered.
+        -->
+        <ng-template
+          filterField="maintenanceType"
+          [label]="t('factory.maintenanceOrders.fields.type')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.maintenanceType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="maintenanceStatus"
+          [label]="t('factory.common.fields.status')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.maintenanceStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="priority"
+          [label]="t('factory.maintenanceOrders.fields.priority')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (level of enums().priorities; track level) {
+              <sa-option
+                [value]="level"
+                [label]="t('factory.maintenancePriority.' + level)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="scheduledFor"
+          [label]="t('factory.maintenanceOrders.fields.scheduledFor')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.maintenanceOrdersCreate"
+        (clicked)="orderRoute.open('new')"
+      >
+        {{ t('factory.maintenanceOrders.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <!-- The code is the way in: the order has a page of its own, where the
+           parts, the costs and the stoppage behind it are readable. -->
+      <td class="px-4 py-3">
+        <a
+          class="font-mono text-xs text-primary hover:underline"
+          [routerLink]="['/maintenance/maintenance-orders', row._id]"
+        >
+          {{ row.code }}
+        </a>
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ (row.machine?.name | localized) || '—' }}
+        <p class="truncate text-xs text-ink-secondary">{{ row.description }}</p>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.maintenanceType.' + row.maintenanceType) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="priorityTone(row.priority)">
+          {{ t('factory.maintenancePriority.' + row.priority) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.maintenanceStatus)">
+          {{ t('factory.maintenanceStatus.' + row.maintenanceStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.scheduledFor ? (row.scheduledFor | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <!--
+        The total, with the parts figure beside it: parts come from the LEDGER at
+        the moving average, so it is what the bearing actually cost rather than a
+        planning figure. Zero until the order completes, because nothing has left
+        the store.
+      -->
+      <td class="px-4 py-3 text-xs">
+        <span class="text-ink">{{ totalCost(row) }}</span>
+        @if (row.partsCost) {
+          <span class="ms-1 text-[10px] text-ink-secondary">
+            ({{ t('factory.maintenanceOrders.fields.partsCost') }} {{ row.partsCost }})
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            The commit point: the parts leave the store. Its own colour and its
+            own permission, because it is not an edit.
+          -->
+          @if (canComplete(row)) {
+            <sa-btn
+              *appHasPerm="PERM.maintenanceOrdersApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.maintenanceOrders.complete')"
+              (clicked)="$event.stopPropagation(); complete(row)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.maintenanceOrdersApprove"
+              variant=""
+              color="warning"
+              icon="x"
+              [saTooltip]="t('factory.maintenanceOrders.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.maintenanceOrdersUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="isEditable(row) ? t('common.edit') : t('common.view')"
+            (clicked)="$event.stopPropagation(); orderRoute.open(row._id)"
+          ></sa-btn>
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.maintenanceOrdersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

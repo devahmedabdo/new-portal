@@ -1,0 +1,108 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.machines.add') : t('factory.machines.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.machines.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal never
+           appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- Required: a machine with no line is a record nobody can act on. -->
+      <sa-select
+        #lines
+        api="production-lines"
+        formControlName="productionLineId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productionLines.title')"
+        [hint]="t('factory.machines.fields.lineHint')"
+      >
+        @for (option of lines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="machineType"
+        [label]="t('factory.machines.fields.machineType')"
+      >
+        @for (type of enums().types; track type) {
+          <sa-option [value]="type" [label]="t('factory.machineType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="commissionedAt"
+        [label]="t('factory.machines.fields.commissioned')"
+      ></sa-datepicker>
+
+      <sa-control
+        formControlName="manufacturer"
+        [label]="t('factory.machines.fields.manufacturer')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="model"
+        [label]="t('factory.machines.fields.model')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="serialNumber"
+        [label]="t('factory.machines.fields.serialNumber')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="capacityPerHour"
+        type="number"
+        [label]="t('factory.machines.fields.capacity')"
+        [hint]="t('factory.machines.fields.capacityHint')"
+      ></sa-control>
+
+      <!-- What an hour costs. Phase 8 multiplies it; nothing reads it yet. -->
+      <sa-control
+        formControlName="hourlyRate"
+        type="number"
+        [label]="t('factory.machines.fields.hourlyRate')"
+        [hint]="t('factory.machines.fields.hourlyRateHint')"
+      ></sa-control>
+
+
+      <sa-control
+        class="sm:col-span-3"
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

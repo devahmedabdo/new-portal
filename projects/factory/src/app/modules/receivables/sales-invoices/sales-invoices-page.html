@@ -1,0 +1,140 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="invoiceStatus"
+          [label]="t('factory.salesInvoices.fields.invoiceStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('factory.invoiceStatus.draft')"></sa-option>
+            <sa-option value="posted" [label]="t('factory.invoiceStatus.posted')"></sa-option>
+            <sa-option
+              value="cancelled"
+              [label]="t('factory.invoiceStatus.cancelled')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="pie-chart"
+        *appHasPerm="PERM.salesInvoicesView"
+        routerLink="/receivables/receivables-aging"
+      >
+        {{ t('factory.aging.receivablesTitle') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.salesInvoicesCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.salesInvoices.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.invoiceDate | date: 'yyyy-MM-dd' }}
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.dueDate ? (row.dueDate | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.totalAmount | number: '1.2-2' }}
+        @if (row.currencyCode) {
+          <span class="text-xs text-ink-secondary">
+            ({{ row.foreignTotalAmount | number: '1.2-2' }} {{ row.currencyCode }})
+          </span>
+        }
+      </td>
+
+      <!-- Derived from `total − paid`. `paidAmount` is recomputed server-side
+           from the posted payments, so this falls when one is cancelled. -->
+      <td class="px-4 py-3">
+        @if (settled(row)) {
+          <sa-badge color="success" [full_rounded]="true">
+            {{ t('factory.salesInvoices.settled') }}
+          </sa-badge>
+        } @else {
+          <span class="text-warning">{{ remaining(row) | number: '1.2-2' }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="invoiceStatus" [value]="row.invoiceStatus"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="print"
+            *appHasPerm="PERM.salesInvoicesView"
+            [saTooltip]="t('factory.print.action')"
+            (clicked)="printDoc(row, $event)"
+          ></sa-btn>
+
+          @if (row.invoiceStatus === 'draft') {
+            <sa-btn
+              variant=""
+              icon="check-mark"
+              color="success"
+              *appHasPerm="PERM.salesInvoicesPost"
+              [saTooltip]="t('factory.salesInvoices.post')"
+              (clicked)="post(row, $event)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="edit"
+              *appHasPerm="PERM.salesInvoicesUpdate"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openRow(row)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="delete"
+              color="error"
+              *appHasPerm="PERM.salesInvoicesDelete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove(row, $event)"
+            ></sa-btn>
+          } @else if (row.invoiceStatus === 'posted') {
+            <!-- No edit: a posted invoice is a liability in the books. The
+                 correction is a reversing entry, and it is refused while any
+                 payment stands against the invoice. -->
+            <sa-btn
+              variant=""
+              icon="reload"
+              color="warning"
+              *appHasPerm="PERM.salesInvoicesPost"
+              [saTooltip]="t('factory.salesInvoices.cancel')"
+              (clicked)="cancel(row, $event)"
+            ></sa-btn>
+          } @else {
+            <span class="px-2 text-xs text-ink-secondary">
+              {{ t('factory.salesInvoices.locked') }}
+            </span>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

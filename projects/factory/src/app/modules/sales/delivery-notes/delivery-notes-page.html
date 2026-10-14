@@ -1,0 +1,171 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openNote($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="deliveryStatus"
+          [label]="t('factory.deliveryNotes.fields.deliveryStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.deliveryStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="partnerId"
+          [label]="t('factory.salesOrders.fields.customer')"
+        >
+          <sa-select #partners api="customer" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of partners.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="salesOrderId" [label]="t('factory.salesOrders.title')">
+          <sa-select #orders api="sales-orders" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of orders.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="deliveryDate"
+          segment="range-date"
+          [label]="t('factory.deliveryNotes.fields.deliveryDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.deliveryNotesCreate"
+        (clicked)="noteRoute.open('new')"
+      >
+        {{ t('factory.deliveryNotes.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.deliveryDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.salesOrder?.code || '—' }}
+      </td>
+
+      <!--
+        The lorry, and then the reels. Two independent measurements of one load:
+        the server refuses a gap beyond ten kilogrammes at posting, so showing it
+        here makes a doomed draft visible before anybody presses Post.
+      -->
+      <td class="px-4 py-3 text-ink">
+        {{ row.netWeight ? quantity(row.netWeight) : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <span
+          [class.text-error]="weighbridgeOk(row) === false"
+          [class.text-ink]="weighbridgeOk(row) !== false"
+        >
+          {{ quantity(linesTotal(row)) }}
+        </span>
+        @if (weighbridgeOk(row) === false) {
+          <span
+            class="ms-1 text-error"
+            [saTooltip]="t('factory.deliveryNotes.weightMismatch')"
+            >⚠</span
+          >
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.vehicleNo || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.totalAmount | money }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.deliveryStatus)">
+          {{ t('factory.deliveryStatus.' + row.deliveryStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Loading a lorry and committing the shipment are two acts, routinely
+            two people. Both buttons are gated on `:post`.
+          -->
+          @if (canPost(row)) {
+            <sa-btn
+              *appHasPerm="PERM.deliveryNotesPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.deliveryNotes.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+          }
+
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.deliveryNotesPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.deliveryNotes.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.deliveryNotesUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); noteRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.deliveryNotesDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); noteRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

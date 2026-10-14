@@ -23,15 +23,6 @@
 
       <sa-btn
         toolbar-end
-        icon="delete"
-        *appHasPerm="PERM.usersViewDeleted"
-        routerLink="/users/deleted"
-      >
-        {{ t('factory.users.deletedTitle') }}
-      </sa-btn>
-
-      <sa-btn
-        toolbar-end
         variant="primary"
         color="success"
         icon="plus"
@@ -43,19 +34,21 @@
     </app-toolbar>
 
     <ng-template #rowTpl let-row>
-      <td class="px-4 py-3 text-ink">
-        {{ row.name | localized }}
-        @if (row.isSystem) {
-          <sa-badge classes="ms-2" color="neutral">{{ t('factory.common.system') }}</sa-badge>
-        }
+      <td  >
+        <div class="flex gap-2 items-center">
+          @if (row.isSystem) {
+            <sa-icon [size]="20" icon="settings"  class="text-warning-500" saTooltip="{{ t('factory.common.system') }}"></sa-icon>
+          }
+          {{ row.name | localized }}
+        </div>
       </td>
-      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.username }}</td>
-      <td class="px-4 py-3">{{ (role(row)?.name | localized) || '—' }}</td>
+      <td  >{{ row.username }}</td>
+      <td  >{{ (role(row)?.name | localized) || '—' }}</td>
       <!--
         Read-only. The link is owned by the employee record, so it is changed
         from there; this only says whether this login belongs to somebody.
       -->
-      <td class="px-4 py-3">
+      <td  >
         @if (row.employee; as employee) {
           <a
             class="text-primary-600 hover:underline"
@@ -71,43 +64,44 @@
       <td class="px-4 py-3 text-ink-secondary">
         {{ row.lastLoginAt ? (row.lastLoginAt | date: 'short') : '—' }}
       </td>
-      <td class="px-4 py-3">
+      <td  >
         <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
       </td>
-      <td class="px-4 py-3">
-        <div class="flex items-center gap-1">
-          <sa-btn
-            *appHasPerm="PERM.usersUpdate"
-            variant=""
-            icon="edit"
-            [disabled]="!!row.isSystem"
-            [saTooltip]="t('common.edit')"
-            (clicked)="$event.stopPropagation(); userRoute.open(row._id)"
-          ></sa-btn>
+      <td  >
+        @if(!row.isSystem){
+          <div class="flex items-center gap-1">
+            <sa-btn
+              *appHasPerm="PERM.usersUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); userRoute.open(row._id)"
+            ></sa-btn>
 
-          <!--
-            A system user CAN have their password reset: the seeded account is
-            meant to be handed over, and `PATCH /users/:id/password` is not the
-            locked-record path. Only edit and delete are refused.
-          -->
-          <sa-btn
-            *appHasPerm="PERM.usersUpdate"
-            variant=""
-            icon="lock-password"
-            [saTooltip]="t('factory.users.setPassword')"
-            (clicked)="$event.stopPropagation(); setPassword(row)"
-          ></sa-btn>
+            <!--
+              A system user CAN have their password reset: the seeded account is
+              meant to be handed over, and `PATCH /users/:id/password` is not the
+              locked-record path. Only edit and delete are refused.
+            -->
+            <sa-btn
+              *appHasPerm="PERM.usersUpdate"
+              variant=""
+              icon="lock-password"
+              [saTooltip]="t('factory.users.setPassword')"
+              (clicked)="$event.stopPropagation(); setPassword(row)"
+            ></sa-btn>
 
-          <sa-btn
-            *appHasPerm="PERM.usersDelete"
-            variant=""
-            color="error"
-            icon="delete"
-            [disabled]="!!row.isSystem"
-            [saTooltip]="t('common.delete')"
-            (clicked)="$event.stopPropagation(); remove(row)"
-          ></sa-btn>
-        </div>
+            <sa-btn
+              *appHasPerm="PERM.usersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          </div>
+
+        }
       </td>
     </ng-template>
   </app-data-table>

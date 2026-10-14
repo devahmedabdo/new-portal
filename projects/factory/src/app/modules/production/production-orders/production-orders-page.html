@@ -1,0 +1,220 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openOrder($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="orderStatus"
+          [label]="t('factory.productionOrders.fields.orderStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.productionOrderStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionLineId"
+          [label]="t('factory.productionLines.title')"
+        >
+          <sa-select #lines api="production-lines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of lines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productId"
+          [label]="t('factory.productionOrders.fields.product')"
+        >
+          <sa-select #products api="items" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of products.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+<!--
+        The deleted-records button used to be here. It is declared on the route
+        now (`pageHead({ deleted: … })`) and rendered beside the page title, so
+        the path and the permission live in one place instead of in every list.
+      -->
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.productionOrdersCreate"
+        (clicked)="orderRoute.open('new')"
+      >
+        {{ t('factory.productionOrders.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.product?.name | localized }}
+        @if (row.grade) {
+          <span class="ms-2 text-xs text-ink-secondary">{{ row.grade }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.productionLine?.name | localized }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.orderDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <!--
+        The bar is clamped at 100%; the LABEL is not. An over-produced order must
+        look over-produced — clamping the number hides the variance a planner
+        opens this screen to find.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex flex-col gap-1">
+          <span
+            class="text-xs"
+            [class.text-warning]="isOverProduced(row)"
+            [class.text-ink-secondary]="!isOverProduced(row)"
+          >
+            {{ quantity(row.producedQuantity) }} / {{ quantity(row.targetQuantity) }}
+            <span class="ms-1">({{ progress(row) }}%)</span>
+          </span>
+          <div class="h-1 w-28 overflow-hidden rounded-full bg-surface-2">
+            <div
+              class="h-full rounded-full"
+              [class.bg-warning]="isOverProduced(row)"
+              [class.bg-success]="!isOverProduced(row)"
+              [style.width.%]="barWidth(row)"
+            ></div>
+          </div>
+        </div>
+      </td>
+
+      <!-- Reported apart from production, because it prices differently. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ quantity(row.wasteQuantity) }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        @if (row.recipe) {
+          <span class="font-mono">{{ row.recipe.code }}</span>
+          <span class="ms-1">v{{ row.recipeVersion }}</span>
+        } @else {
+          <span>{{ t('factory.productionOrders.noRecipe') }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.orderStatus)">
+          {{ t('factory.productionOrderStatus.' + row.orderStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Committing the line to a batch is not the same right as planning it. -->
+          @if (canRelease(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionOrdersApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.productionOrders.release')"
+              (clicked)="$event.stopPropagation(); release(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            The useful action on a RELEASED order: not Edit — it is immutable —
+            but recording a run against it.
+
+            IT NAVIGATES IN THE HANDLER, NOT THROUGH `routerLink`.
+
+            `sa-btn` emits the real DOM event through `(clicked)`, so the
+            `stopPropagation()` this row needs — to stop the table's own
+            `(rowClick)` firing underneath — ALSO stops the event bubbling up to
+            the host element, which is where `routerLink` listens. The two
+            together made a button that looked right, had a working tooltip, and
+            did nothing at all.
+          -->
+          @if (isRunnable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionRunsCreate"
+              variant=""
+              color="primary"
+              icon="play"
+              [saTooltip]="t('factory.productionRuns.add')"
+              (clicked)="$event.stopPropagation(); recordRun(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.productionOrdersUpdate"
+              variant=""
+              icon="reload"
+              [saTooltip]="t('factory.productionOrders.recalculate')"
+              (clicked)="$event.stopPropagation(); recalculate(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <!--
+              Edit and view are the same destination now: the order's own page.
+              It decides what to show — a form for a draft, a read-only record
+              for anything past it — so the pencil is a hint about THIS row's
+              status rather than a different screen.
+            -->
+            <sa-btn
+              *appHasPerm="PERM.productionOrdersUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openOrder(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.productionOrdersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <!-- Refused once anything is produced: the reels are in the warehouse. -->
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productionOrdersApprove"
+              variant=""
+              color="warning"
+              icon="x"
+              [saTooltip]="t('factory.productionOrders.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); openOrder(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

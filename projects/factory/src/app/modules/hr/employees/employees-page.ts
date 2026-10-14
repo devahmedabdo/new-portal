@@ -1,18 +1,19 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
+import { ApiValidationError } from '@space/core-http';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
 import {
   ConfirmService,
   injectModalHost,
   ModalRouteService,
   ModalService,
   provideModal,
-} from '@space-ui/modal';
-import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space-ui/ui';
+} from '@space/ui-modal';
+import { Badge, Btn, Option, Select, ToastService, Icon,TooltipDirective } from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -21,7 +22,7 @@ import {
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../../core/permissions/perm-keys';
 import { EmployeesApi } from '../data-access/hr.api';
@@ -64,6 +65,7 @@ import { TerminateModal } from './terminate-modal';
     TooltipDirective,
     HasPermDirective,
     LocalizedPipe,
+    Icon,
     DatePipe,
   ],
   providers: [
@@ -75,7 +77,6 @@ import { TerminateModal } from './terminate-modal';
         { key: 'code', labelKey: 'factory.common.fields.code', fixed: true },
         { key: 'name', labelKey: 'factory.common.fields.name' },
         { key: 'department', labelKey: 'factory.hr.fields.department' },
-        { key: 'section', labelKey: 'factory.hr.fields.section', hideable: true },
         { key: 'position', labelKey: 'factory.hr.fields.position' },
         { key: 'shift', labelKey: 'factory.hr.fields.shift', hideable: true },
         { key: 'hireDate', labelKey: 'factory.employees.fields.hireDate', hideable: true },
@@ -125,6 +126,7 @@ export class EmployeesPage {
   protected readonly PERM = PERM;
 
   private readonly api = inject(EmployeesApi);
+  private readonly router = inject(Router);
   private readonly store = injectDataTable<EmployeeRow>();
   private readonly modalService = inject(ModalService);
   private readonly confirm = inject(ConfirmService);
@@ -158,6 +160,17 @@ export class EmployeesPage {
       .subscribe((enums) => this.enums.set(enums));
   }
 
+  /**
+   * Open the person rather than the form.
+   *
+   * The profile is where a document's scan is attached, the shift timeline is
+   * read and a payslip is looked up — none of which the edit modal can hold.
+   * Editing the record stays on the pencil.
+   */
+  protected openProfile(row: EmployeeRow): void {
+    void this.router.navigate(['/hr/employees', row._id]);
+  }
+
   /** The colour of an employment state, which is not the soft-delete status. */
   protected statusColor(status: string): 'success' | 'primary' | 'warning' | 'neutral' {
     if (status === 'active') return 'success';
@@ -189,20 +202,19 @@ export class EmployeesPage {
         messageKey: 'factory.employees.reinstateMessage',
         color: 'success',
         confirmKey: 'factory.employees.reinstate',
+        action: () =>
+          this.api
+            .reinstate(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .reinstate(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'reload',
-              message: this.transloco.translate('factory.employees.reinstated'),
-              type: 'success',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'reload',
+          message: this.transloco.translate('factory.employees.reinstated'),
+          type: 'success',
+        });
+        this.store.revalidate();
       });
   }
 
@@ -215,5 +227,39 @@ export class EmployeesPage {
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((done) => {
       if (done) this.store.revalidate();
     });
+  }
+
+  /**
+   * Delete the record — for one created by mistake, not for somebody leaving.
+   *
+   * The server refuses this the moment anything references the person:
+   * attendance, a payroll input, a shift period, a direct report, or a
+   * department or section they head. In practice that means anyone who has ever
+   * been rostered can only be terminated, which is why this sits last while
+   * Terminate keeps the prominent slot.
+   *
+   * The action was missing entirely until now, which left `/hr/employees/deleted`
+   * a restore queue nothing could put a row into.
+   */
+  protected remove(row: EmployeeRow): void {
+    void this.confirm
+      .ask({
+        titleKey: 'factory.employees.deleteTitle',
+        messageKey: 'factory.employees.deleteMessage',
+        color: 'error',
+        action: () =>
+          this.api
+            .remove(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
+      })
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'delete',
+          message: this.transloco.translate('factory.employees.deleted'),
+          type: 'error',
+        });
+        this.store.revalidate();
+      });
   }
 }

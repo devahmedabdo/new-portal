@@ -1,0 +1,26 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.requests.reject')" size="md" variant="top">
+    <form [formGroup]="form" class="grid gap-4">
+      <sa-control
+        type="textarea"
+        formControlName="rejectionReason"
+        [label]="t('factory.requests.rejectionReason')"
+        [hint]="t('factory.requests.rejectionReasonHint')"
+      ></sa-control>
+
+      <!-- What the refusal gives back differs per module, so the copy is passed in. -->
+      <sa-alert color="primary">{{ t(ruleKey) }}</sa-alert>
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+    </form>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" (clicked)="cancel()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn variant="primary" color="warning" [loading]="saving()" (clicked)="submit()">
+        {{ t('factory.requests.reject') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,140 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="entryStatus" [label]="t('factory.journal.fields.entryStatus')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('factory.entryStatus.draft')"></sa-option>
+            <sa-option value="posted" [label]="t('factory.entryStatus.posted')"></sa-option>
+            <sa-option value="reversed" [label]="t('factory.entryStatus.reversed')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="source" [label]="t('factory.journal.fields.source')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="manual" [label]="t('factory.journalSource.manual')"></sa-option>
+            <sa-option value="payroll" [label]="t('factory.journalSource.payroll')"></sa-option>
+            <sa-option value="inventory" [label]="t('factory.journalSource.inventory')"></sa-option>
+            <sa-option value="reversal" [label]="t('factory.journalSource.reversal')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <!-- `YYYY-MM`. The server resolves an entry's period from its date, so
+             this is the cheapest way to read one month of the books. -->
+        <ng-template filterField="period" [label]="t('factory.journal.fields.period')">
+          <sa-control class="w-full" filterColumn autocomplete="off" placeholder="2026-03"></sa-control>
+        </ng-template>
+
+        <!-- `segment="range-date"` is what renders `?date[gte]=&date[lte]=`,
+             the bracket syntax the ERP's query parser expands. -->
+        <ng-template
+          filterField="date"
+          segment="range-date"
+          [label]="t('factory.journal.fields.date')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.journalEntriesCreate"
+        (clicked)="entryRoute.open('new')"
+      >
+        {{ t('factory.journal.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ row.date | date: 'yyyy-MM-dd' }}</td>
+      <td class="text-ink">
+        <span class="line-clamp-1 max-w-md">{{ row.description | localized }}</span>
+      </td>
+      <td class="text-xs text-ink-secondary">{{ row.reference || '—' }}</td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.period }}</td>
+      <td class="text-ink">{{ row.totalDebit | number: '1.2-2' }}</td>
+
+      <!-- Only ever non-zero on a draft — a posted entry balanced before it was
+           allowed to post. This column is how the one draft that will not post
+           gets found. -->
+      <td class="px-4 py-3">
+        @if (difference(row)) {
+          <span class="text-error">{{ difference(row) | number: '1.2-2' }}</span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entryStatus" [value]="row.entryStatus"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge color="neutral" [full_rounded]="true">
+          {{ t('factory.journalSource.' + row.source) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('factory.journal.viewVoucher')"
+            (clicked)="$event.stopPropagation(); view(row)"
+          ></sa-btn>
+
+          <!-- Drafts only: a posted entry is immutable, and a button that always
+               422s teaches the user the app is broken. -->
+          @if (editable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.journalEntriesUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); entryRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.journalEntriesPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.journal.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.journalEntriesDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <!-- Posted, not already undone, and typed by a person. A draft needs
+               deleting, not reversing; a reversed entry cannot be reversed
+               twice; an entry a document wrote is corrected by that document. -->
+          @if (reversibleByHand(row)) {
+            <sa-btn
+              *appHasPerm="PERM.journalEntriesPost"
+              variant=""
+              color="warning"
+              icon="reload"
+              [saTooltip]="t('factory.journal.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

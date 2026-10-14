@@ -1,0 +1,44 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.labels.title')"
+    [subtitle]="t('factory.labels.count', { count: lots().length })"
+    size="md"
+    variant="top"
+  >
+    <!--
+      Said before the paper is used, not discovered on the printed label: a code
+      holding a character outside Code 128B prints its text and no bars, which is
+      a label somebody has to key by hand.
+    -->
+    @if (unscannable().length; as bad) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.labels.unscannableWarning', { count: bad }) }}
+      </sa-alert>
+    }
+
+    <div class="preview mb-4">
+      @if (first(); as lot) {
+        <app-lot-label [lot]="lot" />
+      }
+    </div>
+
+    <sa-control
+      type="number"
+      [min]="1"
+      [max]="20"
+      class="w-full"
+      [label]="t('factory.labels.copies')"
+      [hint]="t('factory.labels.copiesHint')"
+      [ngModel]="copies()"
+      (ngModelChange)="copies.set($event)"
+      [ngModelOptions]="{ standalone: true }"
+    ></sa-control>
+
+    <div modalFooter class="flex w-full items-center gap-2">
+      <sa-btn class="ms-auto" (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn variant="primary" color="success" icon="print" (clicked)="print()">
+        {{ t('factory.labels.print', { total: total() }) }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

@@ -1,3 +1,27 @@
 {
-  "js/ts.tsdk.path": "node_modules\\typescript\\lib"
+  // The workspace's own TypeScript, not the one bundled with VS Code.
+  //
+  // This used to say `js/ts.tsdk.path`, which is not a VS Code setting at all —
+  // so it was silently ignored and the editor kept using its bundled compiler.
+  // A different TypeScript resolves `paths` differently from the one `ng build`
+  // uses, which is how every `@space-*` import came to be underlined in red on
+  // a workspace that compiles clean. The correct key is `typescript.tsdk`, and
+  // it is a PATH TO THE lib FOLDER, not to the package.
+  "typescript.tsdk": "node_modules/typescript/lib",
+
+  // Ask once, on first open, to actually switch to it. Without this the setting
+  // above is available but not applied, and the symptom looks unchanged.
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+
+  // This workspace's root tsconfig is solution-style (`"files": []` plus
+  // project references), so every file is served by a referenced project. When
+  // a library is rebuilt into `space-libs/dist/` (the watch there does it on
+  // every save, and `node_modules/@space/*` links to it), the projects that
+  // resolve against it are invalidated and the server can report modules as
+  // missing until it catches up. Watching with the native file watcher makes it
+  // notice the rebuild instead of waiting for a poll.
+  "typescript.tsserver.watchOptions": {
+    "watchFile": "useFsEvents",
+    "watchDirectory": "useFsEvents"
+  }
 }

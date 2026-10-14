@@ -1,0 +1,261 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!--
+      The tabs, work first.
+
+      "All" is a log; "action required" is why somebody opened this screen. The
+      order is the argument — a work inbox that opens on history is a
+      notification list with extra steps.
+    -->
+    <div class="flex flex-wrap items-center gap-2">
+      @for (entry of TABS; track entry.id) {
+        <sa-btn
+          [variant]="tab() === entry.id ? 'primary' : ''"
+          classes="!h-8"
+          (clicked)="select(entry.id)"
+        >
+          {{ t('factory.notifications.tab.' + entry.id) }}
+        </sa-btn>
+      }
+
+      <span class="grow"></span>
+
+      <!--
+        The arrival chime, silenced per machine.
+
+        It used to sit in the bell, on the argument that the switch belongs
+        where the sound comes from. The bell now carries the door to this
+        screen instead, so the switch moved with the rest of "how notifications
+        reach me" — still one click from the bell, and beside the delivery
+        settings it belongs with.
+      -->
+      <sa-btn
+        [icon]="muted() ? 'bell-off' : 'bell'"
+        [attr.aria-label]="
+          t(muted() ? 'factory.notifications.unmute' : 'factory.notifications.mute')
+        "
+        [title]="t(muted() ? 'factory.notifications.unmute' : 'factory.notifications.mute')"
+        (clicked)="toggleMute()"
+      ></sa-btn>
+
+      <sa-btn icon="settings" routerLink="/notifications/preferences">
+        {{ t('factory.notifications.preferences') }}
+      </sa-btn>
+
+      @if (unread()) {
+        <sa-btn icon="check-mark" (clicked)="markAllRead()">
+          {{ t('factory.notifications.markAllRead') }}
+        </sa-btn>
+      }
+    </div>
+
+    <!--
+      The secondary filters, which COMPOSE with the tab. Server-side, so paging
+      and filtering agree — a client-side filter would show "3 of 240" on a
+      filter that matched nine things.
+    -->
+    <div class="flex flex-wrap items-end gap-3">
+      <sa-select
+        class="w-52"
+        [(ngModel)]="category"
+        [ngModelOptions]="{ standalone: true }"
+        [label]="t('factory.notifications.fields.category')"
+        (ngModelChange)="onFilterChange()"
+      >
+        <sa-option value="" [label]="t('common.all')"></sa-option>
+        @for (item of categories; track item) {
+          <sa-option
+            [value]="item"
+            [label]="t('factory.notificationCategory.' + item)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        class="w-40"
+        [(ngModel)]="priority"
+        [ngModelOptions]="{ standalone: true }"
+        [label]="t('factory.notifications.fields.priority')"
+        (ngModelChange)="onFilterChange()"
+      >
+        <sa-option value="" [label]="t('common.all')"></sa-option>
+        <sa-option value="urgent" [label]="t('factory.notificationPriority.urgent')"></sa-option>
+        <sa-option value="high" [label]="t('factory.notificationPriority.high')"></sa-option>
+        <sa-option value="normal" [label]="t('factory.notificationPriority.normal')"></sa-option>
+        <sa-option value="low" [label]="t('factory.notificationPriority.low')"></sa-option>
+      </sa-select>
+
+      <span class="pb-2 text-xs text-ink-secondary">
+        {{ t('factory.notifications.showing', { count: total() }) }}
+      </span>
+    </div>
+
+    @if (loading() && !rows().length) {
+      <sa-loading></sa-loading>
+    } @else if (rows().length) {
+      <div class="flex flex-col gap-2">
+        @for (row of rows(); track row._id) {
+          <!--
+            One row answers all of section 36: what happened (the title), which
+            document (the message), how loudly (the priority), whether it still
+            stands (the status), and where to go (the row itself is the link).
+          -->
+          <button
+            type="button"
+            class="flex w-full items-start gap-3 rounded-lg border p-3 text-start transition-colors hover:bg-panel-secondary"
+            [class.border-edge]="row.isRead"
+            [class.border-primary-500]="!row.isRead"
+            [class.bg-panel-secondary]="!row.isRead"
+            [class.border-error-500]="isUrgent(row) && !row.isRead"
+            [class.opacity-60]="isSettled(row)"
+            (click)="open(row)"
+          >
+            <sa-icon
+              [icon]="row.style.icon"
+              class="mt-0.5 size-5 shrink-0"
+              [class.text-success-500]="row.style.color === 'success'"
+              [class.text-error-500]="row.style.color === 'error'"
+              [class.text-warning-500]="row.style.color === 'warning'"
+              [class.text-primary-500]="row.style.color === 'primary'"
+              [class.text-ink-secondary]="
+                row.style.color === 'neutral' || row.style.color === 'secondary'
+              "
+            ></sa-icon>
+
+            <span class="min-w-0 grow">
+              @if (row.titleKey) {
+                <span class="block text-sm font-semibold text-ink">
+                  {{ t(row.titleKey, row.params || {}) }}
+                </span>
+              }
+
+              <!-- A key and its parameters, never a stored sentence. -->
+              <span class="block text-sm text-ink">
+                {{ t(row.key, row.params || {}) }}
+              </span>
+
+              <span class="mt-1 flex flex-wrap items-center gap-1">
+                @if (isUrgent(row)) {
+                  <sa-badge color="error">
+                    {{ t('factory.notificationPriority.urgent') }}
+                  </sa-badge>
+                } @else if (row.priority === 'high') {
+                  <sa-badge color="warning">
+                    {{ t('factory.notificationPriority.high') }}
+                  </sa-badge>
+                }
+
+                @if (row.category) {
+                  <sa-badge color="neutral">
+                    {{ t('factory.notificationCategory.' + row.category) }}
+                  </sa-badge>
+                }
+
+                <!--
+                  The status, and this is what makes the inbox trustworthy: a
+                  row resolved elsewhere says so instead of sitting there
+                  looking like outstanding work.
+                -->
+                @if (row.notificationStatus === 'cancelled') {
+                  <sa-badge color="neutral">
+                    {{ t('factory.notificationStatus.cancelled') }}
+                  </sa-badge>
+                } @else if (row.notificationStatus === 'acknowledged') {
+                  <sa-badge color="success">
+                    {{ t('factory.notificationStatus.acknowledged') }}
+                  </sa-badge>
+                } @else if (row.notificationStatus === 'expired') {
+                  <sa-badge color="neutral">
+                    {{ t('factory.notificationStatus.expired') }}
+                  </sa-badge>
+                } @else if (isActionable(row)) {
+                  <sa-badge color="warning">
+                    {{ t('factory.notifications.actionRequired') }}
+                  </sa-badge>
+                }
+
+                <!--
+                  How many times a throttled condition recurred. One row saying
+                  "×6" is the anti-spam design made visible — without it,
+                  folding would look like lost notifications.
+                -->
+                @if (row.occurrenceCount && row.occurrenceCount > 1) {
+                  <span
+                    class="text-[11px] text-ink-muted"
+                    [title]="t('factory.notifications.repeatedHint')"
+                  >
+                    ×{{ row.occurrenceCount }}
+                  </span>
+                }
+
+                <span class="font-mono text-[11px] text-ink-secondary">
+                  {{ row.createdAt | date: 'yyyy-MM-dd HH:mm' }}
+                </span>
+              </span>
+            </span>
+
+            <span class="flex shrink-0 items-center gap-1">
+              <!--
+                "I have dealt with this."
+
+                Offered only where the catalogue asked for it, and only while
+                the row is still outstanding — the gesture that makes everything
+                left on this tab genuinely outstanding.
+              -->
+              @if (canAcknowledge(row)) {
+                <sa-btn
+                  variant=""
+                  color="success"
+                  icon="check-mark"
+                  classes="!h-7"
+                  (clicked)="acknowledge(row, $event)"
+                >
+                  {{ t('factory.notifications.acknowledge') }}
+                </sa-btn>
+              }
+
+              <sa-btn
+                variant=""
+                icon="x"
+                classes="!h-7 !w-7"
+                [attr.aria-label]="t('factory.notifications.dismiss')"
+                (clicked)="dismiss(row, $event)"
+              ></sa-btn>
+            </span>
+          </button>
+        }
+      </div>
+
+      @if (pages() > 1) {
+        <div class="flex items-center justify-center gap-2">
+          <sa-btn
+            icon="arrow-left"
+            [disabled]="page() <= 1"
+            (clicked)="goToPage(page() - 1)"
+          ></sa-btn>
+          <span class="text-xs text-ink-secondary">
+            {{ page() }} / {{ pages() }}
+          </span>
+          <sa-btn
+            icon="arrow-right"
+            [disabled]="page() >= pages()"
+            (clicked)="goToPage(page() + 1)"
+          ></sa-btn>
+        </div>
+      }
+    } @else {
+      <!--
+        An empty "action required" tab is GOOD NEWS and says so. The same
+        emptiness under "all" means something quite different, so the message
+        does too.
+      -->
+      <sa-alert [color]="showingWork() ? 'success' : 'primary'">
+        {{
+          showingWork()
+            ? t('factory.notifications.nothingToDo')
+            : t('factory.notifications.empty')
+        }}
+      </sa-alert>
+    }
+  </div>
+</ng-container>

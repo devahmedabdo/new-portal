@@ -1,0 +1,83 @@
+/* ── A price list's prices ─────────────────────────────────────────
+   A CSS grid rather than a <table>, and the dashboard's only one.
+
+   The reason is the same as the chart of accounts in the factory app: the rows
+   are not text. Each one carries a number being typed and a switch being
+   flipped, and a table cell fights a form control for width — the column track
+   belongs to the ROW, declared once, so an input and a heading line up without
+   either of them being measured.
+
+   The rows are drawn by a CDK virtual viewport, so `--price-row-h` is not
+   decoration: it has to match the `itemSize` the template passes, or the rows
+   drift away from the scrollbar as the list is scrolled. */
+
+:host {
+  display: block;
+}
+
+.price-grid-shell {
+  --price-cols: minmax(220px, 1fr) 150px 92px 64px;
+  --price-row-h: 56px;
+
+  border: 1px solid var(--color-edge);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--color-panel);
+}
+
+.price-row {
+  display: grid;
+  grid-template-columns: var(--price-cols);
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--price-row-h);
+  height: var(--price-row-h);
+  padding-inline: 0.75rem;
+  border-bottom: 1px solid var(--color-edge);
+}
+
+.price-head {
+  background: var(--color-panel-secondary);
+  color: var(--color-ink-secondary);
+  font-size: 13px;
+}
+
+.price-grid-scroll {
+  /* Six rows of the fixed height: enough to work in, short enough that the
+     page's own scrollbar still reaches the save bar below. */
+  height: calc(var(--price-row-h) * 6);
+  width: 100%;
+}
+
+.price-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Switched off: the price is kept, and nothing is charged from it. Quieter
+   rather than hidden — the row is still there to be switched back on. */
+.price-row-hidden {
+  background: var(--color-panel-secondary);
+
+  .price-cell .text-ink,
+  .price-input {
+    opacity: 0.55;
+  }
+}
+
+/* The shared control, sized for a grid cell: it brings its own border, focus
+   ring and dark-mode colours, so all that is left here is the width and the
+   tabular figures that make a column of prices line up. */
+.price-input {
+  width: 100%;
+  max-width: 140px;
+
+  input {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.price-row:last-child {
+  border-bottom: 0;
+}

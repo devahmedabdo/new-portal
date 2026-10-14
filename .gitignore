@@ -6,8 +6,17 @@
 /out-tsc
 /bazel-out
 
+# The fitness app's exercise dataset: a junction to its own download, never
+# a copy — see tools/link-fitness-dataset.mjs.
+/projects/fitness/exercise-db
+
 # Node
 /node_modules
+
+# The desktop app: its own dependencies, the bundled lab build, the installers.
+/desktop/node_modules
+/desktop/app-bundle
+/desktop/release
 npm-debug.log
 yarn-error.log
 
@@ -40,3 +49,7 @@ testem.log
 # System files
 .DS_Store
 Thumbs.db
+
+# Nested git repositories with their own history (convoys, fitness). They sit
+# beside the projects but are not part of this workspace.
+/Repos/

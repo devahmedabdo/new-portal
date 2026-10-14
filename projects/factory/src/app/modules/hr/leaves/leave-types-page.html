@@ -1,0 +1,137 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="typeRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="paid" [label]="t('factory.leaveTypes.fields.paid')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.leaveTypes.paidYes')"></sa-option>
+            <sa-option value="false" [label]="t('factory.leaveTypes.paidNo')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="requiresApproval"
+          [label]="t('factory.leaveTypes.fields.requiresApproval')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.yes')"></sa-option>
+            <sa-option value="false" [label]="t('common.no')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="tracksBalance"
+          [label]="t('factory.leaveTypes.fields.tracksBalance')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.yes')"></sa-option>
+            <sa-option value="false" [label]="t('common.no')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.leaveTypesCreate"
+        (clicked)="typeRoute.open('new')"
+      >
+        {{ t('factory.leaveTypes.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        @if (row.tracksBalance) {
+          {{ t('factory.leaveTypes.daysValue', { count: row.defaultDays }) }}
+        } @else {
+          <!-- A type that tracks no balance has no entitlement to seed. -->
+          <span>—</span>
+        }
+      </td>
+
+      <!--
+        The flags that decide what happens when somebody asks for this leave.
+        Only the non-default settings are badged: a type that needs approval and
+        tracks a balance is the ordinary case and needs no decoration.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap items-center gap-1">
+          @if (!row.requiresApproval) {
+            <sa-badge color="warning">{{ t('factory.leaveTypes.autoApproved') }}</sa-badge>
+          }
+          @if (!row.tracksBalance) {
+            <sa-badge color="primary">{{ t('factory.leaveTypes.noBalance') }}</sa-badge>
+          }
+          @if (row.allowNegativeBalance) {
+            <sa-badge color="neutral">{{ t('factory.leaveTypes.mayGoNegative') }}</sa-badge>
+          }
+          @if (row.requiresApproval && row.tracksBalance && !row.allowNegativeBalance) {
+            <span class="text-xs text-ink-secondary">{{ t('factory.leaveTypes.standard') }}</span>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.paid ? 'success' : 'neutral'">
+          {{ row.paid ? t('factory.leaveTypes.paidYes') : t('factory.leaveTypes.paidNo') }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.description || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.leaveTypesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); typeRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.leaveTypesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'play'"
+            [saTooltip]="row.isActive ? t('factory.hr.deactivate') : t('factory.hr.activate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.leaveTypesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

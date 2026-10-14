@@ -4,9 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { of } from 'rxjs';
-import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { Alert, Option, SaControl, Select, Selection } from '@space-ui/ui';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { Alert, Option, SaControl, Select, StatusChanger } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../../core/models/erp.models';
 import { EmployeesApi, SectionsApi } from '../data-access/hr.api';
@@ -55,8 +55,8 @@ interface SectionFormValue {
     SaControl,
     Select,
     Option,
-    Selection,
     Alert,
+    StatusChanger,
   ],
   providers: [
     provideFormStore<SectionRow | null, SectionRow>({

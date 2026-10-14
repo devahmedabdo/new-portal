@@ -1,0 +1,168 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!--
+          Offered, never applied for anybody. A view filtered to `posted` would
+          show a reversal without its original and appear to report money
+          arriving from nowhere — both rows count.
+        -->
+        <ng-template
+          filterField="transferStatus"
+          [label]="t('factory.treasuryTransfers.fields.transferStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option
+              value="draft"
+              [label]="t('factory.transferStatus.draft')"
+            ></sa-option>
+            <sa-option
+              value="posted"
+              [label]="t('factory.transferStatus.posted')"
+            ></sa-option>
+            <sa-option
+              value="reversed"
+              [label]="t('factory.transferStatus.reversed')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="fromTreasuryAccountId"
+          [label]="t('factory.treasuryTransfers.fields.from')"
+        >
+          <sa-select #fromFilter api="treasury-accounts" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of fromFilter.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="toTreasuryAccountId"
+          [label]="t('factory.treasuryTransfers.fields.to')"
+        >
+          <sa-select #toFilter api="treasury-accounts" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of toFilter.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="transferDate"
+          [label]="t('factory.treasuryTransfers.fields.transferDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.treasuryTransfersCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.treasuryTransfers.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.code }}
+        @if (row.reversalOf) {
+          <!-- A reversing transfer. Says so on the row, so the pair reads as a
+               pair rather than as two unexplained opposite movements. -->
+          <span class="ms-1 text-warning-500">↩</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.transferDate | date: 'yyyy-MM-dd' }}</td>
+
+      <td class="px-4 py-3 text-sm text-ink">
+        <span class="font-mono text-xs">
+          {{ row.fromTreasuryAccount?.code || '—' }}
+        </span>
+        <span class="mx-1 text-ink-muted">→</span>
+        <span class="font-mono text-xs">
+          {{ row.toTreasuryAccount?.code || '—' }}
+        </span>
+      </td>
+
+      <!-- What ARRIVED. The charge is on top of it, in its own column. -->
+      <td class="px-4 py-3 font-medium text-ink">
+        {{ row.amount | number: '1.2-2' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.feeAmount ? (row.feeAmount | number: '1.2-2') : '—' }}
+      </td>
+
+      <!-- What LEFT the source: amount + charge. A bank statement will show
+           this figure, not the one beside it. -->
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ leaving(row) | number: '1.2-2' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <app-status-badge
+            kind="transferStatus"
+            [value]="row.transferStatus"
+          ></app-status-badge>
+
+          <!--
+            Posted with no entry is ORDINARY, not a failure: `autoPostTreasury`
+            is off until the factory arms it. Saying nothing here is what would
+            invite somebody to conclude the posting broke.
+          -->
+          @if (row.transferStatus !== 'draft' && !row.journalEntryId) {
+            <span
+              class="text-xs text-ink-muted"
+              [saTooltip]="t('factory.treasuryTransfers.noEntryHint')"
+            >
+              {{ t('factory.treasuryTransfers.noEntry') }}
+            </span>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.instrumentNo || '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); openRow(row)"
+          ></sa-btn>
+
+          <!-- Drafts only. A posted transfer is corrected by a reversal, which
+               lives on the details page beside what it would undo. -->
+          @if (editable(row)) {
+            <sa-btn
+              variant=""
+              icon="delete"
+              color="error"
+              *appHasPerm="PERM.treasuryTransfersDelete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove(row, $event)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

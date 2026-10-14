@@ -12,8 +12,13 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SPRITE = 'libs/space-ui/assets/icons/icons.svg';
+// The sprite's source lives in the libraries workspace beside this one
+// (D:/Front-End/space-libs); the apps receive it inside the @space/ui package.
+const SPRITE = fileURLToPath(
+  new URL('../../../../../space-libs/projects/space-ui/assets/icons/icons.svg', import.meta.url),
+);
 const PKG = '@hugeicons/core-free-icons';
 const CDN = `https://cdn.jsdelivr.net/npm/${PKG}`;
 

@@ -1,0 +1,336 @@
+<ng-container *transloco="let t">
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as sheet) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this sheet is, and what can be done to it ───────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">{{ sheet.code }}</h2>
+
+              <sa-badge [color]="verdictTone(overall())" [full_rounded]="true">
+                {{ t('factory.qualityVerdict.' + overall()) }}
+              </sa-badge>
+
+              @if (sheet.decision) {
+                <sa-badge [color]="decisionTone(sheet.decision)" [full_rounded]="true">
+                  {{ t('factory.qualityDecision.' + sheet.decision) }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ sheet.lot?.code || '—' }}
+              @if (sheet.grade) {
+                · {{ sheet.grade }}
+              }
+            </p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              @if (sheet.inspectedAt) {
+                {{ sheet.inspectedAt | date: 'yyyy-MM-dd' }}
+              }
+              @if (sheet.completedAt) {
+                · {{ t('factory.qualityInspections.fields.completedAt') }}:
+                {{ sheet.completedAt | date: 'yyyy-MM-dd HH:mm' }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-btn
+              icon="cube"
+              [saTooltip]="t('factory.stockLots.title')"
+              (clicked)="openLot()"
+            ></sa-btn>
+
+            @if (!readOnly()) {
+              <sa-btn
+                *appHasPerm="PERM.qualityInspectionsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          A completed sheet is a record: the server refuses the PATCH, and the
+          decision has already moved the reel's own quality state.
+        -->
+        @if (readOnly()) {
+          <sa-alert color="neutral" class="mt-4 block">
+            {{ t('factory.qualityInspections.completedHint') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the figures ──────────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="list"
+          color="neutral"
+          [label]="t('factory.qualityInspections.fields.readings')"
+          [value]="lineCount()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="circle-warning"
+          [color]="failedCount() ? 'error' : 'success'"
+          [label]="t('factory.qualityInspections.fields.failed')"
+          [value]="failedCount()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="badge-check"
+          [color]="verdictTone(overall())"
+          [label]="t('factory.qualityInspections.fields.overall')"
+          [value]="t('factory.qualityVerdict.' + overall())"
+          [hint]="t('factory.qualityInspections.overallHint')"
+        ></sa-kpi>
+      </div>
+
+      <form appForm [formGroup]="form" class="flex flex-col gap-4">
+        <!-- ── what is under test ─────────────────────────────────────────── -->
+        <sa-card
+          title_icon="certificate"
+          color="primary"
+          [title]="t('factory.qualityInspections.sheetSection')"
+          [description]="t('factory.qualityInspections.sheetHint')"
+        >
+          <div class="grid gap-4 sm:grid-cols-3">
+            <sa-control
+              formControlName="code"
+              autocomplete="off"
+              [label]="t('factory.common.fields.code')"
+              [hint]="t('factory.common.fields.codeHint')"
+            ></sa-control>
+
+            <sa-select
+              #lots
+              api="stock-lots"
+              formControlName="lotId"
+              [required]="true"
+              [show_search]="true"
+              [label]="t('factory.stockLots.title')"
+            >
+              @for (option of lots.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-select
+              #runs
+              api="production-runs"
+              formControlName="productionRunId"
+              [show_search]="true"
+              [label]="t('factory.productionRuns.title')"
+            >
+              <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+              @for (option of runs.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-datepicker
+              formControlName="inspectedAt"
+              [range]="false"
+              format="yyyy-MM-dd"
+              [can_clear]="true"
+              [label]="t('factory.qualityInspections.fields.inspectedAt')"
+            ></sa-datepicker>
+
+            <sa-control
+              formControlName="grade"
+              [label]="t('factory.qualityInspections.fields.grade')"
+              [hint]="t('factory.qualityInspections.fields.gradeHint')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="notes"
+              [label]="t('factory.common.fields.notes')"
+            ></sa-control>
+          </div>
+        </sa-card>
+
+        <!-- ── the readings ───────────────────────────────────────────────── -->
+        <sa-card
+          title_icon="flask"
+          color="warning"
+          [title]="t('factory.qualityInspections.readingsTitle')"
+          [description]="t('factory.qualityInspections.readingsHint')"
+        >
+          <div formArrayName="lines" class="flex flex-col gap-3">
+            @for (line of lines.controls; track line) {
+              <div class="rounded-xl border border-edge p-3" [formGroup]="line">
+                <div class="grid gap-3 sm:grid-cols-4">
+                  <sa-select
+                    #parameters
+                    api="quality-parameters"
+                    class="sm:col-span-2"
+                    formControlName="qualityParameterId"
+                    [required]="true"
+                    [show_search]="true"
+                    [label]="t('factory.qualityParameters.title')"
+                  >
+                    @for (option of parameters.data(); track option._id) {
+                      <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                    }
+                  </sa-select>
+
+                  <sa-control
+                    formControlName="value"
+                    type="number"
+                    [required]="true"
+                    [label]="t('factory.qualityInspections.fields.value')"
+                  ></sa-control>
+
+                  <sa-control
+                    formControlName="notes"
+                    [label]="t('factory.common.fields.notes')"
+                  ></sa-control>
+                </div>
+
+                <!--
+                  The bound this reading was judged against, and the verdict the
+                  server reached — both SNAPSHOTTED onto the saved line. They
+                  appear once a reading has been saved, because until then there
+                  is no snapshot: the limits are copied from the parameter at the
+                  moment of writing, and the page never states them itself.
+                -->
+                @if (savedLine($index); as saved) {
+                  <div class="mt-2 flex flex-wrap items-center gap-3 text-xs">
+                    <sa-badge [color]="verdictTone(saved.result)">
+                      {{ t('factory.qualityVerdict.' + (saved.result || 'pass')) }}
+                    </sa-badge>
+                    <span class="text-ink-secondary">
+                      {{ t('factory.qualityInspections.fields.bound') }}:
+                      {{ boundLabel(saved) }}
+                    </span>
+                    @if (saved.wasRequired) {
+                      <sa-badge color="neutral">
+                        {{ t('factory.qualityParameters.fields.isRequired') }}
+                      </sa-badge>
+                    }
+                  </div>
+                }
+
+                @if (!readOnly() && lines.length > 1) {
+                  <div class="mt-2 flex justify-end">
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [saTooltip]="t('common.remove')"
+                      (clicked)="removeLine($index)"
+                    ></sa-btn>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          @if (!readOnly()) {
+            <div class="mt-3">
+              <sa-btn icon="plus" (clicked)="addLine()">
+                {{ t('factory.qualityInspections.addReading') }}
+              </sa-btn>
+            </div>
+          }
+        </sa-card>
+
+        @if (!readOnly()) {
+          <div class="flex justify-end">
+            <app-form-save-bar mode="embedded" />
+          </div>
+        }
+      </form>
+
+      <!-- ── the sign-off ─────────────────────────────────────────────────── -->
+      @if (canComplete()) {
+        <sa-card
+          title_icon="badge-check"
+          color="success"
+          [title]="t('factory.qualityInspections.completeTitle')"
+          [description]="t('factory.qualityInspections.completeHint')"
+        >
+          <div class="grid gap-4 sm:grid-cols-3">
+            <sa-select
+              [label]="t('factory.qualityInspections.fields.decision')"
+              (chosed)="setDecision($event.value())"
+            >
+              @for (value of enums().decisions; track value) {
+                <sa-option
+                  [value]="value"
+                  [label]="t('factory.qualityDecision.' + value)"
+                ></sa-option>
+              }
+            </sa-select>
+
+            <!--
+              Required exactly when the decision contradicts the readings — the
+              server's own rule. Releasing a failing reel on concession is the
+              act somebody is later asked to justify, so the reason is asked for
+              before the button works rather than after the save bounces.
+            -->
+            @if (needsReason()) {
+              <sa-control
+                class="sm:col-span-2"
+                [required]="true"
+                [label]="t('factory.qualityInspections.fields.decisionReason')"
+                [hint]="t('factory.qualityInspections.reasonHint')"
+                (input)="setReason($event)"
+              ></sa-control>
+            }
+          </div>
+
+          @if (needsReason()) {
+            <sa-alert color="warning" class="mt-4 block">
+              {{ t('factory.qualityInspections.contradictsHint') }}
+            </sa-alert>
+          }
+
+          <div class="mt-4 flex justify-end">
+            <sa-btn
+              *appHasPerm="PERM.qualityInspectionsApprove"
+              variant="primary"
+              color="success"
+              icon="check-mark"
+              [loading]="completing()"
+              [disabled]="!decision() || reasonMissing()"
+              (clicked)="complete()"
+            >
+              {{ t('factory.qualityInspections.complete') }}
+            </sa-btn>
+          </div>
+        </sa-card>
+      } @else if (sheet.decision) {
+        <sa-card
+          title_icon="badge-check"
+          color="neutral"
+          [title]="t('factory.qualityInspections.decisionTitle')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-3">
+            <app-view-field [label]="t('factory.qualityInspections.fields.decision')">
+              <sa-badge [color]="decisionTone(sheet.decision)">
+                {{ t('factory.qualityDecision.' + sheet.decision) }}
+              </sa-badge>
+            </app-view-field>
+
+            <app-view-field
+              class="sm:col-span-2"
+              [label]="t('factory.qualityInspections.fields.decisionReason')"
+              [value]="sheet.decisionReason"
+            ></app-view-field>
+          </dl>
+        </sa-card>
+      }
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

@@ -1,0 +1,72 @@
+<ng-container *transloco="let t">
+  @if (invoices(); as invoices) {
+    <section class="rounded-xl border border-edge bg-panel transition-opacity" [class.opacity-60]="loading()"
+      data-patient-invoices>
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-edge p-4">
+        <p class="text-sm text-ink-secondary" data-invoices-count>
+          {{ t('lis.patients.detail.showing', { shown: rows().length, total: filtered().length }) }}
+        </p>
+        <sa-select class="w-full sm:w-56" [formControl]="status" [placeholder]="t('common.status')">
+          <sa-option value="" [label]="t('common.all')"></sa-option>
+          <sa-option value="owed" [label]="t('lis.patients.detail.owed')"></sa-option>
+          @for (value of statuses; track value) {
+            <sa-option [value]="value" [label]="t('lis.invoice.' + value)"></sa-option>
+          }
+        </sa-select>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[56rem] text-sm">
+          <thead class="text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.invoices.fields.code') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.invoices.fields.issuedAt') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('lis.visits.fields.code') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.total') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.insuranceCoverage') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.paid') }}</th>
+              <th class="px-4 py-2.5 text-end font-medium">{{ t('lis.invoices.fields.remaining') }}</th>
+              <th class="px-4 py-2.5 text-start font-medium">{{ t('common.status') }}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (invoice of rows(); track invoice._id) {
+              <tr class="cursor-pointer hover:bg-panel-secondary" [class.opacity-60]="invoice.status === 'cancelled'"
+                (click)="open(invoice)" data-invoice-row>
+                <td class="px-4 py-3 font-mono text-xs text-ink">{{ invoice.code ?? invoice._id }}</td>
+                <td class="px-4 py-3 text-ink-secondary">{{ invoice.createdAt | date: 'mediumDate' }}</td>
+                <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ visitCode(invoice) || '—' }}</td>
+                <td class="px-4 py-3 text-end tabular-nums text-ink">{{ invoice.total | money }}</td>
+                <td class="px-4 py-3 text-end tabular-nums text-ink-secondary">
+                  {{ invoice.insuranceCoverage ? (invoice.insuranceCoverage | money) : '—' }}
+                </td>
+                <td class="px-4 py-3 text-end tabular-nums text-success-700 dark:text-success-300">{{ invoice.paidAmount | money }}</td>
+                <td class="px-4 py-3 text-end tabular-nums"
+                  [class]="invoice.remainingAmount > 0 && invoice.status !== 'cancelled' ? 'font-medium text-error-700 dark:text-error-300' : 'text-ink-secondary'">
+                  {{ invoice.remainingAmount | money }}
+                </td>
+                <td class="px-4 py-3"><app-status-badge kind="invoice" [value]="invoice.status"></app-status-badge></td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="px-4 py-12 text-center text-ink-secondary" data-invoices-empty>
+                  {{ invoices.length ? t('lis.patients.detail.noMatch') : t('lis.patients.detail.noInvoices') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      @if (rows().length < filtered().length) {
+        <div class="flex justify-center border-t border-edge p-3">
+          <sa-btn variant="edge" icon="down" (clicked)="showMore()" data-invoices-more>
+            {{ t('lis.patients.detail.showMore') }}
+          </sa-btn>
+        </div>
+      }
+    </section>
+  } @else if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  }
+</ng-container>

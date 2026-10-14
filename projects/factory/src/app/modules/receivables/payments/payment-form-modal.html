@@ -1,0 +1,245 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.payments.add') : t('factory.payments.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <!-- The direction decides which invoices the picker offers, and which
+             account is debited. Changing it clears the allocations, because
+             rows pointing at the other side would be rejected. -->
+        <sa-select
+          formControlName="direction"
+          class="w-full"
+          [required]="true"
+          [label]="t('factory.payments.fields.direction')"
+          [hint]="t('factory.payments.fields.directionHint')"
+        >
+          <sa-option
+            value="customer_receipt"
+            [label]="t('factory.paymentDirection.customer_receipt')"
+          ></sa-option>
+          <sa-option
+            value="supplier_payment"
+            [label]="t('factory.paymentDirection.supplier_payment')"
+          ></sa-option>
+        </sa-select>
+
+        <sa-select
+          formControlName="partnerId"
+          class="w-full"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.payments.fields.partner')"
+        >
+          @for (partner of partners(); track partner._id) {
+            <sa-option [value]="partner._id" [label]="partner.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-datepicker
+          formControlName="paymentDate"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.payments.fields.paymentDate')"
+          [hint]="t('factory.payments.fields.paymentDateHint')"
+        ></sa-datepicker>
+
+        <sa-control
+          formControlName="amount"
+          type="number"
+          [required]="true"
+          [label]="t('factory.payments.fields.amount')"
+          [hint]="t('factory.payments.fields.amountHint')"
+        ></sa-control>
+
+        <sa-select
+          formControlName="method"
+          class="w-full"
+          [label]="t('factory.payments.fields.method')"
+        >
+          <sa-option value="bank_transfer" [label]="t('factory.paymentMethod.bank_transfer')"></sa-option>
+          <sa-option value="cash" [label]="t('factory.paymentMethod.cash')"></sa-option>
+          <sa-option value="cheque" [label]="t('factory.paymentMethod.cheque')"></sa-option>
+          <sa-option value="offset" [label]="t('factory.paymentMethod.offset')"></sa-option>
+        </sa-select>
+
+        <!--
+          WHICH till or bank the money moved through — beside `method`, not
+          instead of it. It decides the cash side of the entry, so a factory
+          with three drawers gets three reconcilable figures in the books
+          instead of one pooled one.
+
+          The lookup is scoped to ACTIVE accounts server-side, so a deactivated
+          till is never offered: naming one is refused with
+          `treasuryAccountInactive`.
+        -->
+        <sa-select
+          #treasuryAccounts
+          api="treasury-accounts"
+          formControlName="treasuryAccountId"
+          class="w-full"
+          [show_search]="true"
+          [label]="t('factory.payments.fields.treasuryAccount')"
+          [hint]="t('factory.payments.fields.treasuryAccountHint')"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of treasuryAccounts.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="instrumentNo"
+          autocomplete="off"
+          [label]="t('factory.payments.fields.instrumentNo')"
+          [hint]="t('factory.payments.fields.instrumentNoHint')"
+        ></sa-control>
+
+        <sa-select
+          formControlName="currencyCode"
+          class="w-full"
+          [label]="t('factory.payments.fields.currency')"
+          [hint]="t('factory.payments.fields.currencyHint')"
+        >
+          <sa-option value="" [label]="baseCode()"></sa-option>
+          @for (currency of foreignCurrencies(); track currency._id) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        </sa-select>
+
+        @if (isForeign()) {
+          <sa-control
+            formControlName="exchangeRate"
+            type="number"
+            [label]="t('factory.payments.fields.exchangeRate')"
+            [hint]="t('factory.payments.fields.exchangeRateHint')"
+          ></sa-control>
+
+          @if (baseAmount(); as base) {
+            <div class="flex items-end pb-2 text-sm text-ink-secondary">
+              {{ t('factory.journal.baseTotal', { currency: baseCode() }) }}:
+              <span class="ms-1 font-medium text-ink">
+                {{ base | number: '1.2-2' }}
+              </span>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- The allocations. Only POSTED invoices with something still owed are
+           offered: a draft is not a debt, and a settled invoice has nothing
+           left to allocate to. -->
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[38rem] text-sm">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.payments.fields.invoice') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.payments.fields.allocationAmount') }}
+              </th>
+              <th class="w-px px-3 py-2"></th>
+            </tr>
+          </thead>
+
+          <tbody formArrayName="allocations">
+            @for (row of allocations.controls; track row) {
+              <tr class="border-t border-edge align-top" [formGroup]="row">
+                <td class="px-3 py-2">
+                  <sa-select
+                    class="w-full min-w-[16rem]"
+                    formControlName="invoiceId"
+                    [show_search]="true"
+                    [required]="true"
+                  >
+                    @for (invoice of invoices(); track invoice._id) {
+                      <sa-option
+                        [value]="targetValue('invoice', invoice._id)"
+                        [label]="invoiceLabel(invoice)"
+                      ></sa-option>
+                    }
+
+                    <!-- Operating expenses recorded on credit. One cheque
+                         routinely settles two loads and a demurrage charge, and
+                         the two clear through DIFFERENT payables — so the value
+                         carries which kind it is, and the server splits its
+                         debit accordingly. -->
+                    @for (expense of expenses(); track expense._id) {
+                      <sa-option
+                        [value]="targetValue('expense', expense._id)"
+                        [label]="expenseLabel(expense)"
+                      ></sa-option>
+                    }
+                  </sa-select>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[8rem]"
+                    formControlName="amount"
+                    type="number"
+                    [required]="true"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-btn
+                    variant=""
+                    icon="delete"
+                    color="error"
+                    (clicked)="removeAllocation($index)"
+                  ></sa-btn>
+                </td>
+              </tr>
+            } @empty {
+              <tr class="border-t border-edge">
+                <td class="px-3 py-6 text-center text-ink-secondary" colspan="3">
+                  {{ t('factory.payments.noAllocations') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <sa-btn icon="plus" (clicked)="addAllocation()">
+          {{ t('factory.payments.addAllocation') }}
+        </sa-btn>
+
+        <div class="text-sm">
+          <span class="text-ink-secondary">
+            {{ t('factory.payments.allocatedTotal') }}:
+            {{ allocatedTotal() | number: '1.2-2' }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Over-allocating is refused server-side, so say it here first. -->
+      @if (overAllocated()) {
+        <sa-alert color="error">{{ t('factory.payments.overAllocated') }}</sa-alert>
+      } @else if (unallocated() > 0.009) {
+        <!-- Not an error: money on account is a real state, and refusing to
+             save until it is applied means it is not recorded at all. -->
+        <sa-alert color="warning">
+          {{ t('factory.payments.onAccountHint', { amount: unallocated() }) }}
+        </sa-alert>
+      }
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

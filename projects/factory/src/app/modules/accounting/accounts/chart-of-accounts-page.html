@@ -1,0 +1,383 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- ── Toolbar ──────────────────────────────────────────────────
+         The app's own `<app-toolbar>`, even though this page has no
+         `provideDataTable` store behind it: its contributed controls are
+         injected `{ optional: true }`, so a store-less page simply gets the
+         row and contributes nothing to it. What was here before was a
+         hand-rolled flex wrapper whose spacing had drifted from every other
+         screen's.
+
+         The controls themselves stay this page's own, because they are not
+         the shared ones: the level pills each REPLACE the loaded set, the
+         date is a balance as-of rather than a range, and the search runs over
+         the cached code/name list because `/accounts/chart` takes no term.
+
+         Left: what is LOADED. Right (`toolbar-end`): what is SHOWN. The split
+         is the point — the pills and the filters each cost a request, the
+         display toggles cost nothing. -->
+    <app-toolbar>
+        <sa-btn icon="reload" [loading]="loading()" [saTooltip]="t('common.refresh')" (clicked)="load(focus()?._id)"></sa-btn>
+         <sa-popup [auto_close]="false" [width]="300" [title]="t('common.filtered')">
+          <sa-btn popup-trigger icon="filter" [variant]="filtersUsed() ? 'primary' : ''" [saTooltip]="t('factory.accounts.filterTitle')"></sa-btn>
+
+          <div class="flex flex-col gap-4 p-1" [formGroup]="filters">
+            <!-- Movement over a range belongs to the accounting reports;
+                 this screen shows a balance AS OF a date. -->
+            <sa-datepicker formControlName="asOfDate" [range]="false" [label]="t('factory.accounting.asAt')" [hint]="t('factory.accounts.asOfHint')"></sa-datepicker>
+
+            <!-- Applies to the top level only: an account it hides keeps
+                 its subtree hidden with it. -->
+            <sa-select formControlName="accountType" [multiple]="true" [label]="t('factory.accounts.fields.type')">
+              @for (type of types; track type) {
+              <sa-option [value]="type" [label]="t('factory.accountType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-selection type="switch" formControlName="hideZero">
+              {{ t('factory.accounts.hideZero') }}
+
+            </sa-selection>
+
+            <div class="flex items-center gap-2">
+              <sa-btn class="flex-1" classes="w-full" color="warning"  (clicked)="resetFilters()">
+                {{ t('common.clear') }}
+              </sa-btn>
+              <sa-btn class="flex-1" classes="w-full" variant="primary" color="success" (clicked)="applyFilters()">
+                {{ t('common.apply') }}
+              </sa-btn>
+            </div>
+          </div>
+        </sa-popup>
+        <!-- Each pill is one request that replaces the loaded set; three
+             levels is the cap, then expand a node. -->
+        <sa-btns-group  >
+          @for (level of depths; track level) {
+          <sa-btn [variant]="depth() === level ? 'primary' : 'edge'" [color]="depth() === level ? 'success' : 'neutral'" (clicked)="setDepth(level)">
+            {{ t('factory.accounts.level') }} {{ level }}
+          </sa-btn>
+          }
+        </sa-btns-group>
+
+        <!-- The search box is contributed BY THE TOOLBAR, from
+             `provideChartSearch` in this component's providers — the same
+             control every list screen has, debounce and all. What stood here
+             was a bespoke `<sa-control icon="search">` that looked like it and
+             filtered on every keystroke. -->
+
+      <div toolbar-end class="flex flex-wrap items-center gap-2">
+        <!-- What the row SHOWS, not what the server returns: nothing in
+             here reloads. -->
+        <sa-popup [width]="280" [title]="t('factory.accounts.displayTitle')">
+          <sa-btn popup-trigger [icon]="hideBalance() ? 'eye-slash' : 'eye'" [saTooltip]="t('factory.accounts.displayTitle')"></sa-btn>
+
+          <div class="flex flex-col gap-4 p-1" [formGroup]="display">
+            <sa-selection type="switch" formControlName="hideBalance">
+              {{ t('factory.accounts.hideBalance') }}
+              <p class="m-0 text-xs text-ink-secondary">
+                {{ t('factory.accounts.hideBalanceHint') }}
+              </p>
+            </sa-selection>
+
+            <sa-selection type="switch" formControlName="showDescription">
+              {{ t('factory.accounts.showDescriptions') }}
+              <p class="m-0 text-xs text-ink-secondary">
+                {{ t('factory.accounts.showDescriptionsHint') }}
+              </p>
+            </sa-selection>
+          </div>
+        </sa-popup>
+
+        <sa-btn variant="primary" color="success" icon="plus" *appHasPerm="PERM.accountsCreate" (clicked)="accountRoute.open('new')">
+          {{ t('factory.accounts.add') }}
+        </sa-btn>
+      </div>
+    </app-toolbar>
+
+    @if (loadFailed()) {
+    <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    }
+
+    <!-- ── The balance check: the first thing an accountant looks at ──
+         One card per root — a root balance already covers its whole
+         subtree, so these five ARE the books. -->
+    @if (summary(); as sum) {
+    <div class="flex items-center gap-2 text-sm text-ink-secondary">
+      <sa-icon icon="calendar" [size]="16"></sa-icon>
+      {{ t('factory.accounts.balancesAsOf') }} {{ asOfDate() | date: 'yyyy-MM-dd' }}
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      @for (root of sum.roots; track root._id) {
+        
+      <!-- Masked until asked for; a click anywhere on the tile reveals it. -->
+      <button type="button" class="text-start" (click)="revealRow(root._id)">
+        <sa-kpi
+          classes="h-full"
+          [interactive]="true"
+          [label]="root.name | localized"
+          [icon]="typeIcon[root.accountType]"
+          [color]="typeColor[root.accountType]"
+          [value]="isRevealed(root._id) ? (magnitude(root) | number: '1.0-2') : '••••'"
+          [hint]="root.code + ' · ' + t('factory.normalBalance.' + root.normalBalance)"
+        >
+          @if (isRevealed(root._id) && isOffNature(root)) {
+          <sa-icon
+            kpi-end
+            icon="triangle-info"
+            class="text-error"
+            [size]="16"
+            [saTooltip]="t('factory.accounts.offNature')"
+          ></sa-icon>
+          }
+        </sa-kpi>
+      </button>
+      }
+    </div>
+
+    <!-- On balanced books the debit-positive amounts cancel to zero. -->
+    <sa-alert [color]="sum.isBalanced ? 'primary' : 'error'">
+      <div class="flex flex-wrap items-center gap-3">
+        <sa-icon class="shrink-0" [size]="32" [icon]="sum.isBalanced ? 'badge-check' : 'triangle-info'"></sa-icon>
+
+        <div class="min-w-[200px] grow">
+          <div class="text-base font-medium">
+            {{ sum.isBalanced ? t('factory.accounts.balancedTitle') : t('factory.accounts.unbalancedTitle') }}
+          </div>
+          <p class="m-0 text-sm opacity-75">
+            {{ sum.isBalanced ? t('factory.accounts.balancedBody') : t('factory.accounts.unbalancedBody') }}
+          </p>
+        </div>
+
+        @if (sum.difference) {
+        <span class="text-sm font-medium">
+          {{ t('factory.accounts.difference') }}
+          <b>{{ sum.difference | number: '1.2-2' }}</b>
+        </span>
+        }
+      </div>
+    </sa-alert>
+    }
+
+    <!-- ── More than one account matched: pick the one to open ────── -->
+    @if (searchResults().length > 1) {
+    <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-edge bg-panel-secondary p-3">
+      <sa-icon icon="search" [size]="18"></sa-icon>
+      <div class="grow">
+        <span class="block text-xs text-ink-secondary">
+          {{ t('factory.accounts.matchingAccounts') }} ({{ searchResults().length }})
+        </span>
+        <div class="mt-1.5 flex max-h-[8rem] flex-wrap gap-2 overflow-y-auto">
+          @for (result of searchResults(); track result._id) {
+          <sa-btn (clicked)="focusAccount(result)">
+            <span class="font-mono text-xs text-ink-secondary">{{ result.code }}</span>
+            {{ result.label }}
+          </sa-btn>
+          }
+        </div>
+      </div>
+      <sa-btn icon="x" (clicked)="backToChart()">{{ t('common.clear') }}</sa-btn>
+    </div>
+    } @else if (searchKey() && !searchResults().length && !focus()) {
+    <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-edge bg-panel-secondary p-3">
+      <sa-icon icon="search" [size]="18"></sa-icon>
+      <span class="grow">{{ t('factory.accounts.noMatch') }} "{{ searchKey() }}"</span>
+      <sa-btn icon="x" (clicked)="backToChart()">{{ t('common.clear') }}</sa-btn>
+    </div>
+    }
+
+    <!-- ── A branch pulled up out of the search box ────────────────── -->
+    @if (focus(); as picked) {
+    <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-edge bg-panel-secondary p-3">
+      <sa-icon icon="search" [size]="18"></sa-icon>
+      <div class="grow">
+        <span class="block text-xs text-ink-secondary">
+          {{ t('factory.accounts.showingBranchOf') }}
+        </span>
+        <span class="font-medium text-ink">{{ picked.code }} · {{ picked.label }}</span>
+      </div>
+      <sa-btn (clicked)="backToChart()">{{ t('factory.accounts.backToChart') }}</sa-btn>
+    </div>
+    }
+
+    <!-- ── The ledger ─────────────────────────────────────────────── -->
+    @if (loading() && !rows().length) {
+    <sa-loading></sa-loading>
+    } @else if (!rows().length) {
+    <div class="rounded-2xl border border-edge bg-panel p-8 text-center">
+      <p class="text-ink">{{ t('factory.accounts.emptyTitle') }}</p>
+      <p class="mt-1 text-sm text-ink-secondary">{{ t('factory.accounts.emptyHint') }}</p>
+      <sa-btn class="mt-4 inline-block" variant="primary" color="success" icon="circle-add" *appHasPerm="PERM.accountsCreate" (clicked)="accountRoute.open('new')">
+        {{ t('factory.accounts.add') }}
+      </sa-btn>
+    </div>
+    } @else {
+    <div class="coa-scroll">
+      <div class="coa-table">
+        <div class="coa-row coa-head">
+          <div class="coa-cell">{{ t('factory.accounts.fields.code') }}</div>
+          <div class="coa-cell">{{ t('factory.common.fields.name') }}</div>
+          <div class="coa-cell">{{ t('factory.accounts.kind') }}</div>
+          <div class="coa-cell">{{ t('factory.accounts.fields.normalBalance') }}</div>
+          <div class="coa-cell coa-num">{{ t('factory.journal.fields.debit') }}</div>
+          <div class="coa-cell coa-num">{{ t('factory.journal.fields.credit') }}</div>
+          <div class="coa-cell">{{t('common.actions')}}</div>
+        </div>
+
+        <!-- Rows arrive already sorted by type then code — rendered in the
+               order given, never re-sorted. -->
+        @for (row of rows(); track row.node._id) {
+        <div class="coa-row coa-node" [class.is-inactive]="!row.node.isActive" [class.is-leaf]="!row.node.childrenCount" (click)="toggle(row)">
+          <div class="coa-cell coa-code" [style.--coa-tone]="'var(--color-' + typeColor[row.node.accountType] + '-500)'">
+            <span class="coa-tone"></span>
+            <span class="coa-code-text">{{ row.node.code }}</span>
+          </div>
+
+          <div class="coa-cell coa-name">
+            <!-- Indentation comes from nesting; there is no depth field. -->
+            <span class="coa-guides">
+              @for (guide of guides(row.level); track $index) {
+              <i class="coa-guide"></i>
+              }
+            </span>
+
+            <!-- `childrenCount` is the account's real number of children,
+                     so it is safe to draw a chevron from. -->
+            @if (row.node.childrenCount) {
+            <span class="coa-chevron" [class.is-closed]="!row.expanded">
+              @if (row.loading) {
+              <sa-loading [small]="true"></sa-loading>
+              } @else {
+              <sa-icon icon="down" [size]="18"></sa-icon>
+              }
+            </span>
+            } @else {
+            <span class="coa-chevron"></span>
+            }
+
+            <sa-icon class="coa-type-icon" [icon]="typeIcon[row.node.accountType]" [size]="18"></sa-icon>
+
+            <div class="coa-name-body">
+              <div class="coa-name-line">
+                <span class="coa-name-text" [saTooltip]="row.node.description || ''">
+                  {{ row.node.name | localized }}
+                </span>
+
+                @if (row.node.hint) {
+                <sa-icon class="shrink-0 text-warning" icon="triangle-info" [size]="16" [saTooltip]="hintMessage(row.node)"></sa-icon>
+                }
+
+                @if (!row.node.isActive) {
+                <sa-badge color="neutral" [full_rounded]="true">
+                  {{ t('factory.accounts.retired') }}
+                </sa-badge>
+                }
+                @if (row.node.isSystem) {
+                <sa-badge color="neutral" [full_rounded]="true">
+                  {{ t('factory.accounts.system') }}
+                </sa-badge>
+                }
+              </div>
+
+              @if (showDescription() && row.node.description) {
+              <p class="coa-desc text-xs">{{ row.node.description }}</p>
+              }
+            </div>
+          </div>
+
+          <div class="coa-cell">
+            <sa-badge [color]="row.node.isPostable ? 'success' : 'neutral'" [full_rounded]="true">
+              {{ row.node.isPostable ? t('factory.accounts.postable') : t('factory.accounts.group') }}
+            </sa-badge>
+          </div>
+
+          <div class="coa-cell">
+            <sa-badge [color]="row.node.normalBalance === 'debit' ? 'primary' : 'warning'" [full_rounded]="true">
+              {{ t('factory.normalBalance.' + row.node.normalBalance) }}
+            </sa-badge>
+          </div>
+
+          <!-- Debit-positive: abs() goes to دائن when the balance is below
+                   zero, to مدين otherwise. A zero shows in its own nature's
+                   column and a dash in the other. -->
+          <div class="coa-cell coa-num">
+            @if (debit(row.node) !== null) {
+            @if (isOffNature(row.node)) {
+            <sa-icon icon="triangle-info" class="text-error" [size]="16" [saTooltip]="t('factory.accounts.offNature')"></sa-icon>
+            }
+            @if (isRevealed(row.node._id)) {
+            {{ debit(row.node) | number: '1.2-2' }}
+            } @else {
+            ••••••
+            }
+            } @else {
+            <span class="coa-dash">—</span>
+            }
+          </div>
+
+          <div class="coa-cell coa-num">
+            @if (credit(row.node) !== null) {
+            @if (isOffNature(row.node)) {
+            <sa-icon icon="triangle-info" class="text-error" [size]="16" [saTooltip]="t('factory.accounts.offNature')"></sa-icon>
+            }
+            @if (isRevealed(row.node._id)) {
+            {{ credit(row.node) | number: '1.2-2' }}
+            } @else {
+            ••••••
+            }
+            } @else {
+            <span class="coa-dash">—</span>
+            }
+          </div>
+
+          <div class="coa-cell coa-actions">
+            @if (hideBalance()) {
+            <sa-btn variant="" [icon]="isRevealed(row.node._id) ? 'eye' : 'eye-slash'" [saTooltip]="t('factory.accounts.showBalance')" (clicked)="revealRow(row.node._id, $event)"></sa-btn>
+            }
+
+            @if (row.node.isPostable) {
+            <sa-btn *appHasPerm="PERM.journalEntriesView" variant="" icon="list" [saTooltip]="t('factory.accounts.viewLedger')" (clicked)="openLedger(row.node, $event)"></sa-btn>
+            }
+
+            <!-- The hint is advisory, so the screen steers instead: the add
+                     action points at the module that owns those children. -->
+            <sa-btn *appHasPerm="PERM.accountsCreate" variant="" [icon]="row.node.hint ? 'link' : 'circle-add'" [color]="row.node.hint ? 'warning' : 'neutral'"
+              [saTooltip]="row.node.hint ? hintMessage(row.node) : t('factory.accounts.addChild')" (clicked)="addChild(row.node, $event)"></sa-btn>
+
+            <!-- A system account is maintained by the app: no edit, no
+                     delete. -->
+            @if (!row.node.isSystem) {
+            <sa-btn *appHasPerm="PERM.accountsUpdate" variant="" icon="edit" [saTooltip]="t('common.edit')" (clicked)="edit(row.node, $event)"></sa-btn>
+
+            <sa-btn *appHasPerm="PERM.accountsUpdate" variant="" [color]="row.node.isActive ? 'warning' : 'success'" [icon]="row.node.isActive ? 'eye-slash' : 'eye'"
+              [saTooltip]="t(row.node.isActive ? 'factory.accounts.deactivate' : 'factory.accounts.activate')" (clicked)="toggleActive(row.node, $event)"></sa-btn>
+
+            <sa-btn *appHasPerm="PERM.accountsDelete" variant="" color="error" icon="delete" [saTooltip]="t('common.delete')" (clicked)="remove(row.node, $event)"></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!-- The notice band, between the parent and its children: the
+                 moment somebody is about to add one. It rides the same grid
+                 track, so it stays under the name and clear of the amounts. -->
+        @if (row.node.hint && row.expanded) {
+        <div class="coa-hint">
+          <div class="coa-hint-inner">
+            <sa-tone color="warning" classes="my-2 me-3 flex grow items-start gap-2 rounded-xl px-3 py-2 text-sm">
+              <sa-icon class="mt-0.5 shrink-0" icon="triangle-info" [size]="18"></sa-icon>
+              <p class="m-0 grow">{{ hintMessage(row.node) }}</p>
+              <sa-btn variant="" (clicked)="addChild(row.node, $event)">
+                {{ t('factory.accounts.openOwningScreen') }}
+              </sa-btn>
+            </sa-tone>
+          </div>
+        </div>
+        }
+        }
+      </div>
+    </div>
+
+    <p class="text-xs text-ink-secondary">{{ t('factory.accounts.chartHint') }}</p>
+    }
+  </div>
+</ng-container>

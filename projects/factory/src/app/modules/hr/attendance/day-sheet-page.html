@@ -1,0 +1,267 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- The date is entered ONCE, for the whole sheet: that is what stops a
+         line landing on the wrong day. -->
+    <form [formGroup]="header" (ngSubmit)="loadCrew()">
+      <app-filter-panel
+        icon="calendar"
+        [title]="t('factory.daySheet.setup')"
+        [description]="t('factory.daySheet.dateHint')"
+        [columns]="3"
+        [active]="applied()"
+        (reset)="resetScope()"
+      >
+        <sa-btn panel-actions type="submit" variant="primary" color="success" icon="users" [loading]="loading()">
+          {{ t('factory.daySheet.loadCrew') }}
+        </sa-btn>
+
+        <sa-datepicker
+          formControlName="date"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.attendance.fields.date')"
+        ></sa-datepicker>
+
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          icon="network"
+          [label]="t('factory.hr.fields.department')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #shifts
+          api="shifts"
+          formControlName="shiftId"
+          icon="clock"
+          [label]="t('factory.hr.fields.shift')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of shifts.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!-- A chip fills the date in; it is never filled in for you, because a
+             sheet nobody dated is a sheet nobody can post to the wrong day. -->
+        <div panel-footer class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-ink-secondary">{{ t('factory.attendance.fields.date') }}</span>
+
+          @for (shortcut of shortcuts; track shortcut) {
+            <sa-btn
+              classes="!h-8"
+              [variant]="activeShortcut() === shortcut ? 'semi-primary' : ''"
+              [color]="activeShortcut() === shortcut ? 'primary' : 'neutral'"
+              (clicked)="pickDay(shortcut)"
+            >
+              {{ t('factory.range.' + shortcut) }}
+            </sa-btn>
+          }
+        </div>
+      </app-filter-panel>
+    </form>
+
+    @if (truncated()) {
+      <sa-alert color="warning">{{ t('factory.daySheet.truncated') }}</sa-alert>
+    }
+
+    @if (result(); as summary) {
+      <!-- What the post did, counted. The refusals are the only number that
+           means somebody still has work to do, so they carry the colour. -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          size="sm"
+          icon="circle-add"
+          color="success"
+          [value]="summary.created"
+          [label]="t('factory.daySheet.created')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="edit"
+          color="primary"
+          [value]="summary.updated"
+          [label]="t('factory.daySheet.updated')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="circle-error"
+          [color]="summary.failed ? 'error' : 'neutral'"
+          [value]="summary.failed"
+          [label]="t('factory.daySheet.failed')"
+        ></sa-kpi>
+      </div>
+
+      @if (summary.failed) {
+        <sa-alert color="warning">{{ t('factory.daySheet.fixAndRepost') }}</sa-alert>
+      } @else {
+        <sa-alert color="success" icon="circle-check">
+          {{
+            t('factory.daySheet.resultSummary', {
+              created: summary.created,
+              updated: summary.updated,
+              failed: summary.failed
+            })
+          }}
+        </sa-alert>
+      }
+    }
+
+    @if (state().length) {
+      <div class="rounded-2xl border border-edge bg-panel">
+        <!-- The opener for a normal shift: everybody present, then correct the
+             handful who were not. It sits on the sheet, above the lines it
+             rewrites, rather than in the header of a form it does not belong to. -->
+        <div class="flex flex-wrap items-center gap-2 border-b border-edge p-3">
+          <span class="text-sm text-ink-secondary">{{ t('factory.daySheet.markAll') }}</span>
+
+          @for (status of enums().statuses; track status) {
+            <sa-btn classes="!h-8" (clicked)="markAll(status)">
+              {{ t('factory.attendanceStatus.' + status) }}
+            </sa-btn>
+          }
+
+          <sa-badge class="ms-auto" color="neutral" icon="users">
+            {{ t('factory.daySheet.crew') }}: {{ state().length }}
+          </sa-badge>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[56rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.hr.fields.employee') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.status') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.checkIn') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.checkOut') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.common.fields.notes') }}
+                </th>
+              </tr>
+            </thead>
+
+            <tbody [formGroup]="header">
+              @for (row of state(); track row.employee._id; let i = $index) {
+                <!-- A failed line keeps what the clerk typed and is marked where
+                     it sits, so the sheet can be fixed and posted again. -->
+                <tr [class]="rowClasses(row)">
+                  <td class="px-4 py-3">
+                    <div class="text-ink">{{ row.employee.name }}</div>
+                    <div class="font-mono text-xs text-ink-secondary">{{ row.employee.code }}</div>
+
+                    @if (row.outcome?.action === 'failed') {
+                      <div class="mt-1 flex items-start gap-1 text-xs text-error-600">
+                        <sa-icon icon="circle-error" [size]="14" class="mt-px shrink-0"></sa-icon>
+                        <span>{{ reason(row.outcome) }}</span>
+                      </div>
+                    } @else if (row.outcome?.action === 'created') {
+                      <sa-badge class="mt-1 block" color="success">
+                        {{ t('factory.daySheet.created') }}
+                      </sa-badge>
+                    } @else if (row.outcome?.action === 'updated') {
+                      <sa-badge class="mt-1 block" color="primary">
+                        {{ t('factory.daySheet.updated') }}
+                      </sa-badge>
+                    }
+                  </td>
+
+                  <ng-container [formGroup]="$any(rows.at(i))">
+                    <td class="px-4 py-3">
+                      <sa-select
+                        formControlName="attendanceStatus"
+                        class="w-40"
+                        (selected)="onStatusChange(i)"
+                      >
+                        @for (status of enums().statuses; track status) {
+                          <sa-option
+                            [value]="status"
+                            [label]="t('factory.attendanceStatus.' + status)"
+                          ></sa-option>
+                        }
+                      </sa-select>
+                    </td>
+
+                    <!--
+                      Times only on a worked day. On the others the server clears
+                      them and zeroes every count, so offering the fields would be
+                      offering values that are about to be discarded.
+                    -->
+                    <td class="px-4 py-3">
+                      @if (worked(rows.at(i).get('attendanceStatus')?.value)) {
+                        <sa-datepicker
+                          formControlName="checkIn"
+                          format="yyyy-MM-dd'T'HH:mm:ss"
+                          class="w-48"
+                          [range]="false"
+                          [show_time]="true"
+                          [can_clear]="true"
+                        ></sa-datepicker>
+                      } @else {
+                        <span class="text-ink-muted">—</span>
+                      }
+                    </td>
+
+                    <td class="px-4 py-3">
+                      @if (worked(rows.at(i).get('attendanceStatus')?.value)) {
+                        <sa-datepicker
+                          formControlName="checkOut"
+                          format="yyyy-MM-dd'T'HH:mm:ss"
+                          class="w-48"
+                          [range]="false"
+                          [show_time]="true"
+                          [can_clear]="true"
+                        ></sa-datepicker>
+                      } @else {
+                        <span class="text-ink-muted">—</span>
+                      }
+                    </td>
+
+                    <td class="px-4 py-3">
+                      <sa-control formControlName="notes" class="w-48"></sa-control>
+                    </td>
+                  </ng-container>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Leaving both times empty is the normal entry: it asserts the shift
+           was worked and the server scores its full hours. -->
+      <sa-alert color="primary">{{ t('factory.daySheet.noTimesRule') }}</sa-alert>
+
+      <div class="flex justify-end">
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="check-mark"
+          *appHasPerm="PERM.attendanceCreate"
+          [disabled]="!canSubmit()"
+          [loading]="saving()"
+          (clicked)="submit()"
+        >
+          {{ t('factory.daySheet.submit', { count: state().length }) }}
+        </sa-btn>
+      </div>
+    } @else if (!loading()) {
+      <sa-alert color="primary">{{ t('factory.daySheet.emptyHint') }}</sa-alert>
+    }
+  </div>
+</ng-container>

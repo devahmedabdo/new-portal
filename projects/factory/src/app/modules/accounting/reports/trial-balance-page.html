@@ -1,0 +1,169 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-2">
+      <sa-btn icon="list" routerLink="/accounting">
+        {{ t('factory.accounting.backToOverview') }}
+      </sa-btn>
+
+      <form [formGroup]="filters">
+        <app-filter-panel
+          icon="chart-up"
+          [columns]="3"
+          [active]="applied()"
+          [title]="t('factory.accounting.trialBalance')"
+          (reset)="clear()"
+        >
+          <sa-btn
+            panel-actions
+            icon="reload"
+            [saTooltip]="t('common.refresh')"
+            [loading]="loading()"
+            (clicked)="load()"
+          ></sa-btn>
+
+        <!--
+          ONE range, not a start and an end.
+
+          `start_date_key`/`end_date_key` are set explicitly because the shipped
+          defaults are `form` and `to` — `form`, not `from` — so a control left
+          on the default carries a key nothing on the server reads.
+        -->
+        <sa-datepicker
+          formControlName="range"
+          icon="calendar"
+          class="sm:col-span-2"
+          start_date_key="from"
+          end_date_key="to"
+          [can_clear]="true"
+          [label]="t('factory.reports.period')"
+        ></sa-datepicker>
+        <!--
+          Only entries that CARRY a department answer this. Sales, purchases and
+          treasury do not belong to one, so a departmental trial balance is a
+          view of COST rather than a self-contained set of books.
+        -->
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          class="min-w-[11rem]"
+          [show_search]="true"
+          [label]="t('factory.reports.department')"
+        >
+          <sa-option value="" [label]="t('factory.reports.allDepartments')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+        </app-filter-panel>
+      </form>
+
+      <sa-btn
+        [variant]="hideUnused() ? 'primary' : ''"
+        icon="eye-slash"
+        (clicked)="hideUnused.set(!hideUnused())"
+      >
+        {{ t('factory.accounting.hideUnused') }}
+      </sa-btn>
+    </div>
+
+    <!-- Empty range = everything ever posted, which is what a cumulative
+         statement should default to. -->
+    <p class="text-xs text-ink-secondary">{{ t('factory.accounting.trialBalanceRangeHint') }}</p>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (report(); as tb) {
+      @if (unbalanced()) {
+        <sa-alert color="error">
+          {{ t('factory.accounting.unbalancedHint') }}
+          <b>{{ tb.totals.difference | number: '1.2-2' }}</b>
+        </sa-alert>
+      }
+
+      <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+        <table class="w-full min-w-[46rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.common.fields.code') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.accounts.title') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.accounts.fields.type') }}</th>
+              <th class="px-4 py-3 font-medium">{{ t('factory.journal.fields.debit') }}</th>
+              <th class="px-4 py-3 font-medium">{{ t('factory.journal.fields.credit') }}</th>
+              <th class="px-4 py-3 font-medium">{{ t('factory.accounting.balance') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.accountId) {
+              <tr
+                class="border-t border-edge transition-colors"
+                [class.hover:bg-panel-secondary]="!row.isGroup"
+                [class.cursor-pointer]="!row.isGroup"
+                [class.bg-panel-secondary]="row.isGroup"
+                (click)="openLedger(row)"
+              >
+                <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                  <span [style.padding-inline-start.rem]="row.level * 1.25">{{ row.code }}</span>
+                </td>
+                <td class="px-4 py-2">
+                  <span
+                    [class]="row.isGroup ? 'font-medium text-ink' : 'text-ink'"
+                    [style.padding-inline-start.rem]="row.level * 0.5"
+                  >
+                    {{ row.name | localized }}
+                  </span>
+                  @if (row.isGroup) {
+                    <sa-badge class="ms-2" color="neutral" [full_rounded]="true">
+                      {{ t('factory.accounts.group') }}
+                    </sa-badge>
+                  }
+                </td>
+                <td class="px-4 py-2 text-xs text-ink-secondary">
+                  {{ t('factory.accountType.' + row.type) }}
+                </td>
+                <td class="px-4 py-2 text-ink">
+                  {{ row.debit ? (row.debit | number: '1.2-2') : '—' }}
+                </td>
+                <td class="px-4 py-2 text-ink">
+                  {{ row.credit ? (row.credit | number: '1.2-2') : '—' }}
+                </td>
+                <!-- Signed in the account's OWN direction, so a credit-heavy
+                     asset reads as negative — an overdrawn bank account. -->
+                <td class="px-4 py-2">
+                  <span [class]="row.balance < 0 ? 'text-error' : 'text-ink'">
+                    {{ row.balance | number: '1.2-2' }}
+                  </span>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="px-4 py-8 text-center text-ink-secondary">
+                  {{ t('factory.accounting.noRows') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+
+          <!-- The server's own totals — over LEAVES only. Adding the group rows
+               would count the same money twice. -->
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+            <tr>
+              <td class="px-4 py-2" colspan="3">{{ t('factory.reports.total') }}</td>
+              <td class="px-4 py-2">{{ tb.totals.debit | number: '1.2-2' }}</td>
+              <td class="px-4 py-2">{{ tb.totals.credit | number: '1.2-2' }}</td>
+              <td class="px-4 py-2">
+                <span [class]="unbalanced() ? 'text-error' : 'text-success'">
+                  {{ tb.totals.difference | number: '1.2-2' }}
+                </span>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <p class="text-xs text-ink-secondary">{{ t('factory.accounting.clickRowHint') }}</p>
+    }
+  </div>
+</ng-container>

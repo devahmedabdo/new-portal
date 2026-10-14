@@ -1,0 +1,218 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.journal.add') : t('factory.journal.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-datepicker
+          formControlName="date"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.journal.fields.date')"
+          [hint]="t('factory.journal.fields.dateHint')"
+        ></sa-datepicker>
+
+        <sa-control
+          formControlName="description"
+          [required]="true"
+          class="sm:col-span-2"
+          [label]="t('factory.journal.fields.description')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="reference"
+          autocomplete="off"
+          [label]="t('factory.journal.fields.reference')"
+          [hint]="t('factory.journal.fields.referenceHint')"
+        ></sa-control>
+
+        <!-- Empty means the books' own currency, which is almost every voucher.
+             Only when something else is chosen does a rate become a question. -->
+        <sa-select
+          formControlName="currencyCode"
+          class="w-full"
+          [label]="t('factory.journal.fields.currency')"
+          [hint]="t('factory.journal.fields.currencyHint')"
+        >
+          <sa-option value="" [label]="baseCode()"></sa-option>
+          @for (currency of foreignCurrencies(); track currency._id) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="notes"
+          [label]="t('factory.common.fields.notes')"
+        ></sa-control>
+
+        @if (isForeign()) {
+          <!-- The override. Left blank, the server uses the resolved rate; the
+               state line below always says which figure is in force. -->
+          <sa-control
+            formControlName="exchangeRate"
+            type="number"
+            [label]="t('factory.journal.fields.exchangeRate')"
+            [hint]="t('factory.journal.fields.exchangeRateHint')"
+          ></sa-control>
+
+          <!-- Three states, and never a silent fourth: a resolved rate with its
+               provenance, a loading line, or a plain statement that there is no
+               rate for this date. The form must NOT fill the field with 1 — a
+               silently substituted rate prices a voucher at a number nobody
+               chose and is indistinguishable from a correct one afterwards. -->
+          <div class="sm:col-span-2">
+            @if (rateState().kind === 'loading') {
+              <sa-alert color="neutral">{{ t('common.loading') }}</sa-alert>
+            } @else if (rateState().kind === 'missing') {
+              <sa-alert color="warning">{{ t('factory.journal.rateMissing') }}</sa-alert>
+            } @else if (rateSummary(); as summary) {
+              <sa-alert color="primary">{{ summary }}</sa-alert>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- The lines. Two columns, and exactly one of them filled per row: the
+           server refuses a line carrying both. -->
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[52rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.account') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.debit') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.credit') }}</th>
+              <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.lineDescription') }}</th>
+              <th class="px-3 py-2 text-start font-medium w-px"></th>
+            </tr>
+          </thead>
+          <tbody formArrayName="lines">
+            @for (line of lines.controls; track line) {
+              <tr class="border-t border-edge align-top" [formGroup]="line">
+                <td class="px-3 py-2">
+                  <sa-select
+                    class="w-full min-w-[14rem]"
+                    formControlName="accountId"
+                    [show_search]="true"
+                    [required]="true"
+                  >
+                    @for (account of accounts(); track account._id) {
+                      <sa-option
+                        [value]="account._id"
+                        [label]="account.code + ' — ' + account.label"
+                      ></sa-option>
+                    }
+                  </sa-select>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[8rem]"
+                    formControlName="debit"
+                    type="number"
+                    [min]="0"
+                    (input)="onSideEntered($index, 'debit')"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[8rem]"
+                    formControlName="credit"
+                    type="number"
+                    [min]="0"
+                    (input)="onSideEntered($index, 'credit')"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control class="w-full min-w-[10rem]" formControlName="description"></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <div class="flex items-center gap-1">
+                    <!-- Fills this line with what it takes to balance. Only
+                         offered while there IS a difference to close. -->
+                    @if (totals().difference) {
+                      <sa-btn
+                        variant=""
+                        icon="equal"
+                        [saTooltip]="t('factory.journal.balanceLine')"
+                        (clicked)="balanceLine($index)"
+                      ></sa-btn>
+                    }
+
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [disabled]="lines.length <= 2"
+                      [saTooltip]="t('factory.journal.removeLine')"
+                      (clicked)="removeLine($index)"
+                    ></sa-btn>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+
+          <!-- The two totals and the difference. This footer is the screen's
+               reason for existing: it is what tells somebody the entry will
+               post. -->
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium">
+            <tr>
+              <td class="px-3 py-2 text-ink">{{ t('factory.reports.total') }}</td>
+              <td class="px-3 py-2 text-ink">{{ totals().debit | number: '1.2-2' }}</td>
+              <td class="px-3 py-2 text-ink">{{ totals().credit | number: '1.2-2' }}</td>
+              <td class="px-3 py-2" colspan="2">
+                @if (totals().difference) {
+                  <span class="text-error">
+                    {{ t('factory.journal.fields.difference') }}:
+                    {{ totals().difference | number: '1.2-2' }}
+                  </span>
+                } @else if (totals().debit) {
+                  <span class="text-success">{{ t('factory.journal.balanced') }}</span>
+                }
+              </td>
+            </tr>
+
+            <!-- What the voucher will actually be worth in the books.
+                 A 1,000 USD entry lands in the ledger as 51,111 EGP, and an
+                 accountant who cannot see that figure before saving cannot
+                 check it. The row above is what was TYPED; this one is what
+                 gets posted. -->
+            @if (baseTotal(); as base) {
+              <tr class="border-t border-edge text-ink-secondary">
+                <td class="px-3 py-2">
+                  {{ t('factory.journal.baseTotal', { currency: baseCode() }) }}
+                </td>
+                <td class="px-3 py-2" colspan="4">
+                  {{ base | number: '1.2-2' }}
+                  <span class="text-xs">
+                    ({{ t('factory.journal.atRate', { rate: effectiveRate() }) }})
+                  </span>
+                </td>
+              </tr>
+            }
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <sa-btn icon="plus" (clicked)="addLine()">{{ t('factory.journal.addLine') }}</sa-btn>
+      </div>
+
+      <!-- Saying it plainly beats letting somebody discover it at the Post
+           button: an unbalanced DRAFT is a legitimate save. -->
+      @if (totals().difference) {
+        <sa-alert color="warning">{{ t('factory.journal.unbalancedHint') }}</sa-alert>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

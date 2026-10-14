@@ -1,0 +1,46 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar></app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.shift?.name | localized }}
+        <span class="block font-mono text-xs text-ink-secondary">
+          {{ span(row.shift || {}) }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.effectiveFrom | date: 'yyyy-MM-dd' }}</td>
+
+      <td class="px-4 py-3">
+        @if (isCurrent(row)) {
+          <sa-badge color="success">{{ t('factory.shiftAssignments.current') }}</sa-badge>
+        } @else {
+          <span class="text-ink-secondary">{{ row.effectiveTo | date: 'yyyy-MM-dd' }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.deletedAt | date: 'yyyy-MM-dd' }}</td>
+
+      <td class="px-4 py-3">
+        <sa-btn
+          *appHasPerm="PERM.shiftAssignmentsRestore"
+          variant=""
+          color="success"
+          icon="reload"
+          [saTooltip]="t('common.restore')"
+          (clicked)="restore(row)"
+        ></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

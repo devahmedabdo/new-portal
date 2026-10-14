@@ -1,0 +1,114 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="rounded-lg border border-edge bg-surface p-4">
+      <form [formGroup]="filters" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-control
+          formControlName="period"
+          autocomplete="off"
+          [label]="t('factory.payrollInputs.fields.period')"
+          [hint]="t('factory.payrollInputs.fields.periodHint')"
+        ></sa-control>
+
+        <sa-select
+          #departments
+          api="departments"
+          formControlName="departmentId"
+          [label]="t('factory.hr.fields.department')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of departments.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #employees
+          api="employees"
+          formControlName="employeeId"
+          [show_search]="true"
+          [label]="t('factory.hr.fields.employee')"
+          [hint]="t('factory.attendanceSummary.employeeWins')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of employees.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <div class="flex items-end">
+          <sa-btn variant="primary" color="success" icon="search" [loading]="loading()" (clicked)="run()">
+            {{ t('factory.attendanceSummary.run') }}
+          </sa-btn>
+        </div>
+      </form>
+    </div>
+
+    @if (summary(); as result) {
+      <!-- Says what `net` is, so nobody reads an adjustment as a payslip. -->
+      <sa-alert color="primary">{{ t('factory.payrollInputs.netRule') }}</sa-alert>
+
+      <div class="grid gap-3 sm:grid-cols-3">
+        <div class="rounded-lg border border-edge bg-surface p-4">
+          <div class="text-xs text-ink-secondary">{{ t('factory.payrollDirection.earning') }}</div>
+          <div class="text-lg text-ink">{{ result.totals.earnings | number: '1.0-2' }}</div>
+        </div>
+        <div class="rounded-lg border border-edge bg-surface p-4">
+          <div class="text-xs text-ink-secondary">{{ t('factory.payrollDirection.deduction') }}</div>
+          <div class="text-lg text-ink">{{ result.totals.deductions | number: '1.0-2' }}</div>
+        </div>
+        <div class="rounded-lg border border-edge bg-surface p-4">
+          <div class="text-xs text-ink-secondary">{{ t('factory.payrollInputs.fields.net') }}</div>
+          <div class="text-lg" [class.text-error]="result.totals.net < 0">
+            {{ result.totals.net | number: '1.0-2' }}
+          </div>
+        </div>
+      </div>
+
+      @if (result.rows.length) {
+        <div class="overflow-x-auto rounded-lg border border-edge">
+          <table class="w-full min-w-[48rem] border-collapse">
+            <thead class="bg-surface-2 text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start">{{ t('factory.hr.fields.employee') }}</th>
+                <th class="px-4 py-3 text-start">{{ t('factory.payrollInputs.fields.lines') }}</th>
+                <th class="px-4 py-3 text-start">
+                  {{ t('factory.payrollDirection.earning') }}
+                </th>
+                <th class="px-4 py-3 text-start">
+                  {{ t('factory.payrollDirection.deduction') }}
+                </th>
+                <th class="px-4 py-3 text-start">{{ t('factory.payrollInputs.fields.net') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of result.rows; track row.employeeId) {
+                <tr class="border-t border-edge">
+                  <td class="px-4 py-3 text-ink">
+                    {{ row.employeeName }}
+                    <span class="block font-mono text-xs text-ink-secondary">
+                      {{ row.employeeCode }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.lines }}</td>
+                  <td class="px-4 py-3 text-ink-secondary">{{ row.earnings | number: '1.0-2' }}</td>
+                  <td class="px-4 py-3 text-ink-secondary">
+                    {{ row.deductions | number: '1.0-2' }}
+                  </td>
+                  <td class="px-4 py-3">
+                    <span class="font-medium" [class.text-error]="row.net < 0">
+                      {{ row.net | number: '1.0-2' }}
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="warning">{{ t('factory.payrollInputs.noLines') }}</sa-alert>
+      }
+    } @else {
+      <sa-alert color="primary">{{ t('factory.payrollInputs.pickPeriod') }}</sa-alert>
+    }
+  </div>
+</ng-container>

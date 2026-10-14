@@ -1,0 +1,132 @@
+<ng-container *transloco="let t">
+  <!-- This month so far — the server's totals, not a sum of the page below -->
+  @if (month(); as m) {
+    <sa-card classes="mb-4" data-expenses-month>
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p class="text-xs text-ink-secondary">{{ t('lis.expenses.thisMonth') }}</p>
+          <p class="text-2xl font-semibold text-ink">{{ m.total | money }}</p>
+          <p class="text-xs text-ink-secondary">{{ t('lis.expenses.count', { count: m.count }) }}</p>
+        </div>
+        <ul class="flex flex-wrap gap-2">
+          @for (group of m.groups.slice(0, NAMED_CATEGORIES); track group.key) {
+            <li>
+              <sa-badge color="neutral">{{ group.name || t('lis.expenseSummary.uncategorised') }} · {{ group.total | money }}</sa-badge>
+            </li>
+          }
+        </ul>
+        <sa-btn icon="chart-up" variant="edge" [routerLink]="['/expenses/summary']">
+          {{ t('lis.expenseSummary.title') }}
+        </sa-btn>
+      </div>
+    </sa-card>
+  }
+
+  <app-data-table [stickyHeader]="true" (rowClick)="expenseRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!-- The day the money left, as exact instants of the viewer's days. -->
+        <ng-template filterField="expenseDate" segment="range-date" [label]="t('lis.expenses.fields.date')">
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+
+        <ng-template filterField="category" [label]="t('lis.expenses.fields.category')">
+          <sa-select #categories api="expense-categories" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of categories.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="method" [label]="t('lis.expenses.fields.method')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (method of methods; track method) {
+              <sa-option [value]="method" [label]="t('lis.paymentMethod.' + method)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="branch" [label]="t('lis.expenses.fields.branch')">
+          <sa-select #branches api="branches" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of branches.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!--
+          `?supplier=<id>`. The search box cannot reach a supplier's CURRENT name
+          (it is not on the expense), so this is how a supplier's expenses are
+          found. Its lookup needs suppliers:view — without it the field is left out.
+        -->
+        @if (canSeeSuppliers) {
+          <ng-template filterField="supplier" [label]="t('lis.expenses.fields.supplier')">
+            <sa-select #suppliers api="suppliers" class="w-full" [show_search]="true" [server_search]="true"
+              filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of suppliers.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label" [hint]="option.code"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+        }
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="edge" icon="layer" [routerLink]="['/expenses/categories']">
+        {{ t('lis.expenseCategories.title') }}
+      </sa-btn>
+      <!-- The bin is declared by the route now, beside the title. -->
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.expensesCreate" (clicked)="expenseRoute.open('new')">
+        {{ t('lis.expenses.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink-secondary">{{ row.expenseDate | date: 'mediumDate' : 'UTC' }}</td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="text-ink">{{ categoryName(row) }}</td>
+      <td class="font-medium tabular-nums text-ink">{{ row.amount | money }}</td>
+      <td>
+        <sa-badge color="neutral">{{ t('lis.paymentMethod.' + row.method) }}</sa-badge>
+      </td>
+      <td data-row-supplier>
+        @if (supplierOf(row); as supplier) {
+          <div class="flex flex-wrap items-center gap-1.5">
+            @if (canSeeSuppliers && supplier.status !== 'deleted') {
+              <a class="text-ink hover:underline" [routerLink]="['/suppliers', supplier._id]"
+                (click)="$event.stopPropagation()">{{ supplier.name }}</a>
+            } @else {
+              <span class="text-ink">{{ supplier.name }}</span>
+            }
+            @if (supplierFlag(supplier); as flag) {
+              <sa-badge color="neutral">{{ t(flag === 'deleted' ? 'lis.suppliers.state.deleted' : 'common.inactive') }}</sa-badge>
+            }
+            <!-- A supplier bill's payment: editing or deleting it moves the bill. -->
+            @if (row.bill?.code) {
+              <sa-badge color="primary" data-row-bill>{{ t('lis.expenses.paysBillShort', { code: row.bill.code }) }}</sa-badge>
+            }
+          </div>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+      <td class="text-ink-secondary">{{ row.payee || '—' }}</td>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.reference || '—' }}</td>
+      <td class="text-ink-secondary">
+        @if (branchOf(row); as branch) {
+          {{ branch.name | localized }}
+        } @else {
+          {{ t('lis.expenses.wholeLab') }}
+        }
+      </td>
+      <td (click)="$event.stopPropagation()">
+        <sa-btn *appHasPerm="PERM.expensesDelete" icon="delete" color="error"
+          [title]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,77 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.productSpecs.add')"
+    [subtitle]="t('factory.productSpecs.addHint')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <div></div>
+
+      <!--
+        The customer and the item identify the version SERIES, and the server
+        refuses a change to either after creation — so these are the two facts
+        that must be right now and can never be corrected later. Everything else
+        on a specification can wait, which is why nothing else is asked here.
+      -->
+      <sa-select
+        #partners
+        api="customer"
+        formControlName="partnerId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productSpecs.fields.customer')"
+        [hint]="t('factory.productSpecs.fields.customerHint')"
+      >
+        @for (option of partners.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #items
+        api="items"
+        formControlName="itemId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.productSpecs.fields.item')"
+      >
+        @for (option of items.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Part of the ask, not of the lab's work: "1000 and 1200 millimetre reels
+        of this grade" arrives in the same sentence as the customer and the
+        product.
+      -->
+      <sa-control
+        class="sm:col-span-2"
+        formControlName="widths"
+        [label]="t('factory.productSpecs.fields.widths')"
+        [hint]="t('factory.productSpecs.fields.widthsHint')"
+      ></sa-control>
+
+      <!--
+        Saved as a DRAFT with no tolerances. A specification with an invented
+        tolerance is worse than one with none, because the line will be trusted
+        — so they are agreed one instrument at a time on the document itself.
+      -->
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.productSpecs.draftHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

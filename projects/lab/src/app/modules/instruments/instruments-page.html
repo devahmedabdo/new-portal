@@ -1,0 +1,60 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="instrumentRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="edge" icon="cpu" [routerLink]="['/instrument-connectors']">
+        {{ t('lis.instruments.connectors') }}
+      </sa-btn>
+      <sa-btn toolbar-end variant="edge" icon="logs" [routerLink]="['/instrument-messages']">
+        {{ t('lis.instruments.messages') }}
+      </sa-btn>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.instrumentsCreate" (clicked)="instrumentRoute.open('new')">
+        {{ t('lis.instruments.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <div class="font-medium text-ink">{{ row.name }}</div>
+        @if (row.manufacturer || row.model) {
+          <div class="text-xs text-ink-secondary">{{ row.manufacturer }} {{ row.model }}</div>
+        }
+        @if (!row.isActive) {
+          <sa-badge color="neutral" class="mt-1 inline-block">{{ t('lis.instruments.inactive') }}</sa-badge>
+        }
+      </td>
+      <td class="text-ink-secondary" data-instrument-link>
+        @if (row.transport === 'serial') {
+          <bdi class="font-mono text-xs">{{ row.serial?.port || '—' }} · {{ row.serial?.baudRate }}</bdi>
+        } @else {
+          <bdi class="font-mono text-xs">{{ row.tcp?.role === 'client' ? (row.tcp?.host || '—') : '*' }}:{{ row.tcp?.port || '—' }}</bdi>
+        }
+        <div class="text-xs">{{ t('lis.instruments.transport.' + row.transport) }}</div>
+      </td>
+      <td class="text-ink-secondary">
+        <span class="font-mono text-xs uppercase">{{ row.protocol }}</span>
+        <div class="text-xs">{{ t('lis.instruments.direction.' + row.direction) }}</div>
+      </td>
+      <td data-instrument-state>
+        @if (!row.connector) {
+          <span class="text-xs text-ink-secondary">{{ t('lis.instruments.noConnector') }}</span>
+        } @else {
+          <sa-badge [color]="linkStateColor(row.linkState)">{{ t('lis.instruments.linkState.' + row.linkState) }}</sa-badge>
+          @if (row.linkError) {
+            <div class="mt-1 max-w-56 truncate text-xs text-error-500" [title]="row.linkError">{{ row.linkError }}</div>
+          }
+        }
+      </td>
+      <td>
+        <sa-btn variant="link" (clicked)="openMappings(row)" (click)="$event.stopPropagation()" data-instrument-mappings>
+          {{ t('lis.instruments.mappedCodes', { count: mappedCount(row) }) }}
+        </sa-btn>
+      </td>
+      <td class="whitespace-nowrap text-ink-secondary">{{ row.lastMessageAt ? (row.lastMessageAt | date: 'short') : '—' }}</td>
+      <td (click)="$event.stopPropagation()">
+        <sa-btn *appHasPerm="PERM.instrumentsDelete" icon="delete" color="error"
+          [title]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

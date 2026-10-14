@@ -1,0 +1,99 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openDetail($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="type" [label]="t('portal.tenants.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of types; track type) {
+              <sa-option [value]="type" [label]="t('portal.tenants.types.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('portal.tenants.fields.activation')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('portal.activation.live')"></sa-option>
+            <sa-option value="false" [label]="t('portal.activation.suspended')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="status" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('common.active')"></sa-option>
+            <sa-option value="inactive" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.tenantsCreate"
+        (clicked)="tenantRoute.open('new')"
+      >
+        {{ t('portal.tenants.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.isSystem) {
+          <sa-badge classes="ms-2" color="neutral">{{ t('portal.common.system') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ t('portal.tenants.types.' + (row.type || 'lab')) }}
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">
+        <span class="block">{{ row.email || '—' }}</span>
+        <span class="block text-xs">{{ row.phone || '' }}</span>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="activation" [value]="activationOf(row)"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.createdAt ? (row.createdAt | date: 'short') : '—' }}
+      </td>
+      <td class="px-4 py-3">
+        <!-- Row actions stop propagation: the row itself opens the detail page. -->
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.tenantsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); tenantRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.tenantsUpdate"
+            variant=""
+            [icon]="row.isActive ? 'lock' : 'unlock'"
+            [saTooltip]="row.isActive ? t('portal.tenants.suspend') : t('portal.tenants.resume')"
+            (clicked)="$event.stopPropagation(); toggleActivation(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.tenantsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [disabled]="!!row.isSystem"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

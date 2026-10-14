@@ -1,4 +1,4 @@
-import { LocalizedText } from '@space-core-translate';
+import { LocalizedText } from '@space/core-translate';
 
 /**
  * Shape of the grouped catalogue the role editor renders.

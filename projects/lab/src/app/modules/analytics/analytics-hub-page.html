@@ -1,0 +1,23 @@
+<ng-container *transloco="let t">
+  @for (group of families(); track group.family) {
+    <section class="mb-6" [attr.data-analytics-family]="group.family">
+      <h2 class="mb-3 text-sm font-semibold text-ink-secondary">{{ t('lis.analytics.families.' + group.family) }}</h2>
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        @for (report of group.reports; track report.key) {
+          <a [routerLink]="['/analytics', report.key]" [attr.data-analytics-report]="report.key"
+            class="group flex items-start gap-3 rounded-2xl border border-edge bg-panel p-4 transition-colors hover:border-edge-strong hover:bg-panel-secondary">
+            <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-400">
+              <sa-icon [icon]="report.icon"></sa-icon>
+            </span>
+            <span class="min-w-0">
+              <span class="block font-semibold text-ink group-hover:text-primary-700 dark:group-hover:text-primary-300">{{ t(titleKey(report.key)) }}</span>
+              <span class="mt-1 block text-sm text-ink-secondary">{{ t(descriptionKey(report.key)) }}</span>
+            </span>
+          </a>
+        }
+      </div>
+    </section>
+  } @empty {
+    <p class="py-16 text-center text-sm text-ink-secondary" data-analytics-none>{{ t('lis.analytics.noReports') }}</p>
+  }
+</ng-container>

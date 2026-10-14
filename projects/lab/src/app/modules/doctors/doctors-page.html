@@ -1,0 +1,29 @@
+<ng-container *transloco="let t">
+  <!-- A row opens his page: what he refers and earns. Editing is from there. -->
+  <app-data-table [stickyHeader]="true" (rowClick)="openDoctor($event._id)">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+        *appHasPerm="PERM.doctorsCreate" (clicked)="doctorRoute.open('new')">
+        {{ t('lis.doctors.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-medium text-ink">{{ row.name }}</td>
+      <td class="text-ink-secondary">{{ row.specialty || '—' }}</td>
+      <td class="text-ink-secondary">{{ row.phone || '—' }}</td>
+      <td data-doctor-commission-cell>
+        @if (row.commissionEnabled) {
+          <sa-badge color="success">{{ row.commissionRate }}%</sa-badge>
+        } @else {
+          <span class="text-xs text-ink-secondary">{{ t('lis.doctors.commission.off') }}</span>
+        }
+      </td>
+      <td class="max-w-80 truncate text-ink-secondary">{{ row.notes || '—' }}</td>
+      <td (click)="$event.stopPropagation()">
+        <sa-btn *appHasPerm="PERM.doctorsDelete" icon="delete" color="error"
+          [title]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -2,16 +2,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
 import {
   ConfirmService,
   injectModalHost,
   ModalRouteService,
   ModalService,
   provideModal,
-} from '@space-ui/modal';
-import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space-ui/ui';
+} from '@space/ui-modal';
+import { Badge, Btn, Option,Icon, Select, ToastService, TooltipDirective } from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -20,7 +20,7 @@ import {
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
@@ -55,7 +55,7 @@ import { RoleFormModal } from './role-form-modal';
     FilterColumn,
     Select,
     Option,
-    Btn,
+    Btn,Icon,
     Badge,
     TooltipDirective,
     HasPermDirective,
@@ -172,20 +172,19 @@ export class RolesPage {
         titleKey: 'factory.roles.deleteTitle',
         messageKey: 'factory.roles.deleteMessage',
         color: 'error',
+        action: () =>
+          this.api
+            .remove(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .remove(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'delete',
-              message: this.transloco.translate('factory.roles.deleted'),
-              type: 'error',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'delete',
+          message: this.transloco.translate('factory.roles.deleted'),
+          type: 'error',
+        });
+        this.store.revalidate();
       });
   }
 }

@@ -1,0 +1,222 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openLot($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="itemId" [label]="t('factory.items.title')">
+          <sa-select #items api="items" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="warehouseId" [label]="t('factory.warehouses.title')">
+          <sa-select #warehouses api="warehouses" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of warehouses.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="lotType" [label]="t('factory.stockLots.fields.lotType')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option [value]="type" [label]="t('factory.lotType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- Filtered to `pending`, this page IS the quality worklist. -->
+        <ng-template filterField="qcStatus" [label]="t('factory.stockLots.fields.qcStatus')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().qcStatuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.lotQcStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <!--
+        The scan box. A scanner gun types the code and presses enter, so the
+        whole interaction is one input with a submit on enter.
+
+        The box is deliberately NOT cleared afterwards: `sa-control` owns its own
+        `value` through the ControlValueAccessor, so writing to it from outside
+        is reaching past the component — and leaving the code visible lets
+        somebody see what the gun actually read when a scan surprises them.
+      -->
+      <sa-control
+        toolbar-end
+        #scanBox
+        class="w-52"
+        autocomplete="off"
+        [readonly]="scanning()"
+        [placeholder]="t('factory.stockLots.scanPlaceholder')"
+        (keyup.enter)="scan(scanBox.value)"
+      ></sa-control>
+
+      <!--
+        Labels for everything the current filter shows — filter to "received
+        today, warehouse B" and print that run of reels in one job. The count is
+        on the button because printing 400 labels by accident wastes a roll.
+      -->
+      <sa-btn toolbar-end icon="print" [disabled]="!listed().length" (clicked)="printListed()">
+        {{ t('factory.labels.printSelected') }} ({{ listed().length }})
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.stockLotsCreate"
+        (clicked)="lotRoute.open('new')"
+      >
+        {{ t('factory.stockLots.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.code }}
+        @if (row.barcode) {
+          <span class="ms-1 text-neutral-400">⌗</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ (row.item?.name | localized) || '—' }}
+        <span class="ms-1 font-mono text-xs text-ink-secondary">{{ row.item?.code }}</span>
+      </td>
+
+      <!-- The ACTUALS, as against the item's specification. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ measuredSummary(row) }}</td>
+
+      <!--
+        Remaining AND initial, with a bar between them. `initialQuantity` alone
+        would read as stock, which it is not: a new lot holds nothing until a
+        movement fills it.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex flex-col gap-1">
+          <span class="text-ink">
+            {{ quantity(row.remainingQuantity) }}
+            <span class="text-xs text-ink-secondary">
+              / {{ quantity(row.initialQuantity) }}
+            </span>
+          </span>
+          <div class="h-1 w-24 overflow-hidden rounded-full bg-surface-2">
+            <div
+              class="h-full rounded-full"
+              [class.bg-success]="!row.isConsumed"
+              [class.bg-neutral-400]="row.isConsumed"
+              [style.width.%]="fillPercent(row)"
+            ></div>
+          </div>
+        </div>
+      </td>
+
+      <td class="px-4 py-3">{{ (row.warehouse?.name | localized) || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.location || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <sa-badge [color]="qcTone(row.qcStatus)">
+            {{ t('factory.lotQcStatus.' + row.qcStatus) }}
+          </sa-badge>
+          <!-- A consumed lot recedes rather than hiding: its history is the point. -->
+          @if (row.isConsumed) {
+            <sa-badge class="ms-1" color="neutral">{{
+              t('factory.stockLots.consumed')
+            }}</sa-badge>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.producedAt ? (row.producedAt | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- The quality decision, only while it is still undecided. -->
+          @if (row.qcStatus === 'pending' || row.qcStatus === 'hold') {
+            <sa-btn
+              *appHasPerm="PERM.stockLotsUpdate"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.lotQcStatus.approved')"
+              (clicked)="$event.stopPropagation(); decide(row, 'approved')"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.stockLotsUpdate"
+              variant=""
+              color="error"
+              icon="x"
+              [saTooltip]="t('factory.lotQcStatus.rejected')"
+              (clicked)="$event.stopPropagation(); decide(row, 'rejected')"
+            ></sa-btn>
+          }
+
+          @if (row.qcStatus === 'pending') {
+            <sa-btn
+              *appHasPerm="PERM.stockLotsUpdate"
+              variant=""
+              color="warning"
+              icon="pause"
+              [saTooltip]="t('factory.lotQcStatus.hold')"
+              (clicked)="$event.stopPropagation(); decide(row, 'hold')"
+            ></sa-btn>
+          }
+
+          <!--
+            No permission gate: this prints what the row already shows, and a
+            code for it would be a fourth catalogue entry that has to be
+            backfilled onto every existing role to un-break a button.
+          -->
+          <sa-btn
+            variant=""
+            icon="print"
+            [saTooltip]="t('factory.labels.printOne')"
+            (clicked)="$event.stopPropagation(); printLabels([row])"
+          ></sa-btn>
+
+          <!--
+            Same trap as the production run button: `sa-btn` emits the REAL DOM
+            event through `(clicked)`, so the `stopPropagation()` this row needs
+            — to stop the table's own `(rowClick)` firing underneath — also
+            stops the event bubbling to the host element, which is where
+            `routerLink` listens. Navigate in the handler instead.
+          -->
+          <sa-btn
+            variant=""
+            icon="hierarchy"
+            [saTooltip]="t('factory.stockLots.trace')"
+            (clicked)="$event.stopPropagation(); openTrace(row)"
+          ></sa-btn>
+
+          @if (canDelete(row)) {
+            <sa-btn
+              *appHasPerm="PERM.stockLotsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

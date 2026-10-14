@@ -1,0 +1,230 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- ── the window ────────────────────────────────────────────────────── -->
+    <sa-card
+      title_icon="filter"
+      color="neutral"
+      [title]="t('factory.costReports.filtersTitle')"
+      [description]="t('factory.costReports.approvedOnly')"
+    >
+      <div class="flex flex-wrap items-end gap-3">
+        <sa-datepicker
+          class="min-w-44"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="true"
+          [label]="t('factory.costReports.from')"
+          [ngModel]="from()"
+          (ngModelChange)="from.set($event ?? '')"
+          [ngModelOptions]="{ standalone: true }"
+        ></sa-datepicker>
+
+        <sa-datepicker
+          class="min-w-44"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="true"
+          [label]="t('factory.costReports.to')"
+          [ngModel]="to()"
+          (ngModelChange)="to.set($event ?? '')"
+          [ngModelOptions]="{ standalone: true }"
+        ></sa-datepicker>
+
+        <sa-select
+          #items
+          api="items"
+          class="min-w-48"
+          [show_search]="true"
+          [label]="t('factory.costSheets.fields.product')"
+          (chosed)="onProduct(items.value)"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of items.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-btn variant="primary" color="success" icon="reload" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+      </div>
+    </sa-card>
+
+    @if (loading()) {
+      <sa-loading classes="h-40"></sa-loading>
+    } @else {
+      <!--
+        The headline figures, SUMMED then divided — the same weighting the
+        server does per product. Averaging the per-unit column would reproduce
+        exactly the lie the aggregation was written to avoid, which is why the
+        cost-per-tonne tile carries the note.
+      -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.costSheets.fields.costPerUnit')"
+          [value]="totals().costPerUnit | money"
+          [hint]="t('factory.costReports.weightedHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          color="neutral"
+          [label]="t('factory.costSheets.fields.actualTotal')"
+          [value]="totals().actual | money"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="scale"
+          color="neutral"
+          [label]="t('factory.costSheets.fields.produced')"
+          [value]="quantity(totals().produced)"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="trending-up"
+          [color]="varianceTone(totals().variance)"
+          [label]="t('factory.costSheets.fields.variance')"
+          [value]="totals().variance | money"
+          [hint]="t('factory.costReports.varianceKpiHint')"
+        ></sa-kpi>
+      </div>
+
+      <!-- ── what a tonne costs ─────────────────────────────────────────── -->
+      <sa-card
+        title_icon="list"
+        color="primary"
+        [title]="t('factory.costReports.perUnitTitle')"
+        [description]="t('factory.costReports.perUnitHint')"
+      >
+        @if (!hasRows()) {
+          <sa-alert color="primary">{{ t('factory.costReports.empty') }}</sa-alert>
+        } @else {
+          <sa-table [rows]="perUnit()" [compact]="true" [show_empty]="false">
+            <!-- The product's CODE, not its id: this column used to print a
+                 raw 24-character ObjectId at whoever reads the report. -->
+            <sa-column [head]="t('factory.costSheets.fields.product')">
+              <ng-template let-row>
+                <span class="font-mono text-xs">{{ label(row.productId) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costReports.sheets')">
+              <ng-template let-row>{{ row.sheets }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.produced')">
+              <ng-template let-row>{{ quantity(row.produced) }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.netWaste')">
+              <ng-template let-row>
+                <span class="text-warning">{{ quantity(row.netWaste) }}</span>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.actualTotal')">
+              <ng-template let-row>{{ row.actual | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.variance')">
+              <ng-template let-row>
+                <sa-badge [color]="varianceTone(row.variance)">
+                  {{ row.variance | money }}
+                </sa-badge>
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.costPerUnit')">
+              <ng-template let-row>
+                <span class="font-medium text-ink">{{ row.costPerUnit | money }}</span>
+              </ng-template>
+            </sa-column>
+          </sa-table>
+
+          <!--
+            The totals SUM and then divide, per the class note. Rendered below
+            the table rather than as a footer row so the weighting note has
+            somewhere to live.
+          -->
+          <div
+            class="mt-3 flex flex-wrap items-center justify-end gap-4 border-t border-edge pt-3 text-sm"
+          >
+            <span class="me-auto text-xs text-ink-secondary">
+              {{ t('factory.costReports.weightedHint') }}
+            </span>
+            <span class="text-ink-secondary">
+              {{ t('factory.costSheets.fields.produced') }}:
+              <span class="ms-1 text-ink">{{ quantity(totals().produced) }}</span>
+            </span>
+            <span class="text-ink-secondary">
+              {{ t('factory.costSheets.fields.actualTotal') }}:
+              <span class="ms-1 text-ink">{{ totals().actual | money }}</span>
+            </span>
+            <span
+              class="text-ink-secondary"
+              [saTooltip]="t('factory.costReports.weightedHint')"
+            >
+              {{ t('factory.costSheets.fields.costPerUnit') }}:
+              <span class="ms-1 font-medium text-ink">
+                {{ totals().costPerUnit | money }}
+              </span>
+            </span>
+          </div>
+        }
+      </sa-card>
+
+      <!-- ── where the overrun came from ────────────────────────────────── -->
+      <sa-card
+        title_icon="pie-chart"
+        color="warning"
+        [title]="t('factory.costReports.varianceTitle')"
+        [description]="t('factory.costReports.varianceHint')"
+      >
+        @if (!variance().length) {
+          <sa-alert color="primary">{{ t('factory.costReports.empty') }}</sa-alert>
+        } @else {
+          @if (worstBucket(); as worst) {
+            <sa-alert color="error" class="mb-3 block">
+              {{
+                t('factory.costReports.worst', {
+                  type: t('factory.costComponentType.' + worst.componentType)
+                })
+              }}
+              <span class="ms-1 font-medium">{{ worst.variance | money }}</span>
+            </sa-alert>
+          }
+
+          <sa-table [rows]="variance()" [compact]="true" [show_empty]="false">
+            <sa-column [head]="t('factory.costSheets.fields.component')">
+              <ng-template let-row>
+                {{ t('factory.costComponentType.' + row.componentType) }}
+              </ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.plannedAmount')">
+              <ng-template let-row>{{ row.planned | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.actualAmount')">
+              <ng-template let-row>{{ row.actual | money }}</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costReports.share')">
+              <ng-template let-row>{{ share(row) }}%</ng-template>
+            </sa-column>
+
+            <sa-column [head]="t('factory.costSheets.fields.variance')">
+              <ng-template let-row>
+                <sa-badge [color]="varianceTone(row.variance)">
+                  {{ row.variance | money }}
+                </sa-badge>
+              </ng-template>
+            </sa-column>
+          </sa-table>
+        }
+      </sa-card>
+    }
+  </div>
+</ng-container>

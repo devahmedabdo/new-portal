@@ -1,0 +1,31 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.attendanceDevices.keyTitle')" size="md" variant="top">
+    <div class="grid gap-4">
+      <!-- Said first, and in warning colour: there is no second chance to read
+           this, because only the hash is stored. -->
+      <sa-alert color="warning">{{ t('factory.attendanceDevices.keyOnceWarning') }}</sa-alert>
+
+      <!--
+        `select-all` and LTR: the key is ASCII and must not be reordered in an
+        Arabic layout, and selecting it by hand is the fallback whenever the
+        clipboard API is unavailable — which it is on plain HTTP over a LAN.
+      -->
+      <div
+        class="select-all break-all rounded-lg border border-edge bg-surface-2 p-3 font-mono text-sm text-ink"
+      >
+        {{ apiKey }}
+      </div>
+
+      <sa-alert color="primary">{{ t('factory.attendanceDevices.keyUseRule') }}</sa-alert>
+    </div>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" icon="copy" (clicked)="copy()">
+        {{ copied() ? t('factory.attendanceDevices.keyCopied') : t('factory.attendanceDevices.copyKey') }}
+      </sa-btn>
+      <sa-btn variant="primary" color="success" (clicked)="close()">
+        {{ t('factory.attendanceDevices.keySaved') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

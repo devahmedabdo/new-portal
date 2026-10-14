@@ -1,0 +1,183 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="recipeRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="productId" [label]="t('factory.recipes.fields.product')">
+          <sa-select #products api="items" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of products.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="recipeStatus"
+          [label]="t('factory.recipes.fields.recipeStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.recipeStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="productionLineId"
+          [label]="t('factory.productionLines.title')"
+        >
+          <sa-select #lines api="production-lines" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of lines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.recipesCreate"
+        (clicked)="recipeRoute.open('new')"
+      >
+        {{ t('factory.recipes.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.product?.name | localized }}
+        @if (row.grade) {
+          <span class="ms-2 text-xs text-ink-secondary">{{ row.grade }}</span>
+        }
+      </td>
+
+      <!--
+        The version, and whether THIS row is the one in force today — which is
+        not always the newest: a successor activated for next week is active and
+        not yet applying.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span class="text-ink">v{{ row.version }}</span>
+          @if (inForce(row)) {
+            <sa-badge color="success">{{ t('factory.recipes.inForce') }}</sa-badge>
+          }
+        </div>
+      </td>
+
+      <!--
+        The window. "Which formula made this batch" is answered by the DATE, so
+        it is a column rather than something buried in the form.
+      -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        @if (row.effectiveFrom) {
+          {{ row.effectiveFrom | date: 'yyyy-MM-dd' }} —
+          {{ row.effectiveTo ? (row.effectiveTo | date: 'yyyy-MM-dd') : t('factory.recipes.open') }}
+        } @else {
+          {{ t('factory.recipes.notActivated') }}
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs">
+        <span class="text-ink">{{ percent(row.expectedYieldPercent) }}</span>
+        @if (row.expectedWastePercent != null) {
+          <span class="ms-2 text-ink-secondary"
+            >({{ percent(row.expectedWastePercent) }}
+            {{ t('factory.recipes.waste') }})</span
+          >
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.recipes.lineCount', { count: row.lines?.length || 0 }) }}
+        @if (row.furnishInput) {
+          <span class="ms-2">{{ quantity(row.furnishInput) }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.recipeStatus)">
+          {{ t('factory.recipeStatus.' + row.recipeStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Putting a formula into service is not the same right as writing one. -->
+          @if (canActivate(row)) {
+            <sa-btn
+              *appHasPerm="PERM.recipesApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.recipes.activate')"
+              (clicked)="$event.stopPropagation(); activate(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            The useful action on an ACTIVE recipe: not Edit — it is what past
+            orders were placed against — but a new version.
+          -->
+          @if (canVersion(row)) {
+            <sa-btn
+              *appHasPerm="PERM.recipesCreate"
+              variant=""
+              color="primary"
+              icon="copy"
+              [saTooltip]="t('factory.recipes.newVersion')"
+              (clicked)="$event.stopPropagation(); newVersion(row)"
+            ></sa-btn>
+          }
+
+          @if (canArchive(row)) {
+            <sa-btn
+              *appHasPerm="PERM.recipesApprove"
+              variant=""
+              color="warning"
+              icon="pause"
+              [saTooltip]="t('factory.recipes.archive')"
+              (clicked)="$event.stopPropagation(); archive(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.recipesUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); recipeRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.recipesDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); recipeRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,156 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    @if (period(); as run) {
+      <div class="flex flex-wrap items-center gap-3 rounded-lg border border-edge bg-surface p-4">
+        <div class="flex-1">
+          <div class="text-ink">{{ run.name }}</div>
+          <div class="text-xs text-ink-secondary">
+            {{ t('factory.absenceBasis.' + run.absenceDeductionBasis) }}
+          </div>
+        </div>
+        <sa-badge color="neutral">{{ t('factory.payrollStatus.' + run.payrollStatus) }}</sa-badge>
+        <sa-btn variant="" icon="arrow-right" routerLink="/hr/payroll">
+          {{ t('factory.payrollPeriods.backToRuns') }}
+        </sa-btn>
+      </div>
+    }
+
+    <!-- Says why nothing here is editable, so nobody hunts for the edit button. -->
+    <sa-alert color="primary">{{ t('factory.payrollLines.readOnlyRule') }}</sa-alert>
+
+    @if (loading()) {
+      <sa-alert color="primary">{{ t('common.loading') }}</sa-alert>
+    } @else if (!lines().length) {
+      <sa-alert color="warning">{{ t('factory.payrollLines.empty') }}</sa-alert>
+    } @else {
+      <div class="overflow-x-auto rounded-lg border border-edge">
+        <table class="w-full min-w-[64rem] border-collapse">
+          <thead class="bg-surface-2 text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start">{{ t('factory.hr.fields.employee') }}</th>
+              <th class="px-4 py-3 text-start">{{ t('factory.payrollLines.fields.basic') }}</th>
+              <th class="px-4 py-3 text-start">{{ t('factory.payrollLines.fields.earnings') }}</th>
+              <th class="px-4 py-3 text-start">{{ t('factory.payrollLines.fields.gross') }}</th>
+              <th class="px-4 py-3 text-start">
+                {{ t('factory.payrollLines.fields.deductions') }}
+              </th>
+              <th class="px-4 py-3 text-start">{{ t('factory.payrollLines.fields.net') }}</th>
+              <th class="px-4 py-3 text-start"></th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (line of lines(); track line._id) {
+              <tr class="border-t border-edge align-top">
+                <td class="px-4 py-3">
+                  <!-- A snapshot: a raise later does not change what this says. -->
+                  <div class="text-ink">{{ line.employeeName }}</div>
+                  <div class="font-mono text-xs text-ink-secondary">{{ line.employeeCode }}</div>
+                </td>
+
+                <td class="px-4 py-3 text-ink-secondary">
+                  {{ line.basicSalary | number: '1.0-2' }}
+                </td>
+
+                <td class="px-4 py-3 text-xs text-ink-secondary">
+                  <div>{{ t('factory.payrollLines.allowances') }}: {{ line.allowances | number: '1.0-2' }}</div>
+                  <div>{{ t('factory.payrollLines.overtime') }}: {{ line.overtime | number: '1.0-2' }}</div>
+                  <div>{{ t('factory.payrollLines.bonuses') }}: {{ line.bonuses | number: '1.0-2' }}</div>
+                </td>
+
+                <td class="px-4 py-3 text-ink">{{ line.grossSalary | number: '1.0-2' }}</td>
+
+                <td class="px-4 py-3 text-xs text-ink-secondary">
+                  <div>{{ t('factory.payrollLines.standing') }}: {{ line.deductions | number: '1.0-2' }}</div>
+                  <div>{{ t('factory.payrollLines.advances') }}: {{ line.advances | number: '1.0-2' }}</div>
+                  <div>{{ t('factory.payrollLines.absence') }}: {{ line.absenceDeduction | number: '1.0-2' }}</div>
+                  <div>{{ t('factory.payrollLines.tax') }}: {{ line.tax | number: '1.0-2' }}</div>
+                </td>
+
+                <!-- Negative is real — an advance instalment exceeding a short
+                     month of pay — so it is shown, never clamped. -->
+                <td class="px-4 py-3">
+                  <span class="font-medium" [class.text-error]="line.netSalary < 0">
+                    {{ line.netSalary | number: '1.0-2' }}
+                  </span>
+                </td>
+
+                <td class="px-4 py-3">
+                  @if (hasBreakdown(line)) {
+                    <sa-btn variant="" (clicked)="toggle(line)">
+                      <sa-icon [icon]="isOpen(line) ? 'arrow-up' : 'arrow-down'"></sa-icon>
+                    </sa-btn>
+                  }
+                </td>
+              </tr>
+
+              <!--
+                What produced the two schedule-driven totals. Named, because
+                "Advance ADV-00001: 1000" reads very differently from 1000.
+              -->
+              @if (isOpen(line)) {
+                <tr class="border-t border-edge bg-surface-2">
+                  <td colspan="7" class="px-4 py-3">
+                    <div class="grid gap-4 sm:grid-cols-2">
+                      @if (line.advanceLines?.length) {
+                        <div>
+                          <div class="mb-1 text-xs text-ink-secondary">
+                            {{ t('factory.payrollLines.advanceLines') }}
+                          </div>
+                          @for (source of line.advanceLines; track source.sourceId) {
+                            <div class="flex justify-between gap-4 text-sm">
+                              <span class="text-ink">
+                                <span class="font-mono text-xs">{{ source.code }}</span>
+                                @if (source.label) {
+                                  <span class="text-ink-secondary"> — {{ source.label }}</span>
+                                }
+                              </span>
+                              <span class="text-ink">{{ source.amount | number: '1.0-2' }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+
+                      @if (line.deductionLines?.length) {
+                        <div>
+                          <div class="mb-1 text-xs text-ink-secondary">
+                            {{ t('factory.payrollLines.deductionLines') }}
+                          </div>
+                          @for (source of line.deductionLines; track source.sourceId) {
+                            <div class="flex justify-between gap-4 text-sm">
+                              <span class="text-ink">
+                                <span class="font-mono text-xs">{{ source.code }}</span>
+                                @if (source.label) {
+                                  <span class="text-ink-secondary"> — {{ source.label }}</span>
+                                }
+                              </span>
+                              <span class="text-ink">{{ source.amount | number: '1.0-2' }}</span>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+
+          <tfoot class="border-t-2 border-edge bg-surface-2 font-medium">
+            <tr>
+              <td class="px-4 py-3 text-ink" colspan="3">
+                {{ t('factory.attendanceSummary.total') }}
+              </td>
+              <td class="px-4 py-3">{{ totals().gross | number: '1.0-2' }}</td>
+              <td class="px-4 py-3"></td>
+              <td class="px-4 py-3" [class.text-error]="totals().net < 0">
+                {{ totals().net | number: '1.0-2' }}
+              </td>
+              <td class="px-4 py-3"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    }
+  </div>
+</ng-container>

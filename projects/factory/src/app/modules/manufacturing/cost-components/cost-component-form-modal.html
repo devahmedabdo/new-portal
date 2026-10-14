@@ -1,0 +1,116 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.costComponents.add') : t('factory.costComponents.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.costComponents.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal never
+           appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-select
+        formControlName="componentType"
+        [label]="t('factory.costComponents.fields.componentType')"
+      >
+        @for (type of enums().types; track type) {
+          <sa-option
+            [value]="type"
+            [label]="t('factory.costComponentType.' + type)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- The basis decides what the rate multiplies — and whether there is one. -->
+      <sa-select
+        formControlName="basis"
+        [label]="t('factory.costComponents.fields.basis')"
+        [hint]="t('factory.costComponents.fields.basisHint')"
+      >
+        @for (basis of enums().bases; track basis) {
+          <sa-option [value]="basis" [label]="t('factory.costBasis.' + basis)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #lines
+        api="production-lines"
+        formControlName="productionLineId"
+        [show_search]="true"
+        [label]="t('factory.productionLines.title')"
+        [hint]="t('factory.costComponents.fields.lineHint')"
+      >
+        <sa-option [value]="null" [label]="t('factory.costComponents.everyLine')"></sa-option>
+        @for (option of lines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        An `actual` component takes no rate: its figure comes from the ledger,
+        and a stored one would be a second answer that drifts from it.
+      -->
+      @if (needsRate()) {
+        <sa-control
+          formControlName="rate"
+          type="number"
+          [required]="true"
+          [label]="t('factory.costComponents.fields.rate')"
+          [hint]="t('factory.costComponents.fields.rateHint')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="rateUnit"
+          [label]="t('factory.costComponents.fields.rateUnit')"
+          [hint]="t('factory.costComponents.fields.rateUnitHint')"
+        ></sa-control>
+      } @else {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.costComponents.actualHint') }}
+        </sa-alert>
+      }
+
+      @if (rateMissing()) {
+        <sa-alert color="warning" class="sm:col-span-3">
+          {{ t('factory.costComponents.rateRequired') }}
+        </sa-alert>
+      }
+
+
+      <sa-control
+        class="sm:col-span-3"
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

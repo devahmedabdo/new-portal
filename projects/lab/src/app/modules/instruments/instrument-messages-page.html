@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <div class="flex gap-1 rounded-lg bg-panel-secondary p-1" data-messages-view>
+        <sa-btn [variant]="inbox() ? 'primary' : ''" (clicked)="show(true)">{{ t('lis.instruments.message.inbox') }}</sa-btn>
+        <sa-btn [variant]="inbox() ? '' : 'primary'" (clicked)="show(false)">{{ t('lis.instruments.message.all') }}</sa-btn>
+      </div>
+
+      <app-filter-menu>
+        <ng-template filterField="status" [label]="t('lis.instruments.message.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses; track status) {
+              <sa-option [value]="status" [label]="t('lis.instruments.status.' + status)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="instrument" [label]="t('lis.instruments.message.instrument')">
+          <sa-select #instruments api="instruments" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of instruments.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end variant="edge" icon="cpu" [routerLink]="['/instruments']">{{ t('lis.instruments.title') }}</sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="whitespace-nowrap text-ink-secondary">{{ row.receivedAt | date: 'short' }}</td>
+      <td class="text-ink">{{ instrumentName()(row.instrument) }}</td>
+      <td><bdi class="font-mono text-sm">{{ row.sampleId || '—' }}</bdi></td>
+      <td><bdi class="font-mono text-sm">{{ row.visitCode || '—' }}</bdi></td>
+      <td>
+        <sa-badge [color]="statusColor(row.status)">{{ t('lis.instruments.status.' + row.status) }}</sa-badge>
+        @if (row.kind !== 'result') {
+          <div class="mt-1 text-xs text-ink-secondary">{{ t('lis.instruments.kind.' + row.kind) }}</div>
+        }
+      </td>
+      <td class="max-w-96 truncate text-xs text-ink-secondary">{{ summary(row) }}</td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,28 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <sa-btn toolbar-end variant="edge" icon="arrow-left" [routerLink]="['/test-definitions']">
+        {{ t('lis.tests.title') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">{{ row.name }}</td>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ t('lis.sampleType.' + row.sampleType) }}</td>
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.deletedAt ? (row.deletedAt | date: 'short') : '—' }}
+      </td>
+      <td class="flex flex-wrap gap-1 px-4 py-3">
+        <sa-btn *appHasPerm="PERM.testDefinitionsHardDelete" variant="" color="error" icon="delete"
+          [saTooltip]="t('common.deleteForever')" (clicked)="purge(row)" data-purge>
+          {{ t('common.deleteForever') }}
+        </sa-btn>
+        <sa-btn *appHasPerm="PERM.testDefinitionsRestore" variant="edge" color="success" icon="reload"
+          (clicked)="restore(row)" data-restore>
+          {{ t('common.restore') }}
+        </sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

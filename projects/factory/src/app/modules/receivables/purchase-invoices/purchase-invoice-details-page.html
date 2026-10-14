@@ -1,0 +1,424 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (failed()) {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  } @else if (row(); as invoice) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this invoice is, and what can be done to it ────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <!-- The SUPPLIER's number first: it is what they chase, what a
+                   statement reconciles against, and the duplicate check. Our
+                   own code is the smaller fact. -->
+              <h2 class="text-lg font-semibold text-ink">{{ invoice.supplierInvoiceNo }}</h2>
+              <span class="font-mono text-xs text-ink-muted">{{ invoice.code }}</span>
+
+              <app-status-badge
+                kind="invoiceStatus"
+                [value]="invoice.invoiceStatus"
+              ></app-status-badge>
+
+              @if (settled()) {
+                <sa-badge color="success" [full_rounded]="true">
+                  {{ t('factory.purchaseInvoices.settled') }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ invoice.partner?.name || '—' }}
+              ·
+              {{ invoice.invoiceDate | date: 'yyyy-MM-dd' }}
+              @if (invoice.dueDate) {
+                → {{ invoice.dueDate | date: 'yyyy-MM-dd' }}
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            @if (canPost()) {
+              <sa-btn
+                *appHasPerm="PERM.purchaseInvoicesPost"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                [loading]="busy()"
+                (clicked)="post()"
+              >
+                {{ t('factory.purchaseInvoices.post') }}
+              </sa-btn>
+            }
+
+            @if (canCancel()) {
+              <!-- Refused while any payment stands: settling an invoice and then
+                   cancelling it leaves money allocated to a document that no
+                   longer claims anything. -->
+              <sa-btn
+                *appHasPerm="PERM.purchaseInvoicesPost"
+                color="warning"
+                icon="reload"
+                [loading]="busy()"
+                (clicked)="cancel()"
+              >
+                {{ t('factory.purchaseInvoices.cancel') }}
+              </sa-btn>
+            }
+
+            @if (editable()) {
+              <sa-btn
+                *appHasPerm="PERM.purchaseInvoicesUpdate"
+                icon="edit"
+                [saTooltip]="t('common.edit')"
+                (clicked)="edit()"
+              ></sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.purchaseInvoicesDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+
+            <sa-btn
+              *appHasPerm="PERM.purchaseInvoicesView"
+              icon="print"
+              [saTooltip]="t('factory.print.action')"
+              (clicked)="print()"
+            ></sa-btn>
+          </div>
+        </div>
+
+        @if (invoice.invoiceStatus === 'posted') {
+          <sa-alert color="warning" class="mt-4 block">
+            {{ t('factory.purchaseInvoices.locked') }}
+          </sa-alert>
+        }
+
+        <!--
+          An invoice that names no goods receipt was checked against NOTHING.
+          Not an error — a freight charge has no delivery to match — but the one
+          fact about this document that is invisible unless the screen says it.
+        -->
+        @if (unverified()) {
+          <sa-alert color="primary" class="mt-4 block">
+            {{ t('factory.purchaseInvoices.unverified') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the money ───────────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          icon="bills"
+          color="neutral"
+          [label]="t('factory.print.subtotal')"
+          [value]="invoice.subtotalAmount | number: '1.2-2'"
+        ></sa-kpi>
+
+        <!-- The RECOVERABLE half only — an asset the factory reclaims, on its
+             own account. A tax that cannot be reclaimed is in the line price. -->
+        <sa-kpi
+          icon="tax"
+          color="neutral"
+          [label]="t('factory.purchaseInvoices.fields.taxAmount')"
+          [value]="invoice.taxAmount | number: '1.2-2'"
+          [hint]="invoice.taxRate ? invoice.taxRate + '%' : ''"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.purchaseInvoices.fields.totalAmount')"
+          [value]="invoice.totalAmount | number: '1.2-2'"
+          [hint]="invoice.currencyCode || ''"
+        ></sa-kpi>
+
+        <!-- Derived from `total − paid`, never stored. `paidAmount` is itself
+             recomputed from the posted payments, so this falls when one is
+             cancelled. -->
+        <sa-kpi
+          icon="wallet"
+          [color]="settled() ? 'success' : 'warning'"
+          [label]="t('factory.purchaseInvoices.fields.remaining')"
+          [value]="remaining() | number: '1.2-2'"
+          [hint]="
+            t('factory.purchaseInvoices.fields.paid') +
+            ': ' +
+            (invoice.paidAmount | number: '1.2-2')
+          "
+        ></sa-kpi>
+      </div>
+
+      <!-- ── the header, as a record ─────────────────────────────────────── -->
+      <sa-card
+        title_icon="bills"
+        color="primary"
+        [title]="t('factory.purchaseInvoices.title')"
+      >
+        <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <app-view-field
+            [label]="t('factory.purchaseInvoices.fields.supplierInvoiceNo')"
+            [value]="invoice.supplierInvoiceNo"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.purchaseInvoices.fields.partner')"
+            [value]="invoice.partner?.name"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.purchaseInvoices.fields.invoiceDate')"
+            [value]="invoice.invoiceDate | date: 'yyyy-MM-dd'"
+          ></app-view-field>
+
+          <app-view-field
+            [label]="t('factory.purchaseInvoices.fields.dueDate')"
+            [value]="invoice.dueDate ? (invoice.dueDate | date: 'yyyy-MM-dd') : null"
+          ></app-view-field>
+
+          @if (invoice.currencyCode) {
+            <app-view-field
+              [label]="t('factory.purchaseInvoices.fields.currency')"
+              [value]="invoice.currencyCode"
+            ></app-view-field>
+
+            <!-- The rate the DOCUMENT was converted at, not today's. -->
+            <app-view-field
+              [label]="t('factory.purchaseInvoices.fields.exchangeRate')"
+              [value]="invoice.exchangeRate"
+            ></app-view-field>
+          }
+
+          @if (invoice.reference) {
+            <app-view-field
+              [label]="t('factory.purchaseInvoices.fields.reference')"
+              [value]="invoice.reference"
+            ></app-view-field>
+          }
+
+          @if (invoice.notes) {
+            <app-view-field
+              class="sm:col-span-2 lg:col-span-4"
+              [label]="t('factory.common.fields.notes')"
+              [value]="invoice.notes"
+            ></app-view-field>
+          }
+        </dl>
+      </sa-card>
+
+      <!-- ── the lines ───────────────────────────────────────────────────── -->
+      <sa-card
+        title_icon="list"
+        color="neutral"
+        [title]="t('factory.purchaseInvoices.fields.item')"
+      >
+        <div class="flex flex-col gap-4">
+          @for (vm of lineVms(); track vm.index) {
+            <fieldset class="rounded-2xl border border-edge p-4">
+              <legend class="px-2 text-sm font-medium text-ink">
+                {{ t('factory.purchaseInvoices.lineNo', { no: vm.index + 1 }) }}
+              </legend>
+
+              <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <app-view-field
+                  class="lg:col-span-2"
+                  [label]="t('factory.purchaseInvoices.fields.item')"
+                  [value]="(vm.item?.name | localized) || vm.item?.code || vm.itemId"
+                ></app-view-field>
+
+                <app-view-field
+                  [label]="t('factory.purchaseInvoices.fields.quantity')"
+                  [value]="vm.quantity | number: '1.0-3'"
+                ></app-view-field>
+
+                <app-view-field [label]="t('factory.purchaseInvoices.fields.unitPrice')">
+                  {{ vm.unitPrice | number: '1.2-2' }}
+                  <!-- What the supplier actually charged, beside what the books
+                       carry. On a foreign invoice the two differ and BOTH are
+                       true — one is the paper, one is the ledger. -->
+                  @if (vm.foreignUnitPrice !== null && invoice.currencyCode) {
+                    <span class="text-xs text-ink-secondary">
+                      ({{ vm.foreignUnitPrice | number: '1.2-2' }}
+                      {{ invoice.currencyCode }})
+                    </span>
+                  }
+                </app-view-field>
+
+                <app-view-field
+                  [label]="t('factory.purchaseInvoices.fields.lineTotal')"
+                  [value]="vm.lineTotal | number: '1.2-2'"
+                ></app-view-field>
+
+                @if (vm.notes) {
+                  <app-view-field
+                    class="sm:col-span-2 lg:col-span-3"
+                    [label]="t('factory.common.fields.notes')"
+                    [value]="vm.notes"
+                  ></app-view-field>
+                }
+              </dl>
+            </fieldset>
+          } @empty {
+            <sa-alert color="warning">
+              {{ t('factory.purchaseInvoices.noLines') }}
+            </sa-alert>
+          }
+        </div>
+      </sa-card>
+
+      <!-- ── which deliveries it bills for ───────────────────────────────── -->
+      <sa-card
+        title_icon="shipping-truck"
+        color="neutral"
+        [title]="t('factory.purchaseInvoices.fields.goodsReceipts')"
+        [description]="t('factory.purchaseInvoices.fields.goodsReceiptsHint')"
+      >
+        @if (receipts().length) {
+          <div class="flex flex-col gap-2">
+            @for (receipt of receipts(); track receipt._id) {
+              <button
+                type="button"
+                class="flex w-full flex-wrap items-center justify-between gap-3 rounded-xl border border-edge p-3 text-start hover:bg-panel-hover"
+                (click)="openReceipt(receipt._id)"
+              >
+                <span class="flex items-center gap-2">
+                  <span class="font-mono text-sm text-ink">{{ receipt.code }}</span>
+                  <!-- A plain badge:  is not one of the shared
+                       badge's kinds, and inventing a kind for one use would put
+                       the colour map in two places. -->
+                  <sa-badge color="neutral" [full_rounded]="true">
+                    {{ t('factory.receiptStatus.' + receipt.receiptStatus) }}
+                  </sa-badge>
+                </span>
+
+                <span class="text-xs text-ink-secondary">
+                  {{ receipt.receiptDate | date: 'yyyy-MM-dd' }}
+                  ·
+                  {{ receipt.totalAmount | number: '1.2-2' }}
+                </span>
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="text-sm text-ink-secondary">
+            {{ t('factory.purchaseInvoices.noReceipts') }}
+          </p>
+        }
+      </sa-card>
+
+      <!-- ── what it booked ──────────────────────────────────────────────── -->
+      @if (entry(); as journal) {
+        <sa-card
+          title_icon="logs"
+          color="neutral"
+          [title]="t('factory.journal.title')"
+        >
+          <button
+            type="button"
+            class="mb-3 flex flex-wrap items-center gap-2 text-start"
+            (click)="openEntry(journal._id)"
+          >
+            <span class="font-mono text-sm text-ink">{{ journal.code }}</span>
+            <app-status-badge
+              kind="entryStatus"
+              [value]="journal.entryStatus"
+            ></app-status-badge>
+            <span class="text-xs text-ink-secondary">{{ journal.description | localized }}</span>
+          </button>
+
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[28rem] text-sm">
+              <thead class="text-xs text-ink-secondary">
+                <tr>
+                  <th class="px-3 py-2 text-start">
+                    {{ t('factory.accounts.title') }}
+                  </th>
+                  <th class="px-3 py-2 text-start">
+                    {{ t('factory.common.fields.description') }}
+                  </th>
+                  <th class="px-3 py-2 text-end">{{ t('factory.auditField.totalDebit') }}</th>
+                  <th class="px-3 py-2 text-end">{{ t('factory.auditField.totalCredit') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of journal.lines; track $index) {
+                  <tr class="border-t border-edge">
+                    <td class="px-3 py-2 text-ink">
+                      <span class="font-mono text-xs text-ink-secondary">
+                        {{ line.account?.code }}
+                      </span>
+                      <span class="ms-1">{{ line.account?.name | localized }}</span>
+                    </td>
+                    <!-- What this one side is FOR. The entry's own description
+                         names the invoice; this names the posting. -->
+                    <td class="px-3 py-2 text-ink-secondary">
+                      {{ (line.description | localized) || '—' }}
+                    </td>
+                    <td class="px-3 py-2 text-end text-ink-secondary">
+                      {{ line.debit ? (line.debit | number: '1.2-2') : '—' }}
+                    </td>
+                    <td class="px-3 py-2 text-end text-ink-secondary">
+                      {{ line.credit ? (line.credit | number: '1.2-2') : '—' }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </sa-card>
+      }
+
+      <!-- ── what has been paid against it ───────────────────────────────── -->
+      <sa-card
+        title_icon="wallet"
+        color="neutral"
+        [title]="t('factory.payments.title')"
+      >
+        @if (payments().length) {
+          <div class="flex flex-col gap-2">
+            @for (payment of payments(); track payment._id) {
+              <div
+                class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge p-3"
+              >
+                <span class="flex items-center gap-2">
+                  <span class="font-mono text-sm text-ink">{{ payment.code }}</span>
+                  <app-status-badge
+                    kind="paymentStatus"
+                    [value]="payment.paymentStatus"
+                  ></app-status-badge>
+                </span>
+
+                <span class="text-xs text-ink-secondary">
+                  {{ payment.paymentDate | date: 'yyyy-MM-dd' }}
+                  ·
+                  {{ payment.amount | number: '1.2-2' }}
+                </span>
+              </div>
+            }
+          </div>
+
+          <!-- Against `paidAmount`, which the server recomputes from these very
+               rows. If the two ever disagree, this is where it shows. -->
+          <p class="mt-3 text-sm">
+            <span class="text-ink-secondary">
+              {{ t('factory.purchaseInvoices.fields.paid') }}
+            </span>
+            <span class="ms-2 font-medium text-ink">
+              {{ allocatedTotal() | number: '1.2-2' }}
+            </span>
+          </p>
+        } @else {
+          <p class="text-sm text-ink-secondary">
+            {{ t('factory.purchaseInvoices.noPayments') }}
+          </p>
+        }
+      </sa-card>
+    </div>
+  }
+</ng-container>

@@ -3,18 +3,20 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { ThemeService } from '@space-core-bootstrap';
-import { LangService } from '@space-core-translate';
-import { ModalService } from '@space-ui/modal';
-import { Icon, MenuItem, Popup, Selection, ToastService } from '@space-ui/ui';
+import { ThemeService } from '@space/core-bootstrap';
+import { LangService } from '@space/core-translate';
+import { ModalService } from '@space/ui-modal';
+import { Icon, MenuItem, Popup, Selection, ToastService } from '@space/ui';
 
 import { AuthService } from '../../../auth/auth.service';
 import { ChangePasswordModal } from '../../../../modules/auth/change-password-modal';
+import { MyProfileModal } from '../../../../modules/auth/my-profile-modal';
 
 /**
  * The signed-in user's menu — identity, appearance, session, sign out.
@@ -37,9 +39,17 @@ import { ChangePasswordModal } from '../../../../modules/auth/change-password-mo
  *   Resetting somebody ELSE's password is a different action, on the users
  *   list, and keeping the two apart is why only the former is here.
  *
- * The avatar falls back to the user's initial. The ERP user object carries no
- * photo field — see `apps/erp/src/modules/users/FRONTEND.md` — so the fallback
- * is what renders today; `avatarUrl()` is the single place to bind a real one.
+ * The avatar is the user's own photo when they have one, and their initial when
+ * they do not — which stays the common case on a factory floor, where most
+ * logins are shared terminals nobody has photographed.
+ *
+ * The photo is fetched as a BLOB, never bound as a url: `GET /auth/profile-image`
+ * is authenticated, so an `img src` pointing at it would arrive with no bearer
+ * token, and the server serves every uploaded file as an attachment rather than
+ * inline so that nothing can execute whatever the bytes turn out to be. It is
+ * the `/auth` route and not `/users/:id/profile-image` because that one needs
+ * `erp_users:view`, and a storekeeper who may not browse the user directory
+ * must still see themselves up here.
  */
 @Component({
   selector: 'app-user-menu',
@@ -104,10 +114,17 @@ import { ChangePasswordModal } from '../../../../modules/auth/change-password-mo
       <menu-item icon="reload" [loading]="refreshing()" (clicked)="refreshSession(menu)">
         {{ t('auth.refreshSession') }}
       </menu-item>
+        @if(isSystem()){
+          <menu-item icon="user" (clicked)="editProfile(menu)">
+            {{ t('auth.myProfile') }}
+          </menu-item>
+
+        }
 
       <menu-item icon="lock-password" (clicked)="changePassword(menu)">
         {{ t('auth.changePassword') }}
       </menu-item>
+
 
       <menu-item icon="logout" [divider]="true" (clicked)="signOut()">
         {{ t('auth.logout') }}
@@ -128,6 +145,7 @@ export class UserMenu {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly refreshing = signal(false);
+
   /** Flips once the image fails, so the initial takes over for good. */
   protected readonly avatarFailed = signal(false);
 
@@ -144,23 +162,67 @@ export class UserMenu {
   });
 
   protected readonly userLogin = computed(() => this.auth.user()?.username ?? '');
+  protected readonly isSystem = computed(() => this.auth.user()?.isSystem ?? false);
 
   protected readonly initial = computed(() => this.userName().charAt(0).toUpperCase() || '?');
 
+  /** The object url of the fetched photo, once its bytes are in hand. */
+  private readonly avatarObjectUrl = signal<string | null>(null);
+
+  /** What the `img` binds to, or null to fall back to the initial. */
+  protected readonly avatarUrl = computed<string | null>(() =>
+    this.avatarFailed() ? null : this.avatarObjectUrl(),
+  );
+
+  /** The photo already fetched, so a session refresh does not re-fetch it. */
+  private loadedPhotoKey: string | null = null;
+
+  constructor() {
+    /*
+     * Keyed on the stored file key rather than on "have we loaded once": a
+     * session refresh replaces the user object with an identical one, and
+     * without the key this would re-download the same picture every time. When
+     * the key CHANGES — somebody set a new photo and the user signed in again —
+     * that is exactly when it should re-download.
+     */
+    effect(() => {
+      const key = this.auth.user()?.profileImage?.fileKey ?? null;
+      if (key === this.loadedPhotoKey) return;
+      this.loadedPhotoKey = key;
+      this.releaseAvatar();
+      if (key) this.loadAvatar();
+    });
+
+    // Object urls are a document-lifetime resource.
+    this.destroyRef.onDestroy(() => this.releaseAvatar());
+  }
+
   /**
-   * The user's photo URL, or null when there is none.
+   * Fetches the photo as a blob and holds an object url for it.
    *
-   * Read off the session defensively rather than from a typed field: the ERP
-   * does not return one today, so typing it would describe an API that does not
-   * exist. When `GET /auth/profile` grows the field, this is the only line that
-   * has to change.
+   * A failure is swallowed: the initial is a perfectly good avatar, and an
+   * error toast for a picture that would not load would be noise on every page
+   * of the app.
    */
-  protected readonly avatarUrl = computed<string | null>(() => {
-    if (this.avatarFailed()) return null;
-    const user = this.auth.user() as { avatar?: unknown } | null;
-    const url = typeof user?.avatar === 'string' ? user.avatar.trim() : '';
-    return url || null;
-  });
+  private loadAvatar(): void {
+    this.auth
+      .ownProfileImage()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (response) => {
+          if (!response.body) return;
+          this.avatarFailed.set(false);
+          this.avatarObjectUrl.set(URL.createObjectURL(response.body));
+        },
+        error: () => this.avatarFailed.set(true),
+      });
+  }
+
+  private releaseAvatar(): void {
+    const url = this.avatarObjectUrl();
+    if (url) URL.revokeObjectURL(url);
+    this.avatarObjectUrl.set(null);
+  }
 
   protected toggleTheme(): void {
     this.theme.set(this.isDark() ? 'light' : 'dark');
@@ -216,6 +278,19 @@ export class UserMenu {
           this.auth.forceLogout();
         },
       });
+  }
+
+  /**
+   * Your own name, phone and photo.
+   *
+   * Beside "change password" and for the same reason: how you are presented is
+   * not a privilege a role grants. It is also the ONLY route that reaches the
+   * seeded super-admin, whose record the users screen refuses to write to at
+   * all — see `MyProfileModal`.
+   */
+  protected editProfile(menu: Popup): void {
+    menu.close();
+    this.modals.open(MyProfileModal, {}, 'center');
   }
 
   protected changePassword(menu: Popup): void {

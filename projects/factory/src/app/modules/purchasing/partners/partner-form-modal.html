@@ -1,0 +1,135 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.partners.add') : t('factory.partners.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.partners.fields.isActiveHint')"
+      ></status-changer>
+
+      <!--
+        The roles lead: they decide what the record is FOR, and everything below
+        is the same either way. Both may be ticked — the normal case here.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.partners.rolesTitle') }}
+        </legend>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <sa-selection type="checkbox" formControlName="isSupplier">
+            {{ t('factory.partners.isSupplierHint') }}
+          </sa-selection>
+
+          <sa-selection type="checkbox" formControlName="isCustomer">
+            {{ t('factory.partners.isCustomerHint') }}
+          </sa-selection>
+        </div>
+
+        <!--
+          A rule about the PAIR, so it is an alert rather than a field error:
+          attaching it to one checkbox would read as though that one were
+          required, which it is not.
+        -->
+        @if (missingRole()) {
+          <sa-alert color="warning" class="mt-3">
+            {{ t('factory.partners.roleRequired') }}
+          </sa-alert>
+        }
+      </fieldset>
+
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.partners.fields.codeHint')"
+        ></sa-control>
+
+        <!-- One input. A company has one name, the one on its register. -->
+        <sa-control
+          formControlName="name"
+          [required]="true"
+          class="sm:col-span-2"
+          [label]="t('factory.common.fields.name')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="taxNumber"
+          autocomplete="off"
+          [label]="t('factory.partners.fields.taxNumber')"
+          [hint]="t('factory.partners.fields.taxNumberHint')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="commercialRegister"
+          autocomplete="off"
+          [label]="t('factory.partners.fields.commercialRegister')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="contactPerson"
+          [label]="t('factory.partners.fields.contactPerson')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="phone"
+          autocomplete="off"
+          [label]="t('factory.partners.fields.phone')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="email"
+          type="email"
+          autocomplete="off"
+          [label]="t('factory.partners.fields.email')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="city"
+          [label]="t('factory.partners.fields.city')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="address"
+          class="sm:col-span-3"
+          [label]="t('factory.partners.fields.address')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="paymentTermDays"
+          type="number"
+          [min]="0"
+          [label]="t('factory.partners.fields.paymentTerm')"
+          [hint]="t('factory.partners.fields.paymentTermHint')"
+        ></sa-control>
+
+        <!--
+          Recorded, NOT enforced — there is no receivable balance to check it
+          against until phase 7. The hint says so rather than implying a limit
+          somebody would rely on.
+        -->
+        <sa-control
+          formControlName="creditLimit"
+          type="number"
+          [min]="0"
+          [label]="t('factory.partners.fields.creditLimit')"
+          [hint]="t('factory.partners.fields.creditLimitHint')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="notes"
+          [label]="t('factory.common.fields.notes')"
+        ></sa-control>
+      </div>
+
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,151 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <!-- ----- the card: what is owed this year ---------------------------- -->
+    <sa-card>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-medium text-ink">
+          {{ t('factory.employees.leaveCard') }}
+          <span class="font-mono text-ink-secondary">{{ year() }}</span>
+        </h3>
+
+        <div class="flex items-center gap-2">
+          <!--
+            A balance is per year, so the year is the one control this needs.
+            The year itself is the label — no arrow, which would have to flip
+            with the writing direction to mean anything.
+          -->
+          <sa-btn variant="" (clicked)="changeYear(-1)">{{ year() - 1 }}</sa-btn>
+          <sa-btn variant="" (clicked)="changeYear(1)">{{ year() + 1 }}</sa-btn>
+          <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+            {{ t('common.refresh') }}
+          </sa-btn>
+        </div>
+      </div>
+
+      @if (loading() && !balances().length) {
+        <sa-loading></sa-loading>
+      } @else if (balances().length) {
+        <div class="overflow-x-auto rounded-2xl border border-edge">
+          <table class="w-full min-w-[36rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.leaveType') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.entitled') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.used') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.pending') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.leaveBalances.fields.remaining') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium w-px"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of balances(); track row._id) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-2 text-ink">
+                    {{ row.leaveType ? (row.leaveType.name | localized) : '—' }}
+                  </td>
+                  <!-- Entitled is GRANTED; used and pending are derived from the
+                       requests, which is why only the first is ever editable. -->
+                  <td class="px-4 py-2 text-ink">{{ row.entitledDays }}</td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.usedDays }}</td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.pendingDays }}</td>
+                  <td class="px-4 py-2 font-medium text-ink">{{ row.remainingDays }}</td>
+                  <td class="px-4 py-2">
+                    <sa-btn
+                      *appHasPerm="PERM.leaveBalancesUpdate"
+                      variant=""
+                      icon="reload"
+                      [loading]="recalculating() === row._id"
+                      [saTooltip]="t('factory.leaveBalances.recalculate')"
+                      (clicked)="recalculate(row)"
+                    ></sa-btn>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="warning">
+          {{ t('factory.employees.noBalances', { year: year() }) }}
+        </sa-alert>
+      }
+    </sa-card>
+
+    <!-- ----- the requests those figures come from ------------------------ -->
+    <sa-card>
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-medium text-ink">{{ t('factory.leaveRequests.title') }}</h3>
+
+        <div class="flex items-center gap-2">
+          <sa-btn
+            icon="list"
+            routerLink="/hr/leave-requests"
+            [queryParams]="{ 'f.employeeId': employeeId() }"
+          >
+            {{ t('factory.employees.openLeaveRequests') }}
+          </sa-btn>
+          <sa-btn
+            *appHasPerm="PERM.leaveRequestsCreate"
+            variant="primary"
+            color="success"
+            icon="plus"
+            (clicked)="addRequest()"
+          >
+            {{ t('factory.leaveRequests.add') }}
+          </sa-btn>
+        </div>
+      </div>
+
+      @if (requests(); as page) {
+        @if (page.items.length) {
+          <div class="grid gap-2">
+            @for (row of page.items; track row._id) {
+              <div
+                class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-edge p-3"
+              >
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm text-ink">
+                      {{ row.leaveType ? (row.leaveType.name | localized) : '—' }}
+                    </span>
+                    <sa-badge [color]="statusColor(row.requestStatus)">
+                      {{ t('factory.requestStatus.' + row.requestStatus) }}
+                    </sa-badge>
+                    <span class="text-xs text-ink-secondary">
+                      {{ t('factory.leaveRequests.fields.days') }}: {{ row.numberOfDays }}
+                    </span>
+                  </div>
+                  <div class="mt-1 font-mono text-xs text-ink-secondary">
+                    {{ row.startDate | date: 'yyyy-MM-dd' }} →
+                    {{ row.endDate | date: 'yyyy-MM-dd' }}
+                  </div>
+                  @if (row.reason) {
+                    <div class="mt-1 text-xs text-ink-secondary">{{ row.reason }}</div>
+                  }
+                  @if (row.rejectionReason) {
+                    <div class="mt-1 text-xs text-warning-600">{{ row.rejectionReason }}</div>
+                  }
+                </div>
+                <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+              </div>
+            }
+          </div>
+        } @else {
+          <sa-alert color="primary">{{ t('factory.employees.noLeaveRequests') }}</sa-alert>
+        }
+      } @else {
+        <sa-alert color="primary">{{ t('factory.employees.noLeaveRequests') }}</sa-alert>
+      }
+    </sa-card>
+  </div>
+</ng-container>

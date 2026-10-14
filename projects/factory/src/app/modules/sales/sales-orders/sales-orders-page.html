@@ -1,0 +1,192 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openOrder($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="orderStatus"
+          [label]="t('factory.salesOrders.fields.orderStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.salesOrderStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="partnerId"
+          [label]="t('factory.salesOrders.fields.customer')"
+        >
+          <sa-select #partners api="customer" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of partners.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="warehouseId" [label]="t('factory.warehouses.title')">
+          <sa-select #warehouses api="warehouses" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of warehouses.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- `segment="range-date"` renders `?orderDate[gte]=&[lte]=`, the bracket
+             syntax the ERP's query parser expands. -->
+        <ng-template
+          filterField="orderDate"
+          segment="range-date"
+          [label]="t('factory.salesOrders.fields.orderDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.salesOrdersCreate"
+        (clicked)="orderRoute.open('new')"
+      >
+        {{ t('factory.salesOrders.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.orderDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.requiredDate ? (row.requiredDate | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <!--
+        The BAR is clamped at 100%; the LABEL is not. Over-delivery is real — a
+        reel weighs what it weighs — and clipping the number would hide the
+        variance this screen is opened for.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <div class="h-1.5 w-20 overflow-hidden rounded-full bg-surface-3">
+            <div
+              class="h-full rounded-full"
+              [class.bg-success]="!hasOverDelivery(row)"
+              [class.bg-warning]="hasOverDelivery(row)"
+              [style.width.%]="barWidth(row)"
+            ></div>
+          </div>
+          <span
+            class="text-xs"
+            [class.text-warning]="hasOverDelivery(row)"
+            [class.text-ink-secondary]="!hasOverDelivery(row)"
+          >
+            {{ progress(row) }}%
+          </span>
+          @if (hasOverDelivery(row)) {
+            <span
+              class="text-warning"
+              [saTooltip]="t('factory.salesOrders.overDelivered')"
+              >⚠</span
+            >
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ quantity(outstanding(row)) }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.totalAmount | money }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.reference || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.orderStatus)">
+          {{ t('factory.salesOrderStatus.' + row.orderStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Committing the factory to a price and a date is not the same act as
+            writing the order down. Both buttons are gated on `:approve`.
+          -->
+          @if (canApprove(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesOrdersApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.salesOrders.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesOrdersApprove"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.salesOrders.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            Quiet and secondary: a recomputation is idempotent and repairs a gap,
+            which is the whole reason the figure is derived rather than stored.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.salesOrdersUpdate"
+            variant=""
+            icon="reload"
+            [saTooltip]="t('factory.salesOrders.recalculate')"
+            (clicked)="$event.stopPropagation(); recalculate(row)"
+          ></sa-btn>
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.salesOrdersUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); orderRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.salesOrdersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); orderRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

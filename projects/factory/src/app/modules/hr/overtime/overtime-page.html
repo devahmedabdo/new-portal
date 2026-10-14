@@ -1,0 +1,183 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="overtimeRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        @if (!pendingQueue) {
+          <ng-template
+            filterField="requestStatus"
+            [label]="t('factory.leaveRequests.fields.status')"
+          >
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              <sa-option value="pending" [label]="t('factory.requestStatus.pending')"></sa-option>
+              <sa-option value="approved" [label]="t('factory.requestStatus.approved')"></sa-option>
+              <sa-option value="rejected" [label]="t('factory.requestStatus.rejected')"></sa-option>
+              <sa-option
+                value="cancelled"
+                [label]="t('factory.requestStatus.cancelled')"
+              ></sa-option>
+            </sa-select>
+          </ng-template>
+        }
+
+        <ng-template
+          filterField="date"
+          segment="range-date"
+          [label]="t('factory.attendance.fields.date')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      @if (!pendingQueue) {
+        <sa-btn
+          toolbar-end
+          icon="clock-alert"
+          *appHasPerm="PERM.overtimeView"
+          routerLink="/hr/overtime/pending"
+        >
+          {{ t('factory.overtime.queue') }}
+        </sa-btn>
+
+      } @else {
+        <sa-btn toolbar-end icon="list" routerLink="/hr/overtime">
+          {{ t('factory.overtime.allClaims') }}
+        </sa-btn>
+      }
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.overtimeCreate"
+        (clicked)="overtimeRoute.open('new')"
+      >
+        {{ t('factory.overtime.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.date | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <!-- Hours are the figure that always exists; money often does not. -->
+      <td class="px-4 py-3 text-ink">
+        @if (split(row.minutes); as parts) {
+          {{ t('factory.shifts.durationValue', parts) }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        <span>×{{ row.rate }}</span>
+      </td>
+
+      <!--
+        Absent for a monthly-salaried employee, because deriving an hourly rate
+        from a monthly salary needs a policy nobody agreed. The claim still
+        records approved hours, so this says so rather than showing a bare dash.
+      -->
+      <td class="px-4 py-3">
+        @if (row.amount != null) {
+          <span class="text-ink">{{ row.amount | number: '1.0-2' }}</span>
+        } @else {
+          <span class="text-xs text-ink-secondary">{{ t('factory.overtime.hoursOnly') }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.requestStatus)">
+          {{ t('factory.requestStatus.' + row.requestStatus) }}
+        </sa-badge>
+        @if (row.requestStatus === 'rejected' && row.rejectionReason) {
+          <span class="block text-xs text-ink-secondary">{{ row.rejectionReason }}</span>
+        }
+      </td>
+
+      <!-- Measured off an attendance row, or agreed in advance and typed. -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.attendanceId ? 'success' : 'neutral'">
+          {{
+            row.attendanceId
+              ? t('factory.overtime.fromAttendance')
+              : t('factory.overtime.byHand')
+          }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reason || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (canDecide(row)) {
+            <sa-btn
+              *appHasPerm="PERM.overtimeApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.requests.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.overtimeApprove"
+              variant=""
+              color="warning"
+              icon="circle-error"
+              [saTooltip]="t('factory.requests.reject')"
+              (clicked)="$event.stopPropagation(); reject(row)"
+            ></sa-btn>
+          }
+
+          @if (canEdit(row)) {
+            <sa-btn
+              *appHasPerm="PERM.overtimeUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); overtimeRoute.open(row._id)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.overtimeUpdate"
+              variant=""
+              icon="pause"
+              [saTooltip]="t('factory.requests.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.overtimeDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

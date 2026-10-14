@@ -1,0 +1,175 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openLines($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="year" [label]="t('factory.leaveBalances.fields.year')">
+          <sa-control type="number" class="w-full" filterColumn></sa-control>
+        </ng-template>
+
+        <ng-template filterField="payrollStatus" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('factory.payrollStatus.draft')"></sa-option>
+            <sa-option
+              value="processing"
+              [label]="t('factory.payrollStatus.processing')"
+            ></sa-option>
+            <sa-option value="approved" [label]="t('factory.payrollStatus.approved')"></sa-option>
+            <sa-option value="paid" [label]="t('factory.payrollStatus.paid')"></sa-option>
+            <sa-option value="cancelled" [label]="t('factory.payrollStatus.cancelled')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.payrollPeriodsCreate"
+        (clicked)="periodRoute.open('new')"
+      >
+        {{ t('factory.payrollPeriods.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">{{ row.name }}</td>
+
+      <td class="px-4 py-3">
+        <span class="font-mono text-xs text-ink-secondary">
+          {{ row.year }}-{{ row.month < 10 ? '0' + row.month : row.month }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap items-center gap-1">
+          <sa-badge [color]="statusColor(row.payrollStatus)">
+            {{ t('factory.payrollStatus.' + row.payrollStatus) }}
+          </sa-badge>
+
+          <!-- A run that reached the books says so, and links there. Both ids
+               are absent unless auto-posting was on when it was approved. -->
+          @if (row.journalEntryId) {
+            <sa-btn
+              variant=""
+              icon="file"
+              [saTooltip]="t('factory.payrollPeriods.viewEntry')"
+              (clicked)="$event.stopPropagation(); openEntry(row.journalEntryId)"
+            ></sa-btn>
+          }
+          @if (row.paymentEntryId) {
+            <sa-btn
+              variant=""
+              icon="money"
+              [saTooltip]="t('factory.payrollPeriods.viewPaymentEntry')"
+              (clicked)="$event.stopPropagation(); openEntry(row.paymentEntryId)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.employeeCount ?? '—' }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.totalGross != null ? (row.totalGross | number: '1.0-2') : '—' }}
+      </td>
+
+      <!-- A negative net is a real outcome, not an error — an advance instalment
+           exceeding a short month of pay. -->
+      <td class="px-4 py-3">
+        @if (row.totalNet != null) {
+          <span [class.text-error]="row.totalNet < 0" class="text-ink">
+            {{ row.totalNet | number: '1.0-2' }}
+          </span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.absenceBasis.' + row.absenceDeductionBasis) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="list"
+            [saTooltip]="t('factory.payrollPeriods.viewLines')"
+            (clicked)="$event.stopPropagation(); openLines(row)"
+          ></sa-btn>
+
+          <!--
+            One step at a time, each on its own permission: computing, signing
+            off and releasing the money are separate acts of authority.
+          -->
+          @if (canProcess(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsProcess"
+              variant=""
+              color="primary"
+              icon="reload"
+              [saTooltip]="t('factory.payrollPeriods.process')"
+              (clicked)="$event.stopPropagation(); process(row)"
+            ></sa-btn>
+          }
+
+          @if (canApprove(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.payrollPeriods.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+          }
+
+          @if (canPay(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsPay"
+              variant=""
+              color="success"
+              icon="money-out"
+              [saTooltip]="t('factory.payrollPeriods.pay')"
+              (clicked)="$event.stopPropagation(); pay(row)"
+            ></sa-btn>
+          }
+
+          <!-- Editing and deleting stop at approval, like everything else. -->
+          @if (!locked(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); periodRoute.open(row._id)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsUpdate"
+              variant=""
+              icon="pause"
+              [saTooltip]="t('factory.requests.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          @if (!locked(row)) {
+            <sa-btn
+              *appHasPerm="PERM.payrollPeriodsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

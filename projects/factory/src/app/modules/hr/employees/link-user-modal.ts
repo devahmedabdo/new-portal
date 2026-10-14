@@ -10,8 +10,8 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { ModalShell } from '@space-ui/modal';
-import { Alert, Btn, Option, Select, ToastService } from '@space-ui/ui';
+import { ModalShell } from '@space/ui-modal';
+import { Alert, Btn, Option, Select, ToastService } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/erp.models';
 import { UsersApi } from '../../users/data-access/users.api';

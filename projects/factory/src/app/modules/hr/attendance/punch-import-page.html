@@ -1,0 +1,198 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <sa-alert color="primary">
+      <span class="block">{{ t('factory.punchImport.badgeRule') }}</span>
+      <span class="block">{{ t('factory.punchImport.safeRule') }}</span>
+    </sa-alert>
+
+    <!-- The two buttons belong to the box being pasted into, so they sit in its
+         header rather than under the field where they read as page actions. -->
+    <sa-card
+      title_icon="cloud-upload"
+      color="primary"
+      [title]="t('factory.punchImport.pasteTitle')"
+      [description]="t('factory.punchImport.fields.punchesHint')"
+    >
+      <div title-end class="flex flex-wrap items-center gap-2">
+        <sa-btn variant="primary" color="success" icon="search" (clicked)="parse()">
+          {{ t('factory.punchImport.check') }}
+        </sa-btn>
+        <sa-btn icon="x" (clicked)="clear()">{{ t('common.clear') }}</sa-btn>
+      </div>
+
+      <form [formGroup]="form" class="flex flex-col gap-3">
+        <sa-control
+          type="textarea"
+          formControlName="text"
+          [rows]="8"
+          [label]="t('factory.punchImport.fields.punches')"
+        ></sa-control>
+
+        <!-- The shape of a line, written out. It is faster to copy than the
+             sentence describing it. -->
+        <div>
+          <span class="mb-1 block text-xs text-ink-secondary">
+            {{ t('factory.punchImport.sample') }}
+          </span>
+
+          <pre
+            class="overflow-x-auto rounded-lg border border-edge bg-panel-secondary p-3 font-mono text-xs text-ink-secondary"
+>EMP-00001, 2026-08-17T23:02:00
+EMP-00001, 2026-08-18T07:15:00, out, GATE-1
+29001011234567, 2026-08-17T23:05:00, in</pre
+          >
+        </div>
+      </form>
+    </sa-card>
+
+    @if (parsed(); as lines) {
+      <!-- Parsed before anything is written, so a mistyped column shows up here
+           rather than as a wall of refusals after the fact. -->
+      <div class="grid gap-3 sm:grid-cols-2">
+        <sa-kpi
+          size="sm"
+          icon="check-mark"
+          color="success"
+          [value]="valid().length"
+          [label]="t('factory.punchImport.ready')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="circle-error"
+          [color]="lines.length - valid().length > 0 ? 'error' : 'neutral'"
+          [value]="lines.length - valid().length"
+          [label]="t('factory.punchImport.unreadable')"
+        ></sa-kpi>
+      </div>
+
+      @if (valid().length > maxPunches) {
+        <sa-alert color="error">
+          {{ t('factory.punchImport.tooMany', { max: maxPunches }) }}
+        </sa-alert>
+      }
+
+      @if (lines.length - valid().length > 0) {
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-2 text-start font-medium">
+                  {{ t('factory.punchImport.fields.line') }}
+                </th>
+                <th class="px-4 py-2 text-start font-medium">
+                  {{ t('factory.punchImport.fields.content') }}
+                </th>
+                <th class="px-4 py-2 text-start font-medium">
+                  {{ t('factory.punchImport.fields.problem') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of lines; track entry.line) {
+                @if (entry.problem) {
+                  <tr class="border-t border-edge">
+                    <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                      {{ entry.line }}
+                    </td>
+                    <td class="px-4 py-2 font-mono text-xs text-ink">{{ entry.raw }}</td>
+                    <td class="px-4 py-2 text-xs text-error-600">{{ entry.problem }}</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <div class="flex justify-end">
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="cloud-upload"
+          *appHasPerm="PERM.attendanceCreate"
+          [disabled]="!valid().length || valid().length > maxPunches || saving()"
+          [loading]="saving()"
+          (clicked)="submit()"
+        >
+          {{ t('factory.punchImport.submit', { count: valid().length }) }}
+        </sa-btn>
+      </div>
+    }
+
+    @if (result(); as res) {
+      <!-- Skipped is not a failure: it means the punch was already ingested,
+           which is what makes a re-import safe. -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          size="sm"
+          icon="login"
+          color="success"
+          [value]="res.checkedIn"
+          [label]="t('factory.punchImport.action.checked_in')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="logout"
+          color="primary"
+          [value]="res.checkedOut"
+          [label]="t('factory.punchImport.action.checked_out')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="pause"
+          color="neutral"
+          [value]="res.skipped"
+          [label]="t('factory.punchImport.action.skipped')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="circle-error"
+          [color]="res.failed ? 'error' : 'neutral'"
+          [value]="res.failed"
+          [label]="t('factory.punchImport.action.failed')"
+        ></sa-kpi>
+      </div>
+
+      @if (problems(res).length) {
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-2 text-start font-medium">
+                  {{ t('factory.punchImport.fields.badge') }}
+                </th>
+                <th class="px-4 py-2 text-start font-medium">{{ t('factory.punch.fields.at') }}</th>
+                <th class="px-4 py-2 text-start font-medium">{{ t('common.status') }}</th>
+                <th class="px-4 py-2 text-start font-medium">
+                  {{ t('factory.punchImport.fields.problem') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of problems(res); track row.index) {
+                <tr class="border-t border-edge">
+                  <td class="px-4 py-2 font-mono text-xs text-ink">
+                    {{ row.employeeRef }}
+                  </td>
+                  <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                    {{ row.at }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <sa-badge [color]="row.action === 'skipped' ? 'neutral' : 'error'">
+                      {{ t('factory.punchImport.action.' + row.action) }}
+                    </sa-badge>
+                  </td>
+                  <td class="px-4 py-2 text-xs text-ink-secondary">{{ reason(row) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+  </div>
+</ng-container>

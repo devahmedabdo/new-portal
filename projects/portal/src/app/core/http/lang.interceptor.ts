@@ -1,28 +1,18 @@
 import { HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { LangService } from '@space/core-translate';
 
 /**
- * The portal is Arabic-only, so the language headers are constants rather than
- * a `LangService` read.
+ * Sets `x-lang` on every API call.
  *
- * The legacy client sent `Accept-Language: ar` everywhere EXCEPT any URL
- * containing "refresh", where it sent `en` — undocumented, and it made the
- * one screen that refreshes the session report its errors in the wrong
- * language. Not reproduced.
+ * The header decides the language of translated error messages and of the
+ * `label` a `/lookup` endpoint returns (the server localizes it before it ever
+ * reaches us). It wins over `Accept-Language`, which the browser sends anyway.
  *
  * Translation bundles are static assets, not API calls — skip them.
  */
-const LANG = 'ar';
-
 export const langInterceptor: HttpInterceptorFn = (req, next) => {
   if (req.url.includes('/i18n/')) return next(req);
-
-  return next(
-    req.clone({
-      setHeaders: {
-        'Accept-Language': LANG,
-        // The API reads its own `lang` header on the auth endpoints.
-        lang: LANG,
-      },
-    }),
-  );
+  const lang = inject(LangService).lang();
+  return next(req.clone({ setHeaders: { 'x-lang': lang } }));
 };

@@ -1,0 +1,181 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('portal.catalogue.parameters.title') + ' — ' + (data.testName | localized)"
+    size="xl"
+    variant="top"
+  >
+    <div class="grid gap-4">
+      <p class="font-mono text-xs text-ink-secondary">{{ data.testCode }}</p>
+
+      <!-- It links; it does not define. The one thing to understand here. -->
+      <sa-alert color="primary">{{ t('portal.catalogue.parameters.linkedHint') }}</sa-alert>
+
+      @if (loading()) {
+        <sa-loading classes="h-40"></sa-loading>
+      } @else if (loadFailed()) {
+        <sa-alert color="error">{{ t('portal.catalogue.parameters.loadFailed') }}</sa-alert>
+      } @else {
+        <ng-container *appHasPerm="PERM.catalogueUpdate">
+          <!-- ----- link an existing master ----- -->
+          <div class="flex flex-wrap items-end gap-2">
+            <!-- Searched on the SERVER: a lookup is capped at 50 rows and the
+                 platform holds about a thousand masters. -->
+            <sa-select #picker api="catalogue-parameters" class="min-w-64 grow" [show_search]="true"
+              [server_search]="true"
+              [formControl]="pick" [label]="t('portal.catalogue.parameters.pickParameter')">
+              @for (option of picker.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+            <sa-btn variant="primary" color="success" icon="plus" [loading]="busy()"
+              [disabled]="!pick.value" (clicked)="attach()">
+              {{ t('portal.catalogue.parameters.attach') }}
+            </sa-btn>
+            <sa-btn icon="plus" (clicked)="newMaster()">
+              {{ t('portal.catalogue.parameters.newParameter') }}
+            </sa-btn>
+          </div>
+
+          <!-- ----- create from this test: the one-analyte test, in one click ----- -->
+          <div class="flex flex-wrap items-center gap-2 rounded-lg bg-panel-secondary px-3 py-2">
+            <sa-btn icon="flask" [disabled]="!!quickBlocker || busy()" (clicked)="quickCreate()">
+              {{ t('portal.catalogue.parameters.quickCreate') }}
+            </sa-btn>
+            <span class="text-xs text-ink-secondary">
+              @switch (quickBlocker) {
+                @case ('name') { {{ t('portal.catalogue.parameters.quickCreateNeedsName') }} }
+                @default { {{ t('portal.catalogue.parameters.quickCreateHint') }} }
+              }
+            </span>
+          </div>
+        </ng-container>
+
+        @if (attachError(); as key) {
+          <sa-alert color="warning">{{ t(key) }}</sa-alert>
+        }
+
+        <div class="flex items-center justify-between">
+          <h4 class="text-sm font-medium text-ink">
+            {{ t('portal.catalogue.parameters.listTitle') }}
+            <sa-badge classes="ms-2" color="primary">{{ columns().length }}</sa-badge>
+          </h4>
+        </div>
+
+        @if (columns().length) {
+          <!--
+            Order is dragged: the list is a drop list and each row a drag, locked
+            to the vertical. The handle is a real button and takes the arrow keys
+            too — dragging is the only way to reorder with a mouse, and it must
+            not become the only way at all.
+          -->
+          <ul class="flex flex-col gap-2" cdkDropList [cdkDropListDisabled]="!canReorder"
+            (cdkDropListDropped)="drop($event)">
+            @for (column of columns(); track column._id; let i = $index) {
+              <li cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="!canReorder"
+                class="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-edge bg-panel px-3 py-2">
+                <!-- Order -->
+                @if (canReorder) {
+                  <button type="button" cdkDragHandle data-drag-handle
+                    class="cursor-move rounded p-1 text-ink-secondary hover:bg-panel-secondary"
+                    [saTooltip]="t('portal.catalogue.parameters.reorder')"
+                    [attr.aria-label]="t('portal.catalogue.parameters.reorder')"
+                    (keydown.arrowup)="moveByKey(i, -1, $event)"
+                    (keydown.arrowdown)="moveByKey(i, 1, $event)">
+                    <sa-icon icon="drag-drop-vertical" [size]="20"></sa-icon>
+                  </button>
+                }
+
+                <!-- What it is — defined on the master, read-only here -->
+                <div class="min-w-0 grow">
+                  <span class="block text-sm text-ink">
+                    {{ column.name | localized }}
+                    @if (column.unit) {
+                      <span class="text-xs text-ink-secondary">({{ column.unit }})</span>
+                    }
+                  </span>
+                  <span class="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
+                    <span class="font-mono">{{ column.code }}</span>
+                    @if (column.inputType) {
+                      <sa-badge color="neutral">{{ t('portal.catalogue.parameters.inputType.' + column.inputType) }}</sa-badge>
+                    }
+                    @if (column.calculation?.formula) {
+                      <sa-badge color="primary">{{ t('portal.catalogue.parameters.calculated') }}</sa-badge>
+                    }
+                    <sa-badge color="primary">
+                      {{ t('portal.catalogue.parameters.refCount', { count: column.references?.length || 0 }) }}
+                    </sa-badge>
+                    @if (column.needsReview) {
+                      <sa-badge color="warning">{{ t('portal.catalogue.parameters.needsReview') }}</sa-badge>
+                    }
+                  </span>
+                </div>
+
+                <!-- The facts true only of THIS analysis linking it -->
+                <ng-container *appHasPerm="PERM.catalogueUpdate">
+                  <!-- The test section it prints under, once the test has any -->
+                  @if (sections().length) {
+                    <sa-select class="w-48" [label]="t('portal.catalogue.tests.sections.pick')"
+                      [ngModel]="column.section ?? ''" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setSection(column, $event)">
+                      <sa-option value="" [label]="t('portal.catalogue.tests.sections.none')"></sa-option>
+                      @for (section of sections(); track section._id) {
+                        <sa-option [value]="section._id" [label]="section.name"></sa-option>
+                      }
+                    </sa-select>
+                  }
+
+                  <!-- The same five switches, in the same order, as the laboratory's test form;
+                       an import copies them onto the laboratory's link as they are. -->
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <sa-selection type="switch" size="s" data-show-in-entry [ngModel]="column.showInEntry !== false"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setFlag(column, 'showInEntry', $event)">
+                      {{ t('portal.catalogue.parameters.showInEntry') }}
+                    </sa-selection>
+                    <!-- Disabled while the column is kept off entry: it cannot be demanded there.
+                         It still shows its KEPT value, which applies again once it is shown. -->
+                    <sa-selection type="switch" size="s" data-required [ngModel]="column.required"
+                      [disabled]="column.showInEntry === false"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setFlag(column, 'required', $event)">
+                      {{ t('portal.catalogue.parameters.required') }}
+                    </sa-selection>
+                    <sa-selection type="switch" size="s" [ngModel]="column.visible"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setFlag(column, 'visible', $event)">
+                      {{ t('portal.catalogue.parameters.visible') }}
+                    </sa-selection>
+                    <!-- Which rows print their earlier values on a report asked for them.
+                         None switched on means all of them. -->
+                    <sa-selection type="switch" size="s" data-print-previous [ngModel]="column.printPrevious === true"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setFlag(column, 'printPrevious', $event)">
+                      {{ t('portal.catalogue.parameters.printPrevious') }}
+                    </sa-selection>
+                    <sa-selection type="switch" size="s" data-show-trend [ngModel]="column.showTrend === true"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setFlag(column, 'showTrend', $event)">
+                      {{ t('portal.catalogue.parameters.showTrend') }}
+                    </sa-selection>
+                  </div>
+
+                  <sa-btn variant="" icon="edit" [saTooltip]="t('portal.catalogue.parameters.editParameter')"
+                    (clicked)="editMaster(column)"></sa-btn>
+                  <sa-btn variant="" color="error" icon="delete"
+                    [saTooltip]="t('portal.catalogue.parameters.detachTitle')"
+                    (clicked)="detach(column)"></sa-btn>
+                </ng-container>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="text-sm text-ink-secondary">{{ t('portal.catalogue.parameters.empty') }}</p>
+        }
+      }
+    </div>
+
+    <div modalFooter class="flex items-center justify-end gap-2">
+      <sa-btn (clicked)="close()">{{ t('common.back') }}</sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

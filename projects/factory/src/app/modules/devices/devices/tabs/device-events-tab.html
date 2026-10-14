@@ -1,0 +1,120 @@
+<ng-container *transloco="let t">
+  <sa-card [loading]="loading()">
+    <!-- Refresh and filter lead the toolbar: on a log, "is this current?" and
+         "show me only the failures" are the two things asked of it. -->
+    <div class="mb-4 flex flex-wrap items-center gap-2">
+      <sa-btn
+        icon="reload"
+        [loading]="loading()"
+        [saTooltip]="t('common.refresh')"
+        (clicked)="load()"
+      ></sa-btn>
+
+      <sa-popup [auto_close]="false" [width]="280" [title]="t('common.filtered')">
+        <sa-btn
+          popup-trigger
+          icon="filter"
+          [variant]="filtered() ? 'primary' : ''"
+          [saTooltip]="t('factory.devices.fields.eventType')"
+        ></sa-btn>
+
+        <!--
+          Bound with `ngModel`, not `[value]`: `sa-select` is a
+          ControlValueAccessor and has no `value` input, so that binding was
+          silently doing nothing.
+        -->
+        <div class="flex flex-col gap-4 p-1">
+          <sa-select
+            [ngModel]="eventType()"
+            [ngModelOptions]="{ standalone: true }"
+            [label]="t('factory.devices.fields.eventType')"
+            (ngModelChange)="onTypeChange($event)"
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of FILTERABLE; track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.deviceEventType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </div>
+      </sa-popup>
+
+      <!-- What is currently narrowing the list, outside the popup so it is
+           visible without opening it. -->
+      @if (filtered()) {
+        <sa-badge color="primary">
+          {{ t('factory.deviceEventType.' + eventType()) }}
+        </sa-badge>
+      }
+    </div>
+
+    <sa-table
+      [rows]="rows()"
+      [loading]="loading()"
+      [pagination]="pagination()"
+      [compact]="true"
+    >
+      <!--
+        The DEVICE's timestamp, which is not always when it arrived — an agent
+        that buffered through an outage delivers an hour-old reading, and
+        clipping it to arrival would put it in the wrong hour.
+      -->
+      <sa-column [head]="t('factory.devices.fields.at')">
+        <ng-template let-row>
+          <span class="font-mono text-xs text-ink-secondary">
+            {{ row.timestamp | date: 'yyyy-MM-dd HH:mm:ss' }}
+          </span>
+        </ng-template>
+      </sa-column>
+
+      <sa-column [head]="t('factory.devices.fields.eventType')">
+        <ng-template let-row>
+          <span class="text-xs text-ink">
+            {{ t('factory.deviceEventType.' + row.eventType) }}
+          </span>
+        </ng-template>
+      </sa-column>
+
+      <sa-column [head]="t('factory.devices.fields.payload')">
+        <ng-template let-row>
+          <span class="font-mono text-xs text-ink">{{ summarise(row) }}</span>
+        </ng-template>
+      </sa-column>
+
+      <!--
+        Why the older readings are missing: a live one is kept for an hour.
+        Without this column a TTL doing its job reads as a device that was
+        silent.
+      -->
+      <sa-column [head]="t('factory.devices.fields.retention')">
+        <ng-template let-row>
+          <div class="flex flex-wrap items-center gap-1">
+            <sa-badge [color]="retentionTone(row.retention)">
+              {{ t('factory.deviceRetention.' + row.retention) }}
+            </sa-badge>
+
+            @if (row.consumedBy) {
+              <span class="text-xs text-ink-muted" [title]="row.consumedBy.documentId">
+                {{ t('factory.devices.consumedBy') }}
+              </span>
+            }
+          </div>
+        </ng-template>
+      </sa-column>
+    </sa-table>
+
+    @if (pagination(); as page) {
+      <sa-pagination
+        class="mt-3 block"
+        page_key="current"
+        limit_key="per"
+        [pagination]="page"
+        [limits]="[25, 50, 100, 200]"
+        (change_page)="onPageChange($event)"
+        (change_limit)="onLimitChange($event)"
+      ></sa-pagination>
+    }
+  </sa-card>
+</ng-container>

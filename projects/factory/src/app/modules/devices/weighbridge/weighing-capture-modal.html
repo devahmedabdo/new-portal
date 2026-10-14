@@ -1,0 +1,283 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      mode === 'second'
+        ? t('factory.weighbridge.secondWeight')
+        : t('factory.weighbridge.firstWeight')
+    "
+    size="lg"
+    variant="top"
+  >
+    <div class="flex flex-col gap-4">
+      <!-- ── which truck ─────────────────────────────────────────────────── -->
+      @if (mode === 'second' && ticket) {
+        <div class="rounded-lg bg-surface-2 px-3 py-2 text-sm">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <span class="font-mono text-ink">{{ ticket.vehiclePlate }}</span>
+            <span class="text-xs text-ink-secondary">{{ ticket.code }}</span>
+            <sa-badge [color]="ticket.direction === 'inbound' ? 'primary' : 'secondary'">
+              {{ t('factory.weighingDirection.' + ticket.direction) }}
+            </sa-badge>
+            <span class="text-xs text-ink-secondary">
+              {{ t('factory.weighbridge.fields.firstWeight') }}:
+              <span class="font-mono text-ink">
+                {{ ticket.firstWeight.value }} {{ ticket.firstWeight.unit }}
+              </span>
+            </span>
+          </div>
+        </div>
+      } @else {
+        <div class="grid gap-4 sm:grid-cols-3">
+          <sa-control
+            class="sm:col-span-1"
+            autocomplete="off"
+            [(ngModel)]="plate"
+            [label]="t('factory.weighbridge.fields.plate')"
+          ></sa-control>
+
+          <sa-control
+            class="sm:col-span-1"
+            autocomplete="off"
+            [(ngModel)]="driverName"
+            [label]="t('factory.weighbridge.fields.driver')"
+          ></sa-control>
+
+          <!--
+            Not derivable from the two weights, and it decides which is gross
+            and which is tare. Asked at the gate, where somebody can see whether
+            the truck is loaded.
+          -->
+          <sa-select
+            class="sm:col-span-1"
+            [(ngModel)]="direction"
+            [label]="t('factory.weighbridge.fields.direction')"
+          >
+            <sa-option
+              value="inbound"
+              [label]="t('factory.weighingDirection.inbound')"
+            ></sa-option>
+            <sa-option
+              value="outbound"
+              [label]="t('factory.weighingDirection.outbound')"
+            ></sa-option>
+          </sa-select>
+        </div>
+      }
+
+      <!-- ── the scale, and its live figure ──────────────────────────────── -->
+      @if (!manual) {
+        <!--
+          `ngModel`, not `[value]` — `sa-select` is a ControlValueAccessor.
+          The change handler re-points the live figure at the chosen scale.
+        -->
+        <sa-select
+          [ngModel]="deviceId"
+          [ngModelOptions]="{ standalone: true }"
+          [label]="t('factory.weighbridge.fields.scale')"
+          [hint]="t('factory.weighbridge.fields.scaleHint')"
+          (ngModelChange)="onDeviceChange($event)"
+        >
+          <sa-option value="" [label]="t('factory.weighbridge.chooseScale')"></sa-option>
+          @for (scale of scales(); track scale._id) {
+            <sa-option [value]="scale._id" [label]="scale.label"></sa-option>
+          }
+        </sa-select>
+
+        @if (!scales().length) {
+          <sa-alert color="warning">{{ t('factory.weighbridge.noScales') }}</sa-alert>
+        }
+
+        <!--
+          The number the operator watches, and the reason this is a modal: the
+          weight they saw settle is the weight that reaches the ticket.
+        -->
+        @if (deviceId) {
+          <div class="rounded-lg border border-edge px-4 py-4 text-center">
+            <div class="font-mono text-4xl font-semibold text-ink">
+              {{ liveValue() ?? '—' }}
+              <span class="text-base text-ink-secondary">{{ liveUnit() }}</span>
+            </div>
+
+            <div class="mt-2 flex flex-wrap items-center justify-center gap-2">
+              <!--
+                Three-valued, and it gates the button below. `undefined` — an
+                indicator that never reports stability — is NOT settled, which
+                is exactly the call the server makes when it refuses.
+              -->
+              @if (stable() === true) {
+                <sa-badge color="success">{{ t('factory.devices.stable') }}</sa-badge>
+              } @else if (stable() === false) {
+                <sa-badge color="warning">{{ t('factory.devices.unstable') }}</sa-badge>
+              } @else {
+                <sa-badge color="neutral">
+                  {{ t('factory.devices.stabilityUnknown') }}
+                </sa-badge>
+              }
+            </div>
+
+            @if (stable() !== true) {
+              <p class="mt-2 text-xs text-ink-secondary">
+                {{ t('factory.weighbridge.waitingForStable') }}
+              </p>
+            }
+
+            <!--
+              A blank panel has two causes and they need different actions: the
+              scale is quiet, or this browser is not receiving. Saying which
+              turns "the weighbridge is broken" into either "check the
+              indicator" or "check the network".
+            -->
+            @if (!connected()) {
+              <p class="mt-2 text-xs text-warning-500">
+                {{ t('factory.weighbridge.notLive') }}
+              </p>
+            } @else if (!live()) {
+              <p class="mt-2 text-xs text-ink-muted">
+                {{ t('factory.weighbridge.noReading') }}
+              </p>
+            }
+          </div>
+
+          <!--
+            ── the camera ───────────────────────────────────────────────────
+            Offered only when this bridge HAS one paired. A button that failed
+            on press would teach the operator to ignore it.
+
+            This is a PREVIEW: the server takes its own picture at the instant
+            the weight is captured, because a frame from thirty seconds earlier
+            shows the previous lorry. What this answers is "is the truck in
+            shot, and is the lens covered" — which was otherwise only
+            discoverable afterwards, by opening a finished ticket.
+          -->
+          @if (cameraId()) {
+            <div class="mt-3">
+              <sa-btn
+                icon="image"
+                class="w-full"
+                [loading]="capturing()"
+                (clicked)="takePhoto()"
+              >
+                {{ t('factory.weighbridge.takePhoto') }}
+              </sa-btn>
+
+              @if (preview(); as url) {
+                <img
+                  [src]="url"
+                  [alt]="t('factory.devices.vehiclePhoto')"
+                  class="mt-2 h-40 w-full rounded-lg border border-edge object-cover"
+                />
+                <p class="mt-1 text-xs text-ink-muted">
+                  {{ t('factory.weighbridge.photoPreviewHint') }}
+                </p>
+              }
+            </div>
+          }
+        }
+      }
+
+      <!-- ── by hand, with a reason ──────────────────────────────────────── -->
+      <sa-selection type="switch" [(ngModel)]="manual">
+        {{ t('factory.weighbridge.manualHint') }}
+      </sa-selection>
+
+      @if (manual) {
+        <!--
+          Legitimate — a failed indicator still has to weigh trucks — and also
+          the one way any number at all can reach a ticket. So the reason is
+          required and the flag is stored, which is what makes it informative
+          rather than an accusation.
+        -->
+        <sa-alert color="warning">{{ t('factory.weighbridge.manualAlert') }}</sa-alert>
+
+        <div class="grid gap-4 sm:grid-cols-3">
+          <sa-control
+            type="number"
+            [(ngModel)]="manualValue"
+            [label]="t('factory.weighbridge.fields.weight')"
+          ></sa-control>
+
+          <sa-control
+            [(ngModel)]="manualUnit"
+            [label]="t('factory.weighbridge.fields.unit')"
+            [hint]="t('factory.weighbridge.fields.unitHint')"
+          ></sa-control>
+
+          <sa-control
+            class="sm:col-span-1"
+            [(ngModel)]="reason"
+            [required]="true"
+            [label]="t('factory.weighbridge.fields.reason')"
+            [hint]="t('factory.weighbridge.fields.reasonHint')"
+          ></sa-control>
+        </div>
+      }
+
+      <!-- ── the net, previewed ──────────────────────────────────────────── -->
+      @if (netPreview() !== null) {
+        <!--
+          `abs(first − second)`, as the operator would compute it. A PREVIEW —
+          the stored figure is the server's — kept arithmetically identical so
+          it cannot disagree by a rounding step with the ticket somebody just
+          watched being made.
+        -->
+        <div
+          class="flex items-baseline justify-between rounded-lg px-4 py-3"
+          [class.bg-surface-2]="!netInvalid()"
+          [class.bg-error-soft]="netInvalid()"
+        >
+          <span class="text-sm text-ink-secondary">
+            {{ t('factory.weighbridge.fields.netWeight') }}
+          </span>
+          <span class="font-mono text-2xl font-semibold text-ink">
+            {{ netPreview() }}
+            <span class="text-sm text-ink-secondary">{{ ticket?.weightUnit || 'KG' }}</span>
+          </span>
+        </div>
+
+        @if (netInvalid()) {
+          <!--
+            Not "a load of nothing": it means the two weights are the wrong way
+            round or one of them is wrong, and saying which saves the operator
+            reading a validation error about arithmetic.
+          -->
+          <sa-alert color="error">{{ t('factory.weighbridge.netInvalid') }}</sa-alert>
+        }
+      }
+
+      @if (mode === 'first') {
+        <sa-control
+          [(ngModel)]="notes"
+          [label]="t('factory.common.fields.notes')"
+        ></sa-control>
+      }
+
+      <!--
+        The server's own message, verbatim. "The truck is still rocking" and
+        "that plate is already on site" send the operator to two different
+        actions, and a generic failure notice loses that.
+      -->
+      @if (serverError()) {
+        <sa-alert color="error">{{ serverError() }}</sa-alert>
+      }
+    </div>
+
+    <div modalFooter class="flex items-center justify-end gap-2">
+      <sa-btn (clicked)="cancel()">{{ t('common.cancel') }}</sa-btn>
+
+      <sa-btn
+        variant="primary"
+        color="success"
+        icon="check-mark"
+        [loading]="saving()"
+        [disabled]="!canSubmit()"
+        (clicked)="submit()"
+      >
+        {{
+          mode === 'second'
+            ? t('factory.weighbridge.closeTicket')
+            : t('factory.weighbridge.openTicket')
+        }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

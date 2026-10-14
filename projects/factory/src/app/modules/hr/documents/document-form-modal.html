@@ -1,0 +1,89 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.documents.add') : t('factory.documents.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        formControlName="documentType"
+        [required]="true"
+        [label]="t('factory.documents.fields.type')"
+      >
+        @for (type of enums().documentTypes; track type) {
+          <sa-option [value]="type" [label]="t('factory.documentType.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="documentNumber"
+        autocomplete="off"
+        [label]="t('factory.documents.fields.number')"
+      ></sa-control>
+
+      <sa-datepicker
+        formControlName="issueDate"
+        [range]="false"
+        [can_clear]="true"
+        [label]="t('factory.documents.fields.issueDate')"
+      ></sa-datepicker>
+
+      <sa-datepicker
+        formControlName="expiryDate"
+        [range]="false"
+        [can_clear]="true"
+        [label]="t('factory.documents.fields.expiryDate')"
+        [hint]="t('factory.documents.fields.expiryDateHint')"
+      ></sa-datepicker>
+
+      @if (form.hasError('expiryBeforeIssue')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.documents.expiryBeforeIssue') }}
+        </sa-alert>
+      }
+
+      <!-- An empty expiry date is a decision, not a blank: it makes the
+           document permanent and it stops appearing in the expiry list. -->
+      @if (!form.get('expiryDate')?.value) {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.documents.permanentRule') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        formControlName="issuedBy"
+        class="sm:col-span-2"
+        [label]="t('factory.documents.fields.issuedBy')"
+      ></sa-control>
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      @if (isNew) {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.documents.twoStepRule') }}
+        </sa-alert>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

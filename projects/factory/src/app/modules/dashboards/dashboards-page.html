@@ -1,0 +1,435 @@
+<ng-container *transloco="let t">
+  <!-- ----- the window ----------------------------------------------------- -->
+  <section class="mb-4 rounded-2xl border border-edge bg-surface p-4">
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <!--
+        ONE range, not a start and an end — the window is a single decision.
+
+        `start_date_key`/`end_date_key` are set explicitly because the shipped
+        defaults are `form` and `to` — `form`, not `from` — so a control left on
+        the default carries a key nothing on the server reads.
+      -->
+      <sa-datepicker
+        icon="calendar"
+        class="sm:col-span-2"
+        start_date_key="from"
+        end_date_key="to"
+        [label]="t('factory.reports.period')"
+        [ngModel]="window()"
+        (ngModelChange)="setWindow($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-datepicker>
+
+      @if (tab() !== 'profitability') {
+        <sa-select
+          #lines
+          api="production-lines"
+          [label]="t('factory.productionLines.title')"
+          [ngModel]="productionLineId()"
+          (ngModelChange)="productionLineId.set($event)"
+          [ngModelOptions]="{ standalone: true }"
+        >
+          <sa-option value="" [label]="t('common.all')"></sa-option>
+          @for (option of lines.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      } @else {
+        <sa-select
+          #partners
+          api="customer"
+          [show_search]="true"
+          [label]="t('factory.partners.title')"
+          [ngModel]="partnerId()"
+          (ngModelChange)="partnerId.set($event)"
+          [ngModelOptions]="{ standalone: true }"
+        >
+          <sa-option value="" [label]="t('common.all')"></sa-option>
+          @for (option of partners.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      }
+
+      <div class="flex items-end lg:col-span-2">
+        <sa-btn variant="primary" color="success" icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.apply') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    <div class="mt-3 flex flex-wrap gap-2">
+      <sa-btn
+        *appHasPerm="PERM.productionRunsView"
+        [variant]="tab() === 'production' ? 'primary' : ''"
+        (clicked)="setTab('production')"
+      >
+        {{ t('factory.dashboards.production') }}
+      </sa-btn>
+
+      <sa-btn
+        *appHasPerm="PERM.productionRunsView"
+        [variant]="tab() === 'waste' ? 'primary' : ''"
+        (clicked)="setTab('waste')"
+      >
+        {{ t('factory.dashboards.waste') }}
+      </sa-btn>
+
+      <!-- Gated separately on the server: a production supervisor legitimately
+           cannot see what customers are billed. -->
+      <sa-btn
+        *appHasPerm="PERM.salesInvoicesView"
+        [variant]="tab() === 'profitability' ? 'primary' : ''"
+        (clicked)="setTab('profitability')"
+      >
+        {{ t('factory.dashboards.profitability') }}
+      </sa-btn>
+    </div>
+  </section>
+
+  @if (error(); as message) {
+    <sa-alert color="error" class="mb-4">{{ message }}</sa-alert>
+  }
+
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  }
+
+  <!-- ----- production ----------------------------------------------------- -->
+  @if (tab() === 'production' && production(); as report) {
+    <!--
+      `sa-kpi` rather than four hand-rolled boxes: it is the tile the chart of
+      accounts and the landing page already use, it renders `null` as a
+      placeholder instead of a blank, and it keeps its height while loading so
+      the grid does not jump when the numbers arrive.
+    -->
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-kpi
+        icon="cube"
+        color="primary"
+        [label]="t('factory.dashboards.fields.produced')"
+        [value]="report.totals.produced"
+        [hint]="report.totals.runs + ' ' + t('factory.dashboards.fields.runs')"
+      ></sa-kpi>
+
+      <!--
+        Yield arrives computed and is NOT re-derived here: it is net of
+        recoverable waste, and a second implementation of that rule is how a
+        screen ends up disagreeing with the cost sheet about the same batch.
+      -->
+      <sa-kpi
+        icon="chart-up"
+        [color]="yieldTone(report.totals.yieldPercent)"
+        [label]="t('factory.dashboards.fields.yield')"
+        [value]="formatRatio(report.totals.yieldPercent)"
+        [hint]="t('factory.dashboards.yieldHint')"
+      ></sa-kpi>
+
+      <!-- Both figures, always. A single "waste" number that quietly includes
+           recovered broke makes every yield conversation wrong. -->
+      <sa-kpi
+        icon="delete"
+        color="error"
+        [label]="t('factory.dashboards.fields.netWaste')"
+        [value]="report.totals.netWasteQuantity"
+        [hint]="
+          t('factory.dashboards.fields.recovered') + ': ' + report.totals.recoverableQuantity
+        "
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="clock"
+        color="neutral"
+        [label]="t('factory.dashboards.fields.rate')"
+        [value]="report.totals.ratePerHour"
+        [hint]="report.totals.machineHours + ' ' + t('factory.dashboards.fields.hours')"
+      ></sa-kpi>
+    </div>
+
+    <!-- Shape before detail: the table below answers "how much exactly", this
+         answers "which line is carrying the month". -->
+    <app-chart
+      class="mb-4 block"
+      kind="column"
+      [data]="productionChart()"
+      [loading]="loading()"
+      titleIcon="factory"
+      [title]="t('factory.dashboards.charts.outputByLine')"
+      [empty]="t('factory.dashboards.noProduction')"
+    ></app-chart>
+
+    @if (report.byLine.length) {
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full text-sm">
+          <thead class="bg-surface-sunken text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2 text-start">
+                {{ t('factory.productionLines.title') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.produced') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.yield') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.netWaste') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.rate') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.runs') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (row of report.byLine; track row.productionLineId) {
+              <tr>
+                <!-- The line's NAME. `byLine` groups by id and carries no
+                     label, and printing the id put a 24-character hex string in
+                     the one column the row is about. -->
+                <td class="px-4 py-2 text-ink">
+                  {{ lineLabel(row.productionLineId) }}
+                </td>
+                <td class="px-4 py-2 text-ink">
+                  {{ row.produced }}
+                </td>
+                <td class="px-4 py-2">
+                  <sa-badge [color]="yieldTone(row.yieldPercent)">
+                    {{ formatRatio(row.yieldPercent) }}
+                  </sa-badge>
+                </td>
+                <td class="px-4 py-2 text-error">
+                  {{ row.netWasteQuantity }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ row.ratePerHour ?? '—' }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ row.runs }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!loading()) {
+      <sa-alert color="neutral">{{ t('factory.dashboards.noProduction') }}</sa-alert>
+    }
+  }
+
+  <!-- ----- waste ---------------------------------------------------------- -->
+  @if (tab() === 'waste' && waste(); as report) {
+    <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <sa-kpi
+        icon="delete"
+        color="neutral"
+        [label]="t('factory.dashboards.fields.totalWaste')"
+        [value]="report.totals.wasteQuantity"
+      ></sa-kpi>
+
+      <!--
+        Reported apart, never netted away silently. Broke that went back into the
+        pulper is material that went round twice, not material that was lost.
+      -->
+      <sa-kpi
+        icon="reload"
+        color="success"
+        [label]="t('factory.dashboards.fields.recovered')"
+        [value]="report.totals.recoverableQuantity"
+        [hint]="t('factory.dashboards.recoveredHint')"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="circle-warning"
+        color="error"
+        [label]="t('factory.dashboards.fields.netWaste')"
+        [value]="report.totals.netWasteQuantity"
+        [hint]="t('factory.dashboards.netWasteHint')"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="money"
+        color="warning"
+        [label]="t('factory.dashboards.fields.disposalCost')"
+        [value]="report.totals.disposalCost"
+      ></sa-kpi>
+    </div>
+
+    <!-- Beside the list, not instead of it: the list carries the disposal cost
+         and the recoverable badge per row, which a chart cannot. -->
+    <app-chart
+      class="mb-4 block"
+      kind="bar"
+      [palette]="['warning']"
+      [data]="wasteChart()"
+      [loading]="loading()"
+      titleIcon="delete"
+      [title]="t('factory.dashboards.charts.wasteByType')"
+      [empty]="t('factory.dashboards.noWaste')"
+    ></app-chart>
+
+    @if (wasteRows().length) {
+      <div class="rounded-2xl border border-edge p-4">
+        <div class="flex flex-col gap-3">
+          @for (row of wasteRows(); track row.wasteTypeId) {
+            <div>
+              <div class="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                <span class="text-ink">
+                  {{ (row.name | localized) || row.code }}
+                  <sa-badge class="ms-2" [color]="row.isRecoverable ? 'success' : 'warning'">
+                    {{
+                      row.isRecoverable
+                        ? t('factory.dashboards.recoverable')
+                        : t('factory.dashboards.lost')
+                    }}
+                  </sa-badge>
+                </span>
+                <span class="text-xs text-ink-secondary">
+                  {{ row.quantity }} · {{ formatRatio(row.share) }}
+                </span>
+              </div>
+
+              <div class="h-2 w-full rounded-full bg-surface-sunken">
+                <div
+                  class="h-2 rounded-full"
+                  [class]="row.isRecoverable ? 'bg-success' : 'bg-warning'"
+                  [style.width]="wasteBar(row.quantity)"
+                ></div>
+              </div>
+
+              <p class="mt-1 text-[10px] text-ink-secondary">
+                {{ t('factory.dashboards.fields.disposalCost') }}: {{ row.disposalCost }}
+                @if (row.isRecoverable) {
+                  <span class="ms-1">· {{ t('factory.dashboards.noDisposalHint') }}</span>
+                }
+              </p>
+            </div>
+          }
+        </div>
+      </div>
+    } @else if (!loading()) {
+      <sa-alert color="success">{{ t('factory.dashboards.noWaste') }}</sa-alert>
+    }
+  }
+
+  <!-- ----- customer profitability ----------------------------------------- -->
+  @if (tab() === 'profitability' && profitability(); as report) {
+    <!--
+      Said above the table, because it is the explanation for every negative
+      margin on it. Without this a customer who simply has not been invoiced yet
+      reads as a loss-maker.
+    -->
+    @if (unbilled() > 0) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.dashboards.unbilledHint', { count: unbilled() }) }}
+      </sa-alert>
+    }
+
+    <div class="mb-4 grid gap-3 sm:grid-cols-3">
+      <sa-kpi
+        icon="money"
+        color="success"
+        [label]="t('factory.dashboards.fields.revenue')"
+        [value]="report.totals.revenue"
+        [hint]="t('factory.dashboards.revenueHint')"
+      ></sa-kpi>
+
+      <!-- The two are sourced independently, which is the only way the margin
+           beside them means anything. -->
+      <sa-kpi
+        icon="cube"
+        color="neutral"
+        [label]="t('factory.dashboards.fields.cost')"
+        [value]="report.totals.cost"
+        [hint]="t('factory.dashboards.costHint')"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="chart-up"
+        [color]="report.totals.margin < 0 ? 'error' : 'success'"
+        [label]="t('factory.dashboards.fields.margin')"
+        [value]="report.totals.margin"
+      ></sa-kpi>
+    </div>
+
+    <!-- Worst first, as the server sent it — never re-sorted here. A negative
+         bar is the point of this chart, and it draws below zero on its own. -->
+    <app-chart
+      class="mb-4 block"
+      kind="bar"
+      valueFormat="currency"
+      [data]="marginChart()"
+      [loading]="loading()"
+      titleIcon="chart-up"
+      [title]="t('factory.dashboards.charts.marginByCustomer')"
+      [empty]="t('factory.dashboards.noCustomers')"
+    ></app-chart>
+
+    @if (profitRows().length) {
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full text-sm">
+          <thead class="bg-surface-sunken text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-2 text-start">{{ t('factory.partners.title') }}</th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.revenue') }}
+              </th>
+              <th class="px-4 py-2">{{ t('factory.dashboards.fields.cost') }}</th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.margin') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.marginPercent') }}
+              </th>
+              <th class="px-4 py-2">
+                {{ t('factory.dashboards.fields.unbilled') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (row of profitRows(); track row.partnerId) {
+              <tr>
+                <td class="px-4 py-2 text-ink">
+                  {{ row.name || row.code }}
+                  <span class="ms-1 font-mono text-xs text-ink-secondary">
+                    {{ row.code }}
+                  </span>
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ row.revenue }}
+                </td>
+                <td class="px-4 py-2 text-ink-secondary">
+                  {{ row.cost }}
+                </td>
+                <td
+                  class="px-4 py-2 font-medium"
+                  [class]="row.margin < 0 ? 'text-error' : 'text-ink'"
+                >
+                  {{ row.margin }}
+                </td>
+                <!-- Null reads as a DASH, not as −100%: it means there was no
+                     revenue to divide by, which the column beside it explains. -->
+                <td class="px-4 py-2">
+                  <sa-badge [color]="marginTone(row)">
+                    {{ formatRatio(row.marginPercent) }}
+                  </sa-badge>
+                </td>
+                <td class="px-4 py-2">
+                  @if (row.unbilledDeliveries) {
+                    <span class="text-warning">{{ row.unbilledDeliveries }}</span>
+                  } @else {
+                    <span class="text-ink-secondary">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!loading()) {
+      <sa-alert color="neutral">{{ t('factory.dashboards.noCustomers') }}</sa-alert>
+    }
+  }
+</ng-container>

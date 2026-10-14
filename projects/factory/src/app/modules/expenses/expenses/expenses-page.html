@@ -1,0 +1,196 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="expenseStatus"
+          [label]="t('factory.expenses.fields.expenseStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('factory.expenseStatus.draft')"></sa-option>
+            <sa-option value="posted" [label]="t('factory.expenseStatus.posted')"></sa-option>
+            <sa-option
+              value="cancelled"
+              [label]="t('factory.expenseStatus.cancelled')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="settlement"
+          [label]="t('factory.expenses.fields.settlement')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="paid" [label]="t('factory.settlement.paid')"></sa-option>
+            <sa-option
+              value="on_credit"
+              [label]="t('factory.settlement.on_credit')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="money"
+        *appHasPerm="PERM.expensesView"
+        routerLink="/expenses/outstanding"
+      >
+        {{ t('factory.expensesOutstanding.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        icon="pie-chart"
+        *appHasPerm="PERM.expensesView"
+        routerLink="/expenses/summary"
+      >
+        {{ t('factory.expenseSummary.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.expensesCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.expenses.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.expenseDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <!-- A partner OR a plain name. Neither is set on petty cash, which is
+           ordinary and renders as a dash. -->
+      <td class="px-4 py-3 font-medium text-ink">{{ payeeOf(row) }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.documentNo || '—' }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.totalAmount | number: '1.2-2' }}
+        @if (row.currencyCode) {
+          <span class="text-xs text-ink-secondary">
+            ({{ row.foreignTotalAmount | number: '1.2-2' }} {{ row.currencyCode }})
+          </span>
+        }
+      </td>
+
+      <!-- Only a CREDIT voucher can owe anything. A paid one settled itself at
+           the till, so it shows a dash rather than a zero that would invite an
+           allocation the server refuses. -->
+      <td class="px-4 py-3">
+        @if (row.settlement !== 'on_credit') {
+          <span class="text-ink-secondary">—</span>
+        } @else if (settled(row)) {
+          <sa-badge color="success" [full_rounded]="true">
+            {{ t('factory.expenses.settled') }}
+          </sa-badge>
+        } @else {
+          <span class="text-warning">{{ remaining(row) | number: '1.2-2' }}</span>
+        }
+      </td>
+
+      <!-- A count, not the files themselves: the list is read for figures,
+           and the scans are one click away. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        @if (row.attachments?.length) {
+          <span class="inline-flex items-center gap-1">
+            <sa-icon icon="file"></sa-icon>
+            {{ row.attachments.length }}
+          </span>
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="settlement" [value]="row.settlement"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="expenseStatus" [value]="row.expenseStatus"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Offered on a POSTED voucher too, and that is the point: the paper
+               arrives after the expense is recorded. Only a cancelled one has
+               nothing left to evidence. -->
+          @if (attachable(row)) {
+            <sa-btn
+              variant=""
+              icon="file"
+              *appHasPerm="PERM.expensesUpdate"
+              [saTooltip]="t('factory.expenses.filesTitle')"
+              (clicked)="openFiles(row, $event)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="print"
+            *appHasPerm="PERM.expensesView"
+            [saTooltip]="t('factory.print.action')"
+            (clicked)="printDoc(row, $event)"
+          ></sa-btn>
+
+          @if (row.expenseStatus === 'draft') {
+            <sa-btn
+              variant=""
+              icon="check-mark"
+              color="success"
+              *appHasPerm="PERM.expensesPost"
+              [saTooltip]="t('factory.expenses.post')"
+              (clicked)="post(row, $event)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="edit"
+              *appHasPerm="PERM.expensesUpdate"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openRow(row)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="delete"
+              color="error"
+              *appHasPerm="PERM.expensesDelete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove(row, $event)"
+            ></sa-btn>
+          } @else if (row.expenseStatus === 'posted') {
+            <!-- No edit: a posted voucher is in the books. The correction is a
+                 reversing entry, refused while any payment stands against it. -->
+            <sa-btn
+              variant=""
+              icon="reload"
+              color="warning"
+              *appHasPerm="PERM.expensesPost"
+              [saTooltip]="t('factory.expenses.cancel')"
+              (clicked)="cancel(row, $event)"
+            ></sa-btn>
+          } @else {
+            <span class="px-2 text-xs text-ink-secondary">
+              {{ t('factory.expenses.locked') }}
+            </span>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

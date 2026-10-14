@@ -21,6 +21,28 @@
         [hint]="t('factory.common.fields.codeHint')"
       ></sa-control>
 
+      <!--
+
+        What the fingerprint reader calls this person. Filled in only when a
+
+        terminal has already allocated its own ids — otherwise enrol the
+
+        device to match the employee code and leave this empty.
+
+      -->
+
+      <sa-control
+
+        formControlName="deviceUserId"
+
+        autocomplete="off"
+
+        [label]="t('factory.employees.fields.deviceUserId')"
+
+        [hint]="t('factory.employees.fields.deviceUserIdHint')"
+
+      ></sa-control>
+
       <sa-control
         formControlName="nationalId"
         autocomplete="off"

@@ -1,0 +1,123 @@
+import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/admin.models';
+
+/**
+ * Tenants — the labs the platform hosts.
+ *
+ * Two independent switches, and conflating them is the classic mistake here:
+ *
+ *  - `status` is the soft-delete lifecycle (`active` / `inactive` / `deleted`).
+ *    A deleted tenant is hidden from listings and restorable.
+ *  - `isActive` is the SUSPENSION switch. It is what the tenant login checks, so
+ *    it — not `status` — is what stops a lab's users from signing in.
+ *
+ * `code` is the tenant's login identifier, which is why the update endpoint
+ * refuses it: changing it would lock out every user of that lab at once.
+ */
+/**
+ * What KIND of customer this is.
+ *
+ * The platform hosts laboratories today and will host pharmacies and radiology
+ * centres next, so the kind is a field rather than an assumption. A fixed list,
+ * mirroring the server's `TenantType`: each value implies which modules and
+ * which library a customer gets, and that is code, not data.
+ *
+ * Order is the order the picker offers them, commonest first.
+ */
+export const TENANT_TYPES = [
+  'lab',
+  'radiology_center',
+  'clinic',
+  'hospital',
+  'pharmacy',
+  'other',
+] as const;
+export type TenantType = (typeof TENANT_TYPES)[number];
+
+export interface TenantRow extends SoftDeletable {
+  name: LocalizedText;
+  code: string;
+  /** Defaults to `lab` server-side — which is what every older row is. */
+  type?: TenantType;
+  phone?: string;
+  email?: string;
+  address?: string;
+  logo?: string;
+  /** false = suspended: the lab exists but nobody can log into it. */
+  isActive: boolean;
+}
+
+/** The bare-tenant create body (`POST /tenants`) and the update subset. */
+export interface TenantPayload {
+  name: LocalizedText;
+  /** Lowercase, `[a-z0-9-]` only. Rejected by `PATCH` — create-time only. */
+  code: string;
+  /**
+   * Unlike the code, this one CAN be changed by `PATCH`: a customer entered as
+   * the wrong kind is a correction, not a new customer.
+   */
+  type?: TenantType;
+  phone?: string;
+  email?: string;
+  address?: string;
+  logo?: string;
+}
+
+/** `PATCH /tenants/:id` — everything except the code. */
+export type TenantUpdatePayload = Partial<Omit<TenantPayload, 'code'>>;
+
+/**
+ * `POST /tenants/provision` — the tenant AND its first administrator, in one
+ * transaction. Always prefer this over `POST /tenants`: a tenant with no owner
+ * is a lab nobody can log into, and the admin API offers no way to add one
+ * afterwards.
+ */
+export interface ProvisionTenantPayload extends TenantPayload {
+  owner: {
+    /** Minimum 3 characters, unique within the tenant. */
+    username: string;
+    /** Minimum 8 characters. */
+    password: string;
+    name: LocalizedText;
+  };
+}
+
+/** What provisioning hands back — the owner block is the only place its id appears. */
+export interface ProvisionResult {
+  tenant: TenantRow;
+  owner: {
+    _id: ObjectId;
+    username: string;
+    name: LocalizedText;
+    roleId: ObjectId;
+  };
+}
+
+/** `GET /tenants/:id/stats` — headline counts for the management screen. */
+export interface TenantStats {
+  users: number;
+  roles: number;
+}
+
+/** `POST /tenants/:id/purge-data` — the tenant's own code, repeated as a guard. */
+export interface PurgeTenantDataPayload {
+  code: string;
+}
+
+/** Rows removed, keyed by collection name; collections with nothing to remove are absent. */
+export interface PurgeTenantDataResult {
+  deleted: Record<string, number>;
+  total: number;
+}
+
+export interface ResetOwnerPasswordPayload {
+  /** A user id INSIDE that tenant — 24 hex characters. */
+  userId: ObjectId;
+  /** Minimum 8 characters. */
+  newPassword: string;
+}
+
+/** Suspension state as the status badge reads it. */
+export function activationOf(tenant: TenantRow | null | undefined): 'live' | 'suspended' | null {
+  if (!tenant) return null;
+  return tenant.isActive ? 'live' : 'suspended';
+}

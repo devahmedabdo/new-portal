@@ -1,0 +1,278 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.devices.add') : t('factory.devices.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!--
+        The profile is the protocol, and it decides which fields below appear.
+        Required: a device with no profile is a machine nothing knows how to
+        talk to.
+      -->
+      <sa-select
+        formControlName="profileId"
+        class="sm:col-span-3"
+        [required]="true"
+        [label]="t('factory.devices.fields.profile')"
+        [hint]="t('factory.devices.fields.profileHint')"
+      >
+        @for (option of profiles(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      @if (profile(); as p) {
+        <!--
+          What the profile settled, shown rather than re-asked. The device TYPE
+          in particular is not editable: a device on a scale profile is a scale,
+          and letting somebody relabel it would make the weighbridge's "this is
+          not a scale" refusal unreachable exactly where it is needed.
+        -->
+        <div
+          class="sm:col-span-3 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-surface-2 px-3 py-2 text-xs text-ink-secondary"
+        >
+          <span>
+            {{ t('factory.devices.fields.deviceType') }}:
+            <span class="text-ink">{{ t('factory.deviceType.' + p.deviceType) }}</span>
+          </span>
+          <span>
+            {{ t('factory.devices.fields.connectionType') }}:
+            <span class="text-ink">
+              {{ t('factory.deviceConnection.' + p.connectionType) }}
+            </span>
+          </span>
+          <span>
+            {{ t('factory.deviceProfiles.fields.protocol') }}:
+            <span class="font-mono text-ink">
+              {{ t('factory.deviceProtocol.' + p.protocol) }}
+            </span>
+          </span>
+          @if (p.communicationMode === 'polling' && p.pollIntervalMs) {
+            <span>
+              {{ t('factory.deviceProfiles.fields.pollInterval') }}:
+              <span class="text-ink">{{ p.pollIntervalMs }}ms</span>
+            </span>
+          }
+        </div>
+      }
+
+      <!-- ── the address, and only the one this connection needs ─────────── -->
+
+      @switch (addressKind()) {
+        @case ('network') {
+          <sa-control
+            formControlName="ipAddress"
+            class="sm:col-span-2"
+            autocomplete="off"
+            [label]="t('factory.devices.fields.ipAddress')"
+            [hint]="t('factory.devices.fields.ipAddressHint')"
+          ></sa-control>
+          <sa-control
+            formControlName="port"
+            type="number"
+            [label]="t('factory.devices.fields.port')"
+            [hint]="t('factory.devices.fields.portHint')"
+          ></sa-control>
+
+          <!--
+            An HTTP device answers at a PATH, and there is no `url` column —
+            the address is host and port like everything else, and the path is
+            per-device configuration.
+          -->
+          @if (showHttpPath()) {
+            <sa-control
+              formControlName="httpPath"
+              class="sm:col-span-3"
+              autocomplete="off"
+              [label]="t('factory.devices.fields.httpPath')"
+              [hint]="t('factory.devices.fields.httpPathHint')"
+            ></sa-control>
+          }
+        }
+
+        @case ('serial') {
+          <!--
+            A serial cable is plugged into ONE machine, and neither a browser
+            nor a server in another room can open its COM port. So a serial
+            device is reached through an agent, and the platform refuses to
+            drive it directly rather than failing silently on every read.
+          -->
+          <sa-alert color="primary" class="sm:col-span-3">
+            {{ t('factory.devices.serialAgentAlert') }}
+          </sa-alert>
+          <sa-control
+            formControlName="serialPath"
+            class="sm:col-span-3"
+            autocomplete="off"
+            [label]="t('factory.devices.fields.serialPath')"
+            [hint]="t('factory.devices.fields.serialPathHint')"
+          ></sa-control>
+        }
+
+        @case ('agent') {
+          <sa-alert color="primary" class="sm:col-span-3">
+            {{ t('factory.devices.agentOwnedAlert') }}
+          </sa-alert>
+        }
+      }
+
+      <!--
+        Overriding the profile's mode. A factory with two identical indicators
+        where one is polled and the other pushes needs this; leaving it blank
+        takes the profile's.
+      -->
+      <sa-select
+        formControlName="communicationMode"
+        [label]="t('factory.devices.fields.communicationMode')"
+        [hint]="t('factory.devices.fields.modeOverrideHint')"
+      >
+        <sa-option value="" [label]="t('factory.devices.fromProfile')"></sa-option>
+        @for (mode of communicationModes(); track mode) {
+          <sa-option
+            [value]="mode"
+            [label]="t('factory.deviceMode.' + mode)"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Naming an agent hands the device over: the gateway stops driving it
+        entirely rather than retrying an address it can never open. For a cable
+        in another building, or a terminal behind a firewall.
+      -->
+      <sa-control
+        formControlName="agentId"
+        autocomplete="off"
+        [label]="t('factory.devices.fields.agentId')"
+        [hint]="t('factory.devices.fields.agentIdHint')"
+      ></sa-control>
+
+      <!--
+        ── the camera watching this bridge ──────────────────────────────────
+        Offered on a SCALE only. The weighbridge photographs the truck at the
+        instant a weight is captured and keeps the picture beside the figure —
+        which is what settles an argument the number alone cannot.
+
+        Never required: a weighing does not wait on a lens. An unplugged camera
+        produces a ticket with no photograph, exactly as a site with no cameras
+        does.
+      -->
+      @if (isScale()) {
+        <sa-select
+          formControlName="cameraDeviceId"
+          [label]="t('factory.devices.fields.cameraDevice')"
+          [hint]="t('factory.devices.fields.cameraDeviceHint')"
+        >
+          <sa-option [value]="null" [label]="t('factory.devices.noCamera')"></sa-option>
+          @for (camera of cameras(); track camera._id) {
+            <sa-option [value]="camera._id" [label]="camera.label"></sa-option>
+          }
+        </sa-select>
+
+        @if (!cameras().length) {
+          <sa-alert color="neutral">{{ t('factory.devices.noCamerasYet') }}</sa-alert>
+        }
+      }
+
+      <div formGroupName="location">
+        <sa-control
+          formControlName="label"
+          autocomplete="off"
+          [label]="t('factory.devices.fields.location')"
+          [hint]="t('factory.devices.fields.locationHint')"
+        ></sa-control>
+      </div>
+
+      <!-- ── credentials, write-only ─────────────────────────────────────── -->
+
+      <div class="sm:col-span-3 grid gap-4 sm:grid-cols-3">
+        <h3 class="sm:col-span-3 text-sm font-semibold text-ink">
+          {{ t('factory.devices.credentialsTitle') }}
+        </h3>
+
+        <!--
+          The values never come back — they are `select: false` on the schema
+          and stripped from every response — so the form can only say WHICH are
+          set. Leaving a box blank keeps what is stored; the server merges
+          rather than replacing, so editing a port cannot wipe a password.
+        -->
+        <sa-alert color="primary" class="sm:col-span-3">
+          @if (secretNames().length) {
+            {{
+              t('factory.devices.secretsSet', { names: secretNames().join(', ') })
+            }}
+          } @else {
+            {{ t('factory.devices.secretsNone') }}
+          }
+        </sa-alert>
+
+        <sa-control
+          formControlName="username"
+          autocomplete="off"
+          [label]="t('factory.devices.fields.username')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="password"
+          type="password"
+          autocomplete="new-password"
+          [label]="t('factory.devices.fields.password')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="apiKey"
+          type="password"
+          autocomplete="off"
+          [label]="t('factory.devices.fields.apiKey')"
+        ></sa-control>
+
+        @if (secretNames().length) {
+          <!--
+            Clearing is explicit. An empty box means "I did not retype it", not
+            "delete it" — those must never be the same gesture on a credential.
+          -->
+          <div class="sm:col-span-3">
+            <sa-selection type="switch" formControlName="clearSecrets">
+              {{ t('factory.devices.clearSecretsHint') }}
+            </sa-selection>
+          </div>
+        }
+      </div>
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-3"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      <div class="sm:col-span-3">
+        <sa-selection type="switch" formControlName="enabled">
+          {{ t('factory.devices.enabledHint') }}
+        </sa-selection>
+      </div>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

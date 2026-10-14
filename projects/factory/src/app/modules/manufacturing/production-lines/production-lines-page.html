@@ -1,0 +1,93 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="lineRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="departmentId" [label]="t('factory.departments.title')">
+          <sa-select #departments api="departments" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of departments.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.productionLinesCreate"
+        (clicked)="lineRoute.open('new')"
+      >
+        {{ t('factory.productionLines.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <!--
+        Planning figures, not limits — nothing refuses an order that exceeds
+        them, so they are shown plainly rather than as a ceiling.
+      -->
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ quantity(row.capacityPerHour) }}
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ gsmRange(row) }}
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ quantity(row.maxWidth) }}
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ (row.outputWarehouse?.name | localized) || '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.productionLinesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); lineRoute.open(row._id)"
+          ></sa-btn>
+
+          <!-- Retiring keeps every past run readable; deleting is refused once
+               the line has machines. -->
+          <sa-btn
+            *appHasPerm="PERM.productionLinesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.productionLinesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

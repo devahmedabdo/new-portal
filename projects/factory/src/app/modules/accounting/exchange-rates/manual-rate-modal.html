@@ -1,0 +1,107 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.exchangeRates.addManual') : t('factory.exchangeRates.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- The pair, the date, the source and the type together ARE the row's
+           uniqueness key, and the server strips all four on a PATCH: moving a
+           rate onto another day's key is indistinguishable from creating a
+           duplicate.
+
+           They stay editable rather than being faked read-only, because
+           sa-select and sa-datepicker have no such input, and a control that
+           merely LOOKS locked is worse than one that is honestly editable. The
+           warning alert below says plainly that only the rate and the note are
+           applied on an edit. -->
+      <sa-select
+        formControlName="baseCurrency"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.exchangeRates.fields.baseCurrency')"
+        [hint]="t('factory.exchangeRates.fields.baseCurrencyHint')"
+      >
+        @for (currency of quotableCurrencies(); track currency._id) {
+          <sa-option
+            [value]="currency.code"
+            [label]="currency.code + ' — ' + currency.nameAr"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- Left empty on a create: the server quotes against the functional
+           currency, which is the only conversion the books ever need. Shown so
+           the direction is never in doubt — the rate says how many EGP one unit
+           of the base currency buys. -->
+      <sa-control
+        formControlName="quoteCurrency"
+        [readonly]="true"
+        [placeholder]="baseCurrency()"
+        [label]="t('factory.exchangeRates.fields.quoteCurrency')"
+        [hint]="t('factory.exchangeRates.fields.quoteCurrencyHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="rate"
+        type="number"
+        [required]="true"
+        [label]="t('factory.exchangeRates.fields.rate')"
+        [hint]="t('factory.exchangeRates.fields.rateHint')"
+      ></sa-control>
+
+      <sa-datepicker
+        formControlName="date"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.exchangeRates.fields.date')"
+        [hint]="t('factory.exchangeRates.fields.dateHint')"
+      ></sa-datepicker>
+
+      <!-- Offered even here, because "the bank sold us dollars at 53.40 this
+           morning" is a hand-entered BANK_SELL rate, and flattening every typed
+           rate to `manual` loses the one thing that makes it comparable with
+           tomorrow's. -->
+      <sa-select
+        formControlName="sourceType"
+        class="w-full"
+        [label]="t('factory.exchangeRates.fields.sourceType')"
+      >
+        <sa-option value="manual" [label]="t('factory.rateSourceType.manual')"></sa-option>
+        <sa-option value="official" [label]="t('factory.rateSourceType.official')"></sa-option>
+        <sa-option value="market" [label]="t('factory.rateSourceType.market')"></sa-option>
+        <sa-option value="bank_buy" [label]="t('factory.rateSourceType.bank_buy')"></sa-option>
+        <sa-option value="bank_sell" [label]="t('factory.rateSourceType.bank_sell')"></sa-option>
+      </sa-select>
+
+      <sa-control
+        formControlName="source"
+        autocomplete="off"
+        [readonly]="!isNew"
+        [label]="t('factory.exchangeRates.fields.source')"
+        [hint]="t('factory.exchangeRates.fields.sourceHint')"
+      ></sa-control>
+
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.exchangeRates.manualHint') }}
+      </sa-alert>
+
+      @if (!isNew) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.exchangeRates.editHint') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="3"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

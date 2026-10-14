@@ -1,0 +1,79 @@
+<ng-container *transloco="let t">
+  <sa-card>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-ink">{{ t('factory.shiftAssignments.title') }}</h3>
+
+      <div class="flex items-center gap-2">
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+        <sa-btn
+          *appHasPerm="PERM.shiftAssignmentsCreate"
+          variant="primary"
+          color="success"
+          icon="plus"
+          (clicked)="add()"
+        >
+          {{ t('factory.shiftAssignments.add') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    <!-- Says what the timeline is for, since the employee record also carries a
+         shift and the two are easy to confuse. -->
+    <sa-alert color="primary">{{ t('factory.employees.timelineRule') }}</sa-alert>
+
+    @if (loading() && !rows().length) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert class="mt-3" color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (rows().length) {
+      <div class="mt-3 grid gap-2">
+        @for (row of rows(); track row._id) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+            [class.border-success-500]="!row.effectiveTo"
+            [class.border-edge]="row.effectiveTo"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm text-ink">
+                  {{ row.shift ? (row.shift.name | localized) : '—' }}
+                </span>
+                @if (row.shift?.startTime) {
+                  <span class="text-xs text-ink-secondary">
+                    {{ row.shift?.startTime }}–{{ row.shift?.endTime }}
+                  </span>
+                }
+                <!-- No end date means open-ended: the shift they are on now. -->
+                @if (!row.effectiveTo) {
+                  <sa-badge color="success">{{ t('factory.employees.currentShift') }}</sa-badge>
+                }
+              </div>
+
+              <div class="mt-1 font-mono text-xs text-ink-secondary">
+                {{ row.effectiveFrom | date: 'yyyy-MM-dd' }} →
+                {{ row.effectiveTo ? (row.effectiveTo | date: 'yyyy-MM-dd') : '…' }}
+              </div>
+
+              @if (row.notes) {
+                <div class="mt-1 text-xs text-ink-secondary">{{ row.notes }}</div>
+              }
+            </div>
+
+            <sa-btn
+              *appHasPerm="PERM.shiftAssignmentsUpdate"
+              variant=""
+              icon="edit"
+              (clicked)="edit(row)"
+            >
+              {{ t('common.edit') }}
+            </sa-btn>
+          </div>
+        }
+      </div>
+    } @else {
+      <sa-alert class="mt-3" color="warning">{{ t('factory.employees.noShiftPeriods') }}</sa-alert>
+    }
+  </sa-card>
+</ng-container>

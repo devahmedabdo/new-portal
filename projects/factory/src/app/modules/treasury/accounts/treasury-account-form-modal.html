@@ -1,0 +1,191 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew
+        ? t('factory.treasuryAccounts.add')
+        : t('factory.treasuryAccounts.edit')
+    "
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.treasuryAccounts.fields.usableHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.treasuryAccounts.fields.codeHint')"
+      ></sa-control>
+
+      <!-- Decides which half of this form means anything. The server enforces
+           neither half, so this hides rather than validates. -->
+      <sa-select
+        formControlName="treasuryType"
+        class="w-full"
+        [required]="true"
+        [label]="t('factory.treasuryAccounts.fields.type')"
+      >
+        <sa-option
+          value="cashbox"
+          [label]="t('factory.treasuryType.cashbox')"
+        ></sa-option>
+        <sa-option
+          value="bank"
+          [label]="t('factory.treasuryType.bank')"
+        ></sa-option>
+      </sa-select>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal
+           never appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- ASSET accounts only. Cash booked to a liability balances perfectly
+           and reports the factory's money as a debt, so the choice is never
+           offered. -->
+      <sa-select
+        formControlName="accountId"
+        class="w-full"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.treasuryAccounts.fields.account')"
+        [hint]="t('factory.treasuryAccounts.fields.accountHint')"
+      >
+        @for (account of assetAccounts(); track account._id) {
+          <sa-option
+            [value]="account._id"
+            [label]="account.code + ' — ' + account.label"
+          ></sa-option>
+        }
+      </sa-select>
+
+      <!-- One currency per account: a dollar account and a pound account at the
+           same bank are two records, because a single balance across two
+           currencies is a number with no meaning. -->
+      <sa-select
+        formControlName="currencyCode"
+        class="w-full"
+        [label]="t('factory.treasuryAccounts.fields.currency')"
+        [hint]="t('factory.treasuryAccounts.fields.currencyHint')"
+      >
+        <sa-option value="" [label]="t('factory.treasuryAccounts.baseCurrency')"></sa-option>
+        @for (currency of currencies(); track currency._id) {
+          @if (!currency.isBaseCurrency) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        }
+      </sa-select>
+
+      @if (noAssetAccounts()) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.treasuryAccounts.noAccounts') }}
+        </sa-alert>
+      }
+
+      <!-- ══ the half that applies ═══════════════════════════════════════════ -->
+      @if (isBank()) {
+        <sa-control
+          formControlName="bankName"
+          class="sm:col-span-2"
+          [label]="t('factory.treasuryAccounts.fields.bankName')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="branch"
+          [label]="t('factory.treasuryAccounts.fields.branch')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="accountNumber"
+          autocomplete="off"
+          [label]="t('factory.treasuryAccounts.fields.accountNumber')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="iban"
+          autocomplete="off"
+          [label]="t('factory.treasuryAccounts.fields.iban')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="swift"
+          autocomplete="off"
+          [label]="t('factory.treasuryAccounts.fields.swift')"
+        ></sa-control>
+      } @else {
+        <!-- A till nobody owns is a till nobody counts. The server does not
+             insist; the hint does. -->
+        <sa-select
+          #custodians
+          api="employees"
+          formControlName="custodianId"
+          class="w-full"
+          [show_search]="true"
+          [label]="t('factory.treasuryAccounts.fields.custodian')"
+          [hint]="t('factory.treasuryAccounts.fields.custodianHint')"
+        >
+          <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+          @for (option of custodians.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="location"
+          [label]="t('factory.treasuryAccounts.fields.location')"
+          [hint]="t('factory.treasuryAccounts.fields.locationHint')"
+        ></sa-control>
+      }
+
+      <!--
+        A statement about ONE DAY, posted once and never touched again. Nothing
+        in this module keeps a running figure — everything after this comes from
+        the vouchers — so the label says "opening", never "balance".
+      -->
+      <sa-control
+        formControlName="openingBalance"
+        type="number"
+        [min]="0"
+        [label]="t('factory.treasuryAccounts.fields.openingBalance')"
+        [hint]="t('factory.treasuryAccounts.fields.openingBalanceHint')"
+      ></sa-control>
+
+      <sa-datepicker
+        formControlName="openingDate"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="true"
+        [label]="t('factory.treasuryAccounts.fields.openingDate')"
+      ></sa-datepicker>
+
+
+      <sa-control
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

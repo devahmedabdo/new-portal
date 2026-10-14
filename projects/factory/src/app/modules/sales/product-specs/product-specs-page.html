@@ -1,0 +1,153 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="specStatus"
+          [label]="t('factory.productSpecs.fields.specStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.productSpecStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="partnerId"
+          [label]="t('factory.productSpecs.fields.customer')"
+        >
+          <sa-select #partners api="customer" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of partners.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="itemId" [label]="t('factory.productSpecs.fields.item')">
+          <sa-select #items api="items" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.productSpecsCreate"
+        (clicked)="specRoute.open('new')"
+      >
+        {{ t('factory.productSpecs.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.item?.name | localized }}</td>
+
+      <td class="px-4 py-3 text-ink">v{{ row.version }}</td>
+
+      <!--
+        The WINDOW is a column, not a detail: "which specification did we accept
+        this reel against" is answered by these dates and never by the newest
+        row, which is the whole reason the entity is versioned.
+      -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        @if (row.effectiveFrom) {
+          {{ row.effectiveFrom | date: 'yyyy-MM-dd' }}
+          →
+          {{ row.effectiveTo ? (row.effectiveTo | date: 'yyyy-MM-dd') : '…' }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.lines?.length || 0 }}
+        @if (criticalCount(row)) {
+          <span class="ms-1 text-error" [saTooltip]="t('factory.productSpecs.criticalHint')">
+            ({{ criticalCount(row) }})
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ widthsLabel(row) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.specStatus)">
+          {{ t('factory.productSpecStatus.' + row.specStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (canActivate(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productSpecsApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.productSpecs.activate')"
+              (clicked)="$event.stopPropagation(); activate(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            The supported way to change one in force: the running version stays
+            exactly as it was for everything already shipped against it.
+          -->
+          @if (canVersion(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productSpecsCreate"
+              variant=""
+              icon="copy"
+              [saTooltip]="t('factory.productSpecs.newVersion')"
+              (clicked)="$event.stopPropagation(); newVersion(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.productSpecsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openRow(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.productSpecsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); openRow(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

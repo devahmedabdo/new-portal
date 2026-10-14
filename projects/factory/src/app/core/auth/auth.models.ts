@@ -1,4 +1,4 @@
-import { LocalizedText } from '@space-core-translate';
+import { LocalizedText } from '@space/core-translate';
 import { ObjectId } from '../models/erp.models';
 
 /**
@@ -13,6 +13,22 @@ import { ObjectId } from '../models/erp.models';
 /** `{ 'erp_users:create': true }` — a MAP, not an array. */
 export type PermissionMap = Record<string, boolean>;
 
+/**
+ * The metadata of a user's photo. **Never the picture, and never a URL.**
+ *
+ * Its whole job on the session is to say whether there is anything to fetch, so
+ * the shell asks `GET /auth/profile-image` for bytes only when there are some —
+ * rather than requesting an avatar for everybody and 404ing on most.
+ */
+export interface ErpProfileImage {
+  /** An opaque storage handle. Not a link; do not build one from it. */
+  fileKey: string;
+  fileName: string;
+  fileMimeType: string;
+  fileSize: number;
+  uploadedAt?: string;
+}
+
 export interface ErpUser {
   _id: ObjectId;
   username: string;
@@ -21,6 +37,12 @@ export interface ErpUser {
   roleId: ObjectId;
   isSystem?: boolean;
   lastLoginAt?: string | null;
+  /**
+   * Present when this login has a photo. It rides along on the LOGIN response
+   * as well as on the profile, so the header renders the avatar without waiting
+   * on a second call.
+   */
+  profileImage?: ErpProfileImage | null;
   /** Drives UI visibility only — the server re-checks on every request. */
   perms: PermissionMap;
 }
@@ -40,6 +62,23 @@ export interface LoginCredentials {
 export interface ChangePasswordPayload {
   oldPassword: string;
   newPassword: string;
+}
+
+/**
+ * `PATCH /auth/profile` — how you are presented, and nothing else.
+ *
+ * `roleId`, `username`, `status` and `isSystem` are absent on purpose and the
+ * server drops them: a login that could set its own role would make RBAC
+ * decorative, and one that could set its own username would take somebody
+ * else's out from under them. That narrowness is exactly what lets this route
+ * reach the seeded super-admin, which `PATCH /users/:id` refuses to touch.
+ *
+ * Send `phone: ''` to clear it. `null` reads as "not provided" server-side and
+ * would leave the stored value alone.
+ */
+export interface OwnProfilePayload {
+  name?: LocalizedText;
+  phone?: string;
 }
 
 /** The role `GET /auth/profile` populates alongside the raw `roleId`. */
@@ -72,6 +111,8 @@ export interface ErpProfile {
    * and per-employee scoping does not exist in this product.
    */
   employeeId?: ObjectId | null;
+  /** Metadata only. The bytes come from `GET /auth/profile-image`. */
+  profileImage?: ErpProfileImage | null;
   lastLoginAt?: string | null;
   createdAt?: string;
   updatedAt?: string;

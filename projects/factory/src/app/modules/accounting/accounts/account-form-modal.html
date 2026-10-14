@@ -1,0 +1,119 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.accounts.add') : t('factory.accounts.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.accounts.fields.isActive')"
+      ></status-changer>
+
+      <!-- Required here, unlike every other code in the app: the numbering IS
+           the chart, so nothing is generated. -->
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [class.sm:col-span-2]="typeInherited()"
+        [required]="true"
+        [label]="t('factory.accounts.fields.code')"
+        [hint]="t('factory.accounts.fields.codeHint')"
+      ></sa-control>
+
+      <!--
+        Under a branch there is no type to CHOOSE — a child inherits its
+        parent's, and the server refuses anything else. So the question is
+        replaced by the answer it produces: the account's nature, which is what
+        an accountant reads off the chart anyway. The type stays in the form and
+        is named in the hint, so nothing is hidden — only nothing is asked.
+      -->
+      @if (typeInherited()) {
+        <sa-alert class="sm:col-span-2">
+          {{t('factory.accounts.fields.normalBalance') }} :
+          {{ t('factory.normalBalance.' + normalBalance()) }} :
+          <span class="text-ink-secondary">
+            · {{ t('factory.accountType.' + type()) }}
+          </span>
+        </sa-alert>
+      } @else {
+        <sa-select
+          formControlName="type"
+          [required]="true"
+          [label]="t('factory.accounts.fields.type')"
+          [hint]="t('factory.normalBalance.' + normalBalance())"
+        >
+          @for (type of types; track type) {
+            <sa-option [value]="type" [label]="t('factory.accountType.' + type)"></sa-option>
+          }
+        </sa-select>
+      }
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!--
+        Same type only, self and descendants excluded. Empty = a root account.
+
+        The component owns the request: `api` resolves `accounts/lookup` through
+        the cache and `server_search` sends the debounced term as `?search=`.
+        `get_value` hands the rows to the page, which applies the two rules that
+        endpoint cannot — see the note on the class.
+      -->
+      <sa-select
+        formControlName="parentId"
+        class="sm:col-span-2"
+        [show_search]="true"
+        api="accounts"
+        [server_search]="true"
+        (get_value)="onParentsFetched($event)"
+        [label]="t('factory.accounts.fields.parent')"
+        [hint]="t('factory.accounts.fields.parentHint')"
+      >
+        <sa-option value="" [label]="t('factory.accounts.noParent')"></sa-option>
+        @for (parent of parents(); track parent._id) {
+          <sa-option [value]="parent._id" [label]="parent.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="description"
+        class="sm:col-span-2"
+        [label]="t('factory.accounts.fields.description')"
+      ></sa-control>
+
+      <sa-selection type="switch" formControlName="isGroup" class="sm:col-span-2">
+        {{ t('factory.accounts.fields.isGroup') }}
+      </sa-selection>
+
+      <!-- The one thing a form can say that the API's 422 cannot say as well:
+           what a heading MEANS. -->
+      @if (form.get('isGroup')?.value) {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.accounts.groupHint') }}
+        </sa-alert>
+      }
+
+
+      @if (!isNew && !form.get('isActive')?.value) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.accounts.retiredHint') }}
+        </sa-alert>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,83 @@
+<ng-container *transloco="let t">
+  <section class="mx-auto max-w-3xl">
+    <div class="mb-5">
+      <h1 class="text-xl font-bold text-ink">{{ t('party.find.title') }}</h1>
+      <p class="mt-1 text-sm text-ink-secondary">{{ t('party.find.subtitle') }}</p>
+    </div>
+
+    @if (room(); as code) {
+      <p class="mb-4 flex items-center gap-2 text-sm text-ink-secondary" data-find-room>
+        <sa-icon icon="tv" [size]="16"></sa-icon>
+        {{ t('party.find.forRoom') }}
+        <a class="font-mono font-semibold text-violet-600 hover:underline dark:text-violet-400" [routerLink]="['/room', code]">{{ code }}</a>
+      </p>
+    }
+
+    <sa-card class="mb-4 block">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <sa-control class="min-w-0 flex-1" [(ngModel)]="pageUrl" [label]="t('party.find.pageUrl')"
+          placeholder="https://example.com/watch/…" input_classes="text-left" dir="ltr"
+          (keydown.enter)="find()" data-find-url></sa-control>
+        <sa-btn variant="primary" icon="search" [loading]="searching()" (clicked)="find()" data-find-btn>
+          {{ t('party.find.search') }}
+        </sa-btn>
+      </div>
+      <p class="mt-3 text-xs text-ink-secondary">{{ t('party.find.limits') }}</p>
+    </sa-card>
+
+    @if (blobSite() !== null) {
+      <app-blob-help class="mb-4 block" [site]="blobSite()!"></app-blob-help>
+    }
+
+    @if (error(); as message) {
+      <sa-alert color="error" class="mb-4 block" data-find-error>{{ message }}</sa-alert>
+    }
+
+    @if (result(); as found) {
+      <div data-find-results>
+        <p class="mb-3 text-sm text-ink-secondary">
+          @if (found.title) {
+            <span class="font-semibold text-ink">{{ found.title }}</span> ·
+          }
+          {{ t('party.find.count', { count: found.videos.length }) }}
+        </p>
+
+        @for (video of found.videos; track video.url) {
+          <article class="mb-3 flex gap-3 rounded-2xl border border-edge bg-panel p-3" data-find-video [attr.data-kind]="video.kind">
+            <div class="relative flex aspect-video w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black text-white/70 sm:w-40">
+              @if (thumbnail(video); as image) {
+                <img class="h-full w-full object-cover" [src]="image" alt="" loading="lazy" referrerpolicy="no-referrer" />
+              } @else {
+                <sa-icon icon="play" [size]="26"></sa-icon>
+              }
+            </div>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <sa-badge [color]="video.kind === 'youtube' ? 'error' : video.kind === 'hls' ? 'secondary' : 'primary'">
+                  {{ t('party.kinds.' + video.kind) }}
+                </sa-badge>
+                <span class="text-xs text-ink-secondary">{{ t('party.foundIn.' + video.foundIn) }}</span>
+              </div>
+              @if (video.title) {
+                <p class="truncate text-sm font-semibold text-ink">{{ video.title }}</p>
+              }
+              <bdi class="block truncate text-xs text-ink-secondary" dir="ltr" [title]="video.url">{{ video.url }}</bdi>
+              <div class="mt-auto flex flex-wrap gap-2 pt-1">
+                <sa-btn variant="primary" icon="tv" (clicked)="use(video)" data-find-use>
+                  {{ room() ? t('party.find.useInRoom') : t('party.find.startRoom') }}
+                </sa-btn>
+                <sa-btn variant="edge" icon="copy" (clicked)="copy(video)" data-find-copy>{{ t('party.find.copy') }}</sa-btn>
+              </div>
+            </div>
+          </article>
+        } @empty {
+          <div class="rounded-2xl border border-dashed border-edge p-8 text-center" data-find-none>
+            <sa-icon class="mx-auto mb-2 block text-ink-secondary" icon="search" [size]="28"></sa-icon>
+            <p class="text-sm font-semibold text-ink">{{ t('party.find.noneTitle') }}</p>
+            <p class="mt-1 text-xs text-ink-secondary">{{ t('party.find.noneHint') }}</p>
+          </div>
+        }
+      </div>
+    }
+  </section>
+</ng-container>

@@ -1,0 +1,220 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- ── the controls ─────────────────────────────────────────────────── -->
+    <sa-card
+      title_icon="filter"
+      color="neutral"
+      [title]="t('factory.productionStages.title')"
+      [description]="t('factory.productionStages.description')"
+    >
+      <div class="flex flex-wrap items-end gap-3">
+      <sa-select
+        #lines
+        api="production-lines"
+        class="w-64"
+        [show_search]="true"
+        [label]="t('factory.productionLines.title')"
+        [hint]="t('factory.productionStages.lineFilterHint')"
+        (chosed)="onLineChange(lines.value)"
+      >
+        <sa-option [value]="null" [label]="t('factory.productionStages.allLines')"></sa-option>
+        @for (option of lines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <div class="flex-1"></div>
+
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="plus"
+          *appHasPerm="PERM.productionStagesCreate"
+          (clicked)="stageRoute.open('new')"
+        >
+          {{ t('factory.productionStages.add') }}
+        </sa-btn>
+      </div>
+    </sa-card>
+
+    <!--
+      What the process actually is, as figures. A chain of twelve steps with
+      three checkpoints and one stage recording nothing is a different process
+      from a chain of twelve that all measure — and the difference is invisible
+      when the only view is the list itself.
+    -->
+    @if (hasStages()) {
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          icon="list"
+          color="primary"
+          [label]="t('factory.productionStages.kpiStages')"
+          [value]="stages().length"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="check-mark"
+          color="neutral"
+          [label]="t('factory.productionStages.kpiCheckpoints')"
+          [value]="checkpointCount()"
+          [hint]="t('factory.productionStages.kpiCheckpointsHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="scale"
+          color="neutral"
+          [label]="t('factory.productionStages.kpiMeasurements')"
+          [value]="totalMeasurements()"
+        ></sa-kpi>
+
+        <!--
+          A stage that records nothing produces a run with no readings on it,
+          which is the quiet way a configurable process stops being one.
+        -->
+        <sa-kpi
+          icon="triangle-info"
+          [color]="silentStages() ? 'warning' : 'success'"
+          [label]="t('factory.productionStages.kpiSilent')"
+          [value]="silentStages()"
+          [hint]="t('factory.productionStages.kpiSilentHint')"
+        ></sa-kpi>
+      </div>
+    }
+
+    @if (error()) {
+      <sa-alert color="error">{{ t(error()!) }}</sa-alert>
+    }
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else if (!hasStages()) {
+      <sa-alert color="primary">{{ t('factory.productionStages.emptyHint') }}</sa-alert>
+    } @else {
+      <!--
+        Rendered as a CHAIN, not a sortable table: the factory reads its process
+        in order, and a grid that could be sorted by name would show a process
+        that does not exist.
+      -->
+      <sa-card
+        title_icon="settings"
+        color="primary"
+        [title]="t('factory.productionStages.chainTitle')"
+        [description]="t('factory.productionStages.chainHint')"
+      >
+        <ol class="flex flex-col gap-2">
+        @for (stage of stages(); track stage._id) {
+          <li
+            class="flex flex-wrap items-center gap-3 rounded-2xl border border-edge p-4"
+            [class.opacity-60]="!stage.isActive"
+          >
+            <!-- The position in the process, which is what makes this a chain. -->
+            <span
+              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs text-ink-secondary"
+            >
+              {{ stage.sequence }}
+            </span>
+
+            <div class="min-w-[12rem] flex-1">
+              <p class="text-ink">{{ stage.name | localized }}</p>
+              <p class="font-mono text-xs text-ink-secondary">{{ stage.code }}</p>
+            </div>
+
+            <!--
+              What the stage DOES. These are what phase 4 reads to decide which
+              panels a run shows and which movements it posts — the name tells
+              the software nothing, so they are badges rather than a hidden
+              column.
+            -->
+            <div class="flex flex-wrap gap-1">
+              @if (stage.consumesInput) {
+                <sa-badge color="warning">{{
+                  t('factory.productionStages.consumes')
+                }}</sa-badge>
+              }
+              @if (stage.producesOutput) {
+                <sa-badge color="success">{{
+                  t('factory.productionStages.produces')
+                }}</sa-badge>
+              }
+              @if (stage.producesWaste) {
+                <sa-badge color="error">{{
+                  t('factory.productionStages.wastes')
+                }}</sa-badge>
+              }
+              @if (stage.isQualityCheckpoint) {
+                <sa-badge color="primary">{{
+                  t('factory.productionStages.checkpoint')
+                }}</sa-badge>
+              }
+            </div>
+
+            <!--
+              The readings this stage declares — the thing that makes the process
+              configurable. A stage with none records nothing on a run.
+            -->
+            <div class="min-w-[9rem] text-xs text-ink-secondary">
+              @if (measurementCount(stage)) {
+                <span>
+                  {{
+                    t('factory.productionStages.measurementCount', {
+                      count: measurementCount(stage),
+                    })
+                  }}
+                </span>
+                @if (requiredCount(stage)) {
+                  <span class="ms-1 text-warning">
+                    ({{ requiredCount(stage) }}
+                    {{ t('factory.productionStages.requiredShort') }})
+                  </span>
+                }
+              } @else {
+                <span class="text-warning">{{
+                  t('factory.productionStages.noMeasurements')
+                }}</span>
+              }
+            </div>
+
+            @if (stage.productionLine) {
+              <sa-badge color="neutral">{{
+                stage.productionLine.name | localized
+              }}</sa-badge>
+            }
+
+            <div class="flex items-center gap-1">
+              <sa-btn
+                *appHasPerm="PERM.productionStagesUpdate"
+                variant=""
+                icon="edit"
+                [saTooltip]="t('common.edit')"
+                (clicked)="stageRoute.open(stage._id)"
+              ></sa-btn>
+
+              <!-- Deactivating is how a process step is retired without losing
+                   what it recorded. -->
+              <sa-btn
+                *appHasPerm="PERM.productionStagesUpdate"
+                variant=""
+                [color]="stage.isActive ? 'warning' : 'success'"
+                [icon]="stage.isActive ? 'pause' : 'check-mark'"
+                [saTooltip]="stage.isActive ? t('common.retire') : t('common.reinstate')"
+                (clicked)="toggleActive(stage)"
+              ></sa-btn>
+
+              @if (!stage.isSystem) {
+                <sa-btn
+                  *appHasPerm="PERM.productionStagesDelete"
+                  variant=""
+                  color="error"
+                  icon="delete"
+                  [saTooltip]="t('common.delete')"
+                  (clicked)="remove(stage)"
+                ></sa-btn>
+              }
+            </div>
+          </li>
+          }
+        </ol>
+      </sa-card>
+    }
+  </div>
+</ng-container>

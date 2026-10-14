@@ -1,0 +1,143 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.audit.details')" size="lg" variant="top">
+    <div class="grid gap-4">
+      <!-- ----- the entry itself ------------------------------------------ -->
+      <div class="rounded-lg border border-edge bg-surface-2 p-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <sa-badge [color]="actionColor(entry().action)" [full_rounded]="true">
+            {{ t('factory.auditAction.' + entry().action) }}
+          </sa-badge>
+          <span class="text-sm text-ink">{{ t('factory.auditModule.' + entry().module) }}</span>
+          @if (entry().entityLabel) {
+            <span class="text-sm font-medium text-ink">«{{ entry().entityLabel }}»</span>
+          }
+          @if (entry().entityCode && entry().entityCode !== entry().entityLabel) {
+            <span class="font-mono text-xs text-ink-secondary">
+              {{ entry().entityCode }}
+            </span>
+          }
+        </div>
+
+        <div class="mt-2 flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+          <span>{{ entry().username || '—' }}</span>
+          <span class="font-mono">
+            {{ entry().createdAt | date: 'yyyy-MM-dd HH:mm:ss' }}
+          </span>
+          @if (entry().ip) {
+            <span class="font-mono">{{ entry().ip }}</span>
+          }
+        </div>
+
+        <!-- The record may have been deleted since; the row is still evidence. -->
+        @if (entry().entityId && entry().entityExists === false) {
+          <sa-alert class="mt-2" color="warning">{{ t('factory.audit.entityGone') }}</sa-alert>
+        }
+      </div>
+
+      <!-- ----- what changed ---------------------------------------------- -->
+      @if (entry().changes?.length) {
+        <div class="rounded-lg border border-edge">
+          <table class="w-full border-collapse text-sm">
+            <thead class="bg-surface-2 text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start font-medium">{{ t('factory.audit.fields.changes') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('factory.audit.beforeLabel') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('factory.audit.afterLabel') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (change of entry().changes; track change.field) {
+                <tr class="border-t border-edge">
+                  <!-- The field's own name where there is one; the raw key
+                       otherwise, which is better than hiding the change. -->
+                  <td class="px-3 py-2 text-ink">
+                    {{ t('factory.auditField.' + change.field, {}) || change.field }}
+                  </td>
+                  <td class="px-3 py-2 text-ink-secondary line-through">
+                    {{ value(change.from) }}
+                  </td>
+                  <td class="px-3 py-2 text-ink">{{ value(change.to) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="primary">{{ t('factory.audit.nothingRecorded') }}</sa-alert>
+      }
+
+      <!-- ----- the rest of this record's life ---------------------------- -->
+      @if (entry().entityId) {
+        <div id="audit-history" [class.ring-2]="focus === 'history'" class="rounded-lg ring-primary-400">
+          <h4 class="mb-2 text-sm font-medium text-ink">{{ t('factory.audit.entityHistory') }}</h4>
+
+          @if (loadingHistory()) {
+            <sa-loading></sa-loading>
+          } @else if (otherEntries().length) {
+            <div class="grid gap-2">
+              @for (row of otherEntries(); track row._id) {
+                <div class="flex flex-wrap items-center gap-2 rounded-lg border border-edge p-2 text-xs">
+                  <sa-badge [color]="actionColor(row.action)">
+                    {{ t('factory.auditAction.' + row.action) }}
+                  </sa-badge>
+                  <span class="font-mono text-ink-secondary">
+                    {{ row.createdAt | date: 'yyyy-MM-dd HH:mm' }}
+                  </span>
+                  <span class="text-ink-secondary">{{ row.username || '—' }}</span>
+                  @if (row.changes?.length) {
+                    <span class="text-ink-secondary">
+                      @for (change of row.changes; track change.field) {
+                        {{ t('factory.auditField.' + change.field, {}) || change.field
+                        }}{{ $last ? '' : '، ' }}
+                      }
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="text-xs text-ink-secondary">{{ t('factory.audit.noFields') }}</p>
+          }
+        </div>
+      }
+
+      <!-- ----- the raw payloads, last ------------------------------------ -->
+      @if (beforeJson() || afterJson()) {
+        <details class="rounded-lg border border-edge p-3">
+          <summary class="cursor-pointer text-sm text-ink">
+            {{ t('factory.audit.fullPayload') }}
+          </summary>
+
+          <div class="mt-3 grid gap-3 lg:grid-cols-2">
+            @if (beforeJson()) {
+              <div>
+                <div class="mb-1 text-xs text-ink-secondary">
+                  {{ t('factory.audit.beforeLabel') }}
+                </div>
+                <pre
+                  class="max-h-64 overflow-auto rounded bg-surface-2 p-2 text-[11px] text-ink-secondary"
+                  >{{ beforeJson() }}</pre
+                >
+              </div>
+            }
+            @if (afterJson()) {
+              <div>
+                <div class="mb-1 text-xs text-ink-secondary">
+                  {{ t('factory.audit.afterLabel') }}
+                </div>
+                <pre
+                  class="max-h-64 overflow-auto rounded bg-surface-2 p-2 text-[11px] text-ink-secondary"
+                  >{{ afterJson() }}</pre
+                >
+              </div>
+            }
+          </div>
+        </details>
+      }
+    </div>
+
+    <div modalFooter class="flex justify-end">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

@@ -1,0 +1,142 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="rounded-2xl border border-edge bg-panel p-4">
+      <form [formGroup]="filters" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <sa-control
+          formControlName="period"
+          autocomplete="off"
+          [label]="t('factory.payrollInputs.fields.period')"
+          [hint]="t('factory.reports.periodHint')"
+        ></sa-control>
+
+        <div class="flex items-end gap-2">
+          <sa-btn variant="primary" color="success" icon="search" [loading]="loading()" (clicked)="load()">
+            {{ t('factory.attendanceSummary.run') }}
+          </sa-btn>
+          <sa-btn icon="list" routerLink="/hr/reports">
+            {{ t('factory.reports.backToOverview') }}
+          </sa-btn>
+        </div>
+      </form>
+    </div>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (report(); as payroll) {
+      <!-- Built from the payslips, so it reports what was actually computed for
+           that month rather than the salaries in force today. -->
+      <sa-alert color="primary">{{ t('factory.reports.payrollRule') }}</sa-alert>
+
+      @if (payroll.rows.length) {
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <sa-kpi
+            size="sm"
+            icon="users"
+            color="neutral"
+            [value]="payroll.totals.employees"
+            [label]="t('factory.payrollPeriods.fields.employees')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="money-in"
+            color="primary"
+            [value]="payroll.totals.gross | number: '1.0-2'"
+            [label]="t('factory.payrollPeriods.fields.gross')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="money-out"
+            color="warning"
+            [value]="payroll.totals.deductions | number: '1.0-2'"
+            [label]="t('factory.payrollLines.fields.deductions')"
+          ></sa-kpi>
+          <sa-kpi
+            size="sm"
+            icon="coupon"
+            color="success"
+            [value]="payroll.totals.net | number: '1.0-2'"
+            [label]="t('factory.payrollPeriods.fields.net')"
+            [hint]="payroll.period"
+          ></sa-kpi>
+        </div>
+
+        <app-chart
+          [data]="chart()"
+          [loading]="loading()"
+          valueFormat="currency"
+          [palette]="['success']"
+          [title]="t('factory.hrReports.payroll')"
+          [empty]="t('factory.charts.empty')"
+          [otherLabel]="t('factory.charts.other')"
+        ></app-chart>
+
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full min-w-[40rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.hr.fields.department') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.payrollPeriods.fields.employees') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.payrollPeriods.fields.gross') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.payrollLines.fields.deductions') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.payrollPeriods.fields.net') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of payroll.rows; track row.departmentId) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-2 text-ink">
+                    {{
+                      row.departmentName
+                        ? (row.departmentName | localized)
+                        : t('factory.reports.noDepartment')
+                    }}
+                  </td>
+                  <td class="px-4 py-2 text-ink-secondary">{{ row.employees }}</td>
+                  <td class="px-4 py-2 text-ink-secondary">
+                    {{ row.gross | number: '1.0-2' }}
+                  </td>
+                  <td class="px-4 py-2 text-ink-secondary">
+                    {{ row.deductions | number: '1.0-2' }}
+                  </td>
+                  <td class="px-4 py-2 font-medium text-ink">
+                    {{ row.net | number: '1.0-2' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                <td class="px-4 py-2">{{ payroll.totals.employees }}</td>
+                <td class="px-4 py-2">{{ payroll.totals.gross | number: '1.0-2' }}</td>
+                <td class="px-4 py-2">{{ payroll.totals.deductions | number: '1.0-2' }}</td>
+                <td class="px-4 py-2">{{ payroll.totals.net | number: '1.0-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div>
+          <sa-btn icon="list" routerLink="/hr/payroll">
+            {{ t('factory.employees.openPayrollPeriods') }}
+          </sa-btn>
+        </div>
+      } @else {
+        <!-- No payslips for the month: the run has not been processed. -->
+        <sa-alert color="warning">{{ t('factory.reports.periodNotProcessed') }}</sa-alert>
+      }
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    }
+  </div>
+</ng-container>

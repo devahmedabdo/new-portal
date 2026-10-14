@@ -1,0 +1,175 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="requestRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="leaveTypeId"
+          [label]="t('factory.leaveBalances.fields.leaveType')"
+        >
+          <sa-select #types api="leave-types" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of types.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- Not offered on the approval queue: everything there is pending by
+             definition, so the filter could only ever empty the list. -->
+        @if (!pendingQueue) {
+          <ng-template
+            filterField="requestStatus"
+            [label]="t('factory.leaveRequests.fields.status')"
+          >
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              <sa-option value="pending" [label]="t('factory.requestStatus.pending')"></sa-option>
+              <sa-option value="approved" [label]="t('factory.requestStatus.approved')"></sa-option>
+              <sa-option value="rejected" [label]="t('factory.requestStatus.rejected')"></sa-option>
+              <sa-option
+                value="cancelled"
+                [label]="t('factory.requestStatus.cancelled')"
+              ></sa-option>
+            </sa-select>
+          </ng-template>
+        }
+
+        <ng-template filterField="year" [label]="t('factory.leaveBalances.fields.year')">
+          <sa-control type="number" class="w-full" filterColumn></sa-control>
+        </ng-template>
+      </app-filter-menu>
+
+      @if (!pendingQueue) {
+        <sa-btn
+          toolbar-end
+          icon="clock-alert"
+          *appHasPerm="PERM.leaveRequestsView"
+          routerLink="/hr/leave-requests/pending"
+        >
+          {{ t('factory.leaveRequests.queue') }}
+        </sa-btn>
+
+      } @else {
+        <sa-btn toolbar-end icon="list" routerLink="/hr/leave-requests">
+          {{ t('factory.leaveRequests.allRequests') }}
+        </sa-btn>
+      }
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.leaveRequestsCreate"
+        (clicked)="requestRoute.open('new')"
+      >
+        {{ t('factory.leaveRequests.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.leaveType?.name | localized }}</td>
+
+      <td class="px-4 py-3">
+        <span class="font-mono text-xs text-ink-secondary">
+          {{ row.startDate | date: 'yyyy-MM-dd' }} – {{ row.endDate | date: 'yyyy-MM-dd' }}
+        </span>
+      </td>
+
+      <!-- Working days, not calendar days: the server skips the employee's own
+           days off, so this can be fewer than the range suggests. -->
+      <td class="px-4 py-3 text-ink">
+        {{ t('factory.leaveTypes.daysValue', { count: row.numberOfDays }) }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.requestStatus)">
+          {{ t('factory.requestStatus.' + row.requestStatus) }}
+        </sa-badge>
+        @if (row.requestStatus === 'rejected' && row.rejectionReason) {
+          <span class="block text-xs text-ink-secondary">{{ row.rejectionReason }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reason || '—' }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.approvedAt ? (row.approvedAt | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Approve and Reject are gated on the DECIDE code, not update: the
+            clerk who fixes a typo is routinely not the manager who may grant it.
+          -->
+          @if (canDecide(row)) {
+            <sa-btn
+              *appHasPerm="PERM.leaveRequestsApprove"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.leaveRequests.approve')"
+              (clicked)="$event.stopPropagation(); approve(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.leaveRequestsApprove"
+              variant=""
+              color="warning"
+              icon="circle-error"
+              [saTooltip]="t('factory.leaveRequests.reject')"
+              (clicked)="$event.stopPropagation(); reject(row)"
+            ></sa-btn>
+          }
+
+          <!-- Editable only while pending — a decided request is locked. -->
+          @if (canEdit(row)) {
+            <sa-btn
+              *appHasPerm="PERM.leaveRequestsUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); requestRoute.open(row._id)"
+            ></sa-btn>
+          }
+
+          @if (canCancel(row)) {
+            <sa-btn
+              *appHasPerm="PERM.leaveRequestsUpdate"
+              variant=""
+              icon="pause"
+              [saTooltip]="t('factory.leaveRequests.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.leaveRequestsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

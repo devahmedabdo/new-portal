@@ -1,0 +1,122 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.parameters.add') : t('lis.parameters.edit')" size="xl" variant="top">
+    <form appForm [formGroup]="form">
+      <!-- Every analysis this edit reaches. Shown first, because it is the
+           thing most worth knowing before changing a unit or an interval. -->
+      @if (usage(); as used) {
+        <sa-alert [color]="used.total ? 'warning' : 'neutral'" class="mb-4">
+          @if (used.total) {
+            {{ t('lis.parameters.usedBy', { count: used.total }) }}:
+            @for (entry of used.tests; track entry.link; let last = $last) {
+              <span class="font-medium">{{ testName(entry.test) }}</span>@if (!last) {، }
+            }
+          } @else {
+            {{ t('lis.parameters.notUsed') }}
+          }
+        </sa-alert>
+      }
+
+      <sa-tabs>
+        <!-- ----- what it is ----- -->
+        <tab [label]="t('lis.parameters.sections.definition')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-control formControlName="name" [required]="true" class="sm:col-span-2"
+              [label]="t('lis.parameters.fields.name')"></sa-control>
+
+            <!-- What the report prints in the name's place. -->
+            <sa-control formControlName="reportKey"
+              [label]="t('lis.parameters.fields.reportKey')"
+              [hint]="t('lis.parameters.fields.reportKeyHint')"></sa-control>
+
+            <sa-control formControlName="code" [required]="true"
+              [label]="t('lis.parameters.fields.code')"
+              [hint]="t('lis.parameters.fields.codeHint')"></sa-control>
+
+            <sa-control formControlName="unit" [label]="t('lis.parameters.fields.unit')"></sa-control>
+
+            <sa-select formControlName="valueType" [required]="true"
+              [label]="t('lis.parameters.fields.valueType')">
+              @for (type of valueTypes; track type) {
+                <sa-option [value]="type" [label]="t('lis.valueType.' + type)"></sa-option>
+              }
+            </sa-select>
+          </div>
+        </tab>
+
+        <!-- ----- how it is typed ----- -->
+        <tab [label]="t('lis.parameters.sections.entry')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select formControlName="inputType" [required]="true"
+              [label]="t('lis.parameters.fields.inputType')">
+              @for (type of inputTypes; track type) {
+                <sa-option [value]="type" [label]="t('lis.parameters.inputType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" formControlName="decimals"
+              [label]="t('lis.parameters.fields.decimals')"></sa-control>
+
+            @if (needsOptions()) {
+              <sa-control type="textarea" [rows]="4" formControlName="options" class="sm:col-span-2"
+                [required]="true" [label]="t('lis.parameters.fields.options')"
+                [hint]="t('lis.parameters.fields.optionsHint')"></sa-control>
+            }
+
+            <!-- NOT the reference interval — see the hint. -->
+            <sa-alert color="primary" class="sm:col-span-2">{{ t('lis.parameters.fields.entryHint') }}</sa-alert>
+            <sa-control type="number" formControlName="entryMin"
+              [label]="t('lis.parameters.fields.entryMin')"></sa-control>
+            <sa-control type="number" formControlName="entryMax"
+              [label]="t('lis.parameters.fields.entryMax')"></sa-control>
+          </div>
+        </tab>
+
+        <!-- ----- derived values ----- -->
+        <tab [label]="t('lis.parameters.sections.calculation')">
+          <div formGroupName="calculation" class="grid gap-4 pt-4 sm:grid-cols-3">
+            <sa-control formControlName="formula" class="sm:col-span-2"
+              [label]="t('lis.parameters.fields.formula')"
+              [hint]="t('lis.parameters.fields.formulaHint')"></sa-control>
+            <sa-control type="number" formControlName="precision"
+              [label]="t('lis.parameters.fields.precision')"></sa-control>
+          </div>
+        </tab>
+
+        <!-- ----- what a word means ----- -->
+        <tab [label]="t('lis.parameters.sections.interpretation')" [badge]="rules.length">
+          <div class="pt-4">
+            <sa-alert color="primary" class="mb-4">{{ t('lis.parameters.interpretationHint') }}</sa-alert>
+
+            <div formArrayName="interpretation" class="grid gap-2">
+              @for (rule of rules.controls; track $index; let i = $index) {
+                <div [formGroupName]="i" class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                  <sa-control formControlName="when" [label]="t('lis.parameters.fields.when')"></sa-control>
+                  <sa-select formControlName="flag" [label]="t('lis.parameters.fields.flag')">
+                    @for (flag of flags; track flag) {
+                      <sa-option [value]="flag" [label]="t('lis.flag.' + flag)"></sa-option>
+                    }
+                  </sa-select>
+                  <sa-btn icon="delete" color="error" (clicked)="removeRule(i)"></sa-btn>
+                </div>
+              }
+            </div>
+
+            <sa-btn class="mt-3 block w-fit ms-auto" icon="plus" (clicked)="addRule()">{{ t('lis.parameters.addRule') }}</sa-btn>
+          </div>
+        </tab>
+      </sa-tabs>
+
+      <!-- Intervals per population — a resource of the saved parameter. -->
+      <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-edge pt-4">
+        @if (form.get('id')?.value) {
+          <sa-btn icon="scale" (clicked)="openReferences()">{{ t('lis.tests.referenceValues') }}</sa-btn>
+          <span class="text-xs text-ink-secondary">{{ t('lis.parameters.referencesHint') }}</span>
+        } @else {
+          <span class="text-xs text-ink-secondary">{{ t('lis.parameters.saveFirst') }}</span>
+        }
+      </div>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

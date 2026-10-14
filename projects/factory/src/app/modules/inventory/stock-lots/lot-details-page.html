@@ -1,0 +1,439 @@
+<ng-container *transloco="let t">
+  <app-live-document-banner class="mb-4 block" [live]="live" />
+  @if (loading() && !row()) {
+    <sa-loading classes="h-60"></sa-loading>
+  } @else if (row(); as lot) {
+    <div class="flex flex-col gap-4">
+      <!-- ── what this lot is, and what can be done to it ─────────────────── -->
+      <sa-card [loading]="loading()">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="font-mono text-lg font-semibold text-ink">
+                {{ lot.code }}
+              </h2>
+
+              <sa-badge [color]="qcTone(lot.qcStatus)" [full_rounded]="true">
+                {{ t('factory.lotQcStatus.' + lot.qcStatus) }}
+              </sa-badge>
+
+              <sa-badge color="neutral" [full_rounded]="true">
+                {{ t('factory.lotType.' + lot.lotType) }}
+              </sa-badge>
+
+              <!-- A consumed lot recedes rather than hiding: its history is the point. -->
+              @if (lot.isConsumed) {
+                <sa-badge color="neutral" [full_rounded]="true">
+                  {{ t('factory.stockLots.consumed') }}
+                </sa-badge>
+              }
+            </div>
+
+            <p class="mt-1 text-sm text-ink-secondary">
+              {{ (lot.item?.name | localized) || '—' }}
+              <span class="ms-1 font-mono text-xs">{{ lot.item?.code }}</span>
+            </p>
+
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ (lot.warehouse?.name | localized) || '—' }}
+              @if (lot.location) {
+                · {{ lot.location }}
+              }
+              @if (lot.producedAt) {
+                · <span>{{ lot.producedAt | date: 'yyyy-MM-dd' }}</span>
+              }
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- The quality decision, only while it is still undecided. -->
+            @if (lot.qcStatus === 'pending' || lot.qcStatus === 'hold') {
+              <sa-btn
+                *appHasPerm="PERM.stockLotsUpdate"
+                variant="primary"
+                color="success"
+                icon="check-mark"
+                (clicked)="decide('approved')"
+              >
+                {{ t('factory.lotQcStatus.approved') }}
+              </sa-btn>
+
+              <sa-btn
+                *appHasPerm="PERM.stockLotsUpdate"
+                color="error"
+                icon="x"
+                (clicked)="decide('rejected')"
+              >
+                {{ t('factory.lotQcStatus.rejected') }}
+              </sa-btn>
+            }
+
+            @if (lot.qcStatus === 'pending') {
+              <sa-btn
+                *appHasPerm="PERM.stockLotsUpdate"
+                color="warning"
+                icon="pause"
+                [saTooltip]="t('factory.lotQcStatus.hold')"
+                (clicked)="decide('hold')"
+              ></sa-btn>
+            }
+
+            <!--
+              No permission gate: this prints what the page already shows, and a
+              code for it would be a catalogue entry needing a backfill onto
+              every existing role just to un-break a button.
+            -->
+            <sa-btn icon="print" [saTooltip]="t('factory.labels.printOne')" (clicked)="printLabel()"></sa-btn>
+
+            <sa-btn
+              icon="hierarchy"
+              [saTooltip]="t('factory.stockLots.trace')"
+              (clicked)="openTrace()"
+            ></sa-btn>
+
+            @if (canDelete()) {
+              <sa-btn
+                *appHasPerm="PERM.stockLotsDelete"
+                color="error"
+                icon="delete"
+                [saTooltip]="t('common.delete')"
+                (clicked)="remove()"
+              ></sa-btn>
+            }
+          </div>
+        </div>
+
+        <!--
+          Remaining AND initial, with a bar between them. `initialQuantity`
+          alone reads as stock, which it is not: a lot holds nothing until a
+          movement fills it.
+        -->
+        <div class="mt-4">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-ink-secondary">
+              {{ t('factory.stockLots.fields.remaining') }}
+            </span>
+            <span class="text-ink">
+              {{ quantity(lot.remainingQuantity) }} / {{ quantity(lot.initialQuantity) }}
+            </span>
+          </div>
+          <div class="mt-1 h-2 overflow-hidden rounded-full bg-panel-secondary">
+            <div
+              class="h-full rounded-full transition-[width]"
+              [class.bg-success-500]="!lot.isConsumed"
+              [class.bg-neutral-400]="lot.isConsumed"
+              [style.width.%]="fillPercent()"
+            ></div>
+          </div>
+        </div>
+
+        <!--
+          Said here rather than left to be inferred from a zero: somebody who
+          keys twelve reels and sees nothing on hand reports it as a bug.
+        -->
+        @if (!lot.sourceMovementId && lot.remainingQuantity === 0) {
+          <sa-alert color="primary" class="mt-4 block">
+            {{ t('factory.stockLots.emptyLotHint') }}
+          </sa-alert>
+        }
+      </sa-card>
+
+      <!-- ── the three figures ─────────────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="cube"
+          color="success"
+          [label]="t('factory.stockOnHand.quantity')"
+          [value]="quantity(lot.remainingQuantity)"
+          [hint]="t('factory.stockLots.remainingHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="scale"
+          color="neutral"
+          [label]="t('factory.stockLots.fields.initialQuantity')"
+          [value]="quantity(lot.initialQuantity)"
+          [hint]="t('factory.stockLots.initialHint')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.stockLots.fields.stockValue')"
+          [value]="lot.stockValue | money"
+        ></sa-kpi>
+      </div>
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <!-- ── the facts PATCH refuses to change ───────────────────────────── -->
+        <sa-card
+          title_icon="certificate"
+          color="neutral"
+          [title]="t('factory.stockLots.identityTitle')"
+          [description]="t('factory.stockLots.identityHint')"
+        >
+          <dl class="grid gap-4 sm:grid-cols-2">
+            <app-view-field
+              [label]="t('factory.common.fields.code')"
+              [value]="lot.code"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.items.title')">
+              {{ (lot.item?.name | localized) || '—' }}
+            </app-view-field>
+
+            <app-view-field
+              [label]="t('factory.stockLots.fields.lotType')"
+              [value]="t('factory.lotType.' + lot.lotType)"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.stockLots.fields.initialQuantity')"
+              [value]="quantity(lot.initialQuantity)"
+            ></app-view-field>
+
+            <app-view-field
+              [label]="t('factory.stockLots.fields.qcDecidedAt')"
+              [value]="lot.qcDecidedAt ? (lot.qcDecidedAt | date: 'yyyy-MM-dd HH:mm') : null"
+            ></app-view-field>
+
+            <app-view-field [label]="t('factory.stockLots.fields.ancestry')">
+              <!--
+                A count, not the ids: the trace screen is where the ancestry is
+                walked, and a column of ObjectIds here would say nothing a
+                person can use.
+              -->
+              @if (parentCount()) {
+                <button
+                  type="button"
+                  class="text-primary-600 hover:underline"
+                  (click)="openTrace()"
+                >
+                  {{ t('factory.stockLots.parentCount', { count: parentCount() }) }}
+                </button>
+              } @else {
+                <span class="text-ink-muted">{{ t('factory.lotTrace.noParents') }}</span>
+              }
+            </app-view-field>
+          </dl>
+        </sa-card>
+
+        <!-- ── the actuals against the specification ───────────────────────── -->
+        <sa-card
+          title_icon="ruler"
+          color="warning"
+          [title]="t('factory.stockLots.measuredTitle')"
+          [description]="t('factory.stockLots.comparisonHint')"
+        >
+          @if (hasComparison()) {
+            <!--
+              Three columns and NO verdict. There is no tolerance on the server,
+              so a red row here would be a threshold this screen invented — and
+              an invented threshold either warns about lots that are fine or
+              stays quiet about lots that are not. The quality decision is the
+              badge above, made by a person.
+            -->
+            <sa-table [rows]="comparison()" [compact]="true" [show_empty]="false">
+              <sa-column [head]="t('factory.stockLots.property')">
+                <ng-template let-entry>{{ t(entry.labelKey) }}</ng-template>
+              </sa-column>
+
+              <sa-column [head]="t('factory.stockLots.measuredColumn')">
+                <ng-template let-entry>
+                  {{ entry.measured ?? '—' }}
+                </ng-template>
+              </sa-column>
+
+              <sa-column [head]="t('factory.stockLots.specColumn')">
+                <ng-template let-entry>
+                  {{ entry.spec ?? '—' }}
+                </ng-template>
+              </sa-column>
+
+              <sa-column [head]="t('factory.stockLots.deltaColumn')">
+                <ng-template let-entry>
+                  @if (entry.delta === null) {
+                    <span class="text-ink-muted">—</span>
+                  } @else {
+                    {{ entry.delta > 0 ? '+' : '' }}{{ entry.delta }}
+                  }
+                </ng-template>
+              </sa-column>
+            </sa-table>
+          } @else {
+            <sa-alert color="primary">
+              {{ t('factory.stockLots.noMeasurements') }}
+            </sa-alert>
+          }
+        </sa-card>
+      </div>
+
+      <!-- ── what CAN be changed ───────────────────────────────────────────── -->
+      <sa-card
+        title_icon="edit"
+        color="primary"
+        [title]="t('factory.stockLots.edit')"
+        [description]="t('factory.stockLots.editHint')"
+      >
+        <form appForm [formGroup]="form" class="flex flex-col gap-4">
+          <div class="grid gap-4 sm:grid-cols-3">
+            <sa-select
+              #warehouses
+              api="warehouses"
+              formControlName="warehouseId"
+              [show_search]="true"
+              [required]="true"
+              [disabled]="locationIsFixed()"
+              [label]="t('factory.warehouses.title')"
+              [hint]="
+                locationIsFixed()
+                  ? t('factory.stockLots.fields.warehouseLocked')
+                  : t('factory.stockLots.fields.warehouseHint')
+              "
+            >
+              @for (option of warehouses.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control
+              formControlName="location"
+              [label]="t('factory.stockLots.fields.location')"
+              [hint]="t('factory.stockLots.fields.locationHint')"
+            ></sa-control>
+
+            <!-- The quality decision. Its own endpoint arrives with phase 5. -->
+            <sa-select
+              formControlName="qcStatus"
+              [label]="t('factory.stockLots.fields.qcStatus')"
+              [hint]="t('factory.stockLots.fields.qcStatusHint')"
+            >
+              @for (state of enums().qcStatuses; track state) {
+                <sa-option
+                  [value]="state"
+                  [label]="t('factory.lotQcStatus.' + state)"
+                ></sa-option>
+              }
+            </sa-select>
+
+            <sa-control
+              formControlName="barcode"
+              autocomplete="off"
+              [label]="t('factory.stockLots.fields.barcode')"
+              [hint]="t('factory.stockLots.fields.barcodeHint')"
+            ></sa-control>
+
+            <sa-control
+              formControlName="supplierLotNo"
+              [label]="t('factory.stockLots.fields.supplierLotNo')"
+              [hint]="t('factory.stockLots.fields.supplierLotNoHint')"
+            ></sa-control>
+
+            <sa-datepicker
+              formControlName="producedAt"
+              [range]="false"
+              format="yyyy-MM-dd"
+              [label]="t('factory.stockLots.fields.producedAt')"
+              [hint]="t('factory.stockLots.fields.producedAtHint')"
+            ></sa-datepicker>
+
+            <sa-datepicker
+              formControlName="expiryDate"
+              [range]="false"
+              format="yyyy-MM-dd"
+              [label]="t('factory.stockLots.fields.expiryDate')"
+            ></sa-datepicker>
+
+            <sa-control
+              formControlName="notes"
+              class="sm:col-span-2"
+              [label]="t('factory.common.fields.notes')"
+            ></sa-control>
+          </div>
+
+          <!--
+            The ACTUALS. Not the item's specification — quality control is the
+            comparison of the two, so these labels never say "spec".
+          -->
+          <fieldset formGroupName="measured" class="rounded-2xl border border-edge p-4">
+            <legend class="px-2 text-sm font-medium text-ink">
+              {{ t('factory.stockLots.measuredTitle') }}
+            </legend>
+            <p class="mb-3 text-xs text-ink-secondary">
+              {{ t('factory.stockLots.measuredHint') }}
+            </p>
+
+            <div class="grid gap-4 sm:grid-cols-3">
+              <sa-control
+                formControlName="grade"
+                [label]="t('factory.stockLots.fields.grade')"
+              ></sa-control>
+              <sa-control
+                formControlName="gsm"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.gsm')"
+              ></sa-control>
+              <sa-control
+                formControlName="width"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.width')"
+              ></sa-control>
+              <sa-control
+                formControlName="length"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.length')"
+              ></sa-control>
+              <sa-control
+                formControlName="diameter"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.diameter')"
+              ></sa-control>
+              <sa-control
+                formControlName="coreDiameter"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.coreDiameter')"
+              ></sa-control>
+              <sa-control
+                formControlName="moisture"
+                type="number"
+                [min]="0"
+                [max]="100"
+                [label]="t('factory.stockLots.fields.moisture')"
+              ></sa-control>
+              <sa-control
+                formControlName="bf"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.bf')"
+              ></sa-control>
+              <sa-control
+                formControlName="cmt"
+                type="number"
+                [min]="0"
+                [label]="t('factory.stockLots.fields.cmt')"
+              ></sa-control>
+              <sa-control
+                formControlName="brightness"
+                type="number"
+                [min]="0"
+                [max]="100"
+                [label]="t('factory.stockLots.fields.brightness')"
+              ></sa-control>
+            </div>
+          </fieldset>
+
+          <div class="flex justify-end border-t border-edge pt-4">
+            <app-form-save-bar mode="embedded" />
+          </div>
+        </form>
+      </sa-card>
+    </div>
+  } @else {
+    <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+  }
+</ng-container>

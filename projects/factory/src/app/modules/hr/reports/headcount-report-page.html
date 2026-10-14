@@ -1,0 +1,127 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <sa-btn icon="list" routerLink="/hr/reports">{{ t('factory.reports.backToOverview') }}</sa-btn>
+      <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+        {{ t('common.refresh') }}
+      </sa-btn>
+    </div>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (report(); as hc) {
+      <!--
+        `total` counts people who have left; `active` is the current crew. Both
+        are here because the difference is the answer to "how many left".
+      -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <sa-kpi
+          size="sm"
+          icon="users"
+          color="neutral"
+          [value]="hc.totals.total"
+          [label]="t('factory.reports.everRecorded')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="user"
+          color="success"
+          [value]="hc.totals.active"
+          [label]="t('factory.employmentStatus.active')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="calendar"
+          color="primary"
+          [value]="hc.totals.onLeave"
+          [label]="t('factory.employmentStatus.on_leave')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="clock-alert"
+          color="warning"
+          [value]="hc.totals.suspended"
+          [label]="t('factory.employmentStatus.suspended')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="logout"
+          color="neutral"
+          [value]="hc.totals.terminated"
+          [label]="t('factory.employmentStatus.terminated')"
+        ></sa-kpi>
+      </div>
+
+      <!-- One series, ranked: which departments are big, at a glance. The
+           numbers are all in the table below. -->
+      <app-chart
+        [data]="chart()"
+        [loading]="loading()"
+        valueFormat="number"
+        [palette]="['primary']"
+        [title]="t('factory.hrReports.headcount')"
+        [empty]="t('factory.charts.empty')"
+        [otherLabel]="t('factory.charts.other')"
+      ></app-chart>
+
+      <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+        <table class="w-full min-w-[40rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.hr.fields.department') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.reports.everRecorded') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.employmentStatus.active') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.employmentStatus.on_leave') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.employmentStatus.suspended') }}
+              </th>
+              <th class="px-4 py-3 text-start font-medium">
+                {{ t('factory.employmentStatus.terminated') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of hc.rows; track row.departmentId) {
+              <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                <!-- A null department is people whose record predates one being
+                     required; named rather than left blank. -->
+                <td class="px-4 py-2 text-ink">
+                  {{
+                    row.departmentName
+                      ? (row.departmentName | localized)
+                      : t('factory.reports.noDepartment')
+                  }}
+                </td>
+                <td class="px-4 py-2 text-ink">{{ row.total }}</td>
+                <td class="px-4 py-2 text-ink">{{ row.active }}</td>
+                <td class="px-4 py-2 text-ink-secondary">{{ row.onLeave }}</td>
+                <td class="px-4 py-2 text-ink-secondary">{{ row.suspended }}</td>
+                <td class="px-4 py-2 text-ink-secondary">{{ row.terminated }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+            <tr>
+              <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+              <td class="px-4 py-2">{{ hc.totals.total }}</td>
+              <td class="px-4 py-2">{{ hc.totals.active }}</td>
+              <td class="px-4 py-2">{{ hc.totals.onLeave }}</td>
+              <td class="px-4 py-2">{{ hc.totals.suspended }}</td>
+              <td class="px-4 py-2">{{ hc.totals.terminated }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    }
+  </div>
+</ng-container>

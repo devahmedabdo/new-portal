@@ -1,0 +1,317 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <!-- WHICH PERIOD -->
+    <section>
+      <h1 class="text-xl font-bold text-ink">{{ t('fit.report.title') }}</h1>
+      <p class="tnum text-sm text-ink-secondary">{{ period() }}</p>
+    </section>
+
+    <div
+      role="tablist"
+      [attr.aria-label]="t('fit.report.rangeLabel')"
+      class="relative grid grid-cols-4 rounded-2xl border border-edge bg-panel p-1"
+    >
+      <!-- The pill slides to the chosen range — logical inset, so it slides the right way in both languages. -->
+      <span
+        aria-hidden="true"
+        class="absolute inset-y-1 w-[calc((100%-0.5rem)/4)] rounded-xl bg-brand shadow-md shadow-brand/25 transition-[inset-inline-start] duration-300 ease-out"
+        [style.inset-inline-start]="'calc(0.25rem + ' + rangeIndex() + ' * (100% - 0.5rem) / 4)'"
+      ></span>
+      @for (r of ranges; track r) {
+        <button
+          type="button"
+          role="tab"
+          class="relative h-10 rounded-xl px-1 text-xs font-semibold transition-colors"
+          [class]="r === range() ? 'text-on-brand' : 'text-ink-secondary hover:text-ink'"
+          [attr.aria-selected]="r === range()"
+          (click)="setRange(r)"
+        >
+          {{ t('fit.report.ranges.' + r) }}
+        </button>
+      }
+    </div>
+
+    <!-- THE HEADLINES -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="relative overflow-hidden rounded-2xl border border-edge bg-panel p-3.5">
+        <div class="pointer-events-none absolute -end-8 -top-8 size-24 rounded-full bg-success-500/15 blur-2xl"></div>
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <span class="flex size-7 items-center justify-center rounded-lg bg-success-50 text-success-600 dark:bg-success-950 dark:text-success-300">
+            <sa-icon icon="fire" [size]="16"></sa-icon>
+          </span>
+          {{ t('fit.report.stats.avgCalories') }}
+        </p>
+        <p class="tnum mt-2 text-2xl font-extrabold leading-none text-ink">
+          {{ summary().average ? (summary().average!.calories | number: '1.0-0') : '—' }}
+          <span class="text-[11px] font-medium text-ink-secondary">{{ t('fit.report.stats.perDayUnit') }}</span>
+        </p>
+        @if (caloriesChange(); as change) {
+          <p class="mt-1.5 flex items-center gap-1 text-[11px] text-ink-secondary">
+            <sa-icon [icon]="change > 0 ? 'trending-up' : 'trending-down'" [size]="14"></sa-icon>
+            <b class="tnum font-semibold text-ink">{{ (change < 0 ? -change : change) }}%</b>
+            {{ t('fit.report.vsPrevious') }}
+          </p>
+        } @else if (targets(); as tg) {
+          <p class="tnum mt-1.5 text-[11px] text-ink-secondary">{{ t('fit.report.limit') }} {{ tg.calories.value | number: '1.0-0' }}</p>
+        }
+      </div>
+
+      <div class="relative overflow-hidden rounded-2xl border border-edge bg-panel p-3.5">
+        <div class="pointer-events-none absolute -end-8 -top-8 size-24 rounded-full bg-secondary-500/20 blur-2xl"></div>
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <span class="flex size-7 items-center justify-center rounded-lg bg-secondary-50 text-secondary-700 dark:bg-secondary-950 dark:text-secondary-300">
+            <sa-icon icon="calendar" [size]="16"></sa-icon>
+          </span>
+          {{ t('fit.report.stats.loggedDays') }}
+        </p>
+        <p class="tnum mt-2 text-2xl font-extrabold leading-none text-ink">
+          {{ summary().loggedDays }}<span class="text-sm font-semibold text-ink-muted">/{{ summary().totalDays }}</span>
+        </p>
+        <div class="mt-2.5 h-1.5 overflow-hidden rounded-full bg-panel-active">
+          <div
+            class="h-full rounded-full bg-secondary-500 transition-[width] duration-700"
+            [style.width.%]="(summary().loggedDays * 100) / summary().totalDays"
+          ></div>
+        </div>
+      </div>
+
+      <div class="relative overflow-hidden rounded-2xl border border-edge bg-panel p-3.5">
+        <div class="pointer-events-none absolute -end-8 -top-8 size-24 rounded-full bg-primary-500/15 blur-2xl"></div>
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <span class="flex size-7 items-center justify-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
+            <sa-icon icon="scale" [size]="16"></sa-icon>
+          </span>
+          {{ t('fit.report.stats.weight') }}
+        </p>
+        @if (weightDelta(); as w) {
+          <p class="tnum mt-2 flex items-center gap-1.5 text-2xl font-extrabold leading-none text-ink">
+            @if (w.direction !== 'flat') {
+              <sa-icon class="text-primary-600 dark:text-primary-300" [icon]="w.direction === 'down' ? 'trending-down' : 'trending-up'" [size]="20"></sa-icon>
+            }
+            {{ w.amount | number: '1.0-1' }}
+            <span class="text-[11px] font-medium text-ink-secondary">{{ t('fit.body.units.kg') }}</span>
+          </p>
+          <p class="tnum mt-1.5 text-[11px] text-ink-secondary">
+            {{ t('fit.report.stats.weightRange', { from: (summary().weightFirst | number: '1.0-1'), to: (summary().weightLast | number: '1.0-1') }) }}
+          </p>
+        } @else {
+          <p class="mt-2 text-2xl font-extrabold leading-none text-ink-muted">—</p>
+          <p class="mt-1.5 text-[11px] text-ink-secondary">{{ t('fit.report.stats.weightNeedTwo') }}</p>
+        }
+      </div>
+
+      <div class="relative overflow-hidden rounded-2xl border border-edge bg-panel p-3.5">
+        <div class="pointer-events-none absolute -end-8 -top-8 size-24 rounded-full bg-warning-500/15 blur-2xl"></div>
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-secondary">
+          <span class="flex size-7 items-center justify-center rounded-lg bg-warning-50 text-warning-600 dark:bg-warning-950 dark:text-warning-300">
+            <sa-icon icon="dumbbell" [size]="16"></sa-icon>
+          </span>
+          {{ t('fit.report.stats.training') }}
+        </p>
+        <p class="tnum mt-2 text-2xl font-extrabold leading-none text-ink">
+          {{ summary().trainingDays }}<span class="text-sm font-semibold text-ink-muted">/{{ summary().totalDays }}</span>
+        </p>
+        <p class="tnum mt-1.5 text-[11px] text-ink-secondary">{{ t('fit.report.stats.trainingHint', { sets: summary().sets }) }}</p>
+        @if (volumeChange(); as change) {
+          <p class="mt-0.5 flex items-center gap-1 text-[11px] text-ink-secondary">
+            <sa-icon [icon]="change > 0 ? 'trending-up' : 'trending-down'" [size]="14"></sa-icon>
+            <b class="tnum font-semibold text-ink">{{ (change < 0 ? -change : change) }}%</b>
+            {{ t('fit.report.training.volume') }}
+          </p>
+        }
+      </div>
+    </section>
+
+    <!-- HOW OFTEN THE TARGETS HELD -->
+    @if (adherence(); as rings) {
+      <section class="rounded-2xl border border-edge bg-panel p-4">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-2">
+          <h2 class="text-sm font-bold text-ink">{{ t('fit.report.adherence.title') }}</h2>
+          <span class="text-xs text-ink-secondary">{{ t('fit.report.adherence.of', { count: summary().loggedDays }) }}</span>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          @for (ring of rings; track ring.key) {
+            <div class="grid justify-items-center gap-1.5 text-center">
+              <div class="relative size-16">
+                <svg viewBox="0 0 36 36" class="size-full -rotate-90" aria-hidden="true">
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke-width="3.5" class="stroke-panel-active" />
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15.5"
+                    fill="none"
+                    stroke-width="3.5"
+                    pathLength="100"
+                    class="transition-[stroke-dasharray] duration-700 ease-out"
+                    [attr.stroke-linecap]="ring.percent ? 'round' : 'butt'"
+                    [attr.stroke-dasharray]="ring.percent + ' 100'"
+                    [style.stroke]="colorOf(ring.tone)"
+                  />
+                </svg>
+                <span class="tnum absolute inset-0 flex items-center justify-center text-sm font-bold text-ink">{{ ring.percent }}%</span>
+              </div>
+              <span class="text-[11px] leading-tight text-ink-secondary">{{ t(ring.labelKey) }}</span>
+              <span class="tnum text-[10px] text-ink-muted">{{ ring.count }}/{{ summary().loggedDays }}</span>
+            </div>
+          }
+        </div>
+      </section>
+    }
+
+    <!-- CALORIES -->
+    <section class="grid gap-3 rounded-2xl border border-edge bg-panel p-4">
+      <header class="flex items-center gap-2.5">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-50 text-success-600 dark:bg-success-950 dark:text-success-300">
+          <sa-icon icon="fire" [size]="20"></sa-icon>
+        </span>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-ink">{{ t('fit.report.calories.title') }}</h2>
+          <p class="text-xs text-ink-secondary">{{ t(window().bucket === 'week' ? 'fit.report.perWeek' : 'fit.report.perDay') }}</p>
+        </div>
+      </header>
+      @if (hasNutrition()) {
+        <app-line-chart
+          [series]="caloriesSeries()"
+          [labels]="labels()"
+          [target]="caloriesTarget()"
+          [unit]="t('fit.units.kcal')"
+          [ariaLabel]="t('fit.report.calories.title')"
+        ></app-line-chart>
+      } @else {
+        <ng-container
+          *ngTemplateOutlet="empty; context: { message: t('fit.report.empty.meals'), action: t('fit.report.empty.mealsAction'), tab: 'meals' }"
+        ></ng-container>
+      }
+    </section>
+
+    <!-- MACROS -->
+    <section class="grid gap-3 rounded-2xl border border-edge bg-panel p-4">
+      <header class="flex items-center gap-2.5">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
+          <sa-icon icon="pie-chart" [size]="20"></sa-icon>
+        </span>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-ink">{{ t('fit.report.macros.title') }}</h2>
+          <p class="text-xs text-ink-secondary">{{ t(window().bucket === 'week' ? 'fit.report.perWeek' : 'fit.report.perDay') }}</p>
+        </div>
+      </header>
+      @if (hasNutrition()) {
+        <div class="flex flex-wrap gap-1.5" role="group" [attr.aria-label]="t('fit.report.macros.title')">
+          @for (view of macroViews; track view) {
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors"
+              [class]="view === macroView() ? 'border-transparent bg-ink text-panel' : 'border-edge text-ink-secondary hover:text-ink'"
+              [attr.aria-pressed]="view === macroView()"
+              (click)="macroView.set(view)"
+            >
+              @if (view !== 'all') {
+                <span class="size-2 rounded-full" [style.background]="colorOf(macroTone[view])"></span>
+                {{ t('fit.report.macros.' + view) }}
+              } @else {
+                {{ t('fit.report.macros.all') }}
+              }
+            </button>
+          }
+        </div>
+        <app-line-chart
+          [series]="macroSeries()"
+          [labels]="labels()"
+          [target]="macroTarget()"
+          [unit]="t('fit.units.g')"
+          digits="1.0-1"
+          [ariaLabel]="t('fit.report.macros.title')"
+        ></app-line-chart>
+      } @else {
+        <ng-container
+          *ngTemplateOutlet="empty; context: { message: t('fit.report.empty.meals'), action: t('fit.report.empty.mealsAction'), tab: 'meals' }"
+        ></ng-container>
+      }
+    </section>
+
+    <!-- WEIGHT -->
+    <section class="grid gap-3 rounded-2xl border border-edge bg-panel p-4">
+      <header class="flex items-center gap-2.5">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
+          <sa-icon icon="scale" [size]="20"></sa-icon>
+        </span>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-ink">{{ t('fit.report.weight.title') }}</h2>
+          <p class="text-xs text-ink-secondary">{{ t(window().bucket === 'week' ? 'fit.report.weight.perWeek' : 'fit.report.weight.perDay') }}</p>
+        </div>
+      </header>
+      @if (hasWeight()) {
+        <app-line-chart
+          [series]="weightSeries()"
+          [labels]="labels()"
+          [zero]="false"
+          [minSpan]="2"
+          [bridge]="true"
+          [gapLabel]="t('fit.report.weight.noWeighIn')"
+          [unit]="t('fit.body.units.kg')"
+          digits="1.0-1"
+          [ariaLabel]="t('fit.report.weight.title')"
+        ></app-line-chart>
+      } @else {
+        <ng-container
+          *ngTemplateOutlet="empty; context: { message: t('fit.report.empty.weight'), action: t('fit.report.empty.weightAction'), tab: 'body' }"
+        ></ng-container>
+      }
+    </section>
+
+    <!-- TRAINING -->
+    <section class="grid gap-3 rounded-2xl border border-edge bg-panel p-4">
+      <header class="flex items-center gap-2.5">
+        <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning-50 text-warning-600 dark:bg-warning-950 dark:text-warning-300">
+          <sa-icon icon="dumbbell" [size]="20"></sa-icon>
+        </span>
+        <div class="min-w-0">
+          <h2 class="text-sm font-bold text-ink">{{ t('fit.report.training.title') }}</h2>
+          <p class="text-xs text-ink-secondary">{{ t(window().bucket === 'week' ? 'fit.report.training.perWeek' : 'fit.report.training.perDay') }}</p>
+        </div>
+      </header>
+      @if (hasTraining()) {
+        <app-line-chart
+          [series]="trainingSeries()"
+          [labels]="labels()"
+          [bridge]="true"
+          [gapLabel]="t('fit.report.training.rest')"
+          [unit]="t('fit.body.units.kg')"
+          [ariaLabel]="t('fit.report.training.title')"
+        ></app-line-chart>
+      } @else {
+        <ng-container
+          *ngTemplateOutlet="empty; context: { message: t('fit.report.empty.training'), action: t('fit.report.empty.trainingAction'), tab: 'exercises' }"
+        ></ng-container>
+      }
+    </section>
+
+    <p class="px-1 text-center text-[11px] leading-relaxed text-ink-muted">{{ t('fit.report.footnote') }}</p>
+  </div>
+
+  <!-- A chart with nothing to draw: the shape it would have, faintly, and the way to fill it. -->
+  <ng-template #empty let-message="message" let-action="action" let-tab="tab">
+    <a
+      routerLink="/"
+      [queryParams]="{ tab_url: tab }"
+      class="relative grid place-items-center gap-1.5 overflow-hidden rounded-xl border border-dashed border-edge px-4 py-10 text-center"
+    >
+      <svg class="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 w-full text-ink-muted/25" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M0,32 C12,32 18,14 32,16 S52,34 66,24 S88,6 100,10"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-dasharray="2 7"
+          stroke-linecap="round"
+          vector-effect="non-scaling-stroke"
+        />
+      </svg>
+      <span class="relative text-sm font-medium text-ink">{{ message }}</span>
+      <span class="relative inline-flex items-center gap-1 text-xs font-semibold text-brand">
+        {{ action }}
+        <sa-icon icon="arrow-right" [size]="14"></sa-icon>
+      </span>
+    </a>
+  </ng-template>
+</ng-container>

@@ -1,0 +1,79 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.leaveTypes.add') : t('factory.leaveTypes.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+
+      <!-- Does nothing yet, and the hint says so rather than implying a
+           deduction that no payroll run exists to make. -->
+      <sa-selection type="switch" formControlName="paid" class="sm:col-span-2">
+        {{ t('factory.leaveTypes.fields.paidHint') }}
+      </sa-selection>
+
+      <sa-selection type="switch" formControlName="requiresApproval" class="sm:col-span-2">
+        {{ t('factory.leaveTypes.fields.requiresApprovalHint') }}
+      </sa-selection>
+
+      @if (!form.get('requiresApproval')?.value) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.leaveTypes.autoApprovedRule') }}
+        </sa-alert>
+      }
+
+      <sa-selection type="switch" formControlName="tracksBalance" class="sm:col-span-2">
+        {{ t('factory.leaveTypes.fields.tracksBalanceHint') }}
+      </sa-selection>
+
+      <!--
+        Entitlement and the negative-balance escape only mean anything when a
+        balance is tracked, so they are hidden rather than shown inert.
+      -->
+      @if (form.get('tracksBalance')?.value) {
+        <sa-control
+          type="number"
+          formControlName="defaultDays"
+          [label]="t('factory.leaveTypes.fields.defaultDays')"
+          [hint]="t('factory.leaveTypes.fields.defaultDaysHint')"
+        ></sa-control>
+
+        <div class="sm:col-span-2">
+          <sa-selection type="switch" formControlName="allowNegativeBalance">
+            {{ t('factory.leaveTypes.fields.allowNegativeHint') }}
+          </sa-selection>
+        </div>
+      } @else {
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.leaveTypes.noBalanceRule') }}
+        </sa-alert>
+      }
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

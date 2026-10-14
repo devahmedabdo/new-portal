@@ -6,10 +6,14 @@
     "outDir": "../../out-tsc/factory-spec",
     "types": [
       "vitest/globals"
-    ]
+    ],
+    // The i18n bundles are read by a spec (audit-module-labels), which checks
+    // the file the app actually ships rather than a copy of it.
+    "resolveJsonModule": true
   },
   "include": [
     "src/**/*.d.ts",
-    "src/**/*.spec.ts"
+    "src/**/*.spec.ts",
+    "public/i18n/*.json"
   ]
 }

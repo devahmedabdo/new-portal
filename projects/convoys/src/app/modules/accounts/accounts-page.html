@@ -1,0 +1,169 @@
+<ng-container *transloco="let t">
+  <ng-template pageHeadActions>
+    <sa-btn icon="xls" (clicked)="exportExcel()">{{ t('cv.accounts.excel') }}</sa-btn>
+    <sa-btn variant="primary" color="success" icon="print" (clicked)="print()">
+      {{ t('cv.accounts.print') }}
+    </sa-btn>
+  </ng-template>
+
+  <div class="grid gap-4">
+    <!-- SUMMARY -->
+    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <app-stat-tile
+        icon="bills"
+        color="primary"
+        [label]="t('cv.home.billed')"
+        [value]="totals().billed"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="money-in"
+        color="success"
+        [label]="t('cv.home.collected')"
+        [hint]="t('cv.home.collectedHint')"
+        [value]="totals().collected"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="money-out"
+        color="error"
+        [label]="t('cv.home.due')"
+        [hint]="t('cv.home.dueHint')"
+        [value]="totals().due"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="flask"
+        color="neutral"
+        [label]="t('cv.home.lab')"
+        [hint]="t('cv.home.labHint')"
+        [value]="totals().lab"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="users"
+        color="warning"
+        [label]="t('cv.home.team')"
+        [hint]="t('cv.home.teamHint')"
+        [value]="totals().team"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="percent"
+        color="secondary"
+        [label]="t('cv.home.discounts')"
+        [value]="totals().discounts"
+      ></app-stat-tile>
+    </section>
+
+    <sa-alert color="primary" icon="circle-info">{{ t('cv.accounts.basis') }}</sa-alert>
+
+    <!-- DEBTS -->
+    <sa-card
+      [title]="t('cv.accounts.debts')"
+      [description]="convoyLabel()"
+      title_icon="money-out"
+      color="error"
+    >
+      @if (!debtors().length) {
+        <p class="py-6 text-center text-sm text-ink-secondary">{{ t('cv.accounts.noDebts') }}</p>
+      } @else {
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-edge text-start text-xs text-ink-secondary">
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.visits.fields.code') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.visits.fields.patient') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.register.totals.net') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.register.totals.paid') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.register.totals.due') }}</th>
+                <th class="w-px px-2 py-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of debtors(); track row.visit.id) {
+                <tr class="border-b border-edge last:border-0">
+                  <td class="tnum px-2 py-2 font-mono font-semibold">{{ row.visit.code }}</td>
+                  <td class="px-2 py-2">
+                    <span class="block text-ink">{{ row.visit.name }}</span>
+                    @if (row.visit.phone) {
+                      <span class="block text-xs text-ink-secondary" dir="ltr">
+                        {{ row.visit.phone }}
+                      </span>
+                    }
+                  </td>
+                  <td class="tnum px-2 py-2 text-ink-secondary">{{ row.totals.net | money }}</td>
+                  <td class="tnum px-2 py-2 text-ink-secondary">{{ row.totals.paid | money }}</td>
+                  <td class="tnum px-2 py-2 font-semibold text-error-600 dark:text-error-300">
+                    {{ row.totals.due | money }}
+                  </td>
+                  <td class="px-2 py-2">
+                    <sa-btn
+                      variant=""
+                      color="success"
+                      icon="money-in"
+                      [saTooltip]="t('cv.visits.settle')"
+                      (clicked)="settle(row.visit)"
+                    ></sa-btn>
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr class="border-t-2 border-edge font-semibold">
+                <td class="px-2 py-2" colspan="4">{{ t('report.total') }}</td>
+                <td class="tnum px-2 py-2 text-error-600 dark:text-error-300">
+                  {{ totals().due | money }}
+                </td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+    </sa-card>
+
+    <!-- BY TEST -->
+    <sa-card [title]="t('cv.accounts.byTest')" title_icon="statics" color="primary">
+      @if (!byTest().length) {
+        <p class="py-6 text-center text-sm text-ink-secondary">{{ t('cv.home.noVisits') }}</p>
+      } @else {
+        <div class="max-h-[28rem] overflow-auto">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-panel">
+              <tr class="border-b border-edge text-xs text-ink-secondary">
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.priceList.fields.code') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.receipt.test') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.accounts.count') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('report.total') }}</th>
+                <th class="px-2 py-2 text-start font-medium">{{ t('cv.priceList.fields.team') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of byTest(); track row.code) {
+                <tr class="border-b border-edge last:border-0">
+                  <td class="px-2 py-1.5 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+                  <td class="px-2 py-1.5 text-ink">{{ row.name }}</td>
+                  <td class="tnum px-2 py-1.5">
+                    <span class="inline-flex min-w-6 justify-center rounded bg-panel-hover px-1.5">
+                      {{ row.count }}
+                    </span>
+                  </td>
+                  <td class="tnum px-2 py-1.5 text-ink">{{ row.gross | money }}</td>
+                  <td class="tnum px-2 py-1.5 text-ink-secondary">{{ row.team | money }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </sa-card>
+
+    @if (!rows().length) {
+      <div class="flex flex-col items-center py-8 text-center">
+        <sa-icon class="mb-2 text-ink-muted" icon="wallet" [size]="40"></sa-icon>
+        <p class="text-sm text-ink-secondary">{{ t('cv.home.noVisits') }}</p>
+      </div>
+    }
+  </div>
+</ng-container>

@@ -1,0 +1,111 @@
+@import "tailwindcss";
+// Tailwind generates only the classes it finds, and the @space/* templates are
+// not in this workspace: they arrive as built packages. Scan the whole scope
+// rather than a list of packages, because a package missing from a list fails
+// silently: its components simply render without the classes they ask for.
+@source "../../../node_modules/@space";
+
+@import "tokens";
+@import "normalize";
+// Supports weights 100-900
+@import '@fontsource-variable/noto-kufi-arabic/wght.css';
+
+body {
+  font-family: 'Noto Kufi Arabic Variable', sans-serif;
+
+  // The page ground. Both tokens flip under .dark on their own.
+  background-color: var(--color-panel-secondary);
+  color: var(--color-ink);
+  // Standalone on a phone: the app fills the whole screen, notch included.
+  overscroll-behavior-y: none;
+}
+
+@layer base {
+  hr {
+    color: var(--edge);
+  }
+}
+
+/**
+ * Tabular figures everywhere money is shown.
+ *
+ * Prices sit in right-aligned columns and totals sit under them; with
+ * proportional digits the decimal points wander and a column of numbers stops
+ * reading as a column.
+ */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+input {
+
+  &:-webkit-autofill,
+  &:-webkit-autofill:hover,
+  &:-webkit-autofill:focus,
+  &:-webkit-autofill:active {
+    box-shadow: 0 0 0 0px var(--panel-secondary) inset !important;
+    -webkit-text-fill-color: var(--ink) !important;
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+
+  &:autofill {
+    filter: none;
+  }
+}
+
+*::-webkit-scrollbar {
+  background-color: transparent;
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-edge-strong);
+  border-radius: 8px;
+}
+
+/**
+ * PRINTING
+ * ---------------------------------------------------------------------------
+ * `PrintService` renders a receipt or a report into `#print-root` — a
+ * container it appends to `<body>`, outside the routed tree — and flips
+ * `body.printing` for the duration of the job. The rules below are the other
+ * half of that contract, and they live in the app because only the app knows
+ * what else is in its `<body>`.
+ *
+ * Hiding every sibling (rather than showing `#print-root` alone) is what keeps
+ * the CDK overlay container out of the printout: a receipt is usually printed
+ * from inside an open modal, and that modal is a body-level element too.
+ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  body.printing > *:not(#print-root) {
+    display: none !important;
+  }
+
+  body.printing #print-root {
+    display: block;
+  }
+
+  // Receipts are read as ink on paper; the tokens' dark surfaces must not
+  // survive into the printout if the lab happens to be in dark mode.
+  body.printing #print-root {
+    color: #000;
+    background: #fff;
+  }
+
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  // Backgrounds carry meaning in the totals band and the status pills.
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

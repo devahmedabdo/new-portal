@@ -1,0 +1,146 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.attendanceDevices.add') : t('factory.attendanceDevices.edit')"
+    size="md"
+    variant="top"
+  >
+    <form [formGroup]="form" class="grid gap-4">
+      <!--
+        THE SERIAL NUMBER IS THE WHOLE IDENTITY of a real ZKTeco terminal: the
+        iClock/ADMS protocol it speaks carries no key of any kind, so a device id
+        that does not match the serial on the terminal's own screen means every
+        punch it pushes is discarded silently.
+      -->
+      <sa-control
+        formControlName="deviceId"
+        autocomplete="off"
+        [required]="true"
+        [label]="t('factory.attendanceDevices.fields.deviceId')"
+        [hint]="t('factory.attendanceDevices.fields.deviceIdHint')"
+      ></sa-control>
+
+      <sa-alert color="warning">{{ t('factory.attendanceDevices.serialRule') }}</sa-alert>
+
+      <sa-control
+        formControlName="name"
+        [required]="true"
+        [label]="t('factory.common.fields.name')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="location"
+        [label]="t('factory.attendanceDevices.fields.location')"
+        [hint]="t('factory.attendanceDevices.fields.locationHint')"
+      ></sa-control>
+
+      <!--
+        Registration only. Some terminals ship with a key that cannot be
+        changed; everything else is better served by the server minting one.
+        On edit the field is absent because the API refuses it there.
+      -->
+      @if (isNew) {
+        <sa-control
+          formControlName="apiKey"
+          autocomplete="off"
+          [label]="t('factory.attendanceDevices.fields.apiKey')"
+          [hint]="t('factory.attendanceDevices.fields.apiKeyHint')"
+        ></sa-control>
+
+        <sa-alert color="primary">{{ t('factory.attendanceDevices.keyOnceRule') }}</sa-alert>
+
+        <!-- A pushing ZKTeco terminal never sends a key: the protocol has none,
+             and the serial number above is what identifies it. -->
+        <sa-alert color="primary">{{ t('factory.attendanceDevices.keyUnusedByAdms') }}</sa-alert>
+      } @else {
+        <sa-alert color="primary">{{ t('factory.attendanceDevices.rotateInsteadRule') }}</sa-alert>
+      }
+
+      <!--
+        THE DIRECTION THIS DEVICE WORKS IN.
+
+        Empty means the terminal pushes to us, which is everything above. Pick a
+        protocol and the ERP dials the device instead — a Hikvision access
+        terminal cannot usefully push, because its firmware pins the push target
+        to one port it will not let you change.
+      -->
+      <sa-select
+        formControlName="pullProtocol"
+        [label]="t('factory.attendanceDevices.fields.pullProtocol')"
+        [hint]="t('factory.attendanceDevices.fields.pullProtocolHint')"
+      >
+        <sa-option value="" [label]="t('factory.attendanceDevices.pushes')"></sa-option>
+        <sa-option
+          value="hikvision_isapi"
+          [label]="t('factory.attendancePullProtocol.hikvision_isapi')"
+        ></sa-option>
+      </sa-select>
+
+      @if (isPull()) {
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-control
+            formControlName="ipAddress"
+            autocomplete="off"
+            [required]="true"
+            [label]="t('factory.attendanceDevices.fields.ipAddress')"
+            [hint]="t('factory.attendanceDevices.fields.ipAddressHint')"
+          ></sa-control>
+
+          <sa-control
+            type="number"
+            formControlName="port"
+            [label]="t('factory.attendanceDevices.fields.port')"
+            [hint]="t('factory.attendanceDevices.fields.portHint')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="username"
+            autocomplete="off"
+            [required]="true"
+            [label]="t('factory.attendanceDevices.fields.username')"
+          ></sa-control>
+
+          <!--
+            Loads blank on an edit and that is not a bug: no read returns it.
+            Left empty, the stored one is kept — see `pullFields()`.
+          -->
+          <sa-control
+            type="password"
+            formControlName="password"
+            autocomplete="new-password"
+            [label]="t('factory.attendanceDevices.fields.password')"
+            [hint]="
+              isNew
+                ? t('factory.attendanceDevices.fields.passwordHint')
+                : t('factory.attendanceDevices.fields.passwordKeepHint')
+            "
+          ></sa-control>
+        </div>
+
+        <sa-alert color="warning">{{ t('factory.attendanceDevices.clockRule') }}</sa-alert>
+      }
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+    </form>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" (clicked)="cancel()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+        color="success"
+        [disabled]="loading() || saving()"
+        [loading]="saving()"
+        (clicked)="submit()"
+      >
+        {{ isNew ? t('factory.attendanceDevices.register') : t('common.save') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

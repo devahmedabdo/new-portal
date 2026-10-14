@@ -5,6 +5,13 @@
     variant="top"
   >
     <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.itemCategories.usableHint')"
+      ></status-changer>
+
       <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -32,9 +39,6 @@
         [label]="t('factory.itemCategories.fields.description')"
       ></sa-control>
 
-      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
-        {{ t('factory.itemCategories.usableHint') }}
-      </sa-selection>
     </form>
 
     <app-form-save-bar modalFooter mode="embedded" />

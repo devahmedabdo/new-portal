@@ -1,0 +1,98 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="patternRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.cuttingPatternsCreate"
+        (clicked)="patternRoute.open('new')"
+      >
+        {{ t('factory.cuttingPatterns.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <!-- `4 × 550  +  2 × 400` — how an operator reads a pattern out loud. -->
+      <td class="px-4 py-3 text-xs text-ink">{{ recipeOf(row) }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ rollCount(row) }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ quantity(totalWidth(row)) }}</td>
+
+      <!--
+        A LABEL, not a constraint — but a pattern wider than the reel it names
+        will never post against it, and this is where somebody notices.
+      -->
+      <td class="px-4 py-3 text-xs" [class.text-warning]="exceedsDesign(row)">
+        @if (row.designedForWidth) {
+          {{ quantity(row.designedForWidth) }}
+          @if (exceedsDesign(row)) {
+            <span
+              class="ms-1"
+              [saTooltip]="t('factory.cuttingPatterns.exceedsDesign')"
+              >⚠</span
+            >
+          }
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.cuttingPatternsUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="
+              row.isActive ? t('common.retire') : t('common.reinstate')
+            "
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.cuttingPatternsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); patternRoute.open(row._id)"
+          ></sa-btn>
+
+          <!--
+            The server refuses a pattern that has been run. Deactivate is the
+            way to retire one without making its past cuts unreadable.
+          -->
+          <sa-btn
+            *appHasPerm="PERM.cuttingPatternsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

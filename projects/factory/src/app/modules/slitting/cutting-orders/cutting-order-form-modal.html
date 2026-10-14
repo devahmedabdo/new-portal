@@ -1,0 +1,95 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.cuttingOrders.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.cuttingOrders.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- The jumbo being slit. Its width is the budget every cut comes out of. -->
+      <sa-select
+        #lots
+        api="stock-lots"
+        formControlName="parentLotId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.cuttingOrders.fields.parentLot')"
+        [hint]="t('factory.cuttingOrders.fields.parentLotHint')"
+      >
+        @for (option of lots.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #machines
+        api="machines"
+        formControlName="machineId"
+        [show_search]="true"
+        [label]="t('factory.machines.title')"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of machines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="cuttingDate"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="true"
+        [label]="t('factory.cuttingOrders.fields.cuttingDate')"
+      ></sa-datepicker>
+
+      <!--
+        ONE cut. The pattern, the rest of the cuts and the trim arithmetic are
+        worked out on the order's own page, where the planner can see how much
+        of the reel is left.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.cuttingOrders.firstCut') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-3">
+          <sa-select
+            #items
+            api="items"
+            formControlName="itemId"
+            class="sm:col-span-3"
+            [required]="true"
+            [show_search]="true"
+            [label]="t('factory.items.title')"
+          >
+            @for (option of items.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-control
+            formControlName="width"
+            type="number"
+            [min]="1"
+            [required]="true"
+            [label]="t('factory.cuttingOrders.fields.width')"
+            [hint]="t('factory.cuttingOrders.fields.widthHint')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="count"
+            type="number"
+            [min]="1"
+            [required]="true"
+            [label]="t('factory.cuttingOrders.fields.count')"
+            [hint]="t('factory.cuttingOrders.fields.countHint')"
+          ></sa-control>
+        </div>
+      </fieldset>
+
+      <sa-alert color="primary" class="block sm:col-span-2">
+        {{ t('factory.cuttingOrders.draftHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

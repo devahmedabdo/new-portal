@@ -1,0 +1,221 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- ── the controls ─────────────────────────────────────────────────────
+         No Run button: nothing is cached here or on the server, so every
+         control change refetches. Refresh is for the other case — nothing
+         changed but the stock did. -->
+    <form [formGroup]="filters">
+      <app-filter-panel
+        icon="warehouse"
+        [columns]="4"
+        [active]="applied()"
+        [title]="t('factory.stockOnHand.title')"
+        [description]="t('factory.stockOnHand.filterHint')"
+        (reset)="reset()"
+      >
+        <sa-btn panel-actions icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+
+        <sa-select
+          #warehouses
+          api="warehouses"
+          formControlName="warehouseId"
+          icon="warehouse"
+          [show_search]="true"
+          [label]="t('factory.warehouses.title')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of warehouses.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          formControlName="itemType"
+          icon="cube"
+          [label]="t('factory.items.fields.type')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (type of itemTypes(); track type) {
+            <sa-option [value]="type" [label]="t('factory.itemType.' + type)"></sa-option>
+          }
+        </sa-select>
+
+        <sa-select
+          #categories
+          api="item-categories"
+          formControlName="categoryId"
+          icon="layer"
+          [show_search]="true"
+          [label]="t('factory.items.fields.category')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of categories.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!--
+          A first-class control, not a separate report: nothing stores a
+          balance, so a valuation at a past date costs what today's costs.
+        -->
+        <sa-datepicker
+          formControlName="asOf"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="true"
+          [label]="t('factory.stockOnHand.asOf')"
+          [hint]="t('factory.stockOnHand.asOfHint')"
+        ></sa-datepicker>
+
+        <!-- The three switches that change the QUESTION, not just the view. -->
+        <div panel-footer class="flex flex-wrap items-center gap-6">
+          <sa-selection type="switch" formControlName="byWarehouse">
+            {{ t('factory.stockOnHand.byWarehouse') }}
+          </sa-selection>
+
+          <sa-selection type="switch" formControlName="belowReorderOnly">
+            {{ t('factory.stockOnHand.belowReorderOnly') }}
+          </sa-selection>
+
+          <sa-selection type="switch" formControlName="includeZero">
+            {{ t('factory.stockOnHand.includeZero') }}
+          </sa-selection>
+
+          <span class="text-xs text-ink-secondary">
+            {{ t('factory.stockOnHand.includeZeroHint') }}
+          </span>
+        </div>
+      </app-filter-panel>
+    </form>
+
+    <!-- ── the headline figures ─────────────────────────────────────────── -->
+    <div class="grid gap-3 sm:grid-cols-3">
+      <sa-kpi
+        icon="money"
+        color="primary"
+        [loading]="loading()"
+        [label]="t('factory.stockOnHand.totalValue')"
+        [value]="totalValue() | money"
+      ></sa-kpi>
+
+      <sa-kpi
+        icon="list"
+        color="neutral"
+        [loading]="loading()"
+        [label]="t('factory.stockOnHand.rowCount')"
+        [value]="rows().length"
+        [hint]="
+          splitByWarehouse()
+            ? t('factory.stockOnHand.rowsByWarehouse')
+            : t('factory.stockOnHand.rowsByItem')
+        "
+      ></sa-kpi>
+
+      <!--
+        The colour is on the icon, not the number: a grid of differently
+        coloured figures is a grid nobody can scan. Zero is a real answer and
+        renders as one.
+      -->
+      <sa-kpi
+        icon="circle-warning"
+        [color]="belowReorderCount() > 0 ? 'error' : 'success'"
+        [loading]="loading()"
+        [label]="t('factory.stockOnHand.belowReorder')"
+        [value]="belowReorderCount()"
+      ></sa-kpi>
+    </div>
+
+    @if (error()) {
+      <sa-alert color="error">{{ t(error()!) }}</sa-alert>
+    }
+
+    @if (loading() && !hasRows()) {
+      <sa-loading classes="h-60"></sa-loading>
+    } @else if (!hasRows()) {
+      <sa-alert color="primary">{{ t('factory.stockOnHand.empty') }}</sa-alert>
+    } @else {
+      <sa-card
+        title_icon="storage"
+        color="success"
+        [title]="t('factory.stockOnHand.tableTitle')"
+        [description]="t('factory.stockOnHand.rowHint')"
+      >
+        <!--
+          `[interactive]` and `(activate)` together: the pointer promises the
+          row does something, and this is what it does. Setting one without the
+          other either promises nothing or promises something it does not do.
+        -->
+        <sa-table
+          [rows]="rows()"
+          [compact]="true"
+          [interactive]="true"
+          [show_empty]="false"
+          [row_class_condition]="rowClass"
+          (activate)="openLedger($event)"
+        >
+          <sa-column [head]="t('factory.common.fields.code')">
+            <ng-template let-row>
+              <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.common.fields.name')">
+            <ng-template let-row>
+              {{ row.name | localized }}
+              <!--
+                The level itself, only once it has been crossed. An untouched
+                reorder level is noise on every other row.
+              -->
+              @if (row.belowReorder) {
+                <sa-badge class="ms-2" color="error">
+                  {{ t('factory.stockOnHand.reorder') }}
+                  <span>{{ quantity(row.reorderLevel) }}</span>
+                </sa-badge>
+              }
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.items.fields.type')">
+            <ng-template let-row>
+              <span class="text-xs text-ink-secondary">
+                {{ t('factory.itemType.' + row.type) }}
+              </span>
+            </ng-template>
+          </sa-column>
+
+          @if (splitByWarehouse()) {
+            <sa-column [head]="t('factory.warehouses.title')">
+              <ng-template let-row>
+                {{ (row.warehouseName | localized) || row.warehouseCode || '—' }}
+              </ng-template>
+            </sa-column>
+          }
+
+          <!-- The item's BASE unit. Quantity keeps three places; grammes matter. -->
+          <sa-column [head]="t('factory.stockOnHand.quantity')">
+            <ng-template let-row>{{ quantity(row.quantity) }}</ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.stockOnHand.averageCost')">
+            <ng-template let-row>
+              <span class="text-ink-secondary">{{ row.averageCost | money }}</span>
+            </ng-template>
+          </sa-column>
+
+          <sa-column [head]="t('factory.stockOnHand.value')">
+            <ng-template let-row>{{ row.value | money }}</ng-template>
+          </sa-column>
+        </sa-table>
+
+        <div class="mt-3 flex justify-end border-t border-edge pt-3 text-sm">
+          <span class="text-ink-secondary">{{ t('factory.stockOnHand.totalValue') }}</span>
+          <span class="ms-3 font-medium text-ink">
+            {{ totalValue() | money }}
+          </span>
+        </div>
+      </sa-card>
+    }
+  </div>
+</ng-container>

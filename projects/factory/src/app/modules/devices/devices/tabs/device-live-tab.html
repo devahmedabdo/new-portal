@@ -1,0 +1,115 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4 sm:grid-cols-2">
+    <!-- ── whatever arrived last ─────────────────────────────────────────── -->
+    <sa-card>
+      <h4 class="mb-3 text-sm font-semibold text-ink">
+        {{ t('factory.devices.liveLatest') }}
+      </h4>
+
+      @if (latest(); as row) {
+        <div class="flex items-baseline gap-2">
+          <!--
+            The number an operator watches. Big, monospace, LTR — a weight is
+            read left to right whichever way the interface runs.
+          -->
+          <span class="font-mono text-3xl font-semibold text-ink">
+            {{ row.payload?.['value'] ?? '—' }}
+          </span>
+          <span class="text-sm text-ink-secondary">{{ row.payload?.['unit'] || '' }}</span>
+        </div>
+
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <!--
+            Three-valued. `undefined` is an indicator that never reports
+            stability, and showing its silence as "settled" is exactly what the
+            platform refuses to do — so it reads as unknown.
+          -->
+          @if (stable() === true) {
+            <sa-badge color="success">{{ t('factory.devices.stable') }}</sa-badge>
+          } @else if (stable() === false) {
+            <sa-badge color="warning">{{ t('factory.devices.unstable') }}</sa-badge>
+          } @else {
+            <sa-badge color="neutral">{{ t('factory.devices.stabilityUnknown') }}</sa-badge>
+          }
+
+          <span class="text-xs text-ink-muted">
+            {{ t('factory.devices.secondsAgo', { seconds: ageSeconds() ?? 0 }) }}
+          </span>
+
+          <!--
+            A live panel that has stopped updating looks exactly like one that
+            has not. Marked, because an unmarked stale figure is what somebody
+            captures onto a ticket.
+          -->
+          @if (isStale()) {
+            <sa-badge color="error">{{ t('factory.devices.readingStale') }}</sa-badge>
+          }
+        </div>
+
+        <div class="mt-2 text-xs text-ink-muted">
+          {{ t('factory.deviceEventType.' + row.eventType) }}
+        </div>
+
+        @if (extras(row).length) {
+          <dl class="mt-3 grid gap-1 text-xs">
+            @for (extra of extras(row); track extra.key) {
+              <div class="flex gap-2">
+                <dt class="text-ink-secondary">{{ extra.key }}</dt>
+                <dd class="font-mono text-ink">{{ extra.value }}</dd>
+              </div>
+            }
+          </dl>
+        }
+      } @else {
+        <!--
+          Nothing yet is not an error: a manual-mode device reports only when
+          asked, and a push device reports when it chooses.
+        -->
+        <p class="text-sm text-ink-secondary">{{ t('factory.devices.noReadingYet') }}</p>
+      }
+
+      @if (failed()) {
+        <sa-alert color="warning" class="mt-3">
+          {{ t('factory.devices.livePollFailed') }}
+        </sa-alert>
+      }
+    </sa-card>
+
+    <!-- ── the last one that SETTLED ─────────────────────────────────────── -->
+    <sa-card>
+      <h4 class="mb-3 text-sm font-semibold text-ink">
+        {{ t('factory.devices.liveStable') }}
+      </h4>
+
+      <!--
+        The only reading a weighing ticket may be built from. On a bridge with a
+        truck rolling on it this differs from the live figure by hundreds of
+        kilogrammes, which is why both are shown rather than one.
+      -->
+      @if (lastStable(); as row) {
+        <div class="flex items-baseline gap-2">
+          <span class="font-mono text-3xl font-semibold text-success">
+            {{ row.payload?.['value'] ?? '—' }}
+          </span>
+          <span class="text-sm text-ink-secondary">{{ row.payload?.['unit'] || '' }}</span>
+        </div>
+
+        <div class="mt-2 text-xs text-ink-muted">
+          @if (minutesAgo(row) === 0) {
+            {{ t('factory.devices.justNow') }}
+          } @else {
+            {{ t('factory.devices.minutesAgo', { minutes: minutesAgo(row) }) }}
+          }
+        </div>
+
+        <p class="mt-3 text-xs text-ink-secondary">
+          {{ t('factory.devices.stableCaptureHint') }}
+        </p>
+      } @else {
+        <p class="text-sm text-ink-secondary">
+          {{ t('factory.devices.noStableYet') }}
+        </p>
+      }
+    </sa-card>
+  </div>
+</ng-container>

@@ -1,6 +1,6 @@
 import { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { LangService } from '@space-core-translate';
+import { LangService } from '@space/core-translate';
 
 /**
  * Sets `x-lang` on every API call.

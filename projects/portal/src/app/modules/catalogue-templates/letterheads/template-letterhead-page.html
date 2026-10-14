@@ -1,0 +1,57 @@
+<ng-container *transloco="let t">
+  <!-- The viewer takes the width its paper needs; the form takes whatever is left. -->
+  <div class="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_max-content]">
+    <sa-card class="min-w-0">
+      <form appForm [formGroup]="form" class="grid gap-4">
+        <div formGroupName="name" class="grid gap-4 sm:grid-cols-2">
+          <sa-control formControlName="ar" [required]="true"
+            [label]="t('portal.catalogue.letterheads.fields.nameAr')"></sa-control>
+          <sa-control formControlName="en" [required]="true"
+            [label]="t('portal.catalogue.letterheads.fields.nameEn')"></sa-control>
+        </div>
+
+        <sa-control formControlName="code" autocomplete="off" [required]="true"
+          [label]="t('portal.catalogue.fields.code')"
+          [hint]="t('portal.catalogue.fields.codeHint')"></sa-control>
+
+        <sa-control type="textarea" [rows]="2" formControlName="description"
+          [label]="t('portal.catalogue.letterheads.fields.description')"
+          [hint]="t('portal.catalogue.letterheads.fields.descriptionHint')"></sa-control>
+
+        <div class="rounded-lg border border-edge p-3">
+          <sa-selection type="switch" formControlName="isActive">
+            {{ t('portal.catalogue.letterheads.fields.isActive') }}
+          </sa-selection>
+          <p class="mt-1 text-xs text-ink-secondary">
+            {{ t('portal.catalogue.letterheads.fields.isActiveHint') }}
+          </p>
+        </div>
+
+        @if (!isNew()) {
+          <!-- An import is a copy: edits here never reach a lab that already took it. -->
+          <sa-alert color="neutral">{{ t('portal.catalogue.editNote') }}</sa-alert>
+        }
+
+        <hr class="border-edge">
+
+        <sa-alert color="neutral">{{ t('portal.catalogue.letterheads.designerHint') }}</sa-alert>
+        <lab-letterhead-designer [group]="letterheadForm" [customFields]="customFields"></lab-letterhead-designer>
+
+        <div *appHasPerm="[PERM.catalogueCreate, PERM.catalogueUpdate]" class="flex justify-end">
+          <app-form-save-bar mode="embedded" />
+        </div>
+      </form>
+    </sa-card>
+
+    <sa-card class="min-w-0 2xl:sticky 2xl:top-0" [title]="t('reportDesign.preview.title')">
+      <div class="mb-3 flex justify-end">
+        <!-- The one thing a screen cannot show: how it comes out on paper. -->
+        <sa-btn icon="print" (clicked)="print()">
+          {{ t('portal.catalogue.letterheads.printSample') }}
+        </sa-btn>
+      </div>
+
+      <lab-report-preview [report]="sample" [letterhead]="letterhead()"></lab-report-preview>
+    </sa-card>
+  </div>
+</ng-container>

@@ -1,0 +1,73 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event.id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="active" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('common.active')"></sa-option>
+            <sa-option value="false" [label]="t('common.inactive')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant=""
+        icon="print"
+        [saTooltip]="t('common.print')"
+        (clicked)="print()"
+      ></sa-btn>
+
+      @if (count() === 0) {
+        <sa-btn toolbar-end icon="cloud-download" [loading]="seeding()" (clicked)="seed()">
+          {{ t('cv.priceList.seed') }}
+        </sa-btn>
+      }
+
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus" (clicked)="open('new')">
+        {{ t('cv.priceList.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="font-medium text-ink">
+        {{ row.name }}
+      </td>
+      <td class="tnum text-ink">{{ row.price | money }}</td>
+      <td class="tnum text-ink-secondary">{{ row.team ? (row.team | money) : '—' }}</td>
+      <td class="tnum text-ink-secondary">{{ row.price - row.team | money }}</td>
+      <td class="text-ink-secondary">{{ row.category || '—' }}</td>
+      <td>
+        <app-status-badge kind="test" [value]="row.active"></app-status-badge>
+      </td>
+      <td>
+        <!-- Row actions stop propagation: the row itself opens the editor. -->
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); open(row.id)"
+          ></sa-btn>
+
+          <sa-btn
+            variant=""
+            [icon]="row.active ? 'lock' : 'unlock'"
+            [saTooltip]="row.active ? t('common.inactive') : t('common.active')"
+            (clicked)="toggleActive(row, $event)"
+          ></sa-btn>
+
+          <sa-btn
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="remove(row, $event)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

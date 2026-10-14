@@ -1,0 +1,201 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!-- The trail is not permanent, and assuming it is leads to discovering that
+         far too late. -->
+    <sa-alert color="warning">{{ t('factory.audit.retentionRule') }}</sa-alert>
+
+    <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+      <app-toolbar>
+        <app-filter-menu>
+          <!-- Both lists come from the server: see the note on `filters`. -->
+          <ng-template filterField="module" [label]="t('factory.audit.fields.module')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (m of filters().modules; track m) {
+                <sa-option [value]="m" [label]="t('factory.auditModule.' + m)"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+
+          <ng-template filterField="action" [label]="t('factory.audit.fields.action')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (a of filters().actions; track a) {
+                <sa-option [value]="a" [label]="t('factory.auditAction.' + a)"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+
+          <ng-template filterField="userId" [label]="t('factory.audit.who')">
+            <sa-select #users api="users" class="w-full" [show_search]="true" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of users.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+
+          <!-- Plain params on this endpoint, not a range segment. -->
+          <ng-template filterField="from" [label]="t('factory.audit.fields.from')">
+            <sa-control class="w-full" filterColumn></sa-control>
+          </ng-template>
+
+          <ng-template filterField="to" [label]="t('factory.audit.fields.to')">
+            <sa-control class="w-full" filterColumn></sa-control>
+          </ng-template>
+        </app-filter-menu>
+      </app-toolbar>
+
+      <!--
+        ONE column, read as a sentence.
+
+        The five-column version asked somebody to assemble "who did what to
+        which record" out of cells laid side by side, at a glance rate of one
+        row per line. Here the event IS the row: the action as an icon in its
+        own colour, the sentence beside it, and the quiet facts — who, when —
+        under it.
+      -->
+      <ng-template #rowTpl let-row>
+        <td class="px-4 py-3">
+          <div class="flex items-start gap-3">
+            <sa-tone
+              [color]="actionColor(row.action)"
+              classes="grid size-9 shrink-0 place-items-center rounded-full"
+            >
+              <sa-icon [icon]="actionIcon(row.action)" [size]="18"></sa-icon>
+            </sa-tone>
+
+            <div class="min-w-0 grow">
+              <!-- The sentence: what was done, to what kind of record, to which
+                   one. The version that named a collection and an ObjectId could
+                   only be read by somebody willing to query the database. -->
+              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <span class="text-sm font-medium text-ink">
+                  {{ t('factory.auditAction.' + row.action) }}
+                </span>
+                <span class="text-sm text-ink-secondary">
+                  {{ t('factory.auditModule.' + row.module) }}
+                </span>
+
+                @if (recordLink(row); as link) {
+                  <!-- Straight to the record. Absent where the module has no
+                       page of its own, or the record is gone. -->
+                  <a
+                    class="text-sm font-medium text-primary hover:underline"
+                    [routerLink]="link"
+                    (click)="$event.stopPropagation()"
+                  >
+                    {{ row.entityLabel || row.entityCode || t('factory.audit.record') }}
+                    <sa-icon icon="link" [size]="12"></sa-icon>
+                  </a>
+                } @else if (row.entityLabel || row.entityCode) {
+                  <span class="text-sm font-medium text-ink">
+                    {{ row.entityLabel || row.entityCode }}
+                  </span>
+                }
+
+                @if (row.entityCode && row.entityCode !== row.entityLabel) {
+                  <span class="font-mono text-xs text-ink-secondary">{{ row.entityCode }}</span>
+                }
+
+                @if (row.entityId && row.entityExists === false) {
+                  <sa-badge color="warning">{{ t('factory.audit.entityGone') }}</sa-badge>
+                }
+              </div>
+
+              <!--
+                What moved. Each field is one chip: its own label, the old value
+                struck through, the new one after it. A value too big to read —
+                a role's permissions — arrives from the server as a COUNT and a
+                tally of what came and went, never as four hundred codes.
+              -->
+              @if (row.changes?.length) {
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                  @for (change of shown(row); track change.field) {
+                    <span
+                      class="inline-flex max-w-full flex-wrap items-baseline gap-1 rounded-lg bg-panel-secondary px-2 py-1 text-xs"
+                    >
+                      <span class="text-ink-secondary">
+                        {{ t('factory.auditField.' + change.field, {}) || change.field }}
+                      </span>
+
+                      @if (row.action !== 'create' && !isEmpty(change.from)) {
+                        <span class="text-ink-secondary line-through">
+                          {{ summary(change.from) ? count(change.from, t) : value(change.from) }}
+                        </span>
+                        <sa-icon icon="arrow-left" [size]="12" class="text-ink-muted"></sa-icon>
+                      }
+
+                      <span class="font-medium text-ink">
+                        {{ summary(change.to) ? count(change.to, t) : value(change.to) }}
+                      </span>
+
+                      <!-- For a list, what actually came and went. -->
+                      @if (summary(change.to); as sum) {
+                        @if (sum.added) {
+                          <span class="text-success-600 dark:text-success-400">+{{ sum.added }}</span>
+                        }
+                        @if (sum.removed) {
+                          <span class="text-error-600 dark:text-error-400">−{{ sum.removed }}</span>
+                        }
+                      }
+                    </span>
+                  }
+
+                  @if (hiddenCount(row)) {
+                    <span class="inline-flex items-center px-1 py-1 text-xs text-ink-secondary">
+                      {{ t('factory.audit.andMore', { count: hiddenCount(row) }) }}
+                    </span>
+                  }
+                </div>
+              }
+
+              <!-- Who and when, quietly. The exact stamp is one hover away;
+                   "two hours ago" is what a trail is read against. -->
+              <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+                <span class="inline-flex items-center gap-1">
+                  <sa-icon icon="user" [size]="12"></sa-icon>
+                  {{ row.username || t('factory.audit.system') }}
+                </span>
+
+                <span
+                  class="inline-flex items-center gap-1"
+                  [saTooltip]="stamp(row.createdAt)"
+                >
+                  <sa-icon icon="clock" [size]="12"></sa-icon>
+                  {{ row.createdAt | timeAgo }}
+                </span>
+
+                @if (row.ip) {
+                  <span class="font-mono text-[10px]">{{ row.ip }}</span>
+                }
+              </div>
+            </div>
+          </div>
+        </td>
+
+        <td class="px-4 py-3 align-top">
+          <div class="flex items-center gap-1">
+            <!-- Everything that ever happened to this record — the endpoint the
+                 modal already reads. -->
+            @if (row.entityId) {
+              <sa-btn
+                variant=""
+                icon="history"
+                [saTooltip]="t('factory.audit.entityHistory')"
+                (clicked)="$event.stopPropagation(); open(row, 'history')"
+              ></sa-btn>
+            }
+
+            <sa-btn
+              variant=""
+              icon="eye"
+              [saTooltip]="t('factory.audit.openDetails')"
+              (clicked)="$event.stopPropagation(); open(row)"
+            ></sa-btn>
+          </div>
+        </td>
+      </ng-template>
+    </app-data-table>
+  </div>
+</ng-container>

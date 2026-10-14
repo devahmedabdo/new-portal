@@ -1,0 +1,199 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openCut($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="cuttingStatus"
+          [label]="t('factory.cuttingOrders.fields.cuttingStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.cuttingStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="cuttingPatternId"
+          [label]="t('factory.cuttingPatterns.title')"
+        >
+          <sa-select
+            #patterns
+            api="cutting-patterns"
+            class="w-full"
+            [show_search]="true"
+            filterColumn
+          >
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of patterns.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="machineId" [label]="t('factory.machines.title')">
+          <sa-select #machines api="machines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of machines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- `segment="range-date"` renders `?cuttingDate[gte]=&[lte]=`, the
+             bracket syntax the ERP's query parser expands. -->
+        <ng-template
+          filterField="cuttingDate"
+          segment="range-date"
+          [label]="t('factory.cuttingOrders.fields.cuttingDate')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.cuttingOrdersCreate"
+        (clicked)="cutRoute.open('new')"
+      >
+        {{ t('factory.cuttingOrders.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        {{ row.parentLot?.code || '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.cuttingDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.cuttingPattern?.name | localized }}
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ rollCount(row) }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ quantity(usedWidth(row)) }}
+        @if (parentWidth(row)) {
+          <span class="text-xs text-ink-secondary">/ {{ quantity(parentWidth(row)) }}</span>
+        }
+      </td>
+
+      <!--
+        A draft whose pattern overruns the reel is the row worth spotting: the
+        server will refuse the post, and the trim reads negative rather than
+        being clamped to a plausible zero.
+      -->
+      <td class="px-4 py-3" [class.text-error]="overruns(row)">
+        {{ quantity(trimWidth(row)) }}
+      </td>
+
+      <!-- Only where the weight was snapshotted — a draft's would be a projection. -->
+      <td class="px-4 py-3">
+        @if (yieldPercent(row) !== null) {
+          <sa-badge [color]="yieldTone(yieldPercent(row))">
+            <span>{{ yieldPercent(row) }}%</span>
+          </sa-badge>
+        } @else {
+          <span class="text-xs text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.machine?.name | localized }}
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.cuttingStatus)">
+          {{ t('factory.cuttingStatus.' + row.cuttingStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!--
+            Planning a cut and committing a reel to the slitter are two acts,
+            routinely two people. Both buttons are gated on `:post`.
+          -->
+          @if (canPost(row)) {
+            <sa-btn
+              *appHasPerm="PERM.cuttingOrdersPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.cuttingOrders.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+          }
+
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.cuttingOrdersPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.cuttingOrders.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          @if (isEditable(row)) {
+            <sa-btn
+              *appHasPerm="PERM.cuttingOrdersUpdate"
+              variant=""
+              icon="edit"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); cutRoute.open(row._id)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.cuttingOrdersDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            Labels for the rolls this cut produced — needed the moment it is
+            posted, because a slit roll goes onto a pallet and has to be
+            identifiable before it leaves the slitter.
+
+            Only on a POSTED cut: a draft has produced no rolls, and a reversed
+            cut's rolls are back inside the parent reel.
+          -->
+          @if (row.cuttingStatus === 'posted') {
+            <sa-btn
+              variant=""
+              icon="print"
+              [loading]="labelling() === row._id"
+              [saTooltip]="t('factory.cuttingOrders.printRolls')"
+              (clicked)="$event.stopPropagation(); printRollLabels(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); cutRoute.open(row._id)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

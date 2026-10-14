@@ -1,0 +1,105 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.overtime.add') : t('factory.overtime.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+        [hint]="isNew ? '' : t('factory.overtime.employeeFixed')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Which of the two kinds of claim this is. It decides what the rest of the
+        form even asks for, so it comes before the fields it governs.
+      -->
+      @if (isNew) {
+        <sa-selection type="switch" formControlName="fromAttendance" class="sm:col-span-2">
+          {{ t('factory.overtime.fields.fromAttendanceHint') }}
+        </sa-selection>
+      }
+
+      @if (form.get('fromAttendance')?.value) {
+        <sa-control
+          formControlName="attendanceId"
+          autocomplete="off"
+          class="sm:col-span-2"
+          [label]="t('factory.overtime.fields.attendanceId')"
+          [hint]="t('factory.overtime.fields.attendanceIdHint')"
+        ></sa-control>
+
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.overtime.fromAttendanceRule') }}
+        </sa-alert>
+      } @else {
+        <sa-datepicker
+          formControlName="date"
+          [range]="false"
+          [label]="t('factory.attendance.fields.date')"
+        ></sa-datepicker>
+
+        <sa-control
+          type="number"
+          formControlName="minutes"
+          [label]="t('factory.overtime.fields.minutes')"
+          [hint]="t('factory.overtime.fields.minutesHint')"
+        ></sa-control>
+
+        <!-- Pinned to 24-hour, like the shift form: the picker's own default is
+             12-hour and would send 18:00 as 06:00. -->
+        <sa-timepicker
+          formControlName="startTime"
+          format="HH:mm"
+          [label]="t('factory.shifts.fields.startTime')"
+        ></sa-timepicker>
+
+        <sa-timepicker
+          formControlName="endTime"
+          format="HH:mm"
+          [label]="t('factory.shifts.fields.endTime')"
+          [hint]="t('factory.overtime.fields.endTimeHint')"
+        ></sa-timepicker>
+      }
+
+      <sa-control
+        type="number"
+        formControlName="rate"
+        [label]="t('factory.overtime.fields.rate')"
+        [hint]="t('factory.overtime.fields.rateHint')"
+      ></sa-control>
+
+      <!-- Offered because supplying it is the documented way to get an amount
+           for a monthly-salaried employee. -->
+      <sa-control
+        type="number"
+        formControlName="hourlyRate"
+        [label]="t('factory.overtime.fields.hourlyRate')"
+        [hint]="t('factory.overtime.fields.hourlyRateHint')"
+      ></sa-control>
+
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.overtime.moneyRule') }}
+      </sa-alert>
+
+      <sa-control
+        formControlName="reason"
+        [label]="t('factory.leaveRequests.fields.reason')"
+      ></sa-control>
+
+      <sa-control formControlName="notes" [label]="t('factory.common.fields.notes')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

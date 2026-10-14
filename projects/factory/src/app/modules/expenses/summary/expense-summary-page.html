@@ -1,0 +1,185 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-2">
+      <sa-btn icon="list" routerLink="/expenses/vouchers">
+        {{ t('factory.expenses.title') }}
+      </sa-btn>
+
+      <form [formGroup]="filters">
+        <app-filter-panel
+          icon="chart-up"
+          [columns]="2"
+          [active]="applied()"
+          [title]="t('factory.expenseSummary.title')"
+          [description]="t('factory.expenseSummary.rangeHint')"
+          (reset)="clear()"
+        >
+          <sa-btn
+            panel-actions
+            icon="reload"
+            [saTooltip]="t('common.refresh')"
+            [loading]="loading()"
+            (clicked)="load()"
+          ></sa-btn>
+
+          <!--
+            ONE range, and here it matters more than elsewhere: BOTH ends are
+            required — an unbounded window scans every voucher ever written — and
+            `load()` returns early when either is missing. Two pickers let
+            somebody clear one end and get a silent no-op; a range control cannot
+            be half-cleared.
+
+            `start_date_key`/`end_date_key` are set explicitly because the
+            shipped defaults are `form` and `to` — `form`, not `from`.
+          -->
+          <sa-datepicker
+            formControlName="range"
+            icon="calendar"
+            start_date_key="from"
+            end_date_key="to"
+            [label]="t('factory.reports.period')"
+          ></sa-datepicker>
+
+        <!-- One report, three slices: the same aggregation with one group key
+             changed. Three screens would eventually disagree about what counts. -->
+        <sa-select
+          formControlName="groupBy"
+          class="min-w-[11rem]"
+          [label]="t('factory.expenseSummary.groupBy')"
+        >
+          @for (grouping of groupings; track grouping) {
+            <sa-option
+              [value]="grouping"
+              [label]="t('factory.expenseSummary.by.' + grouping)"
+            ></sa-option>
+          }
+        </sa-select>
+
+          <sa-btn
+            panel-footer
+            variant="primary"
+            color="success"
+            icon="search"
+            [loading]="loading()"
+            (clicked)="load()"
+          >
+            {{ t('common.apply') }}
+          </sa-btn>
+        </app-filter-panel>
+      </form>
+    </div>
+
+    <!-- Both ends required, unlike the trial balance: an unbounded window scans
+         every voucher ever written, and a `to` of "now" answers differently
+         each time the same report is run. -->
+    @if (incompleteRange()) {
+      <sa-alert color="warning">{{ t('factory.expenseSummary.rangeRequired') }}</sa-alert>
+    }
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (report(); as summary) {
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.expenseSummary.total')"
+          [value]="total() | number: '1.2-2'"
+          [loading]="loading()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="list"
+          color="neutral"
+          [label]="t('factory.expenseSummary.rows')"
+          [value]="rows().length"
+          [loading]="loading()"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="calendar"
+          color="neutral"
+          [label]="t('factory.expenseSummary.window')"
+          [value]="summary.from + ' → ' + summary.to"
+          [loading]="loading()"
+        ></sa-kpi>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+        <table class="w-full min-w-[42rem] text-sm">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start">
+                {{ t('factory.expenseSummary.by.' + summary.groupBy) }}
+              </th>
+              <th class="px-4 py-3 text-start">
+                {{ t('factory.expenseSummary.fields.amount') }}
+              </th>
+              <th class="px-4 py-3 text-start">
+                {{ t('factory.expenseSummary.fields.share') }}
+              </th>
+              <th class="px-4 py-3 text-start">
+                {{ t('factory.expenseSummary.fields.vouchers') }}
+              </th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (row of rows(); track row.groupId) {
+              <tr class="border-t border-edge">
+                <!-- A null group is the real and ordinary "no department was
+                     named" — rendered as unattributed, never dropped. -->
+                <td class="px-4 py-3 font-medium text-ink">
+                  @if (row.name) {
+                    {{ row.name | localized }}
+                  } @else {
+                    <span class="text-ink-secondary">
+                      {{ t('factory.expenseSummary.unattributed') }}
+                    </span>
+                  }
+                </td>
+
+                <td class="px-4 py-3 text-ink">
+                  {{ row.amount | number: '1.2-2' }}
+                </td>
+
+                <td class="px-4 py-3">
+                  <div class="flex items-center gap-2">
+                    <div class="h-1.5 w-24 rounded-full bg-panel-secondary">
+                      <div
+                        class="h-1.5 rounded-full bg-primary"
+                        [style.width.%]="barWidth(row)"
+                      ></div>
+                    </div>
+                    <!-- Null, not zero: a share of nothing is undefined. -->
+                    <span class="text-xs text-ink-secondary">
+                      {{ row.share === null ? '—' : (row.share + '%') }}
+                    </span>
+                  </div>
+                </td>
+
+                <td class="px-4 py-3 text-xs text-ink-secondary">
+                  {{ row.expenseCount }}
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td class="px-4 py-10 text-center text-ink-secondary" colspan="4">
+                  {{ t('factory.expenseSummary.nothingSpent') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Said in the open, because the difference is real and somebody will
+           otherwise report it as a bug. -->
+      <p class="px-1 text-xs text-ink-secondary">
+        {{ t('factory.expenseSummary.vouchersNotLedgerHint') }}
+      </p>
+    }
+  </div>
+</ng-container>

@@ -1,0 +1,160 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="review($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!--
+          When the result was FIRST entered — `createdAt`, the date the server
+          lets a result list be narrowed by. An amendment keeps it; the row shows
+          the latest entry time on its own line.
+        -->
+        <ng-template filterField="createdAt" segment="range-date" [label]="t('lis.results.queue.filters.createdAt')">
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+
+        <!-- Each picker reads a lookup behind its own module's view permission. -->
+        @if (canPick.patients) {
+          <ng-template filterField="patient" [label]="t('lis.results.queue.fields.patient')">
+            <sa-select #patients api="patients" class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of patients.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+        }
+
+        @if (canPick.tests) {
+          <ng-template filterField="test" [label]="t('lis.results.queue.fields.test')">
+            <sa-select #tests api="test-definitions" class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of tests.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+        }
+
+        @if (canPick.users) {
+          <ng-template filterField="performedBy" [label]="t('lis.results.queue.fields.enteredBy')">
+            <sa-select #users api="users" class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              @for (option of users.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+        }
+      </app-filter-menu>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <!-- Whose result: the name, the file number, and who "normal" is judged for. -->
+      <td data-queue-patient>
+        @if (patientOf(row); as patient) {
+          <div class="font-medium text-ink">{{ patient.name || '—' }}</div>
+          <div class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-secondary">
+            @if (patient.code) {
+              <span class="font-mono">{{ patient.code }}</span>
+            }
+            @if (patient.gender) {
+              <span>{{ t('lis.gender.' + patient.gender) }}</span>
+            }
+            @if (ageOf(patient); as age) {
+              <span>{{ t('lis.results.context.' + age.unit, { n: age.n }) }}</span>
+            }
+          </div>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <!-- Which analysis, and whether these values replaced earlier ones. -->
+      <td data-queue-test>
+        @if (testOf(row); as test) {
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="font-medium text-ink">{{ test.name || '—' }}</span>
+            @if (row.isAmended) {
+              <sa-badge color="warning">{{ t('lis.result.amended') }}</sa-badge>
+            }
+          </div>
+          @if (test.code) {
+            <div class="mt-0.5 font-mono text-xs text-ink-secondary">{{ test.code }}</div>
+          }
+        } @else {
+          <span class="text-ink-secondary">—</span>
+          @if (row.isAmended) {
+            <sa-badge classes="ms-1" color="warning">{{ t('lis.result.amended') }}</sa-badge>
+          }
+        }
+      </td>
+
+      <!--
+        What the values came to. A critical is counted apart from the merely
+        abnormal: "3 out of range" must never hide the one that raised an alert.
+      -->
+      <td data-queue-readings>
+        @let counts = readingsOf(row);
+        <div class="flex flex-wrap items-center gap-1">
+          @if (counts.critical) {
+            <sa-badge color="error" icon="triangle-info" data-queue-critical>
+              {{ t('lis.results.queue.critical', { count: counts.critical }) }}
+            </sa-badge>
+          }
+          @if (counts.abnormal) {
+            <sa-badge color="warning" data-queue-abnormal>
+              {{ t('lis.results.queue.abnormal', { count: counts.abnormal }) }}
+            </sa-badge>
+          }
+          @if (!counts.critical && !counts.abnormal) {
+            @if (counts.total) {
+              <sa-badge color="success" data-queue-normal>
+                {{ t('lis.results.queue.allNormal', { count: counts.total }) }}
+              </sa-badge>
+            } @else {
+              <sa-badge color="neutral">{{ t('lis.results.queue.noValues') }}</sa-badge>
+            }
+          }
+          @if (row.images?.length) {
+            <span class="inline-flex items-center gap-1 text-xs text-ink-secondary" data-queue-pictures>
+              <sa-icon icon="image" [size]="14"></sa-icon>
+              {{ t('lis.results.queue.pictures', { count: row.images.length }) }}
+            </span>
+          }
+        </div>
+        @if (counts.critical || counts.abnormal) {
+          <div class="mt-0.5 text-xs text-ink-secondary">
+            {{ t('lis.results.queue.ofTotal', { count: counts.total }) }}
+          </div>
+        }
+      </td>
+
+      <!-- Who entered it, and when — the latest entry, so an amendment's time. -->
+      <td class="text-ink-secondary" data-queue-entered>
+        @if (instrumentOf(row.entrySource); as analyser) {
+          <div class="inline-flex items-center gap-1 text-ink" data-queue-instrument>
+            <sa-icon icon="cpu" [size]="14"></sa-icon>{{ analyser }}
+          </div>
+        } @else if (userOf(row.performedBy); as user) {
+          <div class="text-ink">{{ userName(user) }}</div>
+        }
+        <div class="text-xs">{{ row.performedAt ? (row.performedAt | date: 'short') : (row.createdAt | date: 'short') }}</div>
+      </td>
+
+      <!-- Its own buttons: a click here is not a click on the row. -->
+      <td data-no-row-click>
+        <div class="flex flex-wrap gap-2">
+          <sa-btn icon="eye" variant="edge" (clicked)="review(row)" data-queue-review>
+            {{ t('lis.results.queue.review.open') }}
+          </sa-btn>
+          @if (canQuickVerify(row)) {
+            <sa-btn *appHasPerm="PERM.resultsUpdate" icon="check-mark" variant="primary" color="success"
+              [attr.title]="t('lis.results.queue.quickVerifyHint')"
+              (clicked)="quickVerify(row)" data-queue-verify>
+              {{ t('lis.results.verify') }}
+            </sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

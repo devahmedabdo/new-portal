@@ -1,0 +1,141 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="documentRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="documentType" [label]="t('factory.documents.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().documentTypes; track type) {
+              <sa-option [value]="type" [label]="t('factory.documentType.' + type)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <!-- The list HR actually works from. -->
+      <sa-btn
+        toolbar-end
+        icon="clock-alert"
+        *appHasPerm="PERM.employeeDocumentsView"
+        routerLink="/hr/documents/expiring"
+      >
+        {{ t('factory.documents.expiring') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.employeeDocumentsCreate"
+        (clicked)="documentRoute.open('new')"
+      >
+        {{ t('factory.documents.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ t('factory.documentType.' + row.documentType) }}</td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.documentNumber || '—' }}
+      </td>
+
+      <!--
+        Computed server-side on every read, so this badge is always today's
+        answer. A permanent document has no date and no countdown.
+      -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="expiryColor(row.expiryState)">
+          {{ t('factory.expiryState.' + row.expiryState) }}
+        </sa-badge>
+        @if (row.expiryDate) {
+          <span class="block font-mono text-xs text-ink-secondary">
+            {{ row.expiryDate | date: 'yyyy-MM-dd' }}
+          </span>
+        }
+        @if (row.daysUntilExpiry != null) {
+          <span class="block text-[10px] text-ink-secondary">
+            {{
+              row.daysUntilExpiry < 0
+                ? t('factory.documents.overdueBy', { days: -row.daysUntilExpiry })
+                : t('factory.documents.dueIn', { days: row.daysUntilExpiry })
+            }}
+          </span>
+        }
+      </td>
+
+      <!-- A record with no scan is normal, not incomplete — see the component. -->
+      <td class="px-4 py-3">
+        @if (row.hasFile) {
+          <sa-badge color="success">{{ t('factory.documents.hasFile') }}</sa-badge>
+        } @else {
+          <span class="text-xs text-ink-secondary">{{ t('factory.documents.noFileYet') }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.issuedBy || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (row.hasFile) {
+            <sa-btn
+              variant=""
+              icon="eye"
+              [saTooltip]="t('factory.documents.view')"
+              (clicked)="$event.stopPropagation(); view(row)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="cloud-download"
+              [saTooltip]="t('factory.documents.download')"
+              (clicked)="$event.stopPropagation(); download(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.employeeDocumentsUpdate"
+            variant=""
+            icon="cloud-upload"
+            [saTooltip]="row.hasFile ? t('factory.documents.replaceFile') : t('factory.documents.attachFile')"
+            (clicked)="$event.stopPropagation(); manageFile(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.employeeDocumentsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); documentRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.employeeDocumentsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

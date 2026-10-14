@@ -1,19 +1,9 @@
-<!--
-  `w-75!` has one key of its own below, and must keep it.
-
-  NgClass keys its state by the whole key string and, when a key flips off,
-  removes every class inside it — with no reference counting. While `w-75!`
-  lived in both `'mobile fixed w-75!'` and `'pinned w-75!'`, unpinning on mobile
-  stripped the width that the still-true mobile key was also asking for, and the
-  drawer collapsed to the `w-15.25` rail behind it.
--->
 <nav
   class="group z-20 top-0 flex h-dvh w-15.25 select-none flex-col overflow-hidden border-e border-edge bg-panel p-3 duration-300"
   [ngClass]="{
-    'mobile fixed': isMobile(),
+    'fixed w-75!': isMobile(),
     'sticky': !isMobile(),
-    'pinned': pinned(),
-    'w-75!': isMobile() || pinned(),
+    'pinned w-75!': pinned(),
     'translate-x-full': isMobile() && !pinned() && rtl(),
     '-translate-x-full': isMobile() && !pinned() && !rtl()
   }"
@@ -23,7 +13,7 @@
 
     <button
       (click)="pin(!pinned())"
-      class="fixed top-15.25 block translate-x-1/2 cursor-pointer rounded-full border border-edge bg-panel p-0.5 text-ink-secondary duration-300 hover:bg-panel-secondary"
+      class="fixed top-15.25 block translate-x-1/2 cursor-pointer rounded-full border border-edge bg-panel p-0.5 text-ink-secondary duration-300 hover:bg-panel-hover"
       [ngClass]="{ 'inset-s-75': pinned(), 'inset-s-15.25': !pinned() }"
     >
       <sa-icon [size]="20" class="block duration-300" icon="left"
@@ -44,7 +34,7 @@
 
         @for (item of section.items; track item.id) {
           @if (pinned()) {
-            <!-- expanded: parents open inline -->
+            <!-- expanded: a parent opens its children inline -->
             <a
               class="relative mb-1 flex cursor-pointer items-center gap-3 rounded p-2 duration-300 hover:bg-panel-hover {{ item.submenu?.length && opened() === item.id ? activeClassesStr : '' }}"
               [routerLink]="item.submenu?.length ? [] : [item.link]"
@@ -53,18 +43,15 @@
               [routerLinkActive]="item.submenu?.length ? [] : activeClasses"
             >
               <sa-icon [size]="20" [icon]="item.icon!"></sa-icon>
-              <span class="grow whitespace-nowrap text-start text-sm font-medium opacity-0 duration-300 group-[.pinned]:opacity-100">
+              <span
+                class="grow whitespace-nowrap text-start text-sm font-medium opacity-0 duration-300 group-[.pinned]:opacity-100"
+              >
                 {{ item.name | localized }}
               </span>
-              <span class="flex items-center gap-1">
-                @if (item.badge?.value) {
-                  <span class="rounded-full bg-error-500 px-1 text-xs text-on-brand">{{ item.badge?.value }}</span>
-                }
-                @if (item.submenu?.length) {
-                  <sa-icon [size]="20" class="duration-300" icon="down"
-                    [ngClass]="{ '-rotate-180': opened() === item.id }"></sa-icon>
-                }
-              </span>
+              @if (item.submenu?.length) {
+                <sa-icon [size]="20" class="duration-300" icon="down"
+                  [ngClass]="{ '-rotate-180': opened() === item.id }"></sa-icon>
+              }
             </a>
 
             @if (item.submenu?.length) {
@@ -81,9 +68,6 @@
                         [routerLink]="[child.link]"
                       >
                         <span class="whitespace-nowrap text-sm">{{ child.name | localized }}</span>
-                        @if (child.badge?.value) {
-                          <span class="rounded-full bg-success-500 px-1 text-xs text-on-brand!">{{ child.badge?.value }}</span>
-                        }
                       </a>
                     </li>
                   }
@@ -111,9 +95,6 @@
               @for (child of item.submenu; track child.id) {
                 <menu-item routerLinkActive="!text-success-500 dark:text-success-400" [routerLink]="[child.link]">
                   <span>{{ child.name | localized }}</span>
-                  @if (child.badge?.value) {
-                    <span end-badge class="rounded-full bg-success-500 px-1 text-xs text-on-brand!">{{ child.badge?.value }}</span>
-                  }
                 </menu-item>
               }
             </sa-popup>
@@ -126,7 +107,7 @@
 
 @if (isMobile() && pinned()) {
   <div
-    class="fixed inset-0 z-10 backdrop-brightness-80"
+    class="fixed inset-0 z-10 backdrop-blur-xl backdrop-brightness-80"
     animate.enter="fade-enter"
     animate.leave="fade-leave"
     (click)="pin(false)"

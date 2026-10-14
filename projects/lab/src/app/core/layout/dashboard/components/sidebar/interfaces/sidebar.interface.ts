@@ -1,0 +1,72 @@
+import { Localized } from "@space/core-translate";
+import { PermKey } from "projects/lab/src/app/core/permissions/perm-keys";
+
+export interface LinkBadge {
+  // id: string; // ثابت ومش بيتغير أبداً
+  type: string;
+  value: string;
+  color: string;
+}
+export interface SidebarLink {
+  id: string; // ثابت ومش بيتغير أبداً
+  name: Localized;
+  link?: string;
+  icon?: string;
+  badge?: LinkBadge;
+  /** The permission the screen needs; a list when it needs ALL of them (a report: `analytics:view` and what it reads). */
+  permission?: PermKey | readonly PermKey[];
+  /**
+   * A plan feature code (`FEATURE.*`, from `/init`). Absent from the lab's plan
+   * → the entry and its whole submenu are hidden. Checked IN ADDITION to
+   * `permission`, never instead of it. Optimistic until `/init` answers.
+   */
+  feature?: string;
+  submenu?: SidebarLink[];
+}
+
+export interface SidebarSection {
+  id: string;
+  name: Localized;
+  items: SidebarLink[];
+}
+
+export interface ResolvedSidebarLink extends SidebarLink {
+  enabled: boolean;
+  submenu?: ResolvedSidebarLink[];
+}
+
+// شكل التخصيص المحفوظ (سواء local storage أو backend)
+// export interface CustomSidebarItem {
+//   id: string;
+//   hidden?: boolean;
+//   submenu?: CustomSidebarItem[];
+// }
+// export interface CustomSidebarSection {
+//   id: string;
+//   items?: CustomSidebarItem[];
+// }
+export interface MergedSidebarLink extends SidebarLink {
+  hiddenByUser?: boolean;
+  submenu?: MergedSidebarLink[];
+}
+export interface CustomSidebarItem {
+  id: string;               // existing default id, OR a generated id for custom items
+  hidden?: boolean;
+  isCustom?: boolean;       // true = fully user-created, not tied to DEFAULT_SIDEBAR
+  nameOverride: Localized;    // renames a default item
+  iconOverride?: string;    // changes icon of a default item
+  linkOverride?: string;
+
+  // only used when isCustom = true
+  name: Localized;
+  icon?: string;
+  link?: string;
+  permission?: PermKey;      // custom items can optionally require a permission too
+
+  submenu?: CustomSidebarItem[];
+}
+
+export interface CustomSidebarSection {
+  id: string;
+  items?: CustomSidebarItem[];
+}

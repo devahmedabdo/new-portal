@@ -1,0 +1,178 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <sa-btn icon="list" routerLink="/accounting/fiscal-years">
+        {{ t('factory.fiscalYears.backToList') }}
+      </sa-btn>
+
+      <div class="flex items-center gap-2">
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+
+        @if (data() && !isClosedYear()) {
+          <sa-btn
+            *appHasPerm="PERM.fiscalYearsClose"
+            variant="primary"
+            color="error"
+            icon="lock"
+            [saTooltip]="t('factory.fiscalYears.closeYearHint')"
+            (clicked)="closeYear()"
+          >
+            {{ t('factory.fiscalYears.closeYear') }}
+          </sa-btn>
+        }
+      </div>
+    </div>
+
+    @if (loading() && !data()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (data(); as overview) {
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-lg font-medium text-ink">{{ overview.year.name }}</h2>
+        <span class="font-mono text-xs text-ink-secondary">{{ overview.year.code }}</span>
+        <app-status-badge kind="yearStatus" [value]="overview.year.yearStatus"></app-status-badge>
+        <span class="text-xs text-ink-secondary">
+          {{ overview.year.startDate | date: 'yyyy-MM-dd' }} →
+          {{ overview.year.endDate | date: 'yyyy-MM-dd' }}
+        </span>
+      </div>
+
+      @if (isClosedYear()) {
+        <!-- Stated plainly, because the API offers no reopen and no screen
+             should imply that it might. -->
+        <sa-alert color="warning">{{ t('factory.fiscalYears.yearClosedHint') }}</sa-alert>
+      }
+
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          size="sm"
+          icon="unlock"
+          color="success"
+          [value]="totals().open"
+          [label]="t('factory.fiscalYears.openMonths')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="lock"
+          color="neutral"
+          [value]="totals().closed"
+          [label]="t('factory.fiscalYears.closedMonths')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="list"
+          color="primary"
+          [value]="totals().entries"
+          [label]="t('factory.fiscalYears.entriesInYear')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="money"
+          color="primary"
+          [value]="totals().posted | number: '1.0-0'"
+          [label]="t('factory.fiscalYears.postedInYear')"
+        ></sa-kpi>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+        <table class="w-full min-w-[44rem] border-collapse">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.fiscalYears.fields.period') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.fiscalYears.fields.range') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.fiscalYears.fields.entries') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('factory.fiscalYears.fields.posted') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('common.status') }}</th>
+              <th class="px-4 py-3 text-start font-medium">{{ t('common.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (period of overview.periods; track period.period) {
+              <tr
+                class="border-t border-edge transition-colors hover:bg-panel-secondary"
+                [class.bg-panel-secondary]="period.period === currentPeriod"
+              >
+                <td class="px-4 py-2 font-mono text-xs text-ink">
+                  <span class="flex items-center gap-2">
+                    {{ period.period }}
+                    @if (period.period === currentPeriod) {
+                      <sa-badge color="primary" [full_rounded]="true">
+                        {{ t('factory.fiscalYears.thisMonth') }}
+                      </sa-badge>
+                    }
+                  </span>
+                </td>
+                <td class="px-4 py-2 text-xs text-ink-secondary">
+                  {{ period.startDate | date: 'MM-dd' }} → {{ period.endDate | date: 'MM-dd' }}
+                </td>
+                <td class="px-4 py-2 text-ink">{{ period.entries | number }}</td>
+                <td class="px-4 py-2 text-ink">{{ period.total | number: '1.2-2' }}</td>
+                <td class="px-4 py-2">
+                  @if (period.isClosed) {
+                    <sa-badge color="neutral" [full_rounded]="true">
+                      {{ t('factory.fiscalYears.closed') }}
+                    </sa-badge>
+                  } @else {
+                    <sa-badge color="success" [full_rounded]="true">
+                      {{ t('factory.fiscalYears.open') }}
+                    </sa-badge>
+                  }
+                </td>
+                <td class="px-4 py-2">
+                  <div class="flex items-center gap-1">
+                    <sa-btn
+                      *appHasPerm="PERM.journalEntriesView"
+                      variant=""
+                      icon="list"
+                      [saTooltip]="t('factory.fiscalYears.viewEntries')"
+                      (clicked)="openEntries(period)"
+                    ></sa-btn>
+
+                    <!-- Nothing is closable or reopenable once the YEAR is
+                         closed: the year lock sits above the month one. -->
+                    @if (!isClosedYear()) {
+                      @if (period.isClosed) {
+                        <sa-btn
+                          *appHasPerm="PERM.fiscalYearsClose"
+                          variant=""
+                          color="warning"
+                          icon="unlock"
+                          [loading]="busyPeriod() === period.period"
+                          [saTooltip]="t('factory.fiscalYears.reopenPeriod')"
+                          (clicked)="reopen(period)"
+                        ></sa-btn>
+                      } @else {
+                        <sa-btn
+                          *appHasPerm="PERM.fiscalYearsClose"
+                          variant=""
+                          color="error"
+                          icon="lock"
+                          [loading]="busyPeriod() === period.period"
+                          [saTooltip]="t('factory.fiscalYears.closePeriod')"
+                          (clicked)="close(period)"
+                        ></sa-btn>
+                      }
+                    }
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+            <tr>
+              <td class="px-4 py-2" colspan="2">{{ t('factory.reports.total') }}</td>
+              <td class="px-4 py-2">{{ totals().entries | number }}</td>
+              <td class="px-4 py-2">{{ totals().posted | number: '1.2-2' }}</td>
+              <td class="px-4 py-2" colspan="2"></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <p class="text-xs text-ink-secondary">{{ t('factory.fiscalYears.closeHint') }}</p>
+    }
+  </div>
+</ng-container>

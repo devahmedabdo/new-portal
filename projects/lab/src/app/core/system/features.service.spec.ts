@@ -1,0 +1,100 @@
+import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { ApiService } from '../services/api.service';
+import { FEATURE, FeaturesService, InitResponse } from './features.service';
+
+/**
+ * What the plan includes — and, as importantly, what the app does while it
+ * does not know yet. `has()` is optimistic before `/init` answers and after it
+ * fails: the server enforces every feature with 402 anyway, and a failed
+ * bootstrap must not strip a paying lab's menu.
+ */
+describe('FeaturesService', () => {
+  let service: FeaturesService;
+  let requests: { path: string; answer: Subject<InitResponse> }[];
+
+  beforeEach(() => {
+    requests = [];
+    const api = {
+      get: (path: string) => {
+        const answer = new Subject<InitResponse>();
+        requests.push({ path, answer });
+        return answer.asObservable();
+      },
+    };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: ApiService, useValue: api }] });
+    service = TestBed.inject(FeaturesService);
+  });
+
+  function answer(init: InitResponse): void {
+    const pending = requests.at(-1)!;
+    pending.answer.next(init);
+    pending.answer.complete();
+  }
+
+  it('says yes to everything until /init answers', () => {
+    expect(service.loaded()).toBe(false);
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+    expect(service.has('anything.at.all')).toBe(true);
+  });
+
+  it('reads GET /init once, and then answers from the plan', () => {
+    service.load();
+    service.load();
+    expect(requests.map((r) => r.path)).toEqual(['init']);
+
+    answer({ features: { [FEATURE.whatsapp]: true, [FEATURE.labsCore]: true } });
+    service.load();
+
+    expect(requests).toHaveLength(1);
+    expect(service.loaded()).toBe(true);
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+    // A MAP: a code that is absent is not in the plan.
+    expect(service.has(FEATURE.sms)).toBe(false);
+    expect(service.hasAll([FEATURE.whatsapp, FEATURE.labsCore])).toBe(true);
+    expect(service.hasAll([FEATURE.whatsapp, FEATURE.sms])).toBe(false);
+  });
+
+  it('treats an answer with no feature map as a plan with none', () => {
+    service.load();
+    answer({});
+    expect(service.features()).toEqual({});
+    expect(service.has(FEATURE.whatsapp)).toBe(false);
+  });
+
+  it('stays optimistic when /init fails, and tries again on the next load', () => {
+    service.load();
+    requests[0].answer.error(new Error('offline'));
+
+    expect(service.loaded()).toBe(false);
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+
+    service.load();
+    expect(requests).toHaveLength(2);
+  });
+
+  it('forgets the plan on reset, and ignores an answer that arrives after it', () => {
+    service.load();
+    answer({ features: {} });
+    expect(service.has(FEATURE.whatsapp)).toBe(false);
+
+    service.reset();
+    expect(service.loaded()).toBe(false);
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+
+    // The next session's request, then a reset before it answers.
+    service.load();
+    const late = requests.at(-1)!;
+    service.reset();
+    late.answer.next({ features: {} });
+    expect(service.loaded()).toBe(false);
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+  });
+
+  it('keeps the WhatsApp code the server gates on', () => {
+    expect(FEATURE.whatsapp).toBe('integrations.whatsapp');
+  });
+});

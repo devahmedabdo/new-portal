@@ -1,0 +1,215 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <!-- The convoy this screen is about, and the two things done most often. -->
+    <section
+      class="flex flex-wrap items-center gap-4 rounded-2xl border border-edge bg-panel p-5"
+    >
+      <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-brand-light text-brand">
+        <sa-icon icon="shipping-truck" [size]="26"></sa-icon>
+      </span>
+
+      <div class="min-w-0 grow">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="truncate text-lg font-semibold text-ink">
+            {{ convoy()?.name || t('cv.convoy.noneTitle') }}
+          </h2>
+          @if (convoy(); as current) {
+            <app-status-badge kind="convoy" [value]="current.closed"></app-status-badge>
+          }
+        </div>
+        <p class="text-sm text-ink-secondary">
+          @if (convoy(); as current) {
+            {{ current.date | date: 'fullDate' }}
+            @if (current.place) {
+              · {{ current.place }}
+            }
+          } @else {
+            {{ t('cv.convoy.noneHint') }}
+          }
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        @if (convoy()) {
+          <sa-btn variant="primary" color="success" icon="user-add" routerLink="/register">
+            {{ t('cv.register.title') }}
+          </sa-btn>
+          <sa-btn icon="users" routerLink="/visits">{{ t('cv.visits.title') }}</sa-btn>
+        } @else {
+          <sa-btn variant="primary" color="success" icon="plus" (clicked)="createConvoy()">
+            {{ t('cv.convoy.add') }}
+          </sa-btn>
+        }
+      </div>
+    </section>
+
+    @if (pwa.installable()) {
+      <!-- Only while the browser is actually holding a prompt for us. -->
+      <div
+        class="flex flex-wrap items-center gap-3 rounded-2xl border border-brand/30 bg-brand-light p-4"
+      >
+        <sa-icon class="text-brand" icon="cloud-download" [size]="22"></sa-icon>
+        <p class="min-w-0 grow text-sm text-ink">{{ t('cv.pwa.installHint') }}</p>
+        <sa-btn variant="primary" color="success" (clicked)="install()">
+          {{ t('cv.pwa.install') }}
+        </sa-btn>
+      </div>
+    }
+
+    <!-- THE NUMBERS -->
+    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <app-stat-tile
+        icon="users"
+        color="primary"
+        [money]="false"
+        [label]="t('cv.home.visits')"
+        [value]="totals().visits"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="money-in"
+        color="success"
+        [label]="t('cv.home.collected')"
+        [value]="totals().collected"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="money-out"
+        color="error"
+        [label]="t('cv.home.due')"
+        [value]="totals().due"
+      ></app-stat-tile>
+
+      <app-stat-tile
+        icon="hour-glass"
+        color="warning"
+        [money]="false"
+        [label]="t('cv.home.pending')"
+        [value]="totals().pending"
+      ></app-stat-tile>
+    </section>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <!-- RECENT -->
+      <sa-card [title]="t('cv.home.recent')" title_icon="user-card" color="primary">
+        <sa-btn title-end variant="" icon="arrow-left" routerLink="/visits">
+          {{ t('cv.home.viewAll') }}
+        </sa-btn>
+
+        @if (!recent().length) {
+          <p class="py-6 text-center text-sm text-ink-secondary">{{ t('cv.home.noVisits') }}</p>
+        } @else {
+          <ul class="divide-y divide-edge">
+            @for (row of recent(); track row.visit.id) {
+              <li class="flex items-center gap-3 py-2.5">
+                <span
+                  class="tnum flex size-9 shrink-0 items-center justify-center rounded-lg bg-panel-hover font-mono text-sm font-semibold text-ink"
+                >
+                  {{ row.visit.code }}
+                </span>
+                <div class="min-w-0 grow">
+                  <span class="block truncate text-sm font-medium text-ink">
+                    {{ row.visit.name }}
+                  </span>
+                  <span class="block text-xs text-ink-secondary">
+                    {{ row.visit.tests.length }} · {{ row.visit.createdAt | date: 'shortTime' }}
+                  </span>
+                </div>
+                <span class="tnum shrink-0 text-sm text-ink">{{ row.totals.net | money }}</span>
+                <app-status-badge kind="payment" [value]="row.totals.state"></app-status-badge>
+              </li>
+            }
+          </ul>
+        }
+      </sa-card>
+
+      <!-- TOP TESTS -->
+      <sa-card [title]="t('cv.home.topTests')" title_icon="flask" color="warning">
+        <sa-btn title-end variant="" icon="list" routerLink="/price-list">
+          {{ t('cv.priceList.title') }}
+        </sa-btn>
+
+        @if (!topTests().length) {
+          <p class="py-6 text-center text-sm text-ink-secondary">
+            @if (catalogueSize() === 0) {
+              {{ t('cv.register.noTestsHint') }}
+            } @else {
+              {{ t('cv.home.noVisits') }}
+            }
+          </p>
+        } @else {
+          <ul class="space-y-3">
+            @for (row of topTests(); track row.code) {
+              <li>
+                <div class="mb-1 flex items-center gap-2 text-sm">
+                  <span class="min-w-0 grow truncate text-ink">{{ row.name }}</span>
+                  <sa-badge color="neutral">{{ row.count }}</sa-badge>
+                  <span class="tnum shrink-0 text-ink-secondary">{{ row.gross | money }}</span>
+                </div>
+                <!-- Bar width is share of the busiest test, so the top row is
+                     always full and the rest read against it. -->
+                <div class="h-1.5 overflow-hidden rounded-full bg-panel-hover">
+                  <div
+                    class="h-full rounded-full bg-brand"
+                    [style.width.%]="(row.count / topTests()[0].count) * 100"
+                  ></div>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+      </sa-card>
+    </div>
+
+    <!-- WHERE ELSE TO GO -->
+    <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <a
+        class="flex items-center gap-3 rounded-2xl border border-edge bg-panel p-4 duration-200 hover:bg-panel-hover"
+        routerLink="/lab"
+      >
+        <sa-icon class="text-brand" icon="flask" [size]="22"></sa-icon>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-ink">{{ t('cv.lab.title') }}</span>
+          <span class="block text-xs text-ink-secondary">
+            {{ t('cv.home.pending') }}: {{ totals().pending }}
+          </span>
+        </span>
+      </a>
+
+      <a
+        class="flex items-center gap-3 rounded-2xl border border-edge bg-panel p-4 duration-200 hover:bg-panel-hover"
+        routerLink="/accounts"
+      >
+        <sa-icon class="text-brand" icon="wallet" [size]="22"></sa-icon>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-ink">{{ t('cv.accounts.title') }}</span>
+          <span class="block text-xs text-ink-secondary">
+            {{ t('cv.home.lab') }}: {{ totals().lab | money }}
+          </span>
+        </span>
+      </a>
+
+      <a
+        class="flex items-center gap-3 rounded-2xl border border-edge bg-panel p-4 duration-200 hover:bg-panel-hover"
+        routerLink="/price-list"
+      >
+        <sa-icon class="text-brand" icon="list" [size]="22"></sa-icon>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-ink">{{ t('cv.priceList.title') }}</span>
+          <span class="block text-xs text-ink-secondary">{{ catalogueSize() }}</span>
+        </span>
+      </a>
+
+      <a
+        class="flex items-center gap-3 rounded-2xl border border-edge bg-panel p-4 duration-200 hover:bg-panel-hover"
+        routerLink="/settings"
+      >
+        <sa-icon class="text-brand" icon="cloud-upload" [size]="22"></sa-icon>
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-ink">{{ t('cv.settings.backup') }}</span>
+          <span class="block text-xs text-ink-secondary">{{ t('cv.settings.backupHint') }}</span>
+        </span>
+      </a>
+    </section>
+  </div>
+</ng-container>

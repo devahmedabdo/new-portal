@@ -1,42 +1,54 @@
-<div *transloco="let t" class="flex min-h-dvh flex-col items-center justify-between gap-8 bg-panel-secondary p-6">
+<div *transloco="let t" class="flex min-h-dvh items-center justify-center bg-panel-secondary p-6">
+  <div class="w-full max-w-md">
+    <div class="rounded-2xl border border-edge bg-panel p-8 shadow-sm">
+      <app-brand class="mb-6"></app-brand>
 
-  <div class="flex-grow flex items-center">
-
-    <form [formGroup]="form" (ngSubmit)="submit()"
-      class="flex w-full max-w-100 flex-col gap-4 rounded-2xl border border-edge bg-panel p-6">
-    <app-brand class="pt-6"></app-brand>
-      <div>
-        <h1 class="text-xl font-medium">{{ t('auth.login') }}</h1>
-        <p class="mt-1 text-sm text-ink-secondary">{{ t('auth.loginSubtitle') }}</p>
-      </div>
+      <h1 class="text-2xl font-bold text-ink">{{ t('auth.login') }}</h1>
+      <p class="mt-1 mb-6 text-sm text-ink-secondary">{{ t('auth.loginSubtitle') }}</p>
 
       @if (errorMessage(); as message) {
-        <sa-alert color="error" icon="circle-error">{{ message }}</sa-alert>
+        <sa-alert color="error" class="mb-4 block">{{ message }}</sa-alert>
       }
 
-      <sa-control icon="user" formControlName="username" [label]="t('auth.username')"
-        autocomplete="username"></sa-control>
+      <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+        <sa-control
+          icon="user"
+          formControlName="username"
+          autocomplete="username"
+          [required]="true"
+          [label]="t('auth.username')"
+        ></sa-control>
 
-      <sa-control icon="lock-password" type="password" formControlName="password"
-        [label]="t('auth.password')" autocomplete="current-password"></sa-control>
+        <sa-control
+          icon="lock-password"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          [required]="true"
+          [label]="t('auth.password')"
+        ></sa-control>
 
-      <sa-btn type="submit" [loading]="loading()" variant="primary" color="success" class="w-full" classes="w-full">
-        {{ t('auth.login') }}
-      </sa-btn>
+        <sa-btn
+          type="submit"
+          variant="primary"
+          color="success"
+          class="w-full"
+          classes="w-full"
+          [loading]="loading()"
+        >
+          {{ t('auth.login') }}
+        </sa-btn>
 
-      <a routerLink="/auth/forgot-password"
-        class="text-center text-sm text-success-500 dark:text-success-400 hover:underline">
-        {{ t('auth.forgotPassword') }}
-      </a>
-    </form>
+        <hr class="border-edge" />
+
+        <sa-btn type="button" class="w-full" classes="w-full" variant="link" (clicked)="lang.toggle()">
+          {{ lang.lang() === 'ar' ? 'English' : 'العربية' }}
+        </sa-btn>
+      </form>
+    </div>
+
+    <p class="mt-4 text-center text-xs text-ink-muted">
+      {{ t('app.brandName') }} &middot; {{ currentYear }}
+    </p>
   </div>
-
-  <p class="pb-6 text-center text-xs text-ink-muted">
-    {{ t('auth.supportHint') }}
-    <a class="text-success-500 dark:text-success-400" href="mailto:{{ t('auth.supportEmail') }}">
-      {{ t('auth.supportEmail') }}
-    </a>
-    <br />
-    &copy; {{ year }} {{ t('app.brandName') }}
-  </p>
 </div>

@@ -1,0 +1,371 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!--
+      The window, in the shared panel: the fields on one side and the button
+      that runs the thing on the other, in the same place on every report.
+    -->
+    <app-filter-panel
+      [active]="activeFilters()"
+      [title]="t('factory.maintenanceReports.filtersTitle')"
+      [description]="t('factory.maintenanceReports.windowHint')"
+      (reset)="resetFilters()"
+    >
+      <sa-btn
+        panel-actions
+        variant="primary"
+        class="order-1"
+        color="success"
+        icon="reload"
+        [loading]="loading()"
+        (clicked)="load()"
+      >
+        {{ t('common.apply') }}
+      </sa-btn>
+
+      <!--
+        ONE range, not a start and an end — the window is a single decision.
+
+        `start_date_key`/`end_date_key` are set explicitly because the shipped
+        defaults are `form` and `to` — `form`, not `from` — so a control left on
+        the default carries a key nothing on the server reads.
+      -->
+      <sa-datepicker
+        icon="calendar"
+        class="sm:col-span-2"
+        start_date_key="from"
+        end_date_key="to"
+        [label]="t('factory.reports.period')"
+        [ngModel]="window()"
+        (ngModelChange)="setWindow($event)"
+        [ngModelOptions]="{ standalone: true }"
+      ></sa-datepicker>
+
+      <sa-select
+        #lines
+        api="production-lines"
+        [label]="t('factory.productionLines.title')"
+        [ngModel]="productionLineId()"
+        (ngModelChange)="productionLineId.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      >
+        <sa-option value="" [label]="t('common.all')"></sa-option>
+        @for (option of lines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #machines
+        api="machines"
+        [show_search]="true"
+        [label]="t('factory.machines.title')"
+        [ngModel]="machineId()"
+        (ngModelChange)="machineId.set($event)"
+        [ngModelOptions]="{ standalone: true }"
+      >
+        <sa-option value="" [label]="t('common.all')"></sa-option>
+        @for (option of machines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+    </app-filter-panel>
+
+    @if (error(); as message) {
+      <sa-alert color="error">{{ message }}</sa-alert>
+    }
+
+
+
+    <!--
+      Real tabs, and only the visible one is FETCHED — three aggregations over a
+      month of stoppages on every date change is three times the work for two
+      answers nobody is looking at. The tab is in the URL, so a link to the
+      Pareto opens the Pareto.
+    -->
+    <sa-tabs scroll_class="bg-panel-secondary" [render_if_active]="true" class="relative block">
+      <tab [label]="t('factory.maintenanceReports.utilisation')" url="utilisation">
+        <!-- ── utilisation ──────────────────────────────────────────────────── -->
+        @if (utilisation(); as report) {
+          <!--
+            The two ratios are stated side by side and never merged. Availability is
+            about breakdowns; utilisation is about whether anybody scheduled work.
+          -->
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mb-3">
+            <sa-kpi
+              icon="check-mark"
+              [color]="availabilityTone(report.totals.availability)"
+              [label]="t('factory.maintenanceReports.fields.availability')"
+              [value]="formatPercent(report.totals.availability)"
+              [hint]="t('factory.maintenanceReports.availabilityHint')"
+            ></sa-kpi>
+
+            <sa-kpi
+              icon="clock"
+              color="error"
+              [label]="t('factory.maintenanceReports.fields.unplanned')"
+              [value]="formatDuration(report.totals.unplannedDowntimeMinutes)"
+              [hint]="
+                t('factory.maintenanceReports.fields.planned') +
+                ': ' +
+                formatDuration(report.totals.plannedDowntimeMinutes)
+              "
+            ></sa-kpi>
+
+            <sa-kpi
+              icon="money"
+              color="neutral"
+              [label]="t('factory.maintenanceReports.fields.downtimeCost')"
+              [value]="report.totals.downtimeCost"
+            ></sa-kpi>
+
+            <!--
+              Labelled an ESTIMATE here and in the table, and toned `secondary` so
+              it does not read as a measurement. It is nameplate capacity ×
+              unplanned hours, and nameplate is a planning figure — putting it in
+              the same style as a real produced quantity is a projection sitting in
+              a column of facts.
+            -->
+            <sa-kpi
+              icon="trending-up"
+              color="secondary"
+              [label]="t('factory.maintenanceReports.fields.lostProduction')"
+              [value]="'≈ ' + report.totals.estimatedLostProduction"
+              [hint]="t('factory.maintenanceReports.estimateHint')"
+            ></sa-kpi>
+          </div>
+
+          @if (hasRows()) {
+            <sa-card
+              title_icon="settings"
+              color="primary"
+              [title]="t('factory.maintenanceReports.utilisation')"
+              [description]="t('factory.maintenanceReports.availabilityHint')"
+            >
+              <sa-table [rows]="rows()" [compact]="false" [show_empty]="false">
+                <sa-column [head]="t('factory.machines.title')">
+                  <ng-template let-row>
+                    {{ row.name | localized }}
+                    <span class="ms-1 font-mono text-xs text-ink-secondary">
+                      {{ row.code }}
+                    </span>
+                  </ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.availability')">
+                  <ng-template let-row>
+                    <sa-badge [color]="availabilityTone(row.availability)">
+                      {{ formatPercent(row.availability) }}
+                    </sa-badge>
+                  </ng-template>
+                </sa-column>
+
+                <!--
+                  Deliberately NOT blended with availability. A machine reading 100%
+                  available and 0% utilised is idle, not healthy — and a single
+                  number would hide exactly that.
+                -->
+                <sa-column [head]="t('factory.maintenanceReports.fields.utilisation')">
+                  <ng-template let-row>{{ formatPercent(row.utilisation) }}</ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.unplanned')">
+                  <ng-template let-row>
+                    <span class="text-error">
+                      {{ formatDuration(row.unplannedDowntimeMinutes) }}
+                    </span>
+                  </ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.planned')">
+                  <ng-template let-row>
+                    {{ formatDuration(row.plannedDowntimeMinutes) }}
+                  </ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.mttr')">
+                  <ng-template let-row>
+                    {{ row.mttrMinutes === null ? '—' : formatDuration(row.mttrMinutes) }}
+                  </ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.stoppages')">
+                  <ng-template let-row>{{ row.stoppages }}</ng-template>
+                </sa-column>
+
+                <sa-column [head]="t('factory.maintenanceReports.fields.downtimeCost')">
+                  <ng-template let-row>{{ row.downtimeCost }}</ng-template>
+                </sa-column>
+
+                <!-- The estimate, marked as one in every row it appears in. -->
+                <sa-column [head]="t('factory.maintenanceReports.fields.lostProduction')">
+                  <ng-template let-row>
+                    <span
+                      class="text-ink-secondary"
+                      [saTooltip]="t('factory.maintenanceReports.estimateHint')"
+                    >
+                      ≈ {{ row.estimatedLostProduction }}
+                    </span>
+                  </ng-template>
+                </sa-column>
+              </sa-table>
+            </sa-card>
+          } @else if (!loading()) {
+            <sa-alert color="neutral">{{ t('factory.maintenanceReports.noMachines') }}</sa-alert>
+          }
+        }
+      </tab>
+
+      <tab [label]="t('factory.maintenanceReports.pareto')" url="pareto">
+              <!-- ── the Pareto ───────────────────────────────────────────────────── -->
+              @if (pareto(); as report) {
+                @if (paretoWithCumulative().length) {
+                  <sa-card
+                    title_icon="pie-chart"
+                    color="warning"
+                    [title]="t('factory.maintenanceReports.pareto')"
+                    [description]="t('factory.maintenanceReports.paretoHint')"
+                  >
+                    <p class="mb-3 text-xs text-ink-secondary">
+                      {{ t('factory.maintenanceReports.fields.totalMinutes') }}:
+                      <span class="ms-1 text-ink">{{ formatDuration(report.totalMinutes) }}</span>
+                    </p>
+
+                    <div class="flex flex-col gap-3">
+                      @for (row of paretoWithCumulative(); track row.reasonId) {
+                        <div>
+                          <div class="mb-1 flex items-baseline justify-between gap-2 text-sm">
+                            <span class="text-ink flex items-center gap-1">
+                              {{ row.name | localized }}
+                              <!-- Planned reasons are FLAGGED, not filtered out: "our
+                                   biggest cause of downtime is scheduled maintenance" is a
+                                   real and useful answer. -->
+                              <sa-badge class="ms-2" [color]="row.isPlanned ? 'primary' : 'warning'">
+                                {{
+                                  row.isPlanned
+                                    ? t('factory.downtimeReasons.planned')
+                                    : t('factory.downtimeReasons.unplanned')
+                                }}
+                              </sa-badge>
+                            </span>
+
+                            <span class="text-xs text-ink-secondary">
+                              {{ formatDuration(row.minutes) }} · {{ formatPercent(row.share) }} ·
+                              {{ t('factory.maintenanceReports.fields.cumulative') }}
+                              {{ formatPercent(row.cumulative) }}
+                            </span>
+                          </div>
+
+                          <!-- Scaled to the LARGEST row, not the total: a bar scaled to
+                               the total renders a 2% cause as two pixels,
+                               indistinguishable from zero and from every other small
+                               cause. -->
+                          <div class="h-2 w-full overflow-hidden rounded-full bg-panel-secondary">
+                            <div
+                              class="h-2 rounded-full transition-[width]"
+                              [class.bg-primary-500]="row.isPlanned"
+                              [class.bg-warning-500]="!row.isPlanned"
+                              [style.width]="barWidth(row)"
+                            ></div>
+                          </div>
+
+                          <p class="mt-1 text-[10px] text-ink-secondary">
+                            {{ t('factory.maintenanceReports.fields.stoppages') }}: {{ row.events }} ·
+                            {{ t('factory.maintenanceReports.fields.downtimeCost') }}: {{ row.cost }}
+                          </p>
+                        </div>
+                      }
+                    </div>
+                  </sa-card>
+                } @else if (!loading()) {
+                  <sa-alert color="success">{{ t('factory.maintenanceReports.noDowntime') }}</sa-alert>
+                }
+              }
+
+      </tab>
+
+      <tab [label]="t('factory.maintenanceReports.summary')" url="summary">
+              <!-- ── the workshop summary ─────────────────────────────────────────── -->
+              @if (summary(); as report) {
+                <div class="grid gap-3 sm:grid-cols-3 mb-3">
+                  <sa-kpi
+                    icon="list"
+                    color="primary"
+                    [label]="t('factory.maintenanceReports.fields.orders')"
+                    [value]="report.totals.orders"
+                  ></sa-kpi>
+
+                  <sa-kpi
+                    icon="money"
+                    color="neutral"
+                    [label]="t('factory.maintenanceReports.fields.totalCost')"
+                    [value]="report.totals.totalCost"
+                  ></sa-kpi>
+
+                  <!--
+                    Null rather than 0 when nothing was spent: "0% planned" is damning to
+                    print about a month in which no maintenance happened at all.
+                  -->
+                  <sa-kpi
+                    icon="check-mark"
+                    color="success"
+                    [label]="t('factory.maintenanceReports.fields.preventiveShare')"
+                    [value]="formatPercent(report.totals.preventiveShare)"
+                    [hint]="t('factory.maintenanceReports.preventiveHint')"
+                  ></sa-kpi>
+                </div>
+
+                @if (report.rows.length) {
+                  <sa-card
+                    title_icon="settings"
+                    color="primary"
+                    [title]="t('factory.maintenanceReports.summary')"
+                    [description]="t('factory.maintenanceReports.summaryHint')"
+                  >
+                    <sa-table [rows]="report.rows" [compact]="false" [show_empty]="false">
+                      <sa-column [head]="t('factory.maintenanceOrders.fields.type')">
+                        <ng-template let-row>
+                          {{ t('factory.maintenanceType.' + row.maintenanceType) }}
+                        </ng-template>
+                      </sa-column>
+
+                      <sa-column [head]="t('factory.maintenanceReports.fields.orders')">
+                        <ng-template let-row>{{ row.orders }}</ng-template>
+                      </sa-column>
+
+                      <sa-column [head]="t('factory.maintenanceOrders.fields.labourHours')">
+                        <ng-template let-row>{{ row.labourHours }}</ng-template>
+                      </sa-column>
+
+                      <!-- The three costs stay apart. "We spent forty thousand" is a
+                           useless sentence; "thirty of it went to one contractor" is the
+                           beginning of a negotiation. -->
+                      <sa-column [head]="t('factory.maintenanceOrders.fields.partsCost')">
+                        <ng-template let-row>{{ row.partsCost }}</ng-template>
+                      </sa-column>
+
+                      <sa-column [head]="t('factory.maintenanceReports.fields.labourCost')">
+                        <ng-template let-row>{{ row.labourCost }}</ng-template>
+                      </sa-column>
+
+                      <sa-column [head]="t('factory.maintenanceOrders.fields.externalCost')">
+                        <ng-template let-row>{{ row.externalCost }}</ng-template>
+                      </sa-column>
+
+                      <sa-column [head]="t('factory.maintenanceReports.fields.totalCost')">
+                        <ng-template let-row>
+                          <span class="font-medium text-ink">{{ row.totalCost }}</span>
+                        </ng-template>
+                      </sa-column>
+                    </sa-table>
+                  </sa-card>
+                } @else if (!loading()) {
+                  <sa-alert color="neutral">{{ t('factory.maintenanceReports.noWork') }}</sa-alert>
+                }
+              }
+      </tab>
+    </sa-tabs>
+    @if (loading()) {
+<sa-loading classes="h-40"></sa-loading>
+}
+  </div>
+</ng-container>

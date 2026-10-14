@@ -3,9 +3,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { ApiError } from '@space-core-http';
-import { LangService } from '@space-core-translate';
-import { Alert, Btn, SaControl } from '@space-ui/ui';
+import { ApiError } from '@space/core-http';
+import { LangService } from '@space/core-translate';
+import { Alert, Btn, SaControl } from '@space/ui';
 
 import { AuthService } from '../../../core/auth/auth.service';
 import { Brand } from '../../../core/layout/components/brand/brand';

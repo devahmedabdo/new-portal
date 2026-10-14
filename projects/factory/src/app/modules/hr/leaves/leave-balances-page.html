@@ -1,0 +1,112 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="balanceRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="leaveTypeId"
+          [label]="t('factory.leaveBalances.fields.leaveType')"
+        >
+          <sa-select #types api="leave-types" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of types.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!-- Defaulted to the current year by the page: balances are read a year
+             at a time, and an unfiltered list mixes entitlements that are not
+             comparable. -->
+        <ng-template filterField="year" [label]="t('factory.leaveBalances.fields.year')">
+          <sa-control type="number" class="w-full" filterColumn></sa-control>
+        </ng-template>
+      </app-filter-menu>
+
+      <!-- The normal way to set somebody up; the single-row form below is for
+           the mid-year hire that open-year cannot express. -->
+      <sa-btn
+        toolbar-end
+        icon="calendar"
+        *appHasPerm="PERM.leaveBalancesCreate"
+        (clicked)="balanceRoute.open('open-year')"
+      >
+        {{ t('factory.leaveBalances.openYear') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.leaveBalancesCreate"
+        (clicked)="balanceRoute.open('new')"
+      >
+        {{ t('factory.leaveBalances.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.leaveType?.name | localized }}</td>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.year }}</td>
+
+      <!-- The only editable figure on the row. -->
+      <td class="px-4 py-3 text-ink">{{ row.entitledDays }}</td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.usedDays }}</td>
+      <td class="px-4 py-3 text-ink-secondary">{{ row.pendingDays }}</td>
+
+      <!-- Negative is legitimate on a type that allows borrowing against next
+           year, so it is coloured rather than treated as an error. -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.remainingDays < 0 ? 'warning' : 'success'">
+          {{ row.remainingDays }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.notes || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.leaveBalancesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); balanceRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.leaveBalancesUpdate"
+            variant=""
+            icon="reload"
+            [saTooltip]="t('factory.leaveBalances.recalculate')"
+            (clicked)="$event.stopPropagation(); recalculate(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.leaveBalancesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

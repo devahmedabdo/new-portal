@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpParams, HttpResponse } from '@angular/common/http';
 import { map, Observable } from 'rxjs';
-import { ListQuery, lisQueryParams, normalizeList, Paginated } from '@space-core-http';
+import { ListQuery, lisQueryParams, normalizeList, Paginated } from '@space/core-http';
 
 import { environment } from '../../../environments/environment';
 
@@ -69,12 +69,72 @@ export class ApiService {
     return this.http.get<Item[]>(this.buildUrl(path), { params });
   }
 
-  post<T>(path: string, body?: unknown): Observable<T> {
-    return this.http.post<T>(this.buildUrl(path), body ?? {});
+/**
+   * A GET whose response is NOT a paginated envelope but which still takes
+   * query parameters — the stock reports, and the lot picker.
+   *
+   * `list()` renders a `ListQuery` (page/limit/sort/search) and `get()` takes
+   * no params at all, so neither fits a flat query like
+   * `?byWarehouse=true&asOf=2026-08-31`. Kept here rather than built with a
+   * bare HttpClient in each module so there stays ONE place that knows the
+   * base URL and how it is joined.
+   *
+   * `false` and `0` are kept while ```, null and undefined are dropped:
+   * `byWarehouse=false` is a meaningful answer, an untouched control is not.
+   */
+  query<T>(
+    path: string,
+    params: Record<string, string | number | boolean | null | undefined> = {},
+  ): Observable<T> {
+    let httpParams = new HttpParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value === null || value === undefined || value === '') continue;
+      httpParams = httpParams.set(key, String(value));
+    }
+    return this.http.get<T>(this.buildUrl(path), { params: httpParams });
   }
 
-  patch<T>(path: string, body?: unknown): Observable<T> {
-    return this.http.patch<T>(this.buildUrl(path), body ?? {});
+  /**
+   * `context` carries the per-request markers the interceptors read — today
+   * only `FORM_SUBMIT`, which decides whether a 422 is toasted or left for a
+   * form to render against its own fields.
+   */
+  post<T>(path: string, body?: unknown, context?: HttpContext): Observable<T> {
+    return this.http.post<T>(this.buildUrl(path), body ?? {}, { context });
+  }
+
+  /**
+   * A blob endpoint — the only one so far is an employee document's file.
+   *
+   * `observe: 'response'` because the filename comes back on
+   * `Content-Disposition`, not in the body. The ERP serves these as
+   * `attachment` and never `inline`: they are staff-uploaded scans, and
+   * rendering one in the app's own origin is how a stored-XSS lands.
+   */
+  download(path: string): Observable<HttpResponse<Blob>> {
+    return this.http.get(this.buildUrl(path), { responseType: 'blob', observe: 'response' });
+  }
+
+  /**
+   * A blob from a POST — an action whose RESULT is the file.
+   *
+   * The weighbridge camera is the case: asking for a picture makes the device
+   * take one, which is a POST, and the picture itself is the only useful answer.
+   * Splitting it into "take one" and "now fetch the one you took" would be two
+   * round trips for somebody standing at a barrier watching a lorry.
+   *
+   * `observe: 'response'` for the same reason `download` uses it — the headers
+   * carry the content type, and a caller object-URLing the body needs it.
+   */
+  downloadPost(path: string, body?: unknown): Observable<HttpResponse<Blob>> {
+    return this.http.post(this.buildUrl(path), body ?? {}, {
+      responseType: 'blob',
+      observe: 'response',
+    });
+  }
+
+  patch<T>(path: string, body?: unknown, context?: HttpContext): Observable<T> {
+    return this.http.patch<T>(this.buildUrl(path), body ?? {}, { context });
   }
 
   delete<T>(path: string, body?: unknown): Observable<T> {

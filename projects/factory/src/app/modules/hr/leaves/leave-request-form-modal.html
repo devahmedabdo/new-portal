@@ -1,0 +1,96 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.leaveRequests.add') : t('factory.leaveRequests.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- Whose leave this is is not an edit — fixed once the request exists. -->
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+        [hint]="isNew ? '' : t('factory.leaveRequests.employeeFixed')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #types
+        api="leave-types"
+        formControlName="leaveTypeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [label]="t('factory.leaveBalances.fields.leaveType')"
+        (selected)="onTypePicked($any(types.data()))"
+      >
+        @for (option of types.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        The lookup carries the type's flags so the form can say what submitting
+        will actually do, before it does it.
+      -->
+      @if (chosenType(); as type) {
+        @if (!type.requiresApproval) {
+          <sa-alert color="warning" class="sm:col-span-2">
+            {{ t('factory.leaveRequests.autoApproveWarning') }}
+          </sa-alert>
+        }
+        @if (!type.tracksBalance) {
+          <sa-alert color="primary" class="sm:col-span-2">
+            {{ t('factory.leaveRequests.noBalanceWarning') }}
+          </sa-alert>
+        }
+      }
+
+      <sa-datepicker
+        formControlName="startDate"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.leaveRequests.fields.startDate')"
+      ></sa-datepicker>
+
+      <sa-datepicker
+        formControlName="endDate"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.leaveRequests.fields.endDate')"
+        [hint]="t('factory.leaveRequests.fields.endDateHint')"
+      ></sa-datepicker>
+
+      @if (form.hasError('endBeforeStart')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.leaveRequests.endBeforeStart') }}
+        </sa-alert>
+      }
+      @if (form.hasError('spansTwoYears')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.leaveRequests.spansTwoYears') }}
+        </sa-alert>
+      }
+
+      <!-- The cost is the server's to work out — see the note in the component. -->
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.leaveRequests.daysRule') }}
+      </sa-alert>
+
+      <sa-control
+        formControlName="reason"
+        [label]="t('factory.leaveRequests.fields.reason')"
+      ></sa-control>
+
+      <sa-control formControlName="notes" [label]="t('factory.common.fields.notes')"></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

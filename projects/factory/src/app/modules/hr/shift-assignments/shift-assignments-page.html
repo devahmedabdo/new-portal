@@ -1,0 +1,96 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="assignmentRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="shiftId" [label]="t('factory.hr.fields.shift')">
+          <sa-select #shifts api="shifts" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of shifts.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.shiftAssignmentsCreate"
+        (clicked)="assignmentRoute.open('new')"
+      >
+        {{ t('factory.shiftAssignments.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <!-- A person has one name, not a translation pair — no `| localized`. -->
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.shift?.name | localized }}</td>
+
+      <!-- Forced LTR: reversed digits would claim the night shift starts at 07:00. -->
+      <td class="px-4 py-3">
+        <span class="font-mono text-xs text-ink-secondary">
+          {{ span(row.shift || {}) }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.effectiveFrom | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <!--
+        No end date is a FACT — it is the period they are on now, and there is
+        at most one per person — so it is badged rather than left blank.
+      -->
+      <td class="px-4 py-3">
+        @if (isCurrent(row)) {
+          <sa-badge color="success">{{ t('factory.shiftAssignments.current') }}</sa-badge>
+        } @else {
+          <span class="text-ink-secondary">{{ row.effectiveTo | date: 'yyyy-MM-dd' }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.notes || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.shiftAssignmentsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); assignmentRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.shiftAssignmentsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -1,0 +1,146 @@
+<ng-container *transloco="let t">
+  <sa-card
+    title_icon="calendar"
+    [title]="title()"
+    [description]="description()"
+    [loading]="loading() && !hasRows()"
+  >
+    <!--
+      ── the actions ────────────────────────────────────────────────────────
+      In the card's header, not in a row of their own: an aging screen has no
+      filters to sit beside, and a bar floating above the tiles reads as
+      something that belongs to them.
+
+      Print and export are the SAME rows in the same order — both take
+      `sorted()`, so the paper, the file and the screen cannot disagree about
+      who is worst.
+    -->
+    <div title-end class="flex flex-wrap items-center gap-2">
+      <sa-btn
+        icon="print"
+        [disabled]="!hasRows()"
+        [saTooltip]="t('report.print')"
+        [attr.aria-label]="t('report.print')"
+        (clicked)="print()"
+      ></sa-btn>
+
+      <sa-btn
+        icon="xls"
+        [disabled]="!hasRows() || exporting()"
+        [loading]="exporting()"
+        [saTooltip]="t('report.export') + ' — ' + t('report.excel')"
+        [attr.aria-label]="t('report.export') + ' — ' + t('report.excel')"
+        (clicked)="exportAs('xlsx')"
+      ></sa-btn>
+
+      <sa-btn
+        icon="csv"
+        [disabled]="!hasRows() || exporting()"
+        [saTooltip]="t('report.export') + ' — ' + t('report.csv')"
+        [attr.aria-label]="t('report.export') + ' — ' + t('report.csv')"
+        (clicked)="exportAs('csv')"
+      ></sa-btn>
+
+      <sa-btn
+        icon="reload"
+        [loading]="loading()"
+        [saTooltip]="t('common.refresh')"
+        [attr.aria-label]="t('common.refresh')"
+        (clicked)="load()"
+      ></sa-btn>
+    </div>
+
+    <div class="flex flex-col gap-4">
+      <!-- The buckets. Computed client-side from the rows below, so the summary
+           and the list can never disagree about where "31-60 days" begins. -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <sa-kpi
+          icon="money"
+          color="primary"
+          [label]="t('factory.aging.total')"
+          [value]="grandTotal() | number: '1.2-2'"
+          [loading]="loading()"
+        ></sa-kpi>
+
+        @for (bucket of buckets; track bucket) {
+          <sa-kpi
+            icon="calendar"
+            [color]="toneOf(bucket)"
+            [label]="t('factory.aging.bucket.' + bucket)"
+            [value]="totals()[bucket] | number: '1.2-2'"
+            [loading]="loading()"
+          ></sa-kpi>
+        }
+      </div>
+
+      <!--
+        ── the list ─────────────────────────────────────────────────────────
+        The app's own `<app-data-table>`, driven by INPUTS rather than by
+        `provideDataTable`. `/outstanding` returns one flat array with no
+        pagination, so a store would be wrapping it in a page envelope it does
+        not have — and `items`/`status` override the store for exactly this.
+
+        Sorting is this page's: `sortChange` is an output, the rows are already
+        in memory, and which column ranks the list is a reading choice rather
+        than a property of the data. Worst first by default, because an aging
+        screen is read to find who to chase.
+
+        The totals footer is the table's own — `summable` columns plus
+        `[totals]` — so the row cannot drift out of step with the headers.
+      -->
+      <app-data-table
+        [items]="sorted()"
+        [columns]="columns"
+        [status]="status()"
+        [fetching]="loading()"
+        [sort]="sortState()"
+        [totals]="footerTotals()"
+        [stickyHeader]="true"
+        (sortChange)="sortBy($event)"
+      >
+        <ng-template #rowTpl let-vm>
+          <td class="font-medium text-ink">{{ vm.reference }}</td>
+
+          <td class="text-ink">{{ vm.partner || '—' }}</td>
+
+          <td class="text-xs text-ink-secondary" dir="ltr">
+            {{ vm.row.invoiceDate | date: 'yyyy-MM-dd' }}
+          </td>
+
+          <!-- A dash, never a date this document does not carry: a factory does
+               not always agree terms, and an invented due date would put the
+               row in a bucket nobody agreed to. -->
+          <td class="text-xs text-ink-secondary" dir="ltr">
+            {{ vm.dueDate ? (vm.row.dueDate | date: 'yyyy-MM-dd') : '—' }}
+          </td>
+
+          <td class="text-end text-ink-secondary">
+            {{ vm.totalAmount | number: '1.2-2' }}
+          </td>
+
+          <td class="text-end text-ink-secondary">
+            {{ vm.paidAmount | number: '1.2-2' }}
+          </td>
+
+          <td class="text-end font-medium text-ink">
+            {{ vm.remainingAmount | number: '1.2-2' }}
+          </td>
+
+          <td>
+            <sa-badge [color]="toneOf(vm.bucket)" [full_rounded]="true">
+              {{ t('factory.aging.bucket.' + vm.bucket) }}
+            </sa-badge>
+
+            <!-- A row with no due date reads as a bucket alone, never as zero
+                 days overdue. -->
+            @if (vm.daysLate !== null && vm.daysLate > 0) {
+              <span class="ms-1 text-xs text-ink-secondary">
+                {{ t('factory.aging.daysLate', { days: vm.daysLate }) }}
+              </span>
+            }
+          </td>
+        </ng-template>
+      </app-data-table>
+    </div>
+  </sa-card>
+</ng-container>

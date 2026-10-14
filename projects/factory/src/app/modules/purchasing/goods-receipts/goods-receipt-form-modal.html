@@ -1,0 +1,157 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.goodsReceipts.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.goodsReceipts.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 ">
+      <!-- Scoped to suppliers: a receipt from a customer-only partner is refused. -->
+      <sa-select
+        #supplierPicker
+        api="supplier"
+        formControlName="partnerId"
+        [show_search]="true"
+        [required]="true"
+        [label]="t('factory.partners.supplier')"
+        (chosed)="onSupplierChange()"
+      >
+        @for (option of supplierPicker.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        Optional: a load can arrive against no order, and often does. Naming one
+        SCOPES the item picker — the server refuses a line whose item is not on
+        the order.
+      -->
+      <!--
+        Through the cache, scoped per supplier on `extra_url`.
+        Disabled until one is chosen: unscoped it would offer orders belonging
+        to another supplier, which the save refuses.
+      -->
+      <sa-select
+        #orderPicker
+        api="purchase-orders"
+        formControlName="purchaseOrderId"
+        [extra_url]="orderScope()"
+        [disabled]="!supplierId()"
+        [show_search]="true"
+        [label]="t('factory.purchaseOrders.title')"
+        [hint]="t('factory.goodsReceipts.fields.orderHint')"
+        (chosed)="onOrderChange()"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of orderPicker.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        ── the weighing ────────────────────────────────────────────────────
+        Citing a ticket is what stops the gross, the tare, the plate and the two
+        times being typed a second time from a figure the system already holds
+        to the gramme. The server copies them and ignores anything sent for
+        them, so there is nothing to keep in step here.
+
+        Whole tickets rather than a `/lookup`, because the option has to name
+        the plate, the net AND the time: two trucks from one supplier on one
+        morning are otherwise indistinguishable, and picking the wrong one puts
+        another load's weight on this receipt.
+      -->
+      @if (tickets().length) {
+        <sa-select
+          #ticketPicker
+          formControlName="weighingTicketId"
+          [show_search]="true"
+          [label]="t('factory.goodsReceipts.fields.weighingTicket')"
+          [hint]="t('factory.goodsReceipts.fields.weighingTicketHint')"
+          (chosed)="onTicketChange(ticketPicker.selectedData())"
+        >
+          <sa-option [value]="null" [label]="t('factory.goodsReceipts.noWeighing')"></sa-option>
+          @for (ticket of tickets(); track ticket._id) {
+            <sa-option [value]="ticket._id" [label]="ticketLabel(ticket)"></sa-option>
+          }
+        </sa-select>
+      }
+
+      <!--
+        What the ticket will contribute, shown before it is committed.
+
+        Read-only text rather than disabled inputs: a disabled field still looks
+        like something that was typed, and these were measured.
+      -->
+      @if (chosenTicket(); as ticket) {
+        <div
+          class="grid gap-3 rounded-2xl border border-edge bg-panel-secondary/40 p-4 sm:col-span-2 sm:grid-cols-3"
+        >
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.goodsReceipts.fields.grossWeight') }}
+            </div>
+            <div class="font-mono text-ink" dir="ltr">
+              {{ ticket.firstWeight.value }} {{ ticket.firstWeight.unit }}
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.goodsReceipts.fields.tareWeight') }}
+            </div>
+            <div class="font-mono text-ink" dir="ltr">
+              {{ ticket.secondWeight?.value }} {{ ticket.secondWeight?.unit }}
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.goodsReceipts.fields.netWeight') }}
+            </div>
+            <div class="font-mono font-medium text-ink" dir="ltr">
+              {{ ticket.netWeight }} {{ ticket.weightUnit || 'KG' }}
+            </div>
+          </div>
+
+          <!--
+            The tolerance is the SERVER's, mirrored: a stricter warning here
+            would flag saves that succeed, and a looser one would stay silent
+            about saves that fail — and the second is what makes people stop
+            trusting the screen.
+          -->
+          <p class="text-xs text-ink-secondary sm:col-span-3">
+            {{ t('factory.goodsReceipts.weighingCopied', { plate: ticket.vehiclePlate }) }}
+          </p>
+        </div>
+      }
+
+      <!--
+        Typed only when no ticket is cited — an unweighed delivery still names
+        the truck that brought it.
+      -->
+      @if (!chosenTicket()) {
+        <sa-control
+          formControlName="vehicleNo"
+          autocomplete="off"
+          [label]="t('factory.goodsReceipts.fields.vehicleNo')"
+          [hint]="t('factory.goodsReceipts.fields.vehicleNoHint')"
+        ></sa-control>
+      }
+
+      <!--
+        ── the load is NOT described here ──────────────────────────────────
+        This asked for one item, one quantity and one warehouse. A lorry
+        carries several grades and nobody has sorted them at the barrier, so
+        that produced a receipt with an invented first line which somebody then
+        had to correct.
+
+        Saving opens the receipt own page, where the lines are added as the
+        load is tipped and graded. The server accepts a draft with no lines and
+        refuses to POST one, which is where that rule belongs.
+      -->
+
+      <sa-alert color="primary"  >
+        {{ t('factory.goodsReceipts.draftHint') }}
+      </sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

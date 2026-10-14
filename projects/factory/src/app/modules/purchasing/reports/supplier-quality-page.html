@@ -1,0 +1,202 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <!--
+      ── the controls ───────────────────────────────────────────────────────
+      No Run button: nothing is cached, so a date change refetches. Refresh is
+      for the other case — nothing changed here but a receipt was posted.
+
+      A supplier filter as well as the dates, because the question is usually
+      about ONE supplier ahead of a review, and scanning a ranked list for a
+      name is not the same as asking about them.
+    -->
+    <form [formGroup]="filters">
+      <app-filter-panel
+        icon="chart-up"
+        [columns]="3"
+        [active]="applied()"
+        [title]="t('factory.supplierQuality.title')"
+        [description]="t('factory.supplierQuality.hint')"
+        (reset)="reset()"
+      >
+        <sa-btn panel-actions icon="print"  [saTooltip]="t('factory.print.action')" [disabled]="!hasRows()" (clicked)="print()">
+        </sa-btn>
+
+        <sa-btn panel-actions icon="reload" [saTooltip]="t('common.refresh')"  [loading]="loading()" (clicked)="load()">
+        </sa-btn>
+
+<!--
+          ONE range, not a start and an end.
+          Two pickers made the reader do the work twice and left every
+          "this month" to be assembled by hand out of two dates. The picker's
+          own range list does that in a click, and the ranges it offers are this
+          page's — see `DATEPICKER_CONFIG` in the component's providers.
+
+          `start_date_key`/`end_date_key` are set explicitly because the shipped
+          defaults are `form` and `to` — `form`, not `from` — so a control left
+          on the default carries a key nothing on the server reads.
+        -->
+        <sa-datepicker
+          formControlName="range"
+          icon="calendar"
+        
+          start_date_key="from"
+          end_date_key="to"
+          [can_clear]="true"
+          [label]="t('factory.supplierQuality.period')"
+        ></sa-datepicker>
+
+        <sa-select
+          formControlName="partnerId"
+          icon="users"
+          [show_search]="true"
+          [label]="t('factory.partners.supplier')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (supplier of suppliers(); track supplier._id) {
+            <sa-option [value]="supplier._id" [label]="supplier.label"></sa-option>
+          }
+        </sa-select>
+
+      </app-filter-panel>
+    </form>
+
+    @if (error()) {
+      <sa-alert color="error">{{ t(error()!) }}</sa-alert>
+    }
+
+    <!--
+      ── the shape of the period ───────────────────────────────────────────
+      Derived from the rows already on screen. No second request: a tile that
+      cost a round trip to say "4" would be a request for arithmetic.
+    -->
+    @if (hasRows()) {
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          icon="cube"
+          color="primary"
+          [label]="t('factory.supplierQuality.received')"
+          [value]="quantity(totals().received)"
+          [hint]="totals().receiptCount + ' ' + t('factory.supplierQuality.receipts')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="check-mark"
+          color="success"
+          [label]="t('factory.supplierQuality.accepted')"
+          [value]="quantity(totals().accepted)"
+          [hint]="t('factory.supplierQuality.acceptedHint')"
+        ></sa-kpi>
+
+        <!--
+          The headline. Tone is a reading aid only — a real acceptance limit is
+          a commercial term per supplier, not a number this screen invents.
+        -->
+        <sa-kpi
+          icon="circle-warning"
+          [color]="totals().rejectionRate >= 3 ? 'error' : 'neutral'"
+          [label]="t('factory.supplierQuality.rejectionRate')"
+          [value]="(totals().rejectionRate | number: '1.2-2') + '%'"
+          [hint]="quantity(totals().rejected) + ' ' + t('factory.supplierQuality.rejected')"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="money"
+          [label]="t('factory.supplierQuality.value')"
+          [value]="totals().value | money"
+          [hint]="t('factory.supplierQuality.valueHint')"
+        ></sa-kpi>
+      </div>
+    }
+
+    <!--
+      ── the list ───────────────────────────────────────────────────────────
+      The app's own `<app-data-table>`, driven by INPUTS rather than by
+      `provideDataTable`. The endpoint groups the whole period into one array
+      with no pagination, so a store would be wrapping it in a page envelope it
+      does not have — and `items`/`status` override the store precisely for
+      this case.
+
+      Sorting is therefore this page's: `sortChange` is an output, the rows are
+      already in memory, and which column ranks the list is a reading choice
+      rather than a property of the data. Worst first by default, so the eye
+      lands where the conversation is.
+
+      The totals footer is the table's own — `summable` columns plus `[totals]`
+      — so the row cannot drift out of step with the headers above it.
+    -->
+    <app-data-table
+      [items]="sorted()"
+      [columns]="columns"
+      [status]="status()"
+      [fetching]="loading()"
+      [sort]="sortState()"
+      [totals]="footerTotals()"
+      [stickyHeader]="true"
+      (sortChange)="sortBy($event)"
+    >
+      <ng-template #rowTpl let-row>
+        <td >
+          <div class="font-medium text-ink">{{ nameOf(row.partnerId) }}</div>
+          <!--
+            The share of the period this supplier is, so a 6% rejection rate on
+            one delivery is not read as a 6% rate on a thousand tonnes.
+          -->
+          <div class="text-xs text-ink-muted">
+            {{ shareOf(row) | number: '1.0-1' }}% ·
+            {{ row.receiptCount | number }} {{ t('factory.supplierQuality.receipts') }}
+          </div>
+        </td>
+
+        <td  >
+          {{ quantity(row.received) }}
+        </td>
+
+        <!-- Routine — recovered paper arrives wet. Neutral on purpose. -->
+        <td class="   text-ink-secondary"  >
+          {{ quantity(row.deducted) }}
+        </td>
+
+        <!-- A complaint, and a different thing entirely. -->
+        <td
+
+
+          [class.text-error-500]="row.rejected > 0"
+          [class.text-ink]="row.rejected === 0"
+        >
+          {{ quantity(row.rejected) }}
+        </td>
+
+        <!--
+          Computed SERVER-side, so every screen shows the same figure. The bar
+          is the ranking made visible: a percentage in a column of percentages
+          is read one row at a time.
+        -->
+        <td >
+          <div class="flex items-center justify-end gap-2" dir="ltr">
+            <div class="h-1.5 w-16 flex-grow overflow-hidden rounded-full bg-panel-hover">
+              <div
+                class="h-full rounded-full"
+                [class]="isPoor(row) ? 'bg-error-500' : 'bg-success-500'"
+                [style.width.%]="row.rejectionRate"
+              ></div>
+            </div>
+            <sa-badge [color]="isPoor(row) ? 'error' : 'neutral'">
+              {{ row.rejectionRate | number: '1.2-2' }}%
+            </sa-badge>
+          </div>
+        </td>
+
+        <td class="  font-mono text-success-500"  >
+          {{ quantity(row.accepted) }}
+        </td>
+
+        <td class="  font-mono text-ink"  >
+          {{ row.value | money }}
+        </td>
+      </ng-template>
+    </app-data-table>
+
+
+  </div>
+
+</ng-container>

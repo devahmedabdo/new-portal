@@ -1,0 +1,104 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.wasteTypes.add') : t('factory.wasteTypes.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <!--
+           Recoverable and its item are ONE decision, so they sit together: the
+           material goes back into the process, and the item says what it goes back
+           in as.
+           -->
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.wasteTypes.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal never
+           appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-select formControlName="category" [label]="t('factory.wasteTypes.fields.category')">
+        @for (category of enums().categories; track category) {
+          <sa-option
+            [value]="category"
+            [label]="t('factory.wasteCategory.' + category)"
+          ></sa-option>
+        }
+      </sa-select>
+           <sa-control
+        formControlName="disposalCostPerUnit"
+        type="number"
+        [label]="t('factory.wasteTypes.fields.disposalCost')"
+        [hint]="t('factory.wasteTypes.fields.disposalCostHint')"
+      ></sa-control>
+
+      <sa-selection class="sm:col-span-3" type="switch" formControlName="isRecoverable">
+        {{ t('factory.wasteTypes.recoverableHint') }}
+      </sa-selection>
+      @if (isRecoverable()) {
+        <sa-select
+          #items
+          api="items"
+          formControlName="itemId" class="sm:col-span-3"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.wasteTypes.fields.item')"
+          [hint]="t('factory.wasteTypes.fields.itemHint')"
+        >
+          @for (option of items.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      }
+
+      @if (itemMissing()) {
+        <sa-alert color="warning" class="sm:col-span-3">
+          {{ t('factory.wasteTypes.itemRequired') }}
+        </sa-alert>
+      }
+
+
+      <!--
+        Not hidden on a recoverable type: broke can be both re-pulped and, past a
+        point, skipped.
+      -->
+
+
+
+
+      <sa-control
+        class="sm:col-span-3"
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+
+ 
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

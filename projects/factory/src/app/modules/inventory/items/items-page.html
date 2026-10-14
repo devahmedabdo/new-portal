@@ -1,5 +1,5 @@
 <ng-container *transloco="let t">
-  <app-data-table [stickyHeader]="true" (rowClick)="itemRoute.open($event._id)">
+  <app-data-table [stickyHeader]="true" (rowClick)="openItem($event)">
     <app-toolbar>
       <app-filter-menu>
         <ng-template filterField="type" [label]="t('factory.items.fields.type')">
@@ -49,15 +49,6 @@
 
       <sa-btn
         toolbar-end
-        icon="delete"
-        *appHasPerm="PERM.itemsViewDeleted"
-        routerLink="/inventory/items/deleted"
-      >
-        {{ t('factory.deleted.title') }}
-      </sa-btn>
-
-      <sa-btn
-        toolbar-end
         variant="primary"
         color="success"
         icon="plus"
@@ -97,14 +88,6 @@
       </td>
       <td class="px-4 py-3">
         <div class="flex items-center gap-1">
-          <sa-btn
-            *appHasPerm="PERM.itemsUpdate"
-            variant=""
-            icon="edit"
-            [saTooltip]="t('common.edit')"
-            (clicked)="$event.stopPropagation(); itemRoute.open(row._id)"
-          ></sa-btn>
-
           <sa-btn
             *appHasPerm="PERM.itemsDelete"
             variant=""

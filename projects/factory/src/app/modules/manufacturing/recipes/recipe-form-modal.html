@@ -1,0 +1,318 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.recipes.add') : t('factory.recipes.edit')"
+    size="xl"
+    variant="top"
+  >
+    <!--
+      An active recipe is what past batches were made against. Saying so beats
+      showing an editable-looking form the server refuses.
+    -->
+    @if (readOnly()) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.recipes.readOnly') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <!-- One control name per `formControlName`: a nested group needs its own
+             `formGroupName`, or Angular throws while rendering and the modal never
+             appears. -->
+        <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <sa-control
+            formControlName="ar"
+            [required]="true"
+            [label]="t('factory.common.fields.nameAr')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="en"
+            [required]="true"
+            [label]="t('factory.common.fields.nameEn')"
+          ></sa-control>
+        </div>
+
+        <sa-select
+          #products
+          api="items"
+          formControlName="productId"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.recipes.fields.product')"
+          [hint]="t('factory.recipes.fields.productHint')"
+        >
+          @for (option of products.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!--
+          The batch every quantity below is stated against. Usually 1000 — one
+          tonne in kilogrammes.
+        -->
+        <sa-control
+          formControlName="outputQuantity"
+          type="number"
+          [required]="true"
+          [label]="t('factory.recipes.fields.outputQuantity')"
+          [hint]="t('factory.recipes.fields.outputQuantityHint')"
+        ></sa-control>
+
+        <!--
+          `#lineOptions`, not `#lines` — a template ref shadows the component's
+          own `lines` getter, and the furnish loop below would then read the
+          picker's rows instead of the form array.
+        -->
+        <sa-select
+          #lineOptions
+          api="production-lines"
+          formControlName="productionLineId"
+          [show_search]="true"
+          [label]="t('factory.productionLines.title')"
+          [hint]="t('factory.recipes.fields.lineHint')"
+        >
+          <sa-option [value]="null" [label]="t('factory.recipes.anyLine')"></sa-option>
+          @for (option of lineOptions.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      </div>
+
+      <!-- ===== the furnish ============================================== -->
+      <fieldset class="rounded-2xl border border-edge p-4" formArrayName="lines">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.recipes.furnishTitle') }}
+        </legend>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.recipes.furnishHint', { batch: quantity(batchSize()) }) }}
+        </p>
+
+        <div class="flex flex-col gap-3">
+          @for (line of lines.controls; track line) {
+            <div class="rounded-xl border border-edge p-3" [formGroup]="line">
+              <div class="grid gap-3 sm:grid-cols-4">
+                <sa-select
+                  formControlName="lineType"
+                  [label]="t('factory.recipes.fields.lineType')"
+                >
+                  @for (type of enums().lineTypes; track type) {
+                    <sa-option
+                      [value]="type"
+                      [label]="t('factory.recipeLineType.' + type)"
+                    ></sa-option>
+                  }
+                </sa-select>
+
+                <!--
+                  Water takes no item — many mills do not stock it. Everything
+                  else must reach the ledger, so it does.
+                -->
+                <div class="sm:col-span-2">
+                  @if (typeOf($index) === 'water') {
+                    <sa-control
+                      formControlName="label"
+                      [label]="t('factory.recipes.fields.label')"
+                      [hint]="t('factory.recipes.fields.waterLabelHint')"
+                    ></sa-control>
+                  } @else {
+                    <sa-select
+                      #items
+                      api="items"
+                      formControlName="itemId"
+                      [required]="true"
+                      [show_search]="true"
+                      [label]="t('factory.recipes.fields.item')"
+                    >
+                      @for (option of items.data(); track option._id) {
+                        <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                      }
+                    </sa-select>
+                    @if (itemMissing($index)) {
+                      <p class="mt-1 text-xs text-error">
+                        {{ t('factory.recipes.itemRequired') }}
+                      </p>
+                    }
+                  }
+                </div>
+
+                <sa-control
+                  formControlName="quantity"
+                  type="number"
+                  [required]="true"
+                  [label]="t('factory.recipes.fields.quantity')"
+                  [hint]="t('factory.recipes.fields.quantityHint')"
+                ></sa-control>
+              </div>
+
+              <div class="mt-3 grid gap-3 sm:grid-cols-4">
+                <!--
+                  The dosage the operator sets on the pump. Real, and NOT
+                  derivable from the quantity — a mill states 2 kg/t and dials
+                  0.5%.
+                -->
+                @if (typeOf($index) !== 'material') {
+                  <sa-control
+                    formControlName="dosage"
+                    type="number"
+                    [label]="t('factory.recipes.fields.dosage')"
+                    [hint]="t('factory.recipes.fields.dosageHint')"
+                  ></sa-control>
+
+                  <sa-control
+                    formControlName="dosageUnit"
+                    [label]="t('factory.recipes.fields.dosageUnit')"
+                  ></sa-control>
+                }
+
+                @if (typeOf($index) === 'material') {
+                  <sa-control
+                    formControlName="expectedLossPercent"
+                    type="number"
+                    [label]="t('factory.recipes.fields.expectedLoss')"
+                    [hint]="t('factory.recipes.fields.expectedLossHint')"
+                  ></sa-control>
+
+                  <!--
+                    The share of the FURNISH — material lines only. This is a
+                    preview of what the server derives; it is never sent.
+                  -->
+                  <div class="flex flex-col justify-end pb-1">
+                    <span class="text-xs text-ink-secondary">{{
+                      t('factory.recipes.fields.share')
+                    }}</span>
+                    <span class="text-ink">
+                      {{ percent(sharePercent($index)) }}
+                    </span>
+                  </div>
+                }
+
+                <sa-control
+                  formControlName="notes"
+                  [label]="t('factory.common.fields.notes')"
+                ></sa-control>
+
+                @if (!readOnly()) {
+                  <div class="flex items-end justify-end">
+                    <sa-btn
+                      variant=""
+                      color="error"
+                      icon="delete"
+                      [saTooltip]="t('common.remove')"
+                      (clicked)="removeLine($index)"
+                    ></sa-btn>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        @if (!readOnly()) {
+          <div class="mt-3">
+            <sa-btn icon="plus" (clicked)="addLine()">
+              {{ t('factory.recipes.addLine') }}
+            </sa-btn>
+          </div>
+        }
+
+        <!--
+          Two totals, deliberately both: the furnish is the denominator of every
+          share, and the total input is what the batch actually weighs going in.
+          Showing only one makes the other look like a mistake.
+        -->
+        <div class="mt-4 flex flex-wrap gap-6 border-t border-edge pt-3 text-sm">
+          <div>
+            <span class="text-ink-secondary">{{ t('factory.recipes.furnishTotal') }}</span>
+            <span class="ms-2 text-ink">{{ quantity(furnishTotal()) }}</span>
+          </div>
+          <div>
+            <span class="text-ink-secondary">{{ t('factory.recipes.totalInput') }}</span>
+            <span class="ms-2 text-ink">{{ quantity(totalInput()) }}</span>
+          </div>
+        </div>
+      </fieldset>
+
+      <!-- ===== the targets ============================================== -->
+      <fieldset class="rounded-2xl border border-edge p-4">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.recipes.targetsTitle') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-4">
+          <div>
+            <sa-control
+              formControlName="expectedYieldPercent"
+              type="number"
+              [label]="t('factory.recipes.fields.yield')"
+              [hint]="t('factory.recipes.fields.yieldHint')"
+            ></sa-control>
+            <!-- The complement, never a stored column — here or on the server. -->
+            @if (expectedWaste() !== null) {
+              <p class="mt-1 text-xs text-ink-secondary">
+                {{ t('factory.recipes.impliedWaste', { value: percent(expectedWaste()) }) }}
+              </p>
+            }
+          </div>
+
+          <sa-control
+            formControlName="grade"
+            [label]="t('factory.recipes.fields.grade')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="targetGsm"
+            type="number"
+            [label]="t('factory.recipes.fields.targetGsm')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="targetWidth"
+            type="number"
+            [label]="t('factory.recipes.fields.targetWidth')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="waterPerUnit"
+            type="number"
+            [label]="t('factory.recipes.fields.waterPerUnit')"
+            [hint]="t('factory.recipes.fields.waterPerUnitHint')"
+          ></sa-control>
+
+          <sa-control
+            class="sm:col-span-3"
+            formControlName="notes"
+            [label]="t('factory.common.fields.notes')"
+          ></sa-control>
+        </div>
+      </fieldset>
+
+      <!-- What version this is, and the window it applies to. -->
+      @if (loaded(); as row) {
+        <div class="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+          <sa-badge [color]="tone(row.recipeStatus)">
+            {{ t('factory.recipeStatus.' + row.recipeStatus) }}
+          </sa-badge>
+          <span>v{{ row.version }}</span>
+          @if (row.effectiveFrom) {
+            <span>
+              {{ row.effectiveFrom }} —
+              {{ row.effectiveTo || t('factory.recipes.open') }}
+            </span>
+          }
+        </div>
+      }
+    </form>
+
+    @if (!readOnly()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

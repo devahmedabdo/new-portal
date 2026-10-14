@@ -1,0 +1,208 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-2">
+      <sa-btn icon="list" routerLink="/accounting">
+        {{ t('factory.accounting.backToOverview') }}
+      </sa-btn>
+
+      <!-- One date, not a range: a balance sheet is a snapshot. -->
+      <form [formGroup]="filters" class="flex flex-wrap items-end gap-2">
+        <sa-datepicker
+          formControlName="asAt"
+          [range]="false"
+          class="min-w-[10rem]"
+          [label]="t('factory.accounting.asAt')"
+        ></sa-datepicker>
+        <sa-btn variant="primary" color="success" icon="search" [loading]="loading()" (clicked)="load()">
+          {{ t('common.apply') }}
+        </sa-btn>
+      </form>
+    </div>
+
+    @if (loading() && !sheet()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (sheet(); as bs) {
+      @if (unbalanced()) {
+        <sa-alert color="error">
+          {{ t('factory.accounting.sheetUnbalancedHint') }}
+          <b>{{ bs.difference | number: '1.2-2' }}</b>
+        </sa-alert>
+      }
+
+      <div class="grid gap-3 sm:grid-cols-3">
+        <sa-kpi
+          size="sm"
+          icon="money"
+          color="primary"
+          [value]="bs.assets.total | number: '1.2-2'"
+          [label]="t('factory.accountType.asset')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="money-out"
+          color="warning"
+          [value]="bs.liabilities.total | number: '1.2-2'"
+          [label]="t('factory.accountType.liability')"
+        ></sa-kpi>
+        <sa-kpi
+          size="sm"
+          icon="money-in"
+          color="success"
+          [value]="bs.equity.total | number: '1.2-2'"
+          [label]="t('factory.accountType.equity')"
+        ></sa-kpi>
+      </div>
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <!-- Assets on one side; what funds them on the other. That IS the
+             accounting equation, so the layout says it. -->
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium" colspan="2">
+                  {{ t('factory.accountType.asset') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of bs.assets.rows; track row.accountId) {
+                <tr
+                  class="cursor-pointer border-t border-edge transition-colors hover:bg-panel-secondary"
+                  (click)="openLedger(row)"
+                >
+                  <td class="px-4 py-2 text-ink">
+                    <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                    <span class="ms-2">{{ row.name | localized }}</span>
+                  </td>
+                  <!-- A negative asset is an overdrawn account, not an error —
+                       the balance is signed in the account's own direction. -->
+                  <td class="px-4 py-2">
+                    <span [class]="row.balance < 0 ? 'text-error' : 'text-ink'">
+                      {{ row.balance | number: '1.2-2' }}
+                    </span>
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="2" class="px-4 py-6 text-center text-ink-secondary">
+                    {{ t('factory.accounting.noRows') }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                <td class="px-4 py-2">{{ bs.assets.total | number: '1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        <div class="flex flex-col gap-4">
+          <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+            <table class="w-full border-collapse">
+              <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                <tr>
+                  <th class="px-4 py-3 text-start font-medium" colspan="2">
+                    {{ t('factory.accountType.liability') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of bs.liabilities.rows; track row.accountId) {
+                  <tr
+                    class="cursor-pointer border-t border-edge transition-colors hover:bg-panel-secondary"
+                    (click)="openLedger(row)"
+                  >
+                    <td class="px-4 py-2 text-ink">
+                      <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                      <span class="ms-2">{{ row.name | localized }}</span>
+                    </td>
+                    <td class="px-4 py-2 text-ink">
+                      {{ row.balance | number: '1.2-2' }}
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="2" class="px-4 py-6 text-center text-ink-secondary">
+                      {{ t('factory.accounting.noRows') }}
+                    </td>
+                  </tr>
+                }
+              </tbody>
+              <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+                <tr>
+                  <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                  <td class="px-4 py-2">{{ bs.liabilities.total | number: '1.2-2' }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+            <table class="w-full border-collapse">
+              <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                <tr>
+                  <th class="px-4 py-3 text-start font-medium" colspan="2">
+                    {{ t('factory.accountType.equity') }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of bs.equity.rows; track row.accountId) {
+                  <tr
+                    class="cursor-pointer border-t border-edge transition-colors hover:bg-panel-secondary"
+                    (click)="openLedger(row)"
+                  >
+                    <td class="px-4 py-2 text-ink">
+                      <span class="font-mono text-xs text-ink-secondary">{{ row.code }}</span>
+                      <span class="ms-2">{{ row.name | localized }}</span>
+                    </td>
+                    <td class="px-4 py-2 text-ink">
+                      {{ row.balance | number: '1.2-2' }}
+                    </td>
+                  </tr>
+                }
+
+                <!-- Its own row, and labelled: there is no year-end closing
+                     entry yet, so retained earnings does not hold this and the
+                     sheet would not balance without it. -->
+                <tr class="border-t border-edge bg-panel-secondary">
+                  <td class="px-4 py-2 text-ink">{{ t('factory.accounting.periodProfit') }}</td>
+                  <td class="px-4 py-2">
+                    <span
+                      [class.text-success]="bs.equity.netProfit >= 0"
+                      [class.text-error]="bs.equity.netProfit < 0"
+                    >
+                      {{ bs.equity.netProfit | number: '1.2-2' }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+                <tr>
+                  <td class="px-4 py-2">{{ t('factory.reports.total') }}</td>
+                  <td class="px-4 py-2">{{ bs.equity.total | number: '1.2-2' }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+
+          <div class="flex items-center justify-between rounded-2xl border border-edge bg-panel px-4 py-3">
+            <span class="font-medium text-ink">{{ t('factory.accounting.totalFunding') }}</span>
+            <span class="font-medium text-ink">{{ funding() | number: '1.2-2' }}</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-xs text-ink-secondary">
+        {{ t('factory.accounting.asAt') }}: {{ bs.asAt | date: 'yyyy-MM-dd' }} ·
+        {{ t('factory.accounting.balanceSheetHint') }}
+      </p>
+    }
+  </div>
+</ng-container>

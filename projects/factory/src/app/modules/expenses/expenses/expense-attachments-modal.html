@@ -1,0 +1,133 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="t('factory.expenses.filesTitle')"
+    size="md"
+    variant="top"
+  >
+    <div class="grid gap-4">
+      <div class="rounded-lg border border-edge bg-surface-2 p-3 text-sm">
+        <div class="text-ink">
+          {{ expense().partner?.name || expense().payeeName || expense().code }}
+        </div>
+        <div class="font-mono text-xs text-ink-secondary">
+          {{ expense().code }}
+          @if (expense().documentNo) {
+            · {{ expense().documentNo }}
+          }
+        </div>
+      </div>
+
+      <!-- The list of what is already attached. Rendered here rather than in
+           the uploader, which holds `File` objects it picked and cannot remove
+           something already on the server. -->
+      @if (attachments().length) {
+        <div class="grid gap-2">
+          @for (attachment of attachments(); track attachment._id) {
+            <div class="flex items-center gap-3 rounded-lg border border-edge p-2">
+              <!-- An image is fetched as a BLOB and shown in an `img` tag.
+                   The endpoint serves every file as an attachment and never
+                   inline, so nothing here can execute whatever the bytes are. -->
+              @if (previewable(attachment) && previewOf(attachment); as src) {
+                <img
+                  [src]="src"
+                  [alt]="attachment.fileName"
+                  class="h-12 w-12 shrink-0 rounded object-cover"
+                />
+              } @else {
+                <span
+                  class="flex h-12 w-12 shrink-0 items-center justify-center rounded bg-surface-2 text-ink-secondary"
+                >
+                  <sa-icon icon="file"></sa-icon>
+                </span>
+              }
+
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-sm text-ink">{{ attachment.fileName }}</div>
+                <div class="text-xs text-ink-secondary">
+                  {{ sizeLabel(attachment.fileSize) }} · {{ attachment.fileMimeType }}
+                </div>
+              </div>
+
+              <sa-btn
+                variant=""
+                icon="cloud-download"
+                [saTooltip]="t('common.download')"
+                (clicked)="download(attachment)"
+              ></sa-btn>
+
+              @if (editable()) {
+                <sa-btn
+                  variant=""
+                  icon="delete"
+                  color="error"
+                  (clicked)="remove(attachment)"
+                ></sa-btn>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <sa-alert color="primary">{{ t('factory.expenses.noFilesYetHint') }}</sa-alert>
+      }
+
+      @if (editable()) {
+        <!--
+          The shared drop zone. It rejects the wrong type or an oversized file
+          itself with its own translated message; `problem()` below is for what
+          only the server can refuse.
+
+          `accept` and `max_size` mirror the server's own limits rather than
+          inventing stricter ones — a client rule that is tighter warns about
+          uploads that would have succeeded, and a looser one stays silent about
+          ones that fail.
+        -->
+        <sa-uploader
+          [formControl]="file"
+          [accept]="accept"
+          [max_size]="maxMb"
+          [label]="t('factory.expenses.chooseFile')"
+          [tooltip]="t('factory.expenses.maxSize', { max: maxMb })"
+        ></sa-uploader>
+
+        @if (chosen(); as picked) {
+          <!-- Uploading ADDS a scan; it never replaces one. A bill arrives as
+               a photo of the meter, the invoice and a delivery note. -->
+          <sa-alert color="primary">
+            {{ t('factory.expenses.readyToUpload', { name: picked.name }) }}
+          </sa-alert>
+        }
+      } @else {
+        <sa-alert color="warning">{{ t('factory.expenses.filesLocked') }}</sa-alert>
+      }
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+
+      <!-- Said in the open: a posted voucher is frozen in every other respect,
+           so the fact that it still takes a scan needs explaining once. -->
+      @if (editable() && expense().expenseStatus === 'posted') {
+        <p class="px-1 text-xs text-ink-secondary">
+          {{ t('factory.expenses.postedStillAcceptsFiles') }}
+        </p>
+      }
+    </div>
+
+    <div modalFooter class="flex flex-wrap justify-end gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+
+      @if (editable()) {
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="cloud-upload"
+          [disabled]="!chosen() || busy()"
+          [loading]="busy()"
+          (clicked)="upload()"
+        >
+          {{ t('factory.expenses.attachFile') }}
+        </sa-btn>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

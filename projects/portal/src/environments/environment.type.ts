@@ -1,23 +1,12 @@
 export interface AppEnvironment {
   production: boolean;
   /**
-   * RETM HelpDesk API origin.
+   * Space ADMIN API origin — the platform-operator app (`apps/admin`), which
+   * listens on 5001 by default so it can run beside the tenant API on 5000.
    *
-   * The legacy app pointed BOTH its dev and prod environment files at the live
-   * host — there was no local or staging API. Kept as-is so the port talks to
-   * the same backend; point the development file elsewhere the moment a
-   * staging origin exists.
+   * Admin principals are global: there is no tenant to resolve, so there is no
+   * `serviceCode` in the credentials and no per-tenant origin to build. One
+   * origin serves the whole portal.
    */
   apiUrl: string;
-  /**
-   * Pusher credentials for the notification channel.
-   *
-   * The app key is public by design — it only identifies the app to Pusher.
-   * Subscribing to a private channel still goes through
-   * `POST {apiUrl}broadcasting/auth`, which needs the session token.
-   */
-  pusher: {
-    key: string;
-    cluster: string;
-  };
 }

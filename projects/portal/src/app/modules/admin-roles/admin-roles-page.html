@@ -1,0 +1,52 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="roleRoute.open($event._id)">
+    <app-toolbar>
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.adminRolesCreate"
+        (clicked)="roleRoute.open('new')"
+      >
+        {{ t('portal.adminRoles.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.isSystem) {
+          <sa-badge classes="ms-2" color="neutral">{{ t('portal.common.system') }}</sa-badge>
+        }
+      </td>
+      <td class="px-4 py-3">
+        <sa-badge color="primary">{{ row.permissions?.length ?? 0 }}</sa-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.adminRolesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); roleRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.adminRolesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [disabled]="!!row.isSystem"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

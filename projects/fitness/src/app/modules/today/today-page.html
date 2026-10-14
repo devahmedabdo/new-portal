@@ -1,0 +1,197 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <!-- WHICH DAY -->
+    <section class="flex items-center gap-2">
+      <div class="min-w-0 grow">
+        <p class="text-sm text-ink-secondary">
+          {{ t(greetingKey()) }}@if (name()) {، {{ name() }}}
+        </p>
+        <h1 class="truncate text-xl font-bold text-ink">
+          {{ isToday() ? t('fit.today.title') : (dateValue() | date: 'EEEE' : undefined : lang.lang()) }}
+          <span class="text-sm font-normal text-ink-secondary">{{ dateValue() | date: 'd MMM' : undefined : lang.lang() }}</span>
+        </h1>
+      </div>
+      <sa-btn icon="arrow-left" [attr.aria-label]="t('fit.today.previousDay')" (clicked)="shiftDay(-1)"></sa-btn>
+      @if (!isToday()) {
+        <sa-btn (clicked)="date.set(today)">{{ t('fit.today.title') }}</sa-btn>
+      }
+      <sa-btn
+        icon="arrow-right"
+        [disabled]="isToday()"
+        [attr.aria-label]="t('fit.today.nextDay')"
+        (clicked)="shiftDay(1)"
+      ></sa-btn>
+    </section>
+      <section class="grid gap-5 rounded-2xl border border-edge bg-panel p-4 sm:grid-cols-[auto_1fr] sm:items-center">
+              <div class="grid justify-items-center gap-1">
+                <app-calorie-ring [status]="summary().statuses.calories" [label]="t('fit.macros.calories')"></app-calorie-ring>
+                <p class="text-center text-xs text-ink-secondary">
+                  @switch (summary().statuses.calories.level) {
+                    @case ('none') {
+                      {{ t('fit.status.noTarget') }}
+                    }
+                    @case ('reached') {
+                      {{ t('fit.status.reached') }}
+                    }
+                    @case ('over') {
+                      {{ t('fit.status.over', { amount: (summary().statuses.calories.over | number: '1.0-0'), unit: t('fit.units.kcal') }) }}
+                    }
+                    @default {
+                      {{ t('fit.status.left', { amount: (summary().statuses.calories.remaining | number: '1.0-0'), unit: t('fit.units.kcal') }) }}
+                    }
+                  }
+                </p>
+              </div>
+
+              <div class="grid gap-4">
+                <app-macro-bar [status]="summary().statuses.protein"></app-macro-bar>
+                <app-macro-bar [status]="summary().statuses.carbs"></app-macro-bar>
+                <app-macro-bar [status]="summary().statuses.fat"></app-macro-bar>
+                <!-- Not a macro, but part of the same day: drunk against the target, logged right here. -->
+                <app-water-bar class="border-t border-edge pt-4" [status]="water()" (add)="addWater($event)"></app-water-bar>
+              </div>
+            </section>
+
+    <sa-tabs [render_if_active]="true" scroll_class="bg-panel-secondary">
+      <tab [label]="t('fit.tabs.meals')" url="meals" [badge]="groupsCount() || ''">
+        <ng-template tabContent>
+      <div class="grid gap-4">
+            @if (!profileComplete()) {
+              <!-- No targets without the profile — say so before showing bars with no end. -->
+              <a
+                routerLink="/profile"
+                class="flex items-center gap-3 rounded-2xl border border-brand/30 bg-brand-light p-4"
+              >
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-panel text-brand">
+                  <sa-icon icon="user" [size]="22"></sa-icon>
+                </span>
+                <span class="min-w-0 grow">
+                  <span class="block text-sm font-semibold text-ink">{{ t('fit.today.setupTitle') }}</span>
+                  <span class="block text-xs text-ink-secondary">{{ t('fit.today.setupHint') }}</span>
+                </span>
+                <sa-icon class="shrink-0 text-brand" icon="arrow-right" [size]="18"></sa-icon>
+              </a>
+            }
+
+            <!-- WHAT MATTERS NOW -->
+            @for (alert of summary().alerts; track alert.key) {
+              <p
+                role="status"
+                class="flex items-start gap-2.5 rounded-2xl px-4 py-3 text-sm"
+                [class]="
+                  alert.severity === 'error'
+                    ? 'bg-error-50 font-medium text-error-700 dark:bg-error-950 dark:text-error-200'
+                    : alert.severity === 'warning'
+                      ? 'bg-warning-50 text-warning-800 dark:bg-warning-950 dark:text-warning-200'
+                      : 'bg-primary-50 text-primary-800 dark:bg-primary-950 dark:text-primary-200'
+                "
+              >
+                <sa-icon
+                  class="mt-0.5 shrink-0"
+                  [icon]="alert.severity === 'error' ? 'circle-error' : alert.severity === 'warning' ? 'triangle-info' : 'circle-info'"
+                  [size]="18"
+                ></sa-icon>
+                {{
+                  t('fit.alerts.' + alert.level, {
+                    macro: t('fit.macros.' + alert.key),
+                    amount: (alert.amount | number: '1.0-0'),
+                    unit: t(alert.key === 'calories' ? 'fit.units.kcal' : 'fit.units.gShort')
+                  })
+                }}
+              </p>
+            }
+
+            <!-- THE NUMBERS -->
+
+
+            <!-- THE MEALS -->
+            <section class="grid gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-semibold text-ink">{{ t('fit.today.meals') }}</h2>
+                <sa-btn variant="semi-primary" color="success" icon="plus" (clicked)="addMeal()">{{ t('fit.meal.add') }}</sa-btn>
+              </div>
+
+              @for (group of groups(); track group.type) {
+                <div class="grid gap-2">
+                  <p class="text-xs font-medium uppercase tracking-wide text-ink-secondary">{{ t('fit.mealTypes.' + group.type) }}</p>
+                  @for (meal of group.meals; track meal.id) {
+                    @let totals = mealTotals(meal);
+                    <article class="rounded-2xl border border-edge bg-panel p-4">
+                      <div class="flex items-start gap-2">
+                        <div class="min-w-0 grow">
+                          <p class="tnum text-lg font-bold text-ink">
+                            {{ totals.calories | number: '1.0-0' }}
+                            <span class="text-xs font-normal text-ink-secondary">{{ t('fit.units.kcal') }}</span>
+                          </p>
+                          <p class="tnum text-xs text-ink-secondary">
+                            {{ t('fit.macros.proteinShort') }} {{ totals.protein | number: '1.0-1' }} ·
+                            {{ t('fit.macros.carbsShort') }} {{ totals.carbs | number: '1.0-1' }} ·
+                            {{ t('fit.macros.fatShort') }} {{ totals.fat | number: '1.0-1' }}
+                          </p>
+                        </div>
+                        <sa-btn icon="edit" variant="" [attr.aria-label]="t('common.edit')" (clicked)="editMeal(meal)"></sa-btn>
+                        <sa-btn icon="delete" variant="" color="error" [attr.aria-label]="t('common.delete')" (clicked)="removeMeal(meal)"></sa-btn>
+                      </div>
+
+                      <ul class="mt-3 grid gap-1 border-t border-edge pt-3">
+                        @for (item of meal.items; track item.id) {
+                          <li class="flex items-baseline gap-2 text-sm">
+                            <span class="min-w-0 grow truncate text-ink">{{ item.name | localized }}</span>
+                            <span class="tnum shrink-0 text-xs text-ink-secondary">
+                              {{ item.quantity | number: '1.0-1' }} {{ t('fit.units.' + item.unit) }}
+                            </span>
+                            <span class="tnum w-16 shrink-0 text-end text-xs text-ink-secondary">
+                              {{ itemCalories(item) }} {{ t('fit.units.kcal') }}
+                            </span>
+                          </li>
+                        }
+                      </ul>
+                      @if (meal.note) {
+                        <p class="mt-2 text-xs text-ink-secondary">{{ meal.note }}</p>
+                      }
+                    </article>
+                  }
+                </div>
+              } @empty {
+                <div class="grid justify-items-center gap-3 rounded-2xl border border-dashed border-edge p-8 text-center">
+                  <span class="flex size-12 items-center justify-center rounded-2xl bg-panel text-ink-secondary">
+                    <sa-icon icon="food" [size]="26"></sa-icon>
+                  </span>
+                  <div>
+                    <p class="font-medium text-ink">{{ isToday() ? t('fit.today.emptyTitle') : t('fit.today.emptyDayTitle') }}</p>
+                    <p class="text-sm text-ink-secondary">{{ t('fit.today.emptyHint') }}</p>
+                  </div>
+                  <sa-btn variant="primary" color="success" icon="plus" (clicked)="addMeal()">{{ t('fit.meal.add') }}</sa-btn>
+                </div>
+              }
+            </section>
+      </div>
+        </ng-template>
+      </tab>
+
+      <tab [label]="t('fit.tabs.exercises')" url="exercises" [badge]="exerciseCount() || ''">
+        <ng-template tabContent>
+          <app-day-exercises [date]="date()"></app-day-exercises>
+        </ng-template>
+      </tab>
+
+      <tab [label]="t('fit.tabs.body')" url="body">
+        <ng-template tabContent>
+          <app-day-measurements [date]="date()" (pickDate)="date.set($event)"></app-day-measurements>
+        </ng-template>
+      </tab>
+    </sa-tabs>
+  </div>
+
+  <!-- Always within thumb reach, above the bottom bar — and it adds what the tab is about. -->
+  @if (tab() !== 'body') {
+  <button
+    type="button"
+    class="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] end-4 z-30 flex size-14 items-center justify-center rounded-2xl bg-primary-500 text-white shadow-lg hover:bg-primary-600 sm:end-[max(1rem,calc((100vw-48rem)/2+1rem))]"
+    [attr.aria-label]="tab() === 'exercises' ? t('fit.log.add') : t('fit.meal.add')"
+    (click)="tab() === 'exercises' ? addExercise() : addMeal()"
+  >
+    <sa-icon icon="plus" [size]="26"></sa-icon>
+  </button>
+  }
+</ng-container>

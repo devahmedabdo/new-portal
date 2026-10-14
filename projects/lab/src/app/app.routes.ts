@@ -1,0 +1,636 @@
+import { Routes } from '@angular/router';
+import { permissionGuard } from '@space/core-permissions';
+import { pageHead } from '@space/ui';
+
+import { authGuard, guestGuard } from './core/auth/auth.guard';
+import { Blank } from './core/layout/blank/blank';
+import { Dashboard } from './core/layout/dashboard/dashboard';
+import { PERM } from './core/permissions/perm-keys';
+import { ANALYTICS_REPORTS, reportTitleKey } from './modules/analytics/analytics-catalog';
+import { Login } from './modules/auth/login/login';
+import { IconViewer } from './modules/icon/test';
+
+/**
+ * Lab routes, grouped the way the work flows (API guide section 11).
+ *
+ * Every screen is lazy-loaded, gated by the permission its endpoints require,
+ * and names itself through `pageHead({ … })`. The guard only hides the route —
+ * the server re-checks each call.
+ *
+ * The head lives in route `data` rather than in each page's providers because
+ * `<app-page-head>` is rendered once by the LAYOUT, which sits above a route's
+ * injector and could not read a route-level provider. It also means a new
+ * screen needs no head markup at all.
+ */
+
+/** Crumbs more than one screen sits under. */
+const PATIENTS_CRUMB = { labelKey: 'lis.patients.title', link: ['/patients'] };
+const VISITS_CRUMB = { labelKey: 'lis.visits.title', link: ['/visits'] };
+const PRICE_LISTS_CRUMB = { labelKey: 'lis.priceLists.title', link: ['/price-lists'] };
+const INSTRUMENTS_CRUMB = { labelKey: 'lis.instruments.title', link: ['/instruments'] };
+const ANALYTICS_CRUMB = { labelKey: 'lis.analytics.title', link: ['/analytics'] };
+const REPORT_TEMPLATES_CRUMB = {
+  labelKey: 'lis.reportTemplates.title',
+  link: ['/report-templates'],
+};
+const EXPENSES_CRUMB = { labelKey: 'lis.expenses.title', link: ['/expenses'] };
+const SUPPLIERS_CRUMB = { labelKey: 'lis.suppliers.title', link: ['/suppliers'] };
+const SUPPLIER_BILLS_CRUMB = { labelKey: 'lis.supplierBills.title', link: ['/supplier-bills'] };
+const TAXES_CRUMB = { labelKey: 'lis.taxes.title', link: ['/taxes'] };
+const WHATSAPP_CRUMB = { labelKey: 'lis.whatsapp.title', link: ['/whatsapp'] };
+
+export const routes: Routes = [
+  // FIRST, and it has to be. `path: ''` below matches the start of EVERY url,
+  // so the router tries the shell for `/auth/login` too — and runs `authGuard`
+  // on it. Placed after the shell, a signed-out visitor was sent to
+  // `/auth/login`, which tried the shell, which sent them to `/auth/login`,
+  // for ever: the page never drew and nothing was logged, because a redirect
+  // loop is not an error. The portal has always had `auth` first.
+  {
+    path: 'auth',
+    component: Blank,
+    canMatch: [guestGuard],
+    children: [{ path: 'login', component: Login }],
+  },
+  {
+    path: '',
+    component: Dashboard,
+    // NOTHING behind the shell opens signed out. The permission guards below
+    // answer a different question — "may this user see this screen" — and a
+    // screen that asks for no permission was answering "yes" to a visitor who
+    // had never logged in.
+    canMatch: [authGuard],
+    children: [
+      // The lab landing screen. No permission guard: every signed-in user gets
+      // it, and each tile hides itself when its own permission is missing.
+      {
+        path: '',
+        // The home screen draws its own greeting, so it declares no head.
+        loadComponent: () => import('./modules/home/home-page').then((m) => m.HomePage),
+      },
+
+
+      // ----- lab ---------------------------------------------------------------
+      {
+        path: 'patients',
+        canMatch: [permissionGuard(PERM.patientsView)],
+        data: pageHead({ crumbs: [PATIENTS_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/patients/patients-page').then((m) => m.PatientsPage),
+      },
+      {
+        // One patient, whole: their visits, invoices, payments and results. The
+        // trail stops at the list: the page names the patient itself once it
+        // has loaded (`dynamicLabel`). A literal child such as `patients/deleted`
+        // must be declared ABOVE this, or it is read as an id.
+        path: 'patients/:id',
+        canMatch: [permissionGuard(PERM.patientsView)],
+        data: pageHead({ crumbs: [PATIENTS_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/patients/detail/patient-detail-page').then((m) => m.PatientDetailPage),
+      },
+      {
+        path: 'visits',
+        canMatch: [permissionGuard(PERM.visitsView)],
+        data: pageHead({ crumbs: [VISITS_CRUMB] }),
+        loadComponent: () => import('./modules/visits/list/visits-page').then((m) => m.VisitsPage),
+      },
+      {
+        // The visit form is a page of its own — a new visit …
+        // Declared before `visits/:id`, or `new` would be read as an id.
+        path: 'visits/new',
+        canMatch: [permissionGuard(PERM.visitsCreate)],
+        // The route knows which of the two this is, so the page no longer
+        // decides its own heading.
+        data: pageHead({ crumbs: [VISITS_CRUMB, { labelKey: 'lis.visits.add' }] }),
+        loadComponent: () =>
+          import('./modules/visits/form/visit-form-page').then((m) => m.VisitFormPage),
+      },
+      {
+        // … and what an existing visit may still change.
+        path: 'visits/:id/edit',
+        canMatch: [permissionGuard(PERM.visitsUpdate)],
+        data: pageHead({ crumbs: [VISITS_CRUMB, { labelKey: 'lis.visits.edit' }] }),
+        loadComponent: () =>
+          import('./modules/visits/form/visit-form-page').then((m) => m.VisitFormPage),
+      },
+      {
+        // One screen now: the worklist beside the open visit. An old link to a
+        // visit — a bookmark, a notification — still opens that visit in it.
+        path: 'visits/:id',
+        // A function: a `:id` inside a redirect's QUERY string is read from the
+        // old URL's query params, not the path, and arrives as "undefined".
+        redirectTo: ({ params }) => `/visits?selected=${encodeURIComponent(params['id'])}`,
+      },
+      {
+        // The doctors a visit names — added here, or by a new name typed on a visit.
+        path: 'doctors',
+        canMatch: [permissionGuard(PERM.doctorsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.doctors.title', link: ['/doctors'] }] }),
+        loadComponent: () => import('./modules/doctors/doctors-page').then((m) => m.DoctorsPage),
+      },
+      {
+        // One doctor: what he refers and earns. The trail stops at the list; the
+        // page names the doctor itself once loaded (`dynamicLabel`).
+        path: 'doctors/:id',
+        canMatch: [permissionGuard(PERM.doctorsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.doctors.title', link: ['/doctors'] }] }),
+        loadComponent: () => import('./modules/doctors/detail/doctor-detail-page').then((m) => m.DoctorDetailPage),
+      },
+      {
+        // Result entry starts from a visit, so this is the worklist that leads there.
+        path: 'results/entry',
+        redirectTo: 'visits',
+        pathMatch: 'full',
+      },
+      {
+        path: 'results/verification',
+        canMatch: [permissionGuard(PERM.resultsView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.results.title', link: ['/results/verification'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/results/verification-page').then((m) => m.VerificationPage),
+      },
+      {
+        path: 'critical-alerts',
+        canMatch: [permissionGuard(PERM.criticalAlertsView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.alerts.title', link: ['/critical-alerts'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/critical-alerts/critical-alerts-page').then(
+            (m) => m.CriticalAlertsPage,
+          ),
+      },
+      {
+        // The printed report: its own chrome, so it declares no head.
+        path: 'reports/visits/:visitId',
+        canMatch: [permissionGuard(PERM.labReportsView)],
+        // A trail back to the visits it was opened from. It used to have none —
+        // Print on a visit landed here with no way back but the browser's.
+        data: pageHead({
+          crumbs: [VISITS_CRUMB, { labelKey: 'lis.reports.title' }],
+        }),
+        loadComponent: () =>
+          import('./modules/reports/visit-report/visit-report-page').then((m) => m.VisitReportPage),
+      },
+
+      // ----- catalogue ---------------------------------------------------------
+      {
+        path: 'test-categories',
+        canMatch: [permissionGuard(PERM.testCategoriesView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.categories.title', link: ['/test-categories'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/categories/categories-page').then((m) => m.CategoriesPage),
+      },
+      {
+        path: 'test-definitions',
+        canMatch: [permissionGuard(PERM.testDefinitionsView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.tests.title', link: ['/test-definitions'] }],
+          // Offered to whoever can put one back; the list itself asks only for VIEW.
+          deleted: { link: '/test-definitions/deleted', perm: PERM.testDefinitionsRestore },
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/tests/tests-page').then((m) => m.TestsPage),
+      },
+      {
+        // Before any `test-definitions/:id`, or the literal is read as an id.
+        path: 'test-definitions/deleted',
+        canMatch: [permissionGuard(PERM.testDefinitionsView)],
+        data: pageHead({
+          crumbs: [
+            { labelKey: 'lis.tests.title', link: ['/test-definitions'] },
+            { labelKey: 'common.deletedRecords' },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/tests/deleted-tests-page').then((m) => m.DeletedTestsPage),
+      },
+      {
+        path: 'test-groups',
+        canMatch: [permissionGuard(PERM.testGroupsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.groups.title', link: ['/test-groups'] }] }),
+        loadComponent: () =>
+          import('./modules/test-catalog/groups/groups-page').then((m) => m.GroupsPage),
+      },
+      {
+        path: 'price-lists',
+        canMatch: [permissionGuard(PERM.priceListsView)],
+        data: pageHead({ crumbs: [PRICE_LISTS_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/test-catalog/price-lists/price-lists-page').then((m) => m.PriceListsPage),
+      },
+      {
+        // Declared before ':id', or a new list would be loaded as one.
+        path: 'price-lists/new',
+        canMatch: [permissionGuard(PERM.priceListsCreate)],
+        data: pageHead({ crumbs: [PRICE_LISTS_CRUMB, { labelKey: 'lis.priceLists.add' }] }),
+        loadComponent: () =>
+          import('./modules/test-catalog/price-lists/price-list-page').then((m) => m.PriceListPage),
+      },
+      {
+        // A page rather than a dialog: the prices are hundreds of rows, a
+        // spreadsheet round trip and a report of what it changed.
+        path: 'price-lists/:id',
+        canMatch: [permissionGuard(PERM.priceListsView)],
+        data: pageHead({ crumbs: [PRICE_LISTS_CRUMB, { labelKey: 'lis.priceLists.edit' }] }),
+        loadComponent: () =>
+          import('./modules/test-catalog/price-lists/price-list-page').then((m) => m.PriceListPage),
+      },
+      {
+        // The reusable parameters every analysis draws its columns from.
+        path: 'lab-parameters',
+        canMatch: [permissionGuard(PERM.labParametersView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.parameters.title', link: ['/lab-parameters'] }],
+          deleted: { link: '/lab-parameters/deleted', perm: PERM.labParametersRestore },
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/parameters/lab-parameters-page').then((m) => m.LabParametersPage),
+      },
+      {
+        path: 'lab-parameters/deleted',
+        canMatch: [permissionGuard(PERM.labParametersView)],
+        data: pageHead({
+          crumbs: [
+            { labelKey: 'lis.parameters.title', link: ['/lab-parameters'] },
+            { labelKey: 'common.deletedRecords' },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/parameters/deleted-parameters-page').then(
+            (m) => m.DeletedParametersPage,
+          ),
+      },
+      {
+        path: 'reference-profiles',
+        canMatch: [permissionGuard(PERM.referenceProfilesView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.referenceProfiles.title', link: ['/reference-profiles'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/reference-profiles/reference-profiles-page').then(
+            (m) => m.ReferenceProfilesPage,
+          ),
+      },
+      {
+        path: 'report-templates',
+        canMatch: [permissionGuard(PERM.reportTemplatesView)],
+        data: pageHead({ crumbs: [REPORT_TEMPLATES_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/reports/templates/report-templates-page').then((m) => m.ReportTemplatesPage),
+      },
+      {
+        // The lab's letterhead: the header and footer every template prints.
+        path: 'report-letterhead',
+        canMatch: [permissionGuard(PERM.reportTemplatesView)],
+        data: pageHead({
+          crumbs: [REPORT_TEMPLATES_CRUMB, { labelKey: 'lis.letterhead.title' }],
+        }),
+        loadComponent: () =>
+          import('./modules/reports/letterhead/letterhead-page').then((m) => m.LetterheadPage),
+      },
+      {
+        // The designer; `new` for a template not saved yet.
+        path: 'report-templates/:id',
+        canMatch: [permissionGuard(PERM.reportTemplatesView)],
+        data: pageHead({
+          crumbs: [REPORT_TEMPLATES_CRUMB, { labelKey: 'lis.reportTemplates.designer' }],
+        }),
+        loadComponent: () =>
+          import('./modules/reports/templates/report-template-page').then((m) => m.ReportTemplatePage),
+      },
+
+      // ----- reports -----------------------------------------------------------
+      // `/analytics`, not `/reports`: that path is the patient's printed result report.
+      {
+        path: 'analytics',
+        canMatch: [permissionGuard(PERM.analyticsView)],
+        data: pageHead({ crumbs: [ANALYTICS_CRUMB] }),
+        loadComponent: () => import('./modules/analytics/analytics-hub-page').then((m) => m.AnalyticsHubPage),
+      },
+      // One route per report, each needing ALL of its permissions — `analytics:view`
+      // and the view of what it reads — and naming its report for the one page that draws them all.
+      ...ANALYTICS_REPORTS.map((report) => ({
+        path: `analytics/${report.key}`,
+        canMatch: report.permissions.map((key) => permissionGuard(key)),
+        data: {
+          ...pageHead({
+            crumbs: [ANALYTICS_CRUMB, { labelKey: reportTitleKey(report.key), link: ['/analytics', report.key] }],
+          }),
+          analyticsReport: report.key,
+        },
+        loadComponent: () =>
+          import('./modules/analytics/analytics-report-page').then((m) => m.AnalyticsReportPage),
+      })),
+
+      // ----- accounting --------------------------------------------------------
+      {
+        path: 'invoices',
+        canMatch: [permissionGuard(PERM.invoicesView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.invoices.title', link: ['/invoices'] }] }),
+        loadComponent: () =>
+          import('./modules/accounting/invoices/invoices-page').then((m) => m.InvoicesPage),
+      },
+      {
+        path: 'payments',
+        canMatch: [permissionGuard(PERM.paymentsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.payments.title', link: ['/payments'] }] }),
+        loadComponent: () =>
+          import('./modules/accounting/payments/payments-page').then((m) => m.PaymentsPage),
+      },
+      {
+        path: 'insurance/companies',
+        canMatch: [permissionGuard(PERM.insuranceView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.insurance.title', link: ['/insurance/companies'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/insurance/insurance-companies-page').then(
+            (m) => m.InsuranceCompaniesPage,
+          ),
+      },
+      {
+        path: 'insurance/claims',
+        canMatch: [permissionGuard(PERM.insuranceView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.claims.title', link: ['/insurance/claims'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/insurance/insurance-claims-page').then(
+            (m) => m.InsuranceClaimsPage,
+          ),
+      },
+      {
+        path: 'daily-closing',
+        canMatch: [permissionGuard(PERM.dailyClosingView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.dailyClosing.title', link: ['/daily-closing'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/daily-closing/daily-closing-page').then((m) => m.DailyClosingPage),
+      },
+      {
+        // What the lab pays out — set against the day's takings in the closing.
+        path: 'expenses',
+        canMatch: [permissionGuard(PERM.expensesView)],
+        data: pageHead({
+          crumbs: [EXPENSES_CRUMB],
+          // Beside the title rather than in the toolbar, and absent — not
+          // disabled — for anyone without the permission to restore.
+          deleted: {
+            link: '/expenses/deleted',
+            perm: PERM.expensesViewDeleted,
+            labelKey: 'lis.expenses.deletedTitle',
+          },
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/expenses/expenses-page').then((m) => m.ExpensesPage),
+      },
+      {
+        path: 'expenses/categories',
+        canMatch: [permissionGuard(PERM.expensesView)],
+        data: pageHead({
+          crumbs: [
+            EXPENSES_CRUMB,
+            { labelKey: 'lis.expenseCategories.title', link: ['/expenses/categories'] },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/expenses/expense-categories-page').then(
+            (m) => m.ExpenseCategoriesPage,
+          ),
+      },
+      {
+        // What was spent over a chosen period, and on what.
+        path: 'expenses/summary',
+        canMatch: [permissionGuard(PERM.expensesView)],
+        data: pageHead({
+          crumbs: [
+            EXPENSES_CRUMB,
+            { labelKey: 'lis.expenseSummary.title', link: ['/expenses/summary'] },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/expenses/expense-summary-page').then((m) => m.ExpenseSummaryPage),
+      },
+      {
+        path: 'expenses/deleted',
+        canMatch: [permissionGuard(PERM.expensesViewDeleted)],
+        data: pageHead({
+          crumbs: [
+            EXPENSES_CRUMB,
+            { labelKey: 'lis.expenses.deletedTitle', link: ['/expenses/deleted'] },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/expenses/expenses-deleted-page').then((m) => m.ExpensesDeletedPage),
+      },
+      {
+        // Who the lab buys from. A directory, not a ledger: what was spent with
+        // a supplier is worked out from its expenses, on its own page.
+        path: 'suppliers',
+        canMatch: [permissionGuard(PERM.suppliersView)],
+        data: pageHead({
+          crumbs: [SUPPLIERS_CRUMB],
+          deleted: {
+            link: '/suppliers/deleted',
+            perm: PERM.suppliersViewDeleted,
+            labelKey: 'lis.suppliers.deletedTitle',
+          },
+        }),
+        loadComponent: () => import('./modules/suppliers/suppliers-page').then((m) => m.SuppliersPage),
+      },
+      {
+        // Before `suppliers/:id`, or the literal is read as an id.
+        path: 'suppliers/deleted',
+        canMatch: [permissionGuard(PERM.suppliersViewDeleted)],
+        data: pageHead({
+          crumbs: [
+            SUPPLIERS_CRUMB,
+            { labelKey: 'lis.suppliers.deletedTitle', link: ['/suppliers/deleted'] },
+          ],
+        }),
+        loadComponent: () =>
+          import('./modules/suppliers/suppliers-deleted-page').then((m) => m.SuppliersDeletedPage),
+      },
+      {
+        // One supplier and what was spent with it. The trail stops at the list:
+        // the page names the supplier itself once it has loaded (`dynamicLabel`).
+        path: 'suppliers/:id',
+        canMatch: [permissionGuard(PERM.suppliersView)],
+        data: pageHead({ crumbs: [SUPPLIERS_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/suppliers/supplier-detail-page').then((m) => m.SupplierDetailPage),
+      },
+      {
+        // What the lab OWES its suppliers — bills, paid off by expenses.
+        path: 'supplier-bills',
+        canMatch: [permissionGuard(PERM.supplierBillsView)],
+        data: pageHead({
+          crumbs: [SUPPLIER_BILLS_CRUMB],
+          deleted: {
+            link: '/supplier-bills/deleted',
+            perm: PERM.supplierBillsViewDeleted,
+            labelKey: 'lis.supplierBills.deletedTitle',
+          },
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/supplier-bills/supplier-bills-page').then((m) => m.SupplierBillsPage),
+      },
+      {
+        path: 'supplier-bills/deleted',
+        canMatch: [permissionGuard(PERM.supplierBillsViewDeleted)],
+        data: pageHead({
+          crumbs: [SUPPLIER_BILLS_CRUMB, { labelKey: 'lis.supplierBills.deletedTitle', link: ['/supplier-bills/deleted'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/supplier-bills/supplier-bills-deleted-page').then(
+            (m) => m.SupplierBillsDeletedPage,
+          ),
+      },
+      {
+        // Whether invoices carry tax, and the codes they are billed under.
+        path: 'taxes',
+        canMatch: [permissionGuard(PERM.taxCodesView)],
+        data: pageHead({
+          crumbs: [TAXES_CRUMB],
+          deleted: {
+            link: '/taxes/deleted',
+            perm: PERM.taxCodesViewDeleted,
+            labelKey: 'lis.taxes.deletedTitle',
+          },
+        }),
+        loadComponent: () => import('./modules/accounting/taxes/taxes-page').then((m) => m.TaxesPage),
+      },
+      {
+        path: 'taxes/deleted',
+        canMatch: [permissionGuard(PERM.taxCodesViewDeleted)],
+        data: pageHead({
+          crumbs: [TAXES_CRUMB, { labelKey: 'lis.taxes.deletedTitle', link: ['/taxes/deleted'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/taxes/tax-codes-deleted-page').then((m) => m.TaxCodesDeletedPage),
+      },
+
+      // ----- administration ----------------------------------------------------
+      {
+        path: 'users',
+        canMatch: [permissionGuard(PERM.usersView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.users.title', link: ['/users'] }] }),
+        loadComponent: () => import('./modules/users/users-page').then((m) => m.UsersPage),
+      },
+      {
+        path: 'roles',
+        canMatch: [permissionGuard(PERM.rolesView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.roles.title', link: ['/roles'] }] }),
+        loadComponent: () => import('./modules/roles/roles-page').then((m) => m.RolesPage),
+      },
+      {
+        path: 'branches',
+        canMatch: [permissionGuard(PERM.branchesView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.branches.title', link: ['/branches'] }] }),
+        loadComponent: () =>
+          import('./modules/branches/branches-page').then((m) => m.BranchesPage),
+      },
+      {
+        // The lab's own identity: what its reports print about it.
+        path: 'lab-profile',
+        canMatch: [permissionGuard(PERM.labProfileView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.labProfile.title', link: ['/lab-profile'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/lab-profile/lab-profile-page').then((m) => m.LabProfilePage),
+      },
+      {
+        // Every send, newest first.
+        // The plan feature (`integrations.whatsapp`) is deliberately NOT a route
+        // guard: the menu hides the entry, the server answers 402 and the page
+        // shows it — a guard fed by a failed `/init` would lock out a lab that paid.
+        path: 'whatsapp/messages',
+        canMatch: [permissionGuard(PERM.whatsappView)],
+        data: pageHead({
+          crumbs: [WHATSAPP_CRUMB, { labelKey: 'lis.whatsapp.log.title', link: ['/whatsapp/messages'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/whatsapp/messages/whatsapp-messages-page').then(
+            (m) => m.WhatsappMessagesPage,
+          ),
+      },
+      {
+        // The lab's own number: link it, word the message, send a test.
+        path: 'whatsapp',
+        canMatch: [permissionGuard(PERM.whatsappView)],
+        data: pageHead({ crumbs: [WHATSAPP_CRUMB] }),
+        loadComponent: () =>
+          import('./modules/whatsapp/settings/whatsapp-settings-page').then(
+            (m) => m.WhatsappSettingsPage,
+          ),
+      },
+      // Analyser connection. The plan feature is not a route guard (see WhatsApp above).
+      {
+        path: 'instruments',
+        canMatch: [permissionGuard(PERM.instrumentsView)],
+        data: pageHead({ crumbs: [INSTRUMENTS_CRUMB] }),
+        loadComponent: () => import('./modules/instruments/instruments-page').then((m) => m.InstrumentsPage),
+      },
+      {
+        path: 'instruments/:id/mappings',
+        canMatch: [permissionGuard(PERM.instrumentsView)],
+        data: pageHead({
+          crumbs: [INSTRUMENTS_CRUMB, { labelKey: 'lis.instruments.mapping.title', link: [] }],
+        }),
+        loadComponent: () =>
+          import('./modules/instruments/instrument-mappings-page').then((m) => m.InstrumentMappingsPage),
+      },
+      {
+        path: 'instrument-connectors',
+        canMatch: [permissionGuard(PERM.instrumentsView)],
+        data: pageHead({
+          crumbs: [INSTRUMENTS_CRUMB, { labelKey: 'lis.instruments.connectors', link: ['/instrument-connectors'] }],
+        }),
+        loadComponent: () => import('./modules/instruments/connectors-page').then((m) => m.ConnectorsPage),
+      },
+      {
+        path: 'instrument-messages',
+        canMatch: [permissionGuard(PERM.instrumentMessagesView)],
+        data: pageHead({
+          crumbs: [INSTRUMENTS_CRUMB, { labelKey: 'lis.instruments.messages', link: ['/instrument-messages'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/instruments/instrument-messages-page').then((m) => m.InstrumentMessagesPage),
+      },
+      {
+        path: 'logs',
+        canMatch: [permissionGuard(PERM.auditLogsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.logs.title', link: ['/logs'] }] }),
+        loadComponent: () =>
+          import('./modules/audit-log/audit-log-page').then((m) => m.AuditLogPage),
+      },
+      {
+        // Self-scoped: every signed-in user has their own export jobs.
+        path: 'exports',
+        data: pageHead({ crumbs: [{ labelKey: 'lis.exports.title', link: ['/exports'] }] }),
+        loadComponent: () =>
+          import('./modules/exports/exports-page').then((m) => m.ExportsPage),
+      },
+
+      { path: 'icon', component: IconViewer },
+
+      // Where a failed permission guard lands.
+      {
+        path: 'forbidden',
+        loadComponent: () => import('@space/ui').then((m) => m.NoPer),
+      },
+    ],
+  },
+  // Anything else: home when signed in — where `authGuard` sends a visitor to
+  // the login screen instead. Without this an unknown URL matched no route at
+  // all and left a blank page with a router error in the console.
+  { path: '**', redirectTo: '' },
+];

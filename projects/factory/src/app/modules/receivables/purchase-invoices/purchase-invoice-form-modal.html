@@ -1,0 +1,295 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.purchaseInvoices.add') : t('factory.purchaseInvoices.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <!-- The supplier's own number, required, and the duplicate check.
+             Paying one invoice twice because it was keyed twice is the most
+             expensive mistake this form prevents. -->
+        <sa-control
+          formControlName="supplierInvoiceNo"
+          autocomplete="off"
+          [required]="true"
+          [label]="t('factory.purchaseInvoices.fields.supplierInvoiceNo')"
+          [hint]="t('factory.purchaseInvoices.fields.supplierInvoiceNoHint')"
+        ></sa-control>
+
+        <sa-select
+          #supplierPicker
+          api="supplier"
+          formControlName="partnerId"
+          class="w-full"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.purchaseInvoices.fields.partner')"
+        >
+          @for (supplier of supplierPicker.data(); track supplier._id) {
+            <sa-option [value]="supplier._id" [label]="supplier.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-datepicker
+          formControlName="invoiceDate"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.purchaseInvoices.fields.invoiceDate')"
+          [hint]="t('factory.purchaseInvoices.fields.invoiceDateHint')"
+        ></sa-datepicker>
+
+        <sa-datepicker
+          formControlName="dueDate"
+          [range]="false"
+          [label]="t('factory.purchaseInvoices.fields.dueDate')"
+          [hint]="t('factory.purchaseInvoices.fields.dueDateHint')"
+        ></sa-datepicker>
+
+        <!--
+          ── which deliveries this invoice bills for ───────────────────────
+          Naming them is what makes the check possible: with receipts named
+          the server refuses an invoice claiming more than they accepted,
+          which is the discrepancy this document exists to surface. Left
+          empty it saves fine — a freight charge has no delivery to match —
+          but then nothing is verified.
+
+          Scoped to the chosen supplier and to POSTED receipts, in the QUERY
+          and not on the result: the lookup is capped at 50 rows, so
+          filtering afterwards would quietly lose deliveries past the cap.
+        -->
+        <sa-select
+          formControlName="goodsReceiptIds"
+          icon="shipping-truck"
+          class="w-full sm:col-span-2"
+          [multiple]="true"
+          [show_search]="true"
+          [disabled]="!partnerId()"
+          [label]="t('factory.purchaseInvoices.fields.goodsReceipts')"
+          [hint]="
+            partnerId()
+              ? t('factory.purchaseInvoices.fields.goodsReceiptsHint')
+              : t('factory.purchaseInvoices.fields.goodsReceiptsPickSupplier')
+          "
+        >
+          @for (receipt of receipts(); track receipt._id) {
+            <sa-option [value]="receipt._id" [label]="receipt.label"></sa-option>
+          }
+        </sa-select>
+
+        <!-- Empty means the books' own currency, which is most invoices. -->
+        <sa-select
+          formControlName="currencyCode"
+          class="w-full"
+          [label]="t('factory.purchaseInvoices.fields.currency')"
+          [hint]="t('factory.purchaseInvoices.fields.currencyHint')"
+        >
+          <sa-option value="" [label]="baseCode()"></sa-option>
+          @for (currency of foreignCurrencies(); track currency._id) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        </sa-select>
+
+        @if (isForeign()) {
+          <sa-control
+            formControlName="exchangeRate"
+            type="number"
+            [label]="t('factory.purchaseInvoices.fields.exchangeRate')"
+            [hint]="t('factory.purchaseInvoices.fields.exchangeRateHint')"
+          ></sa-control>
+        } @else {
+          <sa-control
+            formControlName="reference"
+            autocomplete="off"
+            [label]="t('factory.purchaseInvoices.fields.reference')"
+          ></sa-control>
+        }
+      </div>
+
+      <!--
+        ── the lines: one FIELDSET each, not a row in a 46rem table ──────────
+        The table needed `min-w-[46rem]` inside a modal and scrolled sideways,
+        so the item, its quantity and its price were read through a window —
+        and the header saying which column was which left the screen the moment
+        somebody scrolled to the price. An invoice has two or three lines, not
+        two hundred: there is nothing to scan here, only fields to fill in.
+
+        Every field carries its own label above it, so no column heading has to
+        stay in view for an input to mean something. It is also what made room
+        for the per-line note, which the table had no column for at all even
+        though the payload has always carried it.
+
+        Prices are typed in the INVOICE's currency; the server converts and
+        stores the base figure.
+      -->
+      <div class="flex flex-col gap-4" formArrayName="lines">
+        @for (line of lines.controls; track line) {
+          <!--
+            One signal read per row, then plain property access. The line total
+            used to be `line.get('quantity')?.value * line.get('unitPrice')?.value`
+            written inline — two method calls per row on every change-detection
+            pass, whatever caused the pass. `lineVms` derives it once, when the
+            form value actually changes.
+          -->
+          @let vm = lineVms()[$index];
+
+          <fieldset class="rounded-2xl border border-edge p-4" [formGroup]="line">
+            <legend class="px-2 text-sm font-medium text-ink">
+              {{ t('factory.purchaseInvoices.lineNo', { no: $index + 1 }) }}
+            </legend>
+
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <sa-select
+                class="block sm:col-span-2 lg:col-span-3"
+                formControlName="itemId"
+                [show_search]="true"
+                [required]="true"
+                [label]="t('factory.purchaseInvoices.fields.item')"
+              >
+                @for (item of items(); track item._id) {
+                  <sa-option [value]="item._id" [label]="item.label"></sa-option>
+                }
+              </sa-select>
+
+              <sa-control
+                formControlName="quantity"
+                type="number"
+                [required]="true"
+                [label]="t('factory.purchaseInvoices.fields.quantity')"
+              ></sa-control>
+
+              <sa-control
+                formControlName="unitPrice"
+                type="number"
+                [required]="true"
+                [label]="t('factory.purchaseInvoices.fields.unitPrice')"
+              ></sa-control>
+
+              <!-- Which delivery, which reference, why this price. The table
+                   had no column for it and the payload has always carried it. -->
+              <sa-control
+                formControlName="notes"
+                [label]="t('factory.common.fields.notes')"
+              ></sa-control>
+            </div>
+
+            <!--
+              DERIVED, and shown as a record rather than a disabled input: the
+              server recomputes the product anyway, and a TYPED line total could
+              claim something that is not its own product.
+            -->
+            <dl class="mt-4 grid gap-4 border-t border-edge pt-4 sm:grid-cols-2 lg:grid-cols-3">
+              <app-view-field [label]="t('factory.purchaseInvoices.fields.lineTotal')">
+                {{ vm.total | number: '1.2-2' }}
+                @if (currencyLabel(); as code) {
+                  <span class="text-xs text-ink-secondary">{{ code }}</span>
+                }
+              </app-view-field>
+
+              @if (lines.length > 1) {
+                <div class="flex items-end justify-end lg:col-start-3">
+                  <sa-btn color="error" icon="delete" (clicked)="removeLine($index)">
+                    {{ t('common.remove') }}
+                  </sa-btn>
+                </div>
+              }
+            </dl>
+          </fieldset>
+        }
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <sa-btn icon="plus" (clicked)="addLine()">
+          {{ t('factory.purchaseInvoices.addLine') }}
+        </sa-btn>
+
+        <div class="flex flex-wrap gap-6 text-sm">
+          <span>
+            <span class="text-ink-secondary">
+              {{ t('factory.purchaseInvoices.fields.totalAmount') }}
+            </span>
+            <span class="ms-2 font-medium text-ink">
+              {{ typedTotal() | number: '1.2-2' }}
+              @if (currencyLabel(); as code) {
+                <span class="text-xs text-ink-secondary">{{ code }}</span>
+              }
+            </span>
+          </span>
+
+          <!-- What the invoice will be worth in the books. A 3,500 USD invoice
+               lands as 178,890 EGP, and somebody who cannot see that figure
+               before saving cannot check it. -->
+          @if (baseTotal(); as base) {
+            <span>
+              <span class="text-ink-secondary">
+                {{ t('factory.journal.baseTotal', { currency: baseCode() }) }}
+              </span>
+              <span class="ms-2 font-medium text-ink">{{ base | number: '1.2-2' }}</span>
+            </span>
+          }
+        </div>
+      </div>
+
+
+      <!--
+        The RECOVERABLE half only — an asset, not part of what the goods cost.
+        A tax that cannot be reclaimed belongs in a line price instead.
+      -->
+      <div class="grid gap-4 sm:grid-cols-3">
+        <!--
+          The catalogue proposes; the document decides. Picking a code fills the
+          amount in from `subtotal x rate` and then leaves it alone — the
+          control below stays editable and what stands there is what is billed.
+
+          No rate is shown here on purpose. The invoice keeps its OWN snapshot
+          of the rate it charged, and printing the catalogue's current rate
+          beside an old invoice would state something the invoice does not say.
+        -->
+        <sa-select
+          #taxCodes
+          api="tax-codes"
+          formControlName="taxCodeId"
+          class="w-full"
+          [show_search]="true"
+          [label]="t('factory.purchaseInvoices.fields.taxCode')"
+          [hint]="t('factory.purchaseInvoices.fields.taxCodeHint')"
+          (chosed)="applyTaxCode(taxCodes.data())"
+        >
+          <sa-option value="" [label]="t('factory.taxCodes.none')"></sa-option>
+          @for (option of codesForThisSide(taxCodes.data()); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="taxAmount"
+          type="number"
+          [min]="0"
+          [label]="t('factory.purchaseInvoices.fields.taxAmount')"
+          [hint]="t('factory.purchaseInvoices.fields.taxAmountHint')"
+        ></sa-control>
+
+        <div class="flex items-end pb-2 text-sm text-ink-secondary">
+          {{ t('factory.common.fields.grandTotal') }}:
+          <span class="ms-1 font-medium text-ink">
+            {{ grandTotal() | number: '1.2-2' }}
+          </span>
+        </div>
+      </div>
+
+      <sa-alert color="primary">{{ t('factory.purchaseInvoices.grniHint') }}</sa-alert>
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

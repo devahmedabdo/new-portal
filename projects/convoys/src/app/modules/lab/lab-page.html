@@ -1,0 +1,119 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="delivery" [label]="t('cv.visits.fields.delivery')" [primary]="true">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="false" [label]="t('cv.visits.delivery.pending')"></sa-option>
+            <sa-option value="true" [label]="t('cv.visits.delivery.delivered')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <!--
+          Batch the bench's work: everyone who needs this test. Only tests that
+          were actually ordered in this convoy are offered, so no option here
+          can come back empty.
+        -->
+        <ng-template filterField="test" [label]="t('cv.receipt.test')" [primary]="true">
+          <sa-select class="w-full" filterColumn [show_search]="true">
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (test of testOptions(); track test.code) {
+              <sa-option [value]="test.code" [label]="test.code + ' · ' + test.name"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <!-- The one filter the bench actually reaches for, as a single toggle. -->
+      <sa-btn
+        [variant]="pendingOnly() ? 'primary' : ''"
+        [color]="pendingOnly() ? 'success' : 'neutral'"
+        icon="hour-glass"
+        (clicked)="togglePending()"
+      >
+        {{ t('cv.lab.onlyPending') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant=""
+        icon="print"
+        [saTooltip]="t('cv.lab.print')"
+        (clicked)="print()"
+      ></sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="tnum font-mono text-lg font-bold text-ink">{{ row.code }}</td>
+      <td>
+        <div class="flex items-center gap-2">
+          <sa-btn
+            variant=""
+            icon="copy"
+            [saCopy]="row.name"
+            [saCopyFocusable]="false"
+            [saTooltip]="t('cv.lab.copyName')"
+          ></sa-btn>
+          <div class="min-w-0">
+            <span class="block font-medium text-ink">{{ row.name }}</span>
+            @if (row.phone) {
+              <a
+                class="block text-xs text-success-600 hover:underline dark:text-success-300"
+                dir="ltr"
+                target="_blank"
+                rel="noopener"
+                [href]="whatsapp(row.phone)"
+                [saTooltip]="t('cv.lab.whatsapp')"
+                (click)="$event.stopPropagation()"
+              >
+                {{ row.phone }}
+              </a>
+            }
+          </div>
+        </div>
+      </td>
+      <td class="text-ink-secondary">{{ row.age || '—' }}</td>
+      <td>
+        <div class="flex items-start gap-2">
+          <sa-btn
+            variant=""
+            icon="copy"
+            [saCopy]="testList(row)"
+            [saCopyFocusable]="false"
+            [saTooltip]="t('cv.lab.copyTests')"
+          ></sa-btn>
+
+          <!--
+            One test per line, not a wrapped run of pills. This column is read
+            as a checklist while the samples are being run, and a paragraph of
+            badges gives the eye nowhere to keep its place.
+          -->
+          <ul class="min-w-0 py-0.5">
+            @for (test of row.tests; track $index) {
+              <li class="flex items-baseline gap-2 leading-6">
+                <span class="w-10 shrink-0 font-mono text-[11px] text-ink-secondary">
+                  {{ test.code }}
+                </span>
+                <span class="min-w-0 text-ink">{{ test.name }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+      </td>
+      <td>
+        <app-status-badge kind="delivery" [value]="row.delivered"></app-status-badge>
+      </td>
+      <td>
+        <sa-btn
+          [variant]="row.delivered ? '' : 'primary'"
+          [color]="row.delivered ? 'neutral' : 'success'"
+          [icon]="row.delivered ? 'undo' : 'badge-check'"
+          (clicked)="toggleDelivered(row)"
+        >
+          {{ row.delivered ? t('cv.visits.markPending') : t('cv.lab.delivered') }}
+        </sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

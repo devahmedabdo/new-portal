@@ -1,0 +1,173 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.attendanceDevices.pullTitle')" size="md" variant="top">
+    <div class="grid gap-4">
+      <p class="text-sm text-ink-secondary">{{ data.name }}</p>
+
+      <!-- What the terminal says it is, asked the moment this opened. -->
+      @if (probing()) {
+        <sa-alert color="primary">{{ t('factory.attendanceDevices.probing') }}</sa-alert>
+      } @else if (probe(); as info) {
+        <div class="rounded-2xl border border-edge p-4 text-sm">
+          <p class="mb-2 font-medium">{{ t('factory.attendanceDevices.probeTitle') }}</p>
+          <dl class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            @if (info.model) {
+              <div class="flex gap-2">
+                <dt class="text-ink-secondary">{{ t('factory.attendanceDevices.fields.model') }}</dt>
+                <dd>{{ info.model }}</dd>
+              </div>
+            }
+            @if (info.serialNumber) {
+              <div class="flex gap-2">
+                <dt class="text-ink-secondary">
+                  {{ t('factory.attendanceDevices.fields.deviceId') }}
+                </dt>
+                <dd>{{ info.serialNumber }}</dd>
+              </div>
+            }
+            @if (info.deviceTime) {
+              <div class="flex gap-2 sm:col-span-2">
+                <dt class="text-ink-secondary">
+                  {{ t('factory.attendanceDevices.clockSkew') }}
+                </dt>
+                <dd>{{ info.deviceTime }} {{ info.deviceTimeZone }}</dd>
+              </div>
+            }
+          </dl>
+        </div>
+
+        <!--
+          THE CLOCK, ALWAYS — not only when the pull is refused. A terminal
+          whose date is wrong does not fail, it writes plausible rows under the
+          wrong days, so the number belongs on screen while somebody is still
+          choosing a range.
+        -->
+        @if (skew() !== null) {
+          <sa-alert [color]="clockIsOut() ? 'error' : 'success'">
+            {{
+              clockIsOut()
+                ? (deviceAhead()
+                    ? t('factory.attendanceDevices.clockAhead', { minutes: skew() })
+                    : t('factory.attendanceDevices.clockBehind', { minutes: skew() }))
+                : t('factory.attendanceDevices.clockOk')
+            }}
+          </sa-alert>
+        }
+      }
+
+      <p class="text-sm text-ink-secondary">{{ t('factory.attendanceDevices.pullHint') }}</p>
+
+      <!--
+        `[range]="false"` on BOTH, or the picker defaults to range mode and
+        reads a plain string as `obj[start_date_key()]` — an Invalid Date that
+        kills the whole modal at render. `format` is the quieter half of the
+        same trap: it defaults to `yyyy-MM-dd`, which is what a day boundary
+        wants here, and the component emits THROUGH it.
+      -->
+      <form [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+        <sa-datepicker
+          formControlName="from"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="false"
+          [required]="true"
+          [label]="t('factory.attendanceDevices.from')"
+        ></sa-datepicker>
+
+        <sa-datepicker
+          formControlName="to"
+          [range]="false"
+          format="yyyy-MM-dd"
+          [can_clear]="false"
+          [required]="true"
+          [label]="t('factory.attendanceDevices.to')"
+        ></sa-datepicker>
+      </form>
+
+      @if (clockIsOut()) {
+        <label class="flex items-start gap-2 text-sm">
+          <input type="checkbox" class="mt-1" [formControl]="form.controls.ignoreClockSkew" />
+          <span>
+            <span class="font-medium">
+              {{ t('factory.attendanceDevices.ignoreClockSkew') }}
+            </span>
+            <span class="block text-ink-secondary">
+              {{ t('factory.attendanceDevices.ignoreClockSkewHint') }}
+            </span>
+          </span>
+        </label>
+      }
+
+      <!--
+        `events` and `total` are DIFFERENT NUMBERS and both are here on purpose:
+        the gap is people the reader turned away, which a "12 punches imported"
+        message would hide completely.
+      -->
+      @if (result(); as r) {
+        <div class="grid gap-2 rounded-2xl border border-edge p-4 text-sm">
+          <div class="flex items-center justify-between">
+            <span class="text-ink-secondary">{{ t('factory.attendanceDevices.events') }}</span>
+            <span class="font-medium">{{ r.events }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-ink-secondary">{{ t('factory.attendanceDevices.punches') }}</span>
+            <span class="font-medium">{{ r.total }}</span>
+          </div>
+
+          @if (rejected() > 0) {
+            <div class="flex items-center justify-between">
+              <span class="text-ink-secondary">
+                {{ t('factory.attendanceDevices.rejected') }}
+              </span>
+              <sa-badge tone="warning">{{ rejected() }}</sa-badge>
+            </div>
+            <p class="text-xs text-ink-muted">
+              {{ t('factory.attendanceDevices.rejectedHint') }}
+            </p>
+          }
+
+          <div class="mt-2 flex flex-wrap gap-2 border-t border-edge pt-3">
+            <sa-badge tone="success">
+              {{ t('factory.punchImport.action.checked_in') }}: {{ r.checkedIn }}
+            </sa-badge>
+            <sa-badge tone="info">
+              {{ t('factory.punchImport.action.checked_out') }}: {{ r.checkedOut }}
+            </sa-badge>
+            <sa-badge tone="neutral">{{ t('factory.punchImport.action.skipped') }}: {{ r.skipped }}</sa-badge>
+            @if (r.failed > 0) {
+              <sa-badge tone="error">{{ t('factory.punchImport.action.failed') }}: {{ r.failed }}</sa-badge>
+            }
+          </div>
+
+          <!-- A failed row is one employee whose `deviceUserId` is unset, which
+               is a one-field fix — so name the number it could not place. -->
+          @if (r.failed > 0) {
+            <ul class="mt-2 grid gap-1 text-xs text-ink-secondary">
+              @for (row of r.results; track row.index) {
+                @if (row.action === 'failed') {
+                  <li>#{{ row.employeeRef }} — {{ t(row.message ?? 'common.error') }}</li>
+                }
+              }
+            </ul>
+          }
+        </div>
+      }
+
+      @if (problem()) {
+        <sa-alert color="error">{{ problem() }}</sa-alert>
+      }
+    </div>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+        color="success"
+        [disabled]="pulling() || probing()"
+        [loading]="pulling()"
+        (clicked)="run()"
+      >
+        {{ pulling() ? t('factory.attendanceDevices.pulling') : t('factory.attendanceDevices.pullRun') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

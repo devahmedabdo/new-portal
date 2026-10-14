@@ -1,0 +1,71 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="yearStatus" [label]="t('factory.fiscalYears.fields.yearStatus')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="open" [label]="t('factory.yearStatus.open')"></sa-option>
+            <sa-option value="closed" [label]="t('factory.yearStatus.closed')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.fiscalYearsCreate"
+        (clicked)="yearRoute.open('new')"
+      >
+        {{ t('factory.fiscalYears.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.name }}</td>
+      <td class="px-4 py-3 text-ink">{{ row.year }}</td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.startDate | date: 'yyyy-MM-dd' }} → {{ row.endDate | date: 'yyyy-MM-dd' }}
+      </td>
+      <td class="px-4 py-3 text-ink-secondary">{{ closedCount(row) }}</td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="yearStatus" [value]="row.yearStatus"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="calendar"
+            [saTooltip]="t('factory.fiscalYears.openPeriods')"
+            (clicked)="$event.stopPropagation(); open(row)"
+          ></sa-btn>
+
+          <!-- Editing a closed year, or one with entries, is refused
+               server-side — the button stays so the refusal explains why. -->
+          <sa-btn
+            *appHasPerm="PERM.fiscalYearsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); yearRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.fiscalYearsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

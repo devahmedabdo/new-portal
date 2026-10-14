@@ -1,0 +1,42 @@
+<sa-popup *transloco="let t" #menu [auto_close]="false" header_class="block" [width]="256">
+  <button popup-trigger type="button" class="group flex cursor-pointer items-center gap-1 text-ink-secondary"
+    [attr.aria-label]="userName()">
+    <span data-avatar
+      class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-sm font-medium text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+      {{ initial() }}
+    </span>
+    <sa-icon icon="down" class="group-hover:text-success-500" [size]="18"></sa-icon>
+  </button>
+
+  <!-- Identity first: the lab this session belongs to must never be ambiguous. -->
+  <div class="border-b border-edge px-3 py-2">
+    <span class="block truncate font-medium">{{ userName() }}</span>
+    <span class="block truncate text-xs text-ink-secondary">{{ tenantName() }}</span>
+  </div>
+
+  <!--
+    The row toggles as a whole, so the switch is display-only — letting it
+    handle its own click too would fire the toggle twice.
+  -->
+  <menu-item icon="moon" (clicked)="toggleTheme()">
+    {{ t('app.darkMode') }}
+    <sa-selection end-selection size="s" class="pointer-events-none" [tabindex]="-1"
+      [checked]="isDark()"></sa-selection>
+  </menu-item>
+
+  <menu-item icon="lang" [divider]="true" (clicked)="toggleLang()">
+    {{ t('app.language') }}
+    <span end-badge class="text-xs text-ink-secondary">{{ otherLangLabel() }}</span>
+  </menu-item>
+
+  <menu-item icon="reload" [loading]="refreshing()" (clicked)="refreshSession(menu)">
+    {{ t('auth.refreshSession') }}
+  </menu-item>
+
+  <menu-item icon="logout" [divider]="true" (clicked)="signOut()">
+    {{ t('auth.logout') }}
+  </menu-item>
+  <menu-item icon="unlock" (clicked)="signOutEverywhere()">
+    {{ t('auth.logoutAll') }}
+  </menu-item>
+</sa-popup>

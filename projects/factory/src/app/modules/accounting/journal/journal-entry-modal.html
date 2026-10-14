@@ -1,0 +1,127 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.journal.voucher')" size="lg" variant="top">
+    @if (loading() && !entry()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (entry(); as row) {
+      <div class="flex flex-col gap-4">
+        <!-- The voucher head: what it is, when, and where it stands. -->
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-mono text-sm text-ink">{{ row.code }}</span>
+          <app-status-badge kind="entryStatus" [value]="row.entryStatus"></app-status-badge>
+          <sa-badge color="neutral" [full_rounded]="true">
+            {{ t('factory.journalSource.' + row.source) }}
+          </sa-badge>
+          <span class="text-sm text-ink-secondary">{{ row.date | date: 'yyyy-MM-dd' }}</span>
+          <span class="font-mono text-xs text-ink-secondary">{{ row.period }}</span>
+        </div>
+
+        <div class="grid gap-2 text-sm sm:grid-cols-2">
+          <div>
+            <span class="text-ink-secondary">{{ t('factory.journal.fields.description') }}: </span>
+            <span class="text-ink">{{ row.description | localized }}</span>
+          </div>
+          @if (row.reference) {
+            <div>
+              <span class="text-ink-secondary">{{ t('factory.journal.fields.reference') }}: </span>
+              <span class="text-ink">{{ row.reference }}</span>
+            </div>
+          }
+          @if (row.postedAt) {
+            <div>
+              <span class="text-ink-secondary">{{ t('factory.journal.fields.postedAt') }}: </span>
+              <span class="text-ink">{{ row.postedAt | date: 'yyyy-MM-dd HH:mm' }}</span>
+            </div>
+          }
+          @if (row.notes) {
+            <div class="sm:col-span-2">
+              <span class="text-ink-secondary">{{ t('factory.common.fields.notes') }}: </span>
+              <span class="text-ink">{{ row.notes }}</span>
+            </div>
+          }
+        </div>
+
+        <!-- A reversal, or the entry that was reversed. Both rows stay in the
+             books, and each one says so. -->
+        @if (row.entryStatus === 'reversed') {
+          <sa-alert color="warning">{{ t('factory.journal.wasReversedHint') }}</sa-alert>
+        } @else if (row.source === 'reversal') {
+          <sa-alert color="primary">{{ t('factory.journal.isReversalHint') }}</sa-alert>
+        }
+
+        <div class="overflow-x-auto rounded-2xl border border-edge">
+          <table class="w-full min-w-[38rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.account') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('factory.journal.fields.lineDescription') }}</th>
+                <th class="px-3 py-2 font-medium">{{ t('factory.journal.fields.debit') }}</th>
+                <th class="px-3 py-2 font-medium">{{ t('factory.journal.fields.credit') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (line of row.lines; track $index) {
+                <tr class="border-t border-edge">
+                  <td class="px-3 py-2 text-ink">
+                    @if (line.account) {
+                      <span class="font-mono text-xs text-ink-secondary">{{ line.account.code }}</span>
+                      <span class="ms-2">{{ line.account.name | localized }}</span>
+                    } @else {
+                      <span class="text-ink-secondary">—</span>
+                    }
+                  </td>
+                  <td class="px-3 py-2 text-ink-secondary">{{ (line.description | localized) || '—' }}</td>
+                  <td class="px-3 py-2 text-ink">
+                    {{ line.debit ? (line.debit | number: '1.2-2') : '' }}
+                  </td>
+                  <td class="px-3 py-2 text-ink">
+                    {{ line.credit ? (line.credit | number: '1.2-2') : '' }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium text-ink">
+              <tr>
+                <td class="px-3 py-2" colspan="2">{{ t('factory.reports.total') }}</td>
+                <td class="px-3 py-2">{{ row.totalDebit | number: '1.2-2' }}</td>
+                <td class="px-3 py-2">{{ row.totalCredit | number: '1.2-2' }}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div modalFooter class="flex flex-wrap items-center justify-end gap-2">
+      @if (entry(); as row) {
+        @if (row.entryStatus === 'draft') {
+          <sa-btn
+            *appHasPerm="PERM.journalEntriesPost"
+            variant="primary"
+            color="success"
+            icon="check-mark"
+            [loading]="busy()"
+            (clicked)="post()"
+          >
+            {{ t('factory.journal.post') }}
+          </sa-btn>
+        } @else if (reversibleByHand(row)) {
+          <!-- Not on an entry a document wrote: its correction is that
+               document's own cancel or reverse, and the server refuses this. -->
+          <sa-btn
+            *appHasPerm="PERM.journalEntriesPost"
+            variant="primary"
+            color="warning"
+            icon="reload"
+            (clicked)="reverse()"
+          >
+            {{ t('factory.journal.reverse') }}
+          </sa-btn>
+        }
+      }
+
+      <sa-btn (clicked)="close()">{{ t('common.close') }}</sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

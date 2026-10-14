@@ -1,0 +1,129 @@
+<ng-container *transloco="let t">
+  <sa-card>
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-sm font-medium text-ink">{{ t('factory.employees.recentAttendance') }}</h3>
+
+      <div class="flex items-center gap-2">
+        <sa-btn icon="reload" [loading]="loading()" (clicked)="load()">
+          {{ t('common.refresh') }}
+        </sa-btn>
+        <!-- Anything that CHANGES a day belongs to the attendance module: the
+             day sheet, the punch import and the corrections all live there. -->
+        <sa-btn
+          icon="list"
+          routerLink="/hr/attendance"
+          [queryParams]="{ 'f.employeeId': employeeId() }"
+        >
+          {{ t('factory.employees.openAttendance') }}
+        </sa-btn>
+      </div>
+    </div>
+
+    @if (loading() && !page()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.error') }}</sa-alert>
+    } @else if (page(); as data) {
+      @if (data.items.length) {
+        <!-- What the days on screen add up to. Deliberately labelled as such:
+             the module's summary report is the figure payroll runs on. -->
+        <div class="mb-3 grid gap-2 text-sm sm:grid-cols-5">
+          <div class="rounded-lg border border-edge p-2">
+            <div class="text-xs text-ink-secondary">{{ t('factory.attendanceStatus.present') }}</div>
+            <div class="text-ink">{{ totals().present }}</div>
+          </div>
+          <div class="rounded-lg border border-edge p-2">
+            <div class="text-xs text-ink-secondary">{{ t('factory.attendanceStatus.absent') }}</div>
+            <div class="text-ink">{{ totals().absent }}</div>
+          </div>
+          <div class="rounded-lg border border-edge p-2">
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.attendanceStatus.on_leave') }}
+            </div>
+            <div class="text-ink">{{ totals().onLeave }}</div>
+          </div>
+          <div class="rounded-lg border border-edge p-2">
+            <div class="text-xs text-ink-secondary">{{ t('factory.attendance.fields.late') }}</div>
+            <div class="text-ink">{{ hoursLabel(totals().late) }}</div>
+          </div>
+          <div class="rounded-lg border border-edge p-2">
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.attendance.fields.overtime') }}
+            </div>
+            <div class="text-ink">{{ hoursLabel(totals().overtime) }}</div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-2xl border border-edge">
+          <table class="w-full min-w-[44rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.date') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.status') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.checkIn') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.checkOut') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.worked') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.late') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.attendance.fields.overtime') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of data.items; track row._id) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-2 font-mono text-xs text-ink">
+                    {{ row.date | date: 'yyyy-MM-dd' }}
+                  </td>
+                  <td class="px-4 py-2">
+                    <sa-badge [color]="statusColor(row.attendanceStatus)">
+                      {{ t('factory.attendanceStatus.' + row.attendanceStatus) }}
+                    </sa-badge>
+                  </td>
+                  <!-- Real instants, so a night shift's check-out lands on the
+                       next calendar day; the time is what matters here. -->
+                  <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                    {{ row.checkIn ? (row.checkIn | date: 'HH:mm') : '—' }}
+                  </td>
+                  <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                    {{ row.checkOut ? (row.checkOut | date: 'HH:mm') : '—' }}
+                  </td>
+                  <td class="px-4 py-2 text-ink">{{ hoursLabel(row.workedMinutes) }}</td>
+                  <!-- The "late" badge is a positive minute count, not a status. -->
+                  <td
+                    class="px-4 py-2"
+                    [class.text-warning-600]="(row.lateMinutes ?? 0) > 0"
+                    [class.text-ink-secondary]="!(row.lateMinutes ?? 0)"
+                  >
+                    {{ hoursLabel(row.lateMinutes) }}
+                  </td>
+                  <td
+                    class="px-4 py-2"
+                    [class.text-success-600]="(row.overtimeMinutes ?? 0) > 0"
+                    [class.text-ink-secondary]="!(row.overtimeMinutes ?? 0)"
+                  >
+                    {{ hoursLabel(row.overtimeMinutes) }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="primary">{{ t('factory.employees.noAttendance') }}</sa-alert>
+      }
+    }
+  </sa-card>
+</ng-container>

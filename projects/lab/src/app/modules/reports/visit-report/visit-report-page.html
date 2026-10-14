@@ -1,0 +1,112 @@
+<ng-container *transloco="let t">
+  <!--
+    Back to the visit this report was opened from, still selected — at the END
+    of the page head, beside the screen's title, where the layout draws a
+    page's own actions.
+  -->
+  <ng-template pageHeadActions>
+    @if (visitId(); as id) {
+      <sa-btn icon="arrow-left" variant="edge" [routerLink]="['/visits']" [queryParams]="{ selected: id }"
+        data-back-to-visit>
+        {{ t('lis.reports.backToVisit') }}
+      </sa-btn>
+    }
+  </ng-template>
+
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-wrap items-center gap-3">
+      <!--
+        Only when printing LOOKS different. The printed sheet differs from the
+        screen in one way — a template for pre-printed letterhead paper hides
+        its header or footer — and with neither hidden the two are identical, so
+        a switch here would flip and change nothing, which reads as broken.
+      -->
+      @if (printDiffers()) {
+        <sa-selection type="switch" [ngModel]="asPrinted()" (ngModelChange)="asPrinted.set($event)">
+          {{ t('lis.reports.previewPrinted') }}
+          <span selection-helper class="block text-xs font-normal text-ink-secondary">
+            {{ t('lis.reports.previewPrintedHint') }}
+          </span>
+        </sa-selection>
+      }
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <sa-btn icon="reload" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+      <!--
+        Which tests go on the report — all by default. What is ticked here is
+        what prints, exports and goes on WhatsApp. Stays open while ticking.
+      -->
+      @if (testChoices().length > 1) {
+        <sa-popup [auto_close]="false" [width]="300" data-report-tests>
+          <sa-btn popup-trigger icon="list" variant="edge" data-report-tests-trigger>
+            {{ t('lis.reports.tests.action', { chosen: chosenCount(), total: testChoices().length }) }}
+          </sa-btn>
+          <menu-item icon="double-check" [divider]="true" (clicked)="chooseAllTests()" data-report-tests-all>
+            {{ t('lis.reports.tests.all') }}
+          </menu-item>
+          @for (test of testChoices(); track test.key) {
+            <menu-item (clicked)="toggleTest(test.key)" [attr.data-report-test]="test.key">
+              <!-- Display-only: the row toggles as a whole. -->
+              <sa-selection start-selection type="checkbox" size="s" class="pointer-events-none"
+                [tabIndex]="-1" [checked]="test.chosen"></sa-selection>
+              {{ test.name }}
+              @if (test.code) {
+                <span end-badge class="font-mono text-xs text-ink-secondary">{{ test.code }}</span>
+              }
+            </menu-item>
+          }
+        </sa-popup>
+      }
+      <sa-btn icon="pdf" [disabled]="!report()" [loading]="exporting()" (clicked)="exportPdf()">
+        {{ t('lis.reports.exportPdf') }}
+      </sa-btn>
+      <!--
+        Completed / delivered: straight to the dialog. Any other status asks
+        first — the report holds only verified results. Never for a cancelled
+        visit, which the server refuses.
+      -->
+      @if (whatsappMode() !== 'hidden') {
+        <sa-btn color="primary" variant="semi-primary"  icon="whatsapp" [disabled]="!report()" (clicked)="sendWhatsapp()" data-send-whatsapp>
+          {{ t('lis.whatsapp.send.action') }}
+        </sa-btn>
+      }
+      <sa-btn variant="primary" icon="print" [disabled]="!report()" (clicked)="print()">
+        {{ t('common.print') }}
+      </sa-btn>
+    </div>
+  </div>
+
+  <!-- On a line of its own: it changes what the report CONTAINS, not what to do with it. -->
+  <div class="mb-4" data-report-previous-row>
+    <sa-selection type="switch" [ngModel]="withPrevious()" (ngModelChange)="togglePrevious($event)"
+      data-report-previous-toggle>
+      {{ t('lis.reports.previousResults') }}
+      <span selection-helper class="block text-xs font-normal text-ink-secondary">
+        {{ t('lis.reports.previousResultsHint') }}
+      </span>
+    </sa-selection>
+  </div>
+
+  <!-- Did it arrive? Every send of this visit, re-read while one is on its way. -->
+  @if (canViewWhatsapp() && visitId(); as id) {
+    <app-whatsapp-visit-trail class="mb-4 block" [visitId]="id" [resendable]="canSendWhatsapp()"
+      (resend)="sendWhatsapp($event)" />
+  }
+
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else if (error(); as message) {
+    <sa-alert color="error">{{ message }}</sa-alert>
+  } @else if (report(); as r) {
+    @if (chosenCount() < testChoices().length) {
+      <!-- Said once, above the sheet: what prints now is not the whole visit. -->
+      <sa-alert color="primary" class="mb-3 block" data-report-partial>
+        {{ t('lis.reports.tests.partial', { chosen: chosenCount(), total: testChoices().length }) }}
+      </sa-alert>
+    }
+    <div class="overflow-x-auto rounded-lg bg-panel p-4">
+      <lab-report-sheet [report]="r" [mode]="asPrinted() ? 'print' : 'screen'" [paper]="true"></lab-report-sheet>
+    </div>
+  }
+</ng-container>

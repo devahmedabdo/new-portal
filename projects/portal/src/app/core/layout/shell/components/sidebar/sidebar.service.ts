@@ -1,18 +1,18 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { ViewportService } from '@space-core-bootstrap';
-import { PermissionsService } from '@space-core-permissions';
+import { computed, inject, Injectable, signal } from '@angular/core';
+import { ViewportService } from '@space/core-bootstrap';
+import { PermissionsService } from '@space/core-permissions';
 
 import { PORTAL_SIDEBAR } from './sidebar.config';
 import { ResolvedSidebarLink, ResolvedSidebarSection, SidebarLink } from './sidebar.interface';
 
-const PIN_KEY = 'retm-hd-sidebar-pinned';
+const PIN_KEY = 'space-portal-sidebar-pinned';
 
 /**
  * Sidebar state and the permission-resolved navigation.
  *
- * Resolution is recursive so a parent disappears with its last visible child:
- * a "Settings" entry that opens an empty list reads like a bug, not like a
- * restriction. Same reason a section with no surviving items is dropped whole.
+ * Resolution is recursive so a parent disappears with its last visible child,
+ * and a section whose every item is hidden disappears with them — an empty
+ * group heading reads like a bug, not like a restriction.
  */
 @Injectable({ providedIn: 'root' })
 export class SidebarService {

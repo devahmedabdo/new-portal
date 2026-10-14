@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { ListQuery, Paginated } from '@space-core-http';
+import { ListQuery, Paginated } from '@space/core-http';
 
 import { ErpResource } from '../../../core/services/erp-resource';
 import { ObjectId } from '../../../core/models/erp.models';

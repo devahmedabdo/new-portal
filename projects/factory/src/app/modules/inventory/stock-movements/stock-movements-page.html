@@ -1,0 +1,175 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openMovement($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="movementType" [label]="t('factory.stockMovements.fields.type')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.movementType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <!--
+          Every status is offered, `reversed` included. A register that hid
+          reversed rows would show a reversal without its original and appear to
+          report negative stock — the two only net to zero together.
+        -->
+        <ng-template
+          filterField="movementStatus"
+          [label]="t('factory.stockMovements.fields.movementStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of enums().statuses; track state) {
+              <sa-option
+                [value]="state"
+                [label]="t('factory.movementStatus.' + state)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="source" [label]="t('factory.stockMovements.fields.source')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (source of enums().sources; track source) {
+              <sa-option
+                [value]="source"
+                [label]="t('factory.stockSource.' + source)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="pie-chart"
+        *appHasPerm="PERM.stockMovementsView"
+        routerLink="/inventory/stock/on-hand"
+      >
+        {{ t('factory.stockOnHand.title') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.stockMovementsCreate"
+        (clicked)="movementRoute.open('new')"
+      >
+        {{ t('factory.stockMovements.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-xs text-ink-secondary">
+        <div class="flex items-center gap-1">
+          {{ row.code }}
+
+          <!--
+            A reversal and the movement it undoes belong together visually, or the
+            register reads as two unrelated entries that happen to cancel.
+            -->
+            @if (row.reversalOf) {
+              <sa-badge class="ms-1" color="warning">{{
+            t('factory.stockMovements.isReversal')
+          }}</sa-badge>
+        }
+      </div>
+      </td>
+
+      <td class="text-ink-secondary">
+        {{ row.date | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td >{{ t('factory.movementType.' + row.movementType) }}</td>
+
+      <td class="text-ink">{{ row.description | localized }}</td>
+
+      <td class="font-mono text-xs text-ink-secondary">
+        {{ row.reference || '—' }}
+      </td>
+
+      <td class="text-ink-secondary">{{ row.lines?.length || 0 }}</td>
+
+      <!--
+        Value, not quantity. Summing kilogrammes of waste paper and litres of
+        size across one document gives a number with no unit, which is why the
+        server does not send one either.
+      -->
+      <td class="text-ink">{{ row.totalValue | money }}</td>
+
+      <td >
+        <div class="flex items-center gap-1">
+          <sa-badge [color]="tone(row.movementStatus)">
+            {{ t('factory.movementStatus.' + row.movementStatus) }}
+          </sa-badge>
+          @if (row.journalEntryId) {
+            <sa-badge
+              class="ms-1"
+              color="primary"
+              [saTooltip]="t('factory.stockMovements.bookedHint')"
+              >{{ t('factory.stockMovements.booked') }}</sa-badge
+            >
+          }
+
+        </div>
+      </td>
+
+      <td >
+        <div class="flex items-center gap-1">
+          <!-- Posting is the point of no return, so it leads. -->
+          @if (isDraft(row)) {
+            <sa-btn
+              *appHasPerm="PERM.stockMovementsPost"
+              variant=""
+              color="success"
+              icon="check-mark"
+              [saTooltip]="t('factory.stockMovements.post')"
+              (clicked)="$event.stopPropagation(); post(row)"
+            ></sa-btn>
+
+            <sa-btn
+              *appHasPerm="PERM.stockMovementsDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+
+          <!--
+            A posted movement is immutable: no edit, no delete. The correction is
+            a reversal, and it needs the same `post` grant.
+          -->
+          @if (canReverse(row)) {
+            <sa-btn
+              *appHasPerm="PERM.stockMovementsPost"
+              variant=""
+              color="warning"
+              icon="undo"
+              [saTooltip]="t('factory.stockMovements.reverse')"
+              (clicked)="$event.stopPropagation(); reverse(row)"
+            ></sa-btn>
+          }
+
+          <!-- Always available: the movement's own page, draft or posted. -->
+          <sa-btn
+            variant=""
+            icon="eye"
+            [saTooltip]="t('common.view')"
+            (clicked)="$event.stopPropagation(); openMovement(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

@@ -4,9 +4,9 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { of } from 'rxjs';
-import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space-ui/form';
-import { ModalShell } from '@space-ui/modal';
-import { Option, SaControl, Select, Selection } from '@space-ui/ui';
+import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
+import { ModalShell } from '@space/ui-modal';
+import { Option, SaControl, Select, Selection, StatusChanger } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../../core/models/erp.models';
 import { WarehousesApi } from '../data-access/inventory.api';
@@ -66,6 +66,7 @@ interface WarehouseFormValue {
     Select,
     Option,
     Selection,
+    StatusChanger,
   ],
   providers: [
     provideFormStore<WarehouseRow | null, WarehouseRow>({

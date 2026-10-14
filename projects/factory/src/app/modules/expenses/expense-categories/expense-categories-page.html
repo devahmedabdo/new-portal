@@ -1,0 +1,84 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="isActive"
+          [label]="t('factory.common.fields.usable')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.usable.true')"></sa-option>
+            <sa-option value="false" [label]="t('factory.usable.false')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.expenseCategoriesCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.expenseCategories.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 font-medium text-ink">{{ row.name | localized }}</td>
+
+      <!-- Not behind a column toggle: a category pointing at the wrong account
+           produces vouchers that balance while the income statement reports the
+           wrong figure, and seeing it on the row is how somebody notices. -->
+      <td class="px-4 py-3 text-ink">
+        @if (row.account) {
+          <span class="font-mono text-xs text-ink-secondary">{{ row.account.code }}</span>
+          <span class="ms-2">{{ row.account.name | localized }}</span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <!-- A DEFAULT for the voucher's lines, never a rule: the maintenance
+           department buys most of the fuel and occasionally the lorry does. -->
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.department ? (row.department.name | localized) : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="edit"
+            *appHasPerm="PERM.expenseCategoriesUpdate"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); openRow(row)"
+          ></sa-btn>
+
+          <!-- Refused once any voucher names it. Kept because an unused one is
+               genuinely deletable, and the refusal explains itself. -->
+          <sa-btn
+            variant=""
+            icon="delete"
+            color="error"
+            *appHasPerm="PERM.expenseCategoriesDelete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="remove(row, $event)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

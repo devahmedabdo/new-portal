@@ -1,7 +1,9 @@
+import { HttpContext } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ListQuery, Paginated } from '@space-core-http';
+import { ListQuery, Paginated } from '@space/core-http';
 
+import { FORM_SUBMIT } from '../http/form-submit.token';
 import { ApiService } from './api.service';
 import { LookupItem, ObjectId } from '../models/erp.models';
 
@@ -46,12 +48,23 @@ export abstract class ErpResource<TRow, TPayload = Partial<TRow>, TDetail = TRow
     return this.api.get<TDetail>(`${this.path}/${id}`);
   }
 
+  /**
+   * These two are what a form submits, and the ONLY two: an action endpoint
+   * (`/:id/post`, `/:id/reverse`, …) is declared by the module client. So this
+   * is the whole of the form path, and marking it here is what lets the error
+   * interceptor keep a 422 quiet for a form — which renders it on the offending
+   * control — while a row action's 422 is toasted, having nowhere else to go.
+   */
+  private formContext(): HttpContext {
+    return new HttpContext().set(FORM_SUBMIT, true);
+  }
+
   create(payload: TPayload): Observable<TDetail> {
-    return this.api.post<TDetail>(this.path, payload);
+    return this.api.post<TDetail>(this.path, payload, this.formContext());
   }
 
   update(id: ObjectId, payload: Partial<TPayload>): Observable<TDetail> {
-    return this.api.patch<TDetail>(`${this.path}/${id}`, payload);
+    return this.api.patch<TDetail>(`${this.path}/${id}`, payload, this.formContext());
   }
 
   /** Soft delete — the row leaves normal lists but can be restored. */

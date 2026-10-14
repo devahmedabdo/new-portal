@@ -1,0 +1,189 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <form [formGroup]="filters" (ngSubmit)="load()">
+      <app-filter-panel icon="clock-alert" color="warning" [columns]="3" [active]="applied()" (reset)="reset()">
+        <sa-btn panel-actions type="submit" variant="primary" color="success" icon="search" [loading]="loading()">
+          {{ t('factory.attendanceSummary.run') }}
+        </sa-btn>
+
+        <sa-btn panel-actions icon="list" routerLink="/hr/documents">
+          {{ t('factory.documents.allDocuments') }}
+        </sa-btn>
+
+        <sa-control
+          type="number"
+          formControlName="windowDays"
+          icon="hour-glass"
+          [min]="1"
+          [label]="t('factory.documents.fields.windowDays')"
+          [hint]="t('factory.documents.fields.windowDaysHint')"
+        ></sa-control>
+
+        <sa-select
+          formControlName="state"
+          icon="clock-alert"
+          [label]="t('factory.documents.fields.expiry')"
+        >
+          <sa-option value="" [label]="t('factory.documents.bothStates')"></sa-option>
+          <sa-option value="expired" [label]="t('factory.expiryState.expired')"></sa-option>
+          <sa-option
+            value="expiring_soon"
+            [label]="t('factory.expiryState.expiring_soon')"
+          ></sa-option>
+        </sa-select>
+
+        <sa-select
+          #employees
+          api="employees"
+          formControlName="employeeId"
+          icon="user"
+          [show_search]="true"
+          [label]="t('factory.hr.fields.employee')"
+        >
+          <sa-option [value]="null" [label]="t('common.all')"></sa-option>
+          @for (option of employees.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <!-- The window is the one filter that gets changed over and over, so it
+             is a row of chips as well as a field. -->
+        <div panel-footer class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-ink-secondary">
+            {{ t('factory.documents.fields.windowDays') }}
+          </span>
+
+          @for (days of windows; track days) {
+            <sa-btn
+              classes="!h-8"
+              [variant]="activeWindow() === days ? 'semi-primary' : ''"
+              [color]="activeWindow() === days ? 'primary' : 'neutral'"
+              (clicked)="chooseWindow(days)"
+            >
+              {{ t('factory.range.days', { count: days }) }}
+            </sa-btn>
+          }
+        </div>
+      </app-filter-panel>
+    </form>
+
+    @if (result(); as data) {
+      <!-- Expired first: it is the count that is already a problem, not a
+           warning about one. -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          size="sm"
+          icon="circle-error"
+          color="error"
+          [value]="data.expired"
+          [label]="t('factory.expiryState.expired')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="clock-alert"
+          color="warning"
+          [value]="data.expiringSoon"
+          [label]="t('factory.expiryState.expiring_soon')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="file"
+          color="primary"
+          [value]="data.rows.length"
+          [label]="t('factory.documents.needRenewal')"
+        ></sa-kpi>
+
+        <sa-kpi
+          size="sm"
+          icon="hour-glass"
+          color="neutral"
+          [value]="data.windowDays"
+          [label]="t('factory.documents.fields.windowDays')"
+          [hint]="t('factory.documents.windowLabel', { days: data.windowDays })"
+        ></sa-kpi>
+      </div>
+
+      <!-- Says why a permanent document is absent, so nobody reads the list as
+           the whole file. -->
+      <sa-alert color="primary">{{ t('factory.documents.expiringRule') }}</sa-alert>
+
+      @if (data.rows.length) {
+        <div class="overflow-x-auto rounded-2xl border border-edge bg-panel">
+          <table class="w-full min-w-[48rem] border-collapse">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.hr.fields.employee') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.documents.fields.type') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.documents.fields.number') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.documents.fields.expiryDate') }}
+                </th>
+                <th class="px-4 py-3 text-start font-medium">
+                  {{ t('factory.documents.fields.expiry') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of data.rows; track row._id) {
+                <tr class="border-t border-edge transition-colors hover:bg-panel-secondary">
+                  <td class="px-4 py-3 text-ink">
+                    {{ row.employee?.name || '—' }}
+                    <span class="block font-mono text-xs text-ink-secondary">
+                      {{ row.employee?.code }}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3 text-ink">
+                    {{ t('factory.documentType.' + row.documentType) }}
+                  </td>
+                  <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+                    {{ row.documentNumber || '—' }}
+                  </td>
+                  <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+                    {{ row.expiryDate | date: 'yyyy-MM-dd' }}
+                  </td>
+                  <td class="px-4 py-3">
+                    <div class="flex flex-col items-start gap-1">
+                      <sa-badge [color]="expiryColor(row.expiryState)">
+                        {{ t('factory.expiryState.' + row.expiryState) }}
+                      </sa-badge>
+
+                      <!-- Overdue is stated in the colour of the thing it is:
+                           a date that has already passed. -->
+                      @if (row.daysUntilExpiry != null) {
+                        <span
+                          class="text-[11px]"
+                          [class.text-error-600]="row.daysUntilExpiry < 0"
+                          [class.text-ink-secondary]="row.daysUntilExpiry >= 0"
+                        >
+                          {{
+                            row.daysUntilExpiry < 0
+                              ? t('factory.documents.overdueBy', { days: -row.daysUntilExpiry })
+                              : t('factory.documents.dueIn', { days: row.daysUntilExpiry })
+                          }}
+                        </span>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <sa-alert color="success" icon="circle-check">
+          {{ t('factory.documents.nothingExpiring') }}
+        </sa-alert>
+      }
+    } @else if (!loading()) {
+      <sa-alert color="warning">{{ t('common.error') }}</sa-alert>
+    }
+  </div>
+</ng-container>

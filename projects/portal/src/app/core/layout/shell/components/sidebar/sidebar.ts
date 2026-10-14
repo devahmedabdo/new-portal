@@ -1,23 +1,25 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { ViewportService } from '@space-core-bootstrap';
-import { LangService, LocalizedPipe } from '@space-core-translate';
-import { Btn, Icon, MenuItem, Popup, TooltipDirective } from '@space-ui/ui';
+import { ViewportService } from '@space/core-bootstrap';
+import { LangService, LocalizedPipe } from '@space/core-translate';
+import { Btn, Icon, MenuItem, Popup, TooltipDirective } from '@space/ui';
 
 import { Brand } from '../../../components/brand/brand';
 import { SidebarService } from './sidebar.service';
 import { ResolvedSidebarLink } from './sidebar.interface';
 
 /**
- * Collapsed rail by default, expanded when pinned.
+ * Collapsed by default, expanded when pinned — the same rail the tenant
+ * dashboard uses, minus the workspace switcher (a portal session has no tenant
+ * to switch to).
  *
  * A parent with a submenu behaves differently in the two states, which is why
  * the template renders it twice: pinned, it expands inline as a grid-rows
  * transition; collapsed, there is no room for a tree, so the children open in
- * a `<sa-popup>` beside the rail.
+ * a `<sa-popup>` beside the rail. Same arrangement as the factory app's.
  *
- * There is no workspace switcher — a HelpDesk session has no tenant to switch.
+ * No user menu here, even on a phone: the header carries it at every width.
  */
 @Component({
   selector: 'app-sidebar',
@@ -34,7 +36,6 @@ import { ResolvedSidebarLink } from './sidebar.interface';
     TooltipDirective,
   ],
   templateUrl: './sidebar.html',
-  styleUrl: './sidebar.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Sidebar {

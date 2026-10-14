@@ -1,0 +1,120 @@
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { ThemeService } from '@space/core-bootstrap';
+import { LangService } from '@space/core-translate';
+import { Icon, MenuItem, Popup, Selection, ToastService } from '@space/ui';
+
+import { AuthService } from '../../../auth/auth.service';
+
+/**
+ * The signed-in user's menu — identity, appearance, session, sign out — in the
+ * factory app's layout.
+ *
+ * Identity comes first, and its second line is the LAB: in a multi-tenant app
+ * the session's lab must never be ambiguous. The avatar is the user's initial —
+ * the tenant API serves no profile photo, and a stock picture of somebody else
+ * is worse than a letter.
+ *
+ * Dark mode and language are rows here rather than header buttons: a
+ * preference set once does not deserve permanent chrome.
+ *
+ * Sign-out revokes the refresh token server-side (`POST /auth/logout`) and then
+ * drops the local session; "sign out everywhere" uses `/auth/logout-all`, which
+ * revokes every refresh token this user holds.
+ */
+@Component({
+  selector: 'user-actions',
+  imports: [Popup, Icon, MenuItem, Selection, TranslocoDirective],
+  templateUrl: './user-actions.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class UserActions {
+  private readonly auth = inject(AuthService);
+  private readonly lang = inject(LangService);
+  private readonly theme = inject(ThemeService);
+  private readonly toaster = inject(ToastService);
+  private readonly transloco = inject(TranslocoService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly refreshing = signal(false);
+
+  protected readonly isDark = computed(() => this.theme.mode() === 'dark');
+
+  /** What tapping the language row switches TO, so the row says where it goes. */
+  protected readonly otherLangLabel = computed(() => (this.lang.lang() === 'ar' ? 'English' : 'العربية'));
+
+  /** Name of the signed-in user, in the active language. */
+  protected readonly userName = computed(() => {
+    const user = this.auth.user();
+    return user ? user.name?.[this.lang.lang()] || user.username : '';
+  });
+
+  /** The lab this session belongs to. */
+  protected readonly tenantName = computed(() => {
+    const tenant = this.auth.tenantInfo();
+    return tenant ? tenant.name?.[this.lang.lang()] || tenant.code : '';
+  });
+
+  protected readonly initial = computed(() => this.userName().charAt(0).toUpperCase() || '?');
+
+  protected toggleTheme(): void {
+    this.theme.set(this.isDark() ? 'light' : 'dark');
+  }
+
+  /**
+   * Reloads after switching: server responses (error messages, lookup labels)
+   * are localized from the x-lang header, so data already on screen would
+   * otherwise stay in the previous language.
+   */
+  protected toggleLang(): void {
+    this.lang.toggle();
+    location.reload();
+  }
+
+  /**
+   * Exchange the refresh token for a new pair, on demand. The response carries
+   * the permission map, so a role edited while somebody was signed in takes
+   * effect without signing out and in again.
+   *
+   * A failure means the token was expired, revoked or already rotated — there
+   * is no recovering from that, so the session is dropped with a reason.
+   */
+  protected refreshSession(menu: Popup): void {
+    if (this.refreshing()) return;
+    this.refreshing.set(true);
+
+    this.auth
+      .refresh()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.refreshing.set(false);
+          menu.close();
+          this.toaster.show({
+            icon: 'circle-check',
+            message: this.transloco.translate('auth.sessionRefreshed'),
+            type: 'success',
+          });
+        },
+        error: () => {
+          this.refreshing.set(false);
+          menu.close();
+          this.toaster.show({
+            icon: 'circle-error',
+            message: this.transloco.translate('auth.sessionExpired'),
+            type: 'error',
+          });
+          this.auth.forceLogout();
+        },
+      });
+  }
+
+  protected signOut(): void {
+    this.auth.logout();
+  }
+
+  protected signOutEverywhere(): void {
+    this.auth.logoutAll();
+  }
+}

@@ -1,0 +1,70 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.currencies.add') : t('factory.currencies.edit')"
+    size="md"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usable')"
+      ></status-changer>
+
+      <!-- Read-only on an edit: every rate row stores the CODE, not an id, so
+           renaming it would orphan all of them silently. -->
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [required]="true"
+        [readonly]="!isNew"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.currencies.fields.codeHint')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="symbol"
+        autocomplete="off"
+        [label]="t('factory.currencies.fields.symbol')"
+        [hint]="t('factory.currencies.fields.symbolHint')"
+      ></sa-control>
+
+      <!-- Arabic first: the product is Arabic-first, and this is the name an
+           Egyptian accountant reads on every screen. -->
+      <sa-control
+        formControlName="nameAr"
+        [required]="true"
+        [label]="t('factory.currencies.fields.nameAr')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="name"
+        [required]="true"
+        [label]="t('factory.currencies.fields.name')"
+      ></sa-control>
+
+      <sa-control
+        formControlName="decimals"
+        type="number"
+        [label]="t('factory.currencies.fields.decimals')"
+        [hint]="t('factory.currencies.fields.decimalsHint')"
+      ></sa-control>
+
+
+      <sa-alert color="primary" class="sm:col-span-2">
+        {{ t('factory.currencies.baseHint') }}
+      </sa-alert>
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="3"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

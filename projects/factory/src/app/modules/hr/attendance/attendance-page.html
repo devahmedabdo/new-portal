@@ -1,0 +1,179 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="attendanceRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <!--
+          Always sent. An attendance list without a range is unbounded, so the
+          page defaults it to the current month when this is left alone.
+        -->
+        <ng-template
+          filterField="date"
+          segment="range-date"
+          [label]="t('factory.attendance.fields.date')"
+        >
+          <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+        </ng-template>
+
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="attendanceStatus"
+          [label]="t('factory.attendance.fields.status')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of enums().statuses; track status) {
+              <sa-option
+                [value]="status"
+                [label]="t('factory.attendanceStatus.' + status)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="shiftId" [label]="t('factory.hr.fields.shift')">
+          <sa-select #shifts api="shifts" class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of shifts.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        icon="login"
+        *appHasPerm="PERM.attendanceCreate"
+        (clicked)="punch('in')"
+      >
+        {{ t('factory.punch.checkIn') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        icon="logout"
+        *appHasPerm="PERM.attendanceCreate"
+        (clicked)="punch('out')"
+      >
+        {{ t('factory.punch.checkOut') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.attendanceCreate"
+        (clicked)="attendanceRoute.open('new')"
+      >
+        {{ t('factory.attendance.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <!-- For a night shift this is the day the shift STARTED, which is why the
+           check-out below can show a later date. -->
+      <td class="px-4 py-3 font-mono text-xs text-ink">{{ row.date | date: 'yyyy-MM-dd' }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.attendanceStatus)">
+          {{ t('factory.attendanceStatus.' + row.attendanceStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <span class="font-mono text-xs text-ink-secondary">
+          {{ row.checkIn ? (row.checkIn | date: 'HH:mm') : '—' }}
+        </span>
+      </td>
+
+      <!-- The date rides along only when the punch landed on another day —
+           otherwise it is noise on every night-shift row. -->
+      <td class="px-4 py-3">
+        <span class="font-mono text-xs text-ink-secondary">
+          {{ row.checkOut ? (row.checkOut | date: 'HH:mm') : '—' }}
+        </span>
+        @if (row.checkOut && (row.checkOut | date: 'yyyy-MM-dd') !== (row.date | date: 'yyyy-MM-dd')) {
+          <span class="block text-[10px] text-ink-secondary">
+            {{ row.checkOut | date: 'yyyy-MM-dd' }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        @if (split(row.workedMinutes); as parts) {
+          {{ t('factory.shifts.durationValue', parts) }}
+        } @else {
+          —
+        }
+      </td>
+
+      <!--
+        Read off the numbers, not off a status: a day can be late, short and
+        over its hours all at once.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex flex-wrap items-center gap-1">
+          @for (mark of marks(row); track mark.key) {
+            <sa-badge [color]="mark.key === 'overtime' ? 'primary' : 'warning'">
+              {{ t('factory.attendance.marks.' + mark.key, { count: mark.minutes }) }}
+            </sa-badge>
+          } @empty {
+            @if (worked(row.attendanceStatus)) {
+              <span class="text-xs text-ink-secondary">{{ t('factory.attendance.onTime') }}</span>
+            } @else {
+              <span class="text-ink-secondary">—</span>
+            }
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.shift?.name | localized }}</td>
+
+      <td class="px-4 py-3">
+        <span class="text-xs text-ink-secondary">
+          {{ t('factory.attendanceSource.' + (row.source || 'manual')) }}
+        </span>
+        @if (row.deviceId) {
+          <span class="block font-mono text-[10px] text-ink-secondary">{{ row.deviceId }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.notes || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.attendanceUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); attendanceRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.attendanceDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

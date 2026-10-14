@@ -1,0 +1,66 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.stockLots.add')" size="md" variant="top">
+    <!--
+      Both halves of the warning, because a user who keys twelve reels and sees
+      zero in the remaining column will otherwise report it as a bug.
+    -->
+    <sa-alert color="primary" class="mb-4 block">
+      {{ t('factory.stockLots.createHint') }}
+    </sa-alert>
+
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <sa-select
+        #items
+        api="items"
+        formControlName="itemId"
+        [show_search]="true"
+        [required]="true"
+        [label]="t('factory.items.title')"
+        [hint]="t('factory.stockLots.fields.itemHint')"
+      >
+        @for (option of items.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="initialQuantity"
+        type="number"
+        [min]="0"
+        [required]="true"
+        [label]="t('factory.stockLots.fields.initialQuantity')"
+        [hint]="t('factory.stockLots.fields.initialQuantityHint')"
+      ></sa-control>
+
+      <sa-select
+        #warehouses
+        api="warehouses"
+        formControlName="warehouseId"
+        [show_search]="true"
+        [required]="true"
+        [label]="t('factory.warehouses.title')"
+        [hint]="t('factory.stockLots.fields.warehouseHint')"
+      >
+        @for (option of warehouses.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!--
+        The one optional field that stays: a reel number is written on the reel,
+        and a lot already numbered LOT-00042 cannot be renamed afterwards
+        without orphaning the label somebody stuck on it.
+      -->
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.stockLots.fields.codeHint')"
+      ></sa-control>
+
+      <p class="text-xs text-ink-secondary">{{ t('factory.stockLots.addHint') }}</p>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

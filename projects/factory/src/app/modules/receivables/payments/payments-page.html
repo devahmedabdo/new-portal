@@ -1,0 +1,158 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="direction"
+          [label]="t('factory.payments.fields.direction')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option
+              value="supplier_payment"
+              [label]="t('factory.paymentDirection.supplier_payment')"
+            ></sa-option>
+            <sa-option
+              value="customer_receipt"
+              [label]="t('factory.paymentDirection.customer_receipt')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="paymentStatus"
+          [label]="t('factory.payments.fields.paymentStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('factory.paymentStatus.draft')"></sa-option>
+            <sa-option value="posted" [label]="t('factory.paymentStatus.posted')"></sa-option>
+            <sa-option
+              value="cancelled"
+              [label]="t('factory.paymentStatus.cancelled')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.paymentsCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.payments.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <!-- The colours only have to be tellable apart at a glance in a mixed
+           list — money out is not worse than money in. -->
+      <td class="px-4 py-3">
+        <app-status-badge kind="paymentDirection" [value]="row.direction"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.partner?.name || '—' }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.paymentDate | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 font-medium text-ink">
+        {{ row.amount | number: '1.2-2' }}
+        @if (row.currencyCode) {
+          <span class="text-xs text-ink-secondary">
+            ({{ row.foreignAmount | number: '1.2-2' }} {{ row.currencyCode }})
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.paymentMethod.' + row.method) }}
+        @if (row.instrumentNo) {
+          <span class="font-mono">· {{ row.instrumentNo }}</span>
+        }
+      </td>
+
+      <!-- Money on account is a real state and the thing somebody has to come
+           back and finish — invisible unless the screen says so. -->
+      <td class="px-4 py-3 text-xs">
+        <span class="text-ink-secondary">{{ allocated(row) | number: '1.2-2' }}</span>
+        @if (onAccount(row) > 0.009) {
+          <span class="text-warning">
+            · {{ t('factory.payments.onAccount') }}
+            {{ onAccount(row) | number: '1.2-2' }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="paymentStatus" [value]="row.paymentStatus"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            variant=""
+            icon="print"
+            *appHasPerm="PERM.paymentsView"
+            [saTooltip]="t('factory.print.action')"
+            (clicked)="printDoc(row, $event)"
+          ></sa-btn>
+
+          @if (row.paymentStatus === 'draft') {
+            <sa-btn
+              variant=""
+              icon="check-mark"
+              color="success"
+              *appHasPerm="PERM.paymentsPost"
+              [saTooltip]="t('factory.payments.post')"
+              (clicked)="post(row, $event)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="edit"
+              *appHasPerm="PERM.paymentsUpdate"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openRow(row)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="delete"
+              color="error"
+              *appHasPerm="PERM.paymentsDelete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove(row, $event)"
+            ></sa-btn>
+          } @else if (row.paymentStatus === 'posted') {
+            <!-- Cancelling writes a reversing entry AND re-runs the
+                 recomputation on every invoice this payment touched, which is
+                 why `paidAmount` is summed rather than accumulated. -->
+            <sa-btn
+              variant=""
+              icon="reload"
+              color="warning"
+              *appHasPerm="PERM.paymentsPost"
+              [saTooltip]="t('factory.payments.cancel')"
+              (clicked)="cancel(row, $event)"
+            ></sa-btn>
+          } @else {
+            <span class="px-2 text-xs text-ink-secondary">
+              {{ t('factory.payments.locked') }}
+            </span>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

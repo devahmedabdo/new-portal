@@ -1,0 +1,128 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.downtimeEvents.add') : t('factory.downtimeEvents.edit')"
+    size="lg"
+    variant="top"
+  >
+    <!--
+      Both halves of what a blank end means, because it is the field somebody
+      leaves empty by accident and by design in equal measure.
+    -->
+    @if (isNew) {
+      <sa-alert color="primary" class="mb-4">
+        {{ t('factory.downtimeEvents.openHint') }}
+      </sa-alert>
+    } @else if (wasOpen()) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.downtimeEvents.stillOpenHint') }}
+      </sa-alert>
+    }
+
+    <!--
+      Said while typing rather than after a failed save. The server refuses it
+      too — this is the friendly half of the same rule.
+    -->
+    @if (endsBeforeStart()) {
+      <sa-alert color="error" class="mb-4">
+        {{ t('factory.downtimeEvents.endsBeforeStart') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <sa-select
+        #machines
+        api="machines"
+        formControlName="machineId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.machines.title')"
+        [hint]="t('factory.downtimeEvents.fields.machineHint')"
+      >
+        @for (option of machines.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #reasons
+        api="downtime-reasons"
+        formControlName="reasonId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.downtimeEvents.fields.reason')"
+        [hint]="t('factory.downtimeEvents.fields.reasonHint')"
+      >
+        @for (option of reasons.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="startedAt"
+        [range]="false"
+        format="yyyy-MM-dd'T'HH:mm:ss"
+        [required]="true"
+        [show_time]="true"
+        [label]="t('factory.downtimeEvents.fields.startedAt')"
+        [hint]="t('factory.downtimeEvents.fields.startedAtHint')"
+      ></sa-datepicker>
+
+      <!--
+        Optional, and that is the whole design: blank means the machine is still
+        down. The hint says so, because an empty required-looking field is the
+        one somebody fills in with a guess.
+      -->
+      <sa-datepicker
+        formControlName="endedAt"
+        [range]="false"
+        format="yyyy-MM-dd'T'HH:mm:ss"
+        [show_time]="true"
+        [can_clear]="true"
+        [label]="t('factory.downtimeEvents.fields.endedAt')"
+        [hint]="t('factory.downtimeEvents.fields.endedAtHint')"
+      ></sa-datepicker>
+
+      <!--
+        The preview: 08:00 to 08:15 is fifteen minutes, not fifteen hours. The
+        commonest mis-key on this form, and cheap to make visible.
+      -->
+      <div class="flex items-end">
+        @if (preview(); as duration) {
+          <p class="text-sm text-ink-secondary">
+            {{ t('factory.downtimeEvents.fields.duration') }}:
+            <span class="font-semibold text-ink">{{ duration }}</span>
+          </p>
+        }
+      </div>
+
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="reportedById"
+        [show_search]="true"
+        [label]="t('factory.downtimeEvents.fields.reportedBy')"
+        [hint]="t('factory.downtimeEvents.fields.reportedByHint')"
+      >
+        <sa-option value="" [label]="t('common.none')"></sa-option>
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

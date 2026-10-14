@@ -1,0 +1,22 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4 sm:grid-cols-2">
+    <!-- What reception usually knows: the age. A blank box counts as none. -->
+    <div [formGroup]="age" class="grid grid-cols-3 gap-2" data-age-fields>
+      <sa-control type="number" formControlName="years" [label]="t('lis.patients.fields.ageYears')"></sa-control>
+      <sa-control type="number" formControlName="months" [label]="t('lis.patients.fields.ageMonths')"></sa-control>
+      <sa-control type="number" formControlName="days" [label]="t('lis.patients.fields.ageDays')"></sa-control>
+    </div>
+
+    <sa-datepicker
+      [formControl]="control()"
+      [range]="false"
+      [required]="required()"
+      [can_clear]="true"
+      [disabled_to]="today"
+      [label]="t('lis.patients.fields.dateOfBirth')"
+      data-date-of-birth
+    ></sa-datepicker>
+
+    <p class="text-xs text-ink-secondary sm:col-span-2">{{ t('lis.patients.fields.ageHint') }}</p>
+  </div>
+</ng-container>

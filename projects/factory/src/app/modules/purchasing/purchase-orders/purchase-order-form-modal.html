@@ -1,0 +1,93 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.purchaseOrders.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">{{ t('factory.purchaseOrders.addHint') }}</p>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!-- Scoped to suppliers: the save rejects a customer-only partner. -->
+      <sa-select
+        #supplierPicker
+        api="supplier"
+        formControlName="partnerId"
+        class="sm:col-span-2"
+        [show_search]="true"
+        [required]="true"
+        [label]="t('factory.partners.supplier')"
+      >
+        @for (option of supplierPicker.data(); track option._id) {
+          <sa-option
+            [value]="option._id"
+            [label]="
+              option.paymentTermDays
+                ? option.label +
+                  ' · ' +
+                  t('factory.partners.days', { days: option.paymentTermDays })
+                : option.label
+            "
+          ></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="expectedDate"
+        class="sm:col-span-2"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="true"
+        [label]="t('factory.purchaseOrders.fields.expectedDate')"
+        [hint]="t('factory.purchaseOrders.fields.expectedDateHint')"
+      ></sa-datepicker>
+
+      <!--
+        ONE line, as a column of fields rather than a scrolling grid. The second
+        through twentieth are added on the order's own page, where the running
+        total is in front of the buyer.
+      -->
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.purchaseOrders.firstLine') }}
+        </legend>
+
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-select
+            #itemPicker
+            api="items"
+            formControlName="itemId"
+            class="sm:col-span-2"
+            [show_search]="true"
+            [required]="true"
+            [label]="t('factory.items.title')"
+          >
+            @for (option of itemPicker.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <!--
+            Quantity AND price are per BASE unit. A price entered per ton against
+            a kilogramme quantity is out by a thousand and nothing downstream can
+            detect it.
+          -->
+          <sa-control
+            formControlName="quantity"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.purchaseOrders.fields.quantity')"
+            [hint]="t('factory.purchaseOrders.fields.baseUnitHint')"
+          ></sa-control>
+
+          <sa-control
+            formControlName="unitPrice"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('factory.purchaseOrders.fields.unitPrice')"
+            [hint]="t('factory.purchaseOrders.fields.baseUnitHint')"
+          ></sa-control>
+        </div>
+      </fieldset>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

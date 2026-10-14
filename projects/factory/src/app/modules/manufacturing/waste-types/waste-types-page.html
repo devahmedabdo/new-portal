@@ -1,0 +1,125 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="wasteRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="category" [label]="t('factory.wasteTypes.fields.category')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (category of enums().categories; track category) {
+              <sa-option
+                [value]="category"
+                [label]="t('factory.wasteCategory.' + category)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="isRecoverable"
+          [label]="t('factory.wasteTypes.fields.recoverable')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.wasteTypes.recoverable')"></sa-option>
+            <sa-option value="false" [label]="t('factory.wasteTypes.disposed')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.wasteTypesCreate"
+        (clicked)="wasteRoute.open('new')"
+      >
+        {{ t('factory.wasteTypes.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">{{ row.name | localized }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.wasteCategory.' + row.category) }}
+      </td>
+
+      <!--
+        The flag that changes phase 8's arithmetic: recovered material went round
+        twice, it was not lost.
+      -->
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row)">
+          {{
+            row.isRecoverable
+              ? t('factory.wasteTypes.recoverable')
+              : t('factory.wasteTypes.disposed')
+          }}
+        </sa-badge>
+      </td>
+
+      <!--
+        A recoverable type with no item is the misconfiguration worth spotting:
+        the material leaves the ledger the moment it is recovered.
+      -->
+      <td class="px-4 py-3 text-xs">
+        @if (row.item) {
+          <span class="text-ink-secondary">{{ row.item.name | localized }}</span>
+        } @else if (isOrphanRecoverable(row)) {
+          <span class="text-error">{{ t('factory.wasteTypes.itemMissing') }}</span>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.disposalCostPerUnit | money }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.wasteTypesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); wasteRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.wasteTypesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.wasteTypesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

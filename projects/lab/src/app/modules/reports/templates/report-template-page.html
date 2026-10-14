@@ -1,0 +1,138 @@
+<ng-container *transloco="let t">
+  <!-- `pb-20`: room under the last card for the floating save bar. -->
+  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content]">
+    <!-- ----- settings ----------------------------------------------------- -->
+    <div class="grid min-w-0 gap-4">
+      <sa-card class="min-w-0">
+        <form appForm [formGroup]="form">
+          <sa-tabs>
+            <tab [label]="t('lis.reportTemplates.tabs.general')">
+              <div class="grid gap-4 pt-4">
+                <div formGroupName="name" class="grid gap-4 sm:grid-cols-2">
+                  <sa-control formControlName="ar" [required]="true"
+                    [label]="t('lis.reportTemplates.fields.nameAr')"></sa-control>
+                  <sa-control formControlName="en" [required]="true"
+                    [label]="t('lis.reportTemplates.fields.nameEn')"></sa-control>
+                </div>
+
+                <div>
+                  <sa-selection formControlName="isDefault" type="switch">
+                    {{ t('lis.reportTemplates.fields.isDefault') }}
+                  </sa-selection>
+                  <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.reportTemplates.defaultHint') }}</p>
+                </div>
+              </div>
+            </tab>
+
+            <!-- The header and footer are the lab's letterhead; a template only decides whether it prints them. -->
+            <tab [label]="t('lis.reportTemplates.tabs.letterhead')">
+              <div class="grid gap-4 pt-4">
+                <sa-alert color="neutral">{{ t('lis.reportTemplates.letterhead.hint') }}</sa-alert>
+                <div formGroupName="header">
+                  <sa-selection formControlName="show" type="switch">
+                    {{ t('lis.reportTemplates.letterhead.showHeader') }}
+                  </sa-selection>
+                </div>
+                <div formGroupName="footer">
+                  <sa-selection formControlName="show" type="switch">
+                    {{ t('lis.reportTemplates.letterhead.showFooter') }}
+                  </sa-selection>
+                </div>
+                <sa-btn icon="edit" variant="edge" class="justify-self-start" [routerLink]="['/report-letterhead']">
+                  {{ t('lis.reportTemplates.letterhead.edit') }}
+                </sa-btn>
+
+                <!-- The patient and visit block prints with the header, on every sheet, so it is set here. -->
+                <hr>
+                <lab-report-settings [group]="form" section="patient"></lab-report-settings>
+              </div>
+            </tab>
+
+            <tab [label]="t('lis.reportTemplates.tabs.body')">
+              <div class="pt-4">
+                <lab-report-settings [group]="form" section="body"></lab-report-settings>
+              </div>
+            </tab>
+
+            <tab [label]="t('lis.reportTemplates.tabs.page')">
+              <div class="pt-4">
+                <lab-report-settings [group]="form" section="page"></lab-report-settings>
+              </div>
+            </tab>
+          </sa-tabs>
+
+          <!-- Floating at the foot of the screen: the settings run long, and the preview beside them is what is checked. -->
+          <app-form-save-bar *appHasPerm="[PERM.reportTemplatesCreate, PERM.reportTemplatesUpdate]" />
+        </form>
+      </sa-card>
+
+      <!-- ----- linked tests: saved on the spot, outside the form ------------ -->
+      <sa-card class="min-w-0" [title]="t('lis.reportTemplates.tabs.tests')">
+        @if (isNew()) {
+          <p class="text-sm text-ink-secondary">{{ t('lis.reportTemplates.tests.saveFirst') }}</p>
+        } @else {
+          <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.reportTemplates.tests.hint') }}</p>
+
+          <div *appHasPerm="PERM.reportTemplatesUpdate" class="mb-3 grid gap-2">
+            <div class="flex items-end gap-2">
+              <sa-select #tests api="test-definitions" class="min-w-0 grow" [show_search]="true"
+             [server_search]="true"   [label]="t('lis.reportTemplates.tests.pick')"
+                [ngModel]="pickedTest()" (ngModelChange)="pickedTest.set($event || null)">
+                @for (option of tests.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+              <sa-btn icon="link" variant="primary" [disabled]="!pickedTest() || isLinked(pickedTest()!)"
+                [loading]="linking()" (clicked)="linkTest()">
+                {{ t('lis.reportTemplates.tests.link') }}
+              </sa-btn>
+            </div>
+
+            @if (pickedTest(); as picked) {
+              @if (isLinked(picked)) {
+                <sa-alert color="neutral">{{ t('lis.reportTemplates.tests.alreadyHere') }}</sa-alert>
+              } @else if (printedElsewhere().get(picked); as owner) {
+                <sa-alert color="warning">
+                  {{ t('lis.reportTemplates.tests.movesFrom', { name: (owner | localized) }) }}
+                </sa-alert>
+              }
+            }
+          </div>
+
+          <ul class="divide-y divide-edge">
+            @for (test of linked(); track test._id) {
+              <li class="flex items-center justify-between gap-2 py-2">
+                <span class="min-w-0 truncate text-sm text-ink">
+                  {{ test.name | localized }}
+                  <span class="ms-1 font-mono text-xs text-ink-secondary">{{ test.code }}</span>
+                </span>
+                <sa-btn *appHasPerm="PERM.reportTemplatesUpdate" icon="unlink" variant="edge"
+                  (clicked)="unlinkTest(test)">
+                  {{ t('lis.reportTemplates.tests.unlink') }}
+                </sa-btn>
+              </li>
+            } @empty {
+              <li class="py-4 text-center text-sm text-ink-secondary">{{ t('lis.reportTemplates.tests.none') }}</li>
+            }
+          </ul>
+        }
+      </sa-card>
+    </div>
+
+    <!-- ----- live preview ----------------------------------------------------- -->
+    <sa-card class="min-w-0 xl:sticky xl:top-0" [title]="t('reportDesign.preview.title')">
+      <!--
+        Drawn over the analyses this template prints, so what is on screen is
+        this template's own report — sample readings, real columns.
+      -->
+      @if (previewCount()) {
+        <p class="mb-2 text-xs text-ink-secondary">
+          {{ previewsSome()
+            ? t('lis.reportTemplates.preview.firstLinked', { count: previewCount() })
+            : t('lis.reportTemplates.preview.overLinked') }}
+        </p>
+      }
+      <lab-report-preview [report]="sample()" [chrome]="preview()" [letterhead]="letterhead()"></lab-report-preview>
+    </sa-card>
+  </div>
+</ng-container>

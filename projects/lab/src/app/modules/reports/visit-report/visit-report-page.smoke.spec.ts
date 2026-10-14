@@ -1,0 +1,198 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { PermissionsService } from '@space/core-permissions';
+import { ReportOutput, sampleReport } from '@space/lab-reports';
+import { PageHeadService } from '@space/ui';
+import { provideSpaceUiTesting } from '@space/ui/testing';
+import { provideModal } from '@space/ui-modal';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+
+import { PERM } from '../../../core/permissions/perm-keys';
+import { WhatsappResultSender } from '../../whatsapp/send/whatsapp-result-sender';
+import { VisitReportPage } from './visit-report-page';
+
+class EchoLoader implements TranslocoLoader {
+  getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
+    return of({} as Translation);
+  }
+}
+
+function configure(perms: string[] | 'all' = 'all') {
+  const has = (key: string) => perms === 'all' || perms.includes(key);
+  const sender = { open: vi.fn(async () => null) };
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      ...provideSpaceUiTesting(),
+      provideTransloco({
+        config: { availableLangs: ['ar', 'en'], defaultLang: 'ar', reRenderOnLangChange: false },
+        loader: EchoLoader,
+      }),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([{ path: 'reports/visits/:visitId', component: VisitReportPage }]),
+      ...provideModal(),
+      {
+        provide: PermissionsService,
+        useValue: { has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) },
+      },
+      // Printing and the PDF are the library's; the page only calls them.
+      { provide: ReportOutput, useValue: { print: vi.fn(), exportPdf: vi.fn(async () => undefined), pdfBlob: vi.fn() } },
+      { provide: WhatsappResultSender, useValue: sender },
+    ] as never[],
+  });
+  return sender;
+}
+
+async function open(visitStatus: string, perms: string[] | 'all' = 'all') {
+  const sender = configure(perms);
+  const harness = await RouterTestingHarness.create('/reports/visits/v1');
+  const http = TestBed.inject(HttpTestingController);
+  http.expectOne((req) => req.url.endsWith('/reports/visits/v1')).flush(sampleReport());
+  for (const request of http.match((req) => req.url.endsWith('/visits/v1'))) {
+    request.flush({ _id: 'v1', code: 'V-0001', status: visitStatus, patient: 'p1', priority: 'normal' });
+  }
+  for (const request of http.match((req) => req.url.endsWith('/whatsapp/visits/v1/messages'))) {
+    request.flush([
+      { _id: 'm2', kind: 'result', phone: '01001234567', deliveryStatus: 'failed', error: 'Not on WhatsApp', createdAt: '2026-09-29T07:10:00.000Z' },
+      { _id: 'm1', kind: 'result', phone: '01001234567', deliveryStatus: 'read', createdAt: '2026-09-29T07:05:00.000Z' },
+    ]);
+  }
+  await harness.fixture.whenStable();
+  harness.detectChanges();
+  return { harness, http, sender, host: harness.routeNativeElement as HTMLElement };
+}
+
+/** The visit report page, with its WhatsApp button and trail. */
+describe('the visit report page', () => {
+  it('renders the report, the send button and the trail of earlier sends', async () => {
+    const { host } = await open('completed');
+    expect(host.querySelector('lab-report-sheet')).not.toBeNull();
+    expect(host.querySelector('[data-send-whatsapp]')?.textContent).toContain('lis.whatsapp.send.action');
+    expect(host.querySelectorAll('[data-trail-row]').length).toBe(2);
+    expect(host.querySelector('[data-trail-resend]')).not.toBeNull();
+  });
+
+  it('sends the report on screen, and a failed row again forced to its number', async () => {
+    const { host, sender } = await open('in_progress');
+    (host.querySelector('[data-send-whatsapp] button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(sender.open).toHaveBeenCalledWith(
+      expect.objectContaining({ visitId: 'v1', visitStatus: 'in_progress', force: false, report: expect.anything() }),
+    );
+
+    sender.open.mockClear();
+    (host.querySelector('[data-trail-resend] button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(sender.open).toHaveBeenCalledWith(expect.objectContaining({ phone: '01001234567', force: true }));
+  });
+
+  it('puts "back to visit" at the end of the page head, and the previous-results switch on a line of its own', async () => {
+    const { host } = await open('completed');
+    // Handed to the layout's page head, not drawn in the page's own toolbar.
+    expect(TestBed.inject(PageHeadService).actions()).not.toBeNull();
+    expect(host.querySelector('[data-back-to-visit]')).toBeNull();
+    const row = host.querySelector('[data-report-previous-row]');
+    expect(row?.querySelector('[data-report-previous-toggle]')).not.toBeNull();
+    expect(row?.querySelector('sa-btn')).toBeNull();
+  });
+
+  it('hides the button for a cancelled visit', async () => {
+    const { host } = await open('cancelled');
+    expect(host.querySelector('[data-send-whatsapp]')).toBeNull();
+  });
+
+  it('shows neither without the WhatsApp permissions, and reads no visit or trail', async () => {
+    const { host, http } = await open('completed', [PERM.labReportsView]);
+    expect(host.querySelector('[data-send-whatsapp]')).toBeNull();
+    expect(host.querySelector('app-whatsapp-visit-trail')).toBeNull();
+    expect(http.match((req) => req.url.includes('whatsapp')).length).toBe(0);
+  });
+});
+
+/**
+ * Choosing which tests go on the report. All are in by default; what is
+ * ticked is what shows, prints, exports and goes on WhatsApp — one report, so
+ * the four never disagree.
+ */
+describe('choosing the tests on the report', () => {
+  /** The picker's rows, opened. They render in the CDK overlay, outside the page. */
+  async function openPicker(harness: RouterTestingHarness, host: HTMLElement) {
+    host.querySelector<HTMLButtonElement>('[data-report-tests-trigger] button')!.click();
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+  }
+  const rows = () => Array.from(document.querySelectorAll<HTMLElement>('.cdk-overlay-container [data-report-test]'));
+  /** A menu item's click lands on its inner row, which is what emits `clicked`. */
+  const press = (item: Element) => (item.querySelector('div') as HTMLElement).click();
+  const printed = () => (TestBed.inject(ReportOutput).print as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0];
+
+  it('lists every test, ticked — and prints them all until one is taken out', async () => {
+    const { harness, host } = await open('completed');
+    const all = sampleReport().tests;
+    expect(all.length).toBeGreaterThan(1);
+
+    await openPicker(harness, host);
+    expect(rows()).toHaveLength(all.length);
+    expect(host.querySelector('[data-report-partial]')).toBeNull();
+
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
+    expect(printed().tests).toHaveLength(all.length);
+  });
+
+  it('prints, exports and sends only the tests left ticked, and says so above the sheet', async () => {
+    const { harness, host, sender } = await open('completed');
+    const all = sampleReport().tests;
+    await openPicker(harness, host);
+    const first = rows()[0];
+    const dropped = first.getAttribute('data-report-test');
+    press(first);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+
+    expect(host.querySelector('[data-report-partial]')).not.toBeNull();
+    const keyOf = (test: { code?: string | null; name: string }) => test.code || test.name;
+
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
+    expect(printed().tests).toHaveLength(all.length - 1);
+    expect(printed().tests.map(keyOf)).not.toContain(dropped);
+
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="pdf"] button')!.click();
+    await Promise.resolve();
+    const exported = (TestBed.inject(ReportOutput).exportPdf as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0];
+    expect(exported.tests.map(keyOf)).not.toContain(dropped);
+
+    (host.querySelector('[data-send-whatsapp] button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    const sent = (sender.open.mock.calls.at(-1) as unknown as [{ report: { tests: { code?: string; name: string }[] } }])[0];
+    expect(sent.report.tests.map(keyOf)).not.toContain(dropped);
+  });
+
+  it('keeps the last test in, and puts every one back with “All tests”', async () => {
+    const { harness, host } = await open('completed');
+    const all = sampleReport().tests;
+    await openPicker(harness, host);
+    // Take out every test but… the last one refuses to go.
+    for (const row of rows()) {
+      press(row);
+      harness.detectChanges();
+    }
+    await harness.fixture.whenStable();
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
+    expect(printed().tests).toHaveLength(1);
+
+    press(document.querySelector('.cdk-overlay-container [data-report-tests-all]')!);
+    harness.detectChanges();
+    await harness.fixture.whenStable();
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
+    expect(printed().tests).toHaveLength(all.length);
+    expect(host.querySelector('[data-report-partial]')).toBeNull();
+  });
+});

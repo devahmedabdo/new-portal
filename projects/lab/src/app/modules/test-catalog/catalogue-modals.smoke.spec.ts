@@ -1,0 +1,299 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideZonelessChangeDetection, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { EMPTY, of, Subject } from 'rxjs';
+import { describe, expect, it } from 'vitest';
+
+import { provideSpaceUiTesting } from '@space/ui/testing';
+import { LabParameterFormModal } from './parameters/lab-parameter-form-modal';
+import { TestFormModal } from './tests/test-form-modal';
+
+class EchoLoader implements TranslocoLoader {
+  getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
+    return of({} as Translation);
+  }
+}
+
+/**
+ * Both catalogue modals render, new and existing, with no request answered.
+ *
+ * The CLAUDE.md rule, applied to the two screens this work rewrote: a template
+ * with a dotted `formControlName`, a mistyped `@case`, or a `[formControl]` on
+ * a component that does not implement the accessor compiles, passes the build,
+ * and then throws the moment the modal opens — leaving an empty dialog.
+ * Rendering it is the only check that sees that.
+ */
+function render<T>(component: Type<T>, value: string) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      ...provideSpaceUiTesting(),
+      provideTransloco({
+        config: { availableLangs: ['ar', 'en'], defaultLang: 'ar', reRenderOnLangChange: false },
+        loader: EchoLoader,
+      }),
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      { provide: DIALOG_DATA, useValue: { value } },
+      {
+        provide: DialogRef,
+        useValue: {
+          disableClose: false,
+          backdropClick: new Subject<MouseEvent>(),
+          keydownEvents: new Subject<KeyboardEvent>(),
+          close: () => undefined,
+          closed: EMPTY,
+        },
+      },
+    ] as never[],
+  });
+  const fixture = TestBed.createComponent(component);
+  fixture.detectChanges();
+  return fixture;
+}
+
+type NewTestModal = {
+  form: { get(path: string): { setValue(value: unknown, options?: object): void } | null };
+  store: { save(): void };
+  newSection: { setValue(value: string): void };
+  sections: () => { _id: string; name: string }[];
+  addSection(): void;
+  quickCreate(): void;
+  parameters: { at(index: number): { get(path: string): { setValue(value: unknown): void } | null } };
+};
+
+/** A new test is created with its sections and each parameter under one, in one save. */
+describe('sections on a new test', () => {
+  function newTest() {
+    const fixture = render(TestFormModal, 'new');
+    const modal = fixture.componentInstance as unknown as NewTestModal;
+    // Model only: writing the category picker's view would send it looking for a list.
+    modal.form.get('category')?.setValue('6a0000000000000000000009', { emitModelToViewChange: false });
+    modal.form.get('name')?.setValue('Urine Analysis');
+    modal.form.get('code')?.setValue('URINE');
+    return { fixture, modal };
+  }
+
+  it('sends the sections with the create, and each parameter under the section it was placed in', () => {
+    const { fixture, modal } = newTest();
+    modal.newSection.setValue('Chemical examination');
+    modal.addSection();
+    modal.quickCreate();
+    fixture.detectChanges();
+
+    const [section] = modal.sections();
+    expect(section.name).toBe('Chemical examination');
+    // The editor and the row's picker both render once there is a section.
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-test-sections]')?.textContent).toContain('Chemical examination');
+
+    modal.parameters.at(0).get('section')?.setValue(section._id);
+    modal.store.save();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      (req) => req.method === 'POST' && req.url.endsWith('/test-definitions'),
+    );
+    const body = request.request.body as { sections: unknown; parameters: Record<string, unknown>[] };
+    expect(body.sections).toEqual([{ _id: section._id, name: 'Chemical examination' }]);
+    // `UA`, derived from the NAME. The test's own code is generated here
+    // (`TD-00001`), which is exactly what must not end up naming a reading.
+    expect(body.parameters[0]).toMatchObject({ code: 'UA', section: section._id });
+  });
+
+  it('refuses a second section with the same name before anything is sent', () => {
+    const { modal } = newTest();
+    modal.newSection.setValue('Chemical examination');
+    modal.addSection();
+    modal.newSection.setValue(' chemical EXAMINATION ');
+    modal.addSection();
+    expect(modal.sections()).toHaveLength(1);
+  });
+});
+
+describe('the catalogue modals render', () => {
+  for (const [name, component] of [
+    ['test form', TestFormModal],
+    ['parameter form', LabParameterFormModal],
+  ] as const) {
+    it(`renders the ${name} for a new record`, () => {
+      expect(render(component as Type<unknown>, 'new')).toBeTruthy();
+    });
+
+    it(`renders the ${name} for an existing record`, () => {
+      expect(render(component as Type<unknown>, '6a0000000000000000000001')).toBeTruthy();
+    });
+  }
+});
+
+/**
+ * Order is DRAGGED in the parameters tab — the sections the report groups by,
+ * and the parameters themselves.
+ *
+ * The arrow buttons that used to do it are gone, so the handle has to carry the
+ * keyboard: a drag is the only thing a mouse can do, and it must not become the
+ * only thing anyone can do. Both lists move by the same rule, whether the move
+ * came from a drop of any distance or from one press of an arrow key.
+ */
+type OrderedModal = NewTestModal & {
+  dropSection(event: { previousIndex: number; currentIndex: number }): void;
+  dropParameter(event: { previousIndex: number; currentIndex: number }): void;
+  moveSectionByKey(index: number, delta: -1 | 1, event: Event): void;
+};
+
+describe('ordering in the parameters tab', () => {
+  function withSections(names: string[]) {
+    const fixture = render(TestFormModal, 'new');
+    const modal = fixture.componentInstance as unknown as OrderedModal;
+    for (const name of names) {
+      modal.newSection.setValue(name);
+      modal.addSection();
+    }
+    fixture.detectChanges();
+    return { fixture, modal, host: fixture.nativeElement as HTMLElement };
+  }
+
+  it('makes each list a drop list with a handle on every row', () => {
+    const { host } = withSections(['Physical', 'Chemical']);
+
+    expect(host.querySelector('[data-section-list]')).not.toBeNull();
+    expect(host.querySelectorAll('[data-section-handle]')).toHaveLength(2);
+    expect(host.querySelector('[data-parameter-list]')).not.toBeNull();
+    // And the arrows it replaces are gone from both.
+    expect(host.querySelector('[data-section-list] sa-btn[icon="arrow-up"]')).toBeNull();
+  });
+
+  it('drops a section wherever it was dragged, not one place at a time', () => {
+    const { fixture, modal } = withSections(['Physical', 'Chemical', 'Microscopic']);
+
+    modal.dropSection({ previousIndex: 2, currentIndex: 0 });
+    fixture.detectChanges();
+    expect(modal.sections().map((section) => section.name)).toEqual([
+      'Microscopic',
+      'Physical',
+      'Chemical',
+    ]);
+  });
+
+  it('leaves the order alone when a section is dropped back where it was', () => {
+    const { modal } = withSections(['Physical', 'Chemical']);
+
+    modal.dropSection({ previousIndex: 1, currentIndex: 1 });
+    expect(modal.sections().map((section) => section.name)).toEqual(['Physical', 'Chemical']);
+  });
+
+  it('still moves one place on an arrow key, and swallows the key so the modal stays put', () => {
+    const { modal } = withSections(['Physical', 'Chemical']);
+    const event = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
+
+    modal.moveSectionByKey(1, -1, event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(modal.sections().map((section) => section.name)).toEqual(['Chemical', 'Physical']);
+  });
+
+  it('renames a section on a row aligned to its field, with cancel before save', () => {
+    const { fixture, modal, host } = withSections(['Physical']);
+    const editor = modal as unknown as { startRename(section: { _id: string; name: string }): void };
+    editor.startRename(modal.sections()[0]);
+    fixture.detectChanges();
+
+    // The row holds a LABELLED field beside its buttons: centred, they sit
+    // halfway up the label.
+    const row = host.querySelector('[data-section-list] > div')!;
+    expect(row.className).toContain('items-end');
+    expect(row.className).not.toContain('items-center');
+
+    // The button that commits comes last, after the one that backs out.
+    const buttons = Array.from(row.querySelectorAll('sa-btn')).map((button) => button.textContent!.trim());
+    expect(buttons).toEqual(['common.cancel', 'common.save']);
+  });
+
+  it('drags a parameter to a new place', () => {
+    const { fixture, modal } = withSections([]);
+    const rows = modal as unknown as { parameters: { length: number; at(i: number): { value: unknown } } };
+    modal.form.get('code')?.setValue('URINE');
+    modal.form.get('name')?.setValue('Urine Analysis');
+    modal.quickCreate();
+    modal.form.get('code')?.setValue('BLOOD');
+    modal.form.get('name')?.setValue('Blood Film');
+    modal.quickCreate();
+    fixture.detectChanges();
+
+    // Both coded after their names — `Urine Analysis` and `Blood Film`.
+    const codeAt = (index: number) => (rows.parameters.at(index).value as { code: string }).code;
+    expect([codeAt(0), codeAt(1)]).toEqual(['UA', 'BF']);
+
+    modal.dropParameter({ previousIndex: 1, currentIndex: 0 });
+    fixture.detectChanges();
+    expect([codeAt(0), codeAt(1)]).toEqual(['BF', 'UA']);
+  });
+});
+
+/**
+ * The parameter picker inside an interpretation rule.
+ *
+ * The rules and the parameters arrive on TWO requests: the rules with the test
+ * itself, into a signal, and the parameters on a call of their own that fills a
+ * FormArray and notifies nothing. The list of codes a condition may name is
+ * read from that array, so whichever request lands last decides whether the
+ * picker has anything in it at all — and a rule that names HGB showed an empty
+ * picker over a form that held the right value.
+ */
+describe('the codes an interpretation rule can name', () => {
+  const TEST = {
+    _id: '6a0000000000000000000001',
+    name: { ar: 'صورة دم', en: 'Complete Blood Count' },
+    code: 'CBC',
+    category: '6a0000000000000000000009',
+    sampleType: 'blood',
+    interpretations: [
+      { title: 'Anaemia', match: 'all', order: 0, conditions: [{ code: 'HGB', state: 'low' }] },
+    ],
+  };
+  const COLUMNS = [
+    { _id: 'p1', parameter: 'm1', name: 'Haemoglobin', code: 'HGB', unit: 'g/dL', order: 0, required: true, visible: true },
+    { _id: 'p2', parameter: 'm2', name: 'White cells', code: 'WBC', unit: '10^3/uL', order: 1, required: true, visible: true },
+  ];
+
+  /** The test answers first, its parameters second — the order a modal opens in. */
+  async function open() {
+    const fixture = render(TestFormModal, TEST._id);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.endsWith(`/test-definitions/${TEST._id}`))) {
+      request.flush(TEST);
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    for (const request of http.match((req) => req.url.includes('/parameters'))) {
+      request.flush({ parameters: COLUMNS });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  it('names the parameter a saved rule was written with', async () => {
+    const fixture = await open();
+    const host = fixture.nativeElement as HTMLElement;
+
+    // What the technician sees: the picker's trigger, which reads the label of
+    // whichever option matches the control. The options themselves only exist
+    // inside the overlay, so they are not what to look at.
+    const picker = host.querySelector('[data-interpretation-condition] sa-select')!;
+    expect(picker.textContent).toContain('HGB');
+
+    // The rule still holds what it was saved with, and the codes offered are
+    // the analysis's own.
+    const modal = fixture.componentInstance as unknown as {
+      interpretations: { at(index: number): { get(path: string): { value: unknown } | null } };
+      interpretationCodes: () => { code: string }[];
+    };
+    expect(modal.interpretations.at(0).get('conditions.0.code')?.value).toBe('HGB');
+    expect(modal.interpretationCodes().map((option) => option.code)).toEqual(['HGB', 'WBC']);
+  });
+});

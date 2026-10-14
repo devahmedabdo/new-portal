@@ -1,0 +1,169 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="profileRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="deviceType"
+          [label]="t('factory.devices.fields.deviceType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of deviceTypes(); track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.deviceType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="protocol"
+          [label]="t('factory.deviceProfiles.fields.protocol')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (protocol of protocols(); track protocol) {
+              <sa-option
+                [value]="protocol"
+                [label]="t('factory.deviceProtocol.' + protocol)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="communicationMode"
+          [label]="t('factory.devices.fields.communicationMode')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (mode of communicationModes(); track mode) {
+              <sa-option
+                [value]="mode"
+                [label]="t('factory.deviceMode.' + mode)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.deviceProfilesCreate"
+        (clicked)="profileRoute.open('new')"
+      >
+        {{ t('factory.deviceProfiles.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        <div class="flex items-center gap-2">
+          <span>{{ row.name | localized }}</span>
+          @if (row.isSystem) {
+            <!--
+              A shipped profile. The server refuses to edit or delete it, so the
+              badge is here rather than letting somebody find out from a 422.
+            -->
+            <sa-badge color="neutral">{{ t('factory.common.system') }}</sa-badge>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.deviceType.' + row.deviceType) }}
+      </td>
+
+      <!--
+        The column that decides whether wiring a device to this profile does
+        anything at all. A declared protocol is a record of what the terminal
+        speaks; a driven one is a conversation the ERP can hold.
+      -->
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-2">
+          <span class="font-mono text-xs text-ink">
+            {{ t('factory.deviceProtocol.' + row.protocol) }}
+          </span>
+          @if (!drivable(row)) {
+            <sa-badge
+              color="warning"
+              [saTooltip]="t('factory.deviceProfiles.noDriverHint')"
+            >
+              {{ t('factory.deviceProfiles.noDriver') }}
+            </sa-badge>
+          }
+        </div>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.deviceConnection.' + row.connectionType) }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.deviceMode.' + row.communicationMode) }}
+        @if (row.communicationMode === 'polling' && row.pollIntervalMs) {
+          <span class="text-ink-muted"> · {{ row.pollIntervalMs }}ms</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.isActive ? 'success' : 'neutral'">
+          {{ row.isActive ? t('factory.common.active') : t('factory.common.retired') }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.deviceProfilesUpdate"
+            variant=""
+            icon="edit"
+            [disabled]="row.isSystem"
+            [saTooltip]="
+              row.isSystem ? t('factory.deviceProfiles.systemLocked') : t('common.edit')
+            "
+            (clicked)="$event.stopPropagation(); profileRoute.open(row._id)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.deviceProfilesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [disabled]="row.isSystem"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.deviceProfilesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [disabled]="row.isSystem"
+            [saTooltip]="
+              row.isSystem
+                ? t('factory.deviceProfiles.systemLocked')
+                : t('common.delete')
+            "
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

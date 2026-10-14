@@ -2,8 +2,10 @@ import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { TranslocoService } from '@jsverse/transloco';
-import { ToastService } from '@space-ui/ui';
-import { ApiError, ApiForbiddenError, ApiUnauthorizedError, ApiValidationError } from '@space-core-http';
+import { ToastService } from '@space/ui';
+import { ApiError, ApiForbiddenError, ApiUnauthorizedError, ApiValidationError } from '@space/core-http';
+
+import { FORM_SUBMIT } from './form-submit.token';
 
 /**
  * Unwraps the ERP's error envelope into the typed errors the rest of the app
@@ -20,7 +22,10 @@ import { ApiError, ApiForbiddenError, ApiUnauthorizedError, ApiValidationError }
  *
  *  - 401 — `authTokenInterceptor` refreshes and retries, and only a failed
  *    refresh reaches the user (as a redirect to login).
- *  - 422 — the form renders those errors against the offending fields.
+ *  - a 422 on a FORM SUBMIT — the form renders those errors against the
+ *    offending fields, and a toast would say the same thing twice. A 422 on
+ *    anything else IS toasted: the ERP answers every business-rule refusal with
+ *    one, and a row action has no form to render it. See `FORM_SUBMIT`.
  *  - GET — a failed read is the list's or page's own empty/error state.
  *  - the login and refresh calls — the sign-in screen shows the message in its
  *    own alert, and the ERP returns 403 `Invalid credentials` there rather than
@@ -55,7 +60,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       const silent =
         error.status === 401 ||
-        error.status === 422 ||
+        (error.status === 422 && req.context.get(FORM_SUBMIT)) ||
         req.method === 'GET' ||
         SELF_REPORTING_PATHS.some((path) => req.url.includes(path));
 

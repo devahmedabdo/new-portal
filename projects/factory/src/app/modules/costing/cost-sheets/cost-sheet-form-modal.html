@@ -1,0 +1,371 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.costSheets.add') : t('factory.costSheets.edit')"
+    size="xl"
+    variant="top"
+  >
+    @if (readOnly()) {
+      <sa-alert color="warning" class="mb-4">
+        {{ t('factory.costSheets.readOnly') }}
+      </sa-alert>
+    }
+
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-control
+          formControlName="code"
+          autocomplete="off"
+          [label]="t('factory.common.fields.code')"
+          [hint]="t('factory.common.fields.codeHint')"
+        ></sa-control>
+
+        <!--
+          The sheet's identity: one per order, and the server refuses a move
+          after creation because every figure was computed from this one.
+        -->
+        <sa-select
+          #orders
+          api="production-orders"
+          formControlName="productionOrderId"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.productionOrders.title')"
+          [hint]="t('factory.costSheets.fields.orderHint')"
+        >
+          @for (option of orders.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="costDate"
+          type="text"
+          [required]="true"
+          [label]="t('factory.costSheets.fields.costDate')"
+        ></sa-control>
+      </div>
+
+      @if (loaded(); as sheet) {
+        <!-- ══ the four figures somebody opened this for ══════════════════ -->
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <sa-kpi
+            icon="money"
+            color="primary"
+            [label]="t('factory.costSheets.fields.costPerUnit')"
+            [value]="sheet.costPerUnit | money"
+            [hint]="t('factory.costSheets.perGoodOutput')"
+          ></sa-kpi>
+
+          <sa-kpi
+            icon="money"
+            color="neutral"
+            [label]="t('factory.costSheets.fields.actualTotal')"
+            [value]="sheet.actualTotal | money"
+            [hint]="
+              t('factory.costSheets.fields.plannedTotal') +
+              ': ' +
+              (sheet.plannedTotal | money)
+            "
+          ></sa-kpi>
+
+          <!--
+            By DIRECTION, not size — and an underrun is not good news: it
+            usually means the batch made less than planned at the same rate.
+          -->
+          <sa-kpi
+            icon="trending-up"
+            [color]="varianceTone(sheet.variance)"
+            [label]="t('factory.costSheets.fields.variance')"
+            [value]="sheet.variance | money"
+          ></sa-kpi>
+
+          <!--
+            Its own figure. NEVER added to the total — the material is already
+            there, having been issued; this is the same money as a loss.
+          -->
+          <sa-kpi
+            icon="delete"
+            color="warning"
+            [label]="t('factory.costSheets.fields.wasteCost')"
+            [value]="sheet.wasteCost | money"
+            [hint]="t('factory.costSheets.wasteNotInTotal')"
+          ></sa-kpi>
+        </div>
+
+        <!-- ══ what the batch made, consumed and lost ═════════════════════ -->
+        <sa-card
+          title_icon="scale"
+          color="neutral"
+          [title]="t('factory.costSheets.outputTitle')"
+          [description]="t('factory.costSheets.outputHint')"
+        >
+        <div class="grid gap-3 text-sm sm:grid-cols-3 lg:grid-cols-6">
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.produced') }}
+            </div>
+            <div class="text-ink">{{ quantity(sheet.producedQuantity) }}</div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.planned') }}
+            </div>
+            <div class="text-ink-secondary">
+              {{ quantity(sheet.plannedQuantity) }}
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.consumed') }}
+            </div>
+            <div class="text-ink">{{ quantity(sheet.consumedQuantity) }}</div>
+          </div>
+
+          <!--
+            The three waste figures apart: re-pulped broke went round twice, and
+            presenting the gross as the loss overstates every batch that
+            recovers anything.
+          -->
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.waste') }}
+            </div>
+            <div class="text-ink">
+              {{ quantity(sheet.wasteQuantity) }}
+              <span class="text-xs text-ink-secondary">
+                (−{{ quantity(sheet.recoverableQuantity) }})
+              </span>
+            </div>
+            <div class="text-xs text-warning">
+              {{ t('factory.costSheets.fields.netWaste') }}:
+              <span>{{ quantity(sheet.netWasteQuantity) }}</span>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.machineHours') }}
+            </div>
+            <div class="text-ink">{{ quantity(sheet.machineHours) }}</div>
+          </div>
+
+          <div>
+            <div class="text-xs text-ink-secondary">
+              {{ t('factory.costSheets.fields.yield') }}
+            </div>
+            @if (yieldPercent() !== null) {
+              <div class="text-ink">{{ yieldPercent() }}%</div>
+            } @else {
+              <div class="text-ink-secondary">—</div>
+            }
+          </div>
+        </div>
+        </sa-card>
+
+        @if (!processed()) {
+          <sa-alert color="primary">
+            {{ t('factory.costSheets.notProcessed') }}
+          </sa-alert>
+        }
+
+        <!-- ===== the figures a human has to supply ==================== -->
+        @if (keyedRows().length) {
+          <sa-card
+            title_icon="edit"
+            color="primary"
+            [title]="t('factory.costSheets.keyedTitle')"
+            [description]="t('factory.costSheets.keyedHint')"
+          >
+            <div class="grid gap-3 sm:grid-cols-3">
+              @for (line of keyedRows(); track line.costComponentId) {
+                <!--
+                  `[readonly]`, never `[disabled]` — `sa-control` has no such
+                  input, so a `[disabled]` binding would fail the build.
+                -->
+                <sa-control
+                  type="number"
+                  [label]="(line.name | localized) + ' · ' + line.code"
+                  [readonly]="readOnly()"
+                  [ngModel]="keyedValue(line)"
+                  (ngModelChange)="setKeyed(line, $event)"
+                  [ngModelOptions]="{ standalone: true }"
+                ></sa-control>
+              }
+            </div>
+
+            @if (unfilled()) {
+              <sa-alert color="warning" class="mt-3 block">
+                {{ t('factory.costSheets.unfilledHint') }}
+              </sa-alert>
+            }
+          </sa-card>
+        }
+
+        <!-- ===== the breakdown, grouped by the report's own buckets ==== -->
+        @if (sheet.lines?.length) {
+          <sa-card
+            title_icon="list"
+            color="primary"
+            [title]="t('factory.costSheets.breakdownTitle')"
+            [description]="t('factory.costSheets.breakdownHint')"
+          >
+            @for (type of types(); track type) {
+              <div class="border-b border-edge pb-3 last:border-b-0">
+                <div
+                  class="flex flex-wrap items-center gap-3 rounded-xl bg-panel-secondary px-4 py-2 text-sm"
+                >
+                  <span class="font-medium text-ink">
+                    {{ t('factory.costComponentType.' + type) }}
+                  </span>
+                  <span class="text-ink">
+                    {{ actualOfType(sheet, type) | money }}
+                  </span>
+                  <span class="text-xs text-ink-secondary">
+                    {{ shareOfTotal(sheet, type) }}%
+                  </span>
+                  <sa-badge [color]="varianceTone(varianceOfType(sheet, type))">
+                    <span>
+                      {{ varianceOfType(sheet, type) | money }}
+                    </span>
+                  </sa-badge>
+                </div>
+
+                <div class="overflow-x-auto">
+                  <table class="w-full text-xs">
+                    <thead class="text-ink-secondary">
+                      <tr>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.component') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.rate') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.driver') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.plannedAmount') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.actualAmount') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.variance') }}
+                        </th>
+                        <th class="px-4 py-2 text-start">
+                          {{ t('factory.costSheets.fields.source') }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (line of linesOfType(sheet, type); track $index) {
+                        <tr class="border-t border-edge">
+                          <td class="px-4 py-2 text-ink">
+                            {{ line.name ? (line.name | localized) : line.code }}
+                          </td>
+
+                          <!--
+                            The LINE's snapshot, never the catalogue's today:
+                            raising a tariff does not re-price a processed sheet.
+                          -->
+                          <td class="px-4 py-2 text-ink-secondary">
+                            {{ rateOf(line) }}
+                          </td>
+
+                          <!--
+                            Beside the money, because a variance is almost always
+                            a driver variance rather than a rate one.
+                          -->
+                          <td class="px-4 py-2 text-ink-secondary">
+                            {{ quantity(line.driverQuantity) }}
+                            @if (line.plannedDriverQuantity !== line.driverQuantity) {
+                              <span class="ms-1">
+                                / {{ quantity(line.plannedDriverQuantity) }}
+                              </span>
+                            }
+                          </td>
+
+                          <td class="px-4 py-2 text-ink-secondary">
+                            {{ line.plannedAmount | money }}
+                          </td>
+
+                          <td class="px-4 py-2 text-ink">
+                            {{ line.actualAmount | money }}
+                          </td>
+
+                          <td class="px-4 py-2">
+                            <sa-badge [color]="varianceTone(line.variance)">
+                              <span>{{ line.variance | money }}</span>
+                            </sa-badge>
+                          </td>
+
+                          <!--
+                            "The energy was 4,200" means something different when
+                            the ledger said it, when a rate produced it, and when
+                            somebody typed it.
+                          -->
+                          <td class="px-4 py-2">
+                            <sa-badge [color]="sourceTone(line.source)">
+                              {{ t('factory.costSource.' + line.source) }}
+                            </sa-badge>
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            }
+          </sa-card>
+        }
+
+        <!-- ===== the two acts, deliberately separate ================== -->
+        @if (!readOnly()) {
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-btn icon="reload" (clicked)="process()">
+              {{ t('factory.costSheets.process') }}
+            </sa-btn>
+
+            <sa-btn
+              variant="primary"
+              color="success"
+              icon="check-mark"
+              [disabled]="!canApprove()"
+              [saTooltip]="
+                canApprove()
+                  ? t('factory.costSheets.approve')
+                  : t('factory.costSheets.approveBlocked')
+              "
+              (clicked)="approve()"
+            >
+              {{ t('factory.costSheets.approve') }}
+            </sa-btn>
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center gap-3 text-xs text-ink-secondary">
+          <sa-badge [color]="tone(sheet.sheetStatus)">
+            {{ t('factory.costSheetStatus.' + sheet.sheetStatus) }}
+          </sa-badge>
+          @if (sheet.processedAt) {
+            <span>{{ sheet.processedAt }}</span>
+          }
+          @if (sheet.approvedAt) {
+            <span>{{ sheet.approvedAt }}</span>
+          }
+        </div>
+      }
+
+      <sa-control
+        formControlName="notes"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    @if (!readOnly()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

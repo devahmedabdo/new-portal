@@ -1,18 +1,30 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
 import {
   ConfirmService,
   injectModalHost,
   ModalRouteService,
   ModalService,
   provideModal,
-} from '@space-ui/modal';
-import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space-ui/ui';
+} from '@space/ui-modal';
+import {
+  Btn,
+  Option,
+  Icon,
+  Select,
+  ToastService,
+  TooltipDirective,
+} from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -21,7 +33,7 @@ import {
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
@@ -57,7 +69,7 @@ import { SetPasswordModal } from './set-password-modal';
     Select,
     Option,
     Btn,
-    Badge,
+    Icon,
     TooltipDirective,
     HasPermDirective,
     LocalizedPipe,
@@ -73,9 +85,21 @@ import { SetPasswordModal } from './set-password-modal';
         { key: 'name', labelKey: 'factory.users.fields.name', fixed: true },
         { key: 'username', labelKey: 'factory.users.fields.username' },
         { key: 'role', labelKey: 'factory.users.fields.role' },
-        { key: 'employee', labelKey: 'factory.users.fields.employee', hideable: true },
-        { key: 'phone', labelKey: 'factory.users.fields.phone', hideable: true },
-        { key: 'lastLoginAt', labelKey: 'factory.users.fields.lastLogin', hideable: true },
+        {
+          key: 'employee',
+          labelKey: 'factory.users.fields.employee',
+          hideable: true,
+        },
+        {
+          key: 'phone',
+          labelKey: 'factory.users.fields.phone',
+          hideable: true,
+        },
+        {
+          key: 'lastLoginAt',
+          labelKey: 'factory.users.fields.lastLogin',
+          hideable: true,
+        },
         { key: 'status', labelKey: 'common.status' },
         { key: 'actions', labelKey: 'common.actions', class: 'w-px' },
       ],
@@ -130,7 +154,11 @@ export class UsersPage {
   protected readonly userRoute = injectModalHost().bind({
     param: 'user',
     open: (value: unknown) => {
-      const ref = this.modalService.open(UserFormModal, { data: { value } }, 'top');
+      const ref = this.modalService.open(
+        UserFormModal,
+        { data: { value } },
+        'top',
+      );
       // The modal resolves `true` only when a save landed, so a cancelled
       // dialog costs no refetch.
       ref.closed
@@ -157,20 +185,17 @@ export class UsersPage {
         titleKey: 'factory.users.deleteTitle',
         messageKey: 'factory.users.deleteMessage',
         color: 'error',
+        action: () =>
+          this.api.remove(row._id).pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .remove(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'delete',
-              message: this.transloco.translate('factory.users.deleted'),
-              type: 'error',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'delete',
+          message: this.transloco.translate('factory.users.deleted'),
+          type: 'error',
+        });
+        this.store.revalidate();
       });
   }
 }

@@ -1,0 +1,125 @@
+@import "tailwindcss";
+// Tailwind generates only the classes it finds, and the @space/* templates are
+// not in this workspace: they arrive as built packages. Scan the whole scope
+// rather than a list of packages, because a package missing from a list fails
+// silently: its components simply render without the classes they ask for.
+@source "../../../node_modules/@space";
+
+@import "tokens";
+@import "normalize";
+// Supports weights 100-900
+@import '@fontsource-variable/noto-kufi-arabic/wght.css';
+
+body {
+  font-family: 'Noto Kufi Arabic Variable', sans-serif;
+
+  // The page ground. Both tokens flip under .dark on their own.
+  background-color: var(--color-panel-secondary);
+  color: var(--color-ink);
+  // Standalone on a phone: the app fills the whole screen, notch included.
+  overscroll-behavior-y: none;
+  // A double-tap on a +250 ml button must add water, not zoom the page.
+  touch-action: manipulation;
+}
+
+@layer base {
+  hr {
+    color: var(--edge);
+  }
+}
+
+/**
+ * Tabular figures wherever numbers stack.
+ *
+ * Sets are logged as columns of kilograms and repetitions, and totals sit
+ * under them; with proportional digits the column stops reading as one.
+ */
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
+}
+
+/**
+ * The set-entry inputs.
+ *
+ * A native input rather than `sa-control`: a set row holds three of them in
+ * a phone-width line, where a labelled control would not fit. They take the
+ * same tokens, so they read as the same family.
+ */
+.fit-input {
+  width: 100%;
+  min-width: 0;
+  height: 2.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--color-edge);
+  background: var(--color-panel);
+  color: var(--color-ink);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 150ms, box-shadow 150ms;
+
+  &::placeholder {
+    color: var(--color-ink-muted);
+    font-weight: 400;
+  }
+
+  &:focus {
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 3px var(--color-brand-light);
+  }
+
+  // No spinner arrows: the phone keypad is the input method.
+  &::-webkit-outer-spin-button,
+  &::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  -moz-appearance: textfield;
+}
+
+input {
+
+  &:-webkit-autofill,
+  &:-webkit-autofill:hover,
+  &:-webkit-autofill:focus,
+  &:-webkit-autofill:active {
+    box-shadow: 0 0 0 0px var(--panel-secondary) inset !important;
+    -webkit-text-fill-color: var(--ink) !important;
+    transition: background-color 600000s 0s, color 600000s 0s;
+  }
+
+  &:autofill {
+    filter: none;
+  }
+}
+
+*::-webkit-scrollbar {
+  background-color: transparent;
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-edge-strong);
+  border-radius: 8px;
+}
+
+// A horizontal chip row scrolls without showing a bar on a phone.
+.no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

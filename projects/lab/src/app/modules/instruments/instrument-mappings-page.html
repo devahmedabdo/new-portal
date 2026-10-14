@@ -1,0 +1,95 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="grow">
+        <h1 class="text-lg font-semibold text-ink">{{ instrument()?.name || '…' }}</h1>
+        <p class="text-sm text-ink-secondary">{{ t('lis.instruments.mapping.subtitle') }}</p>
+      </div>
+      <sa-btn variant="edge" icon="left" [routerLink]="['/instruments']">{{ t('lis.instruments.title') }}</sa-btn>
+      @if (instrument()?.preset) {
+        <sa-btn *appHasPerm="PERM.instrumentsUpdate" variant="edge" icon="sparkles" [loading]="suggesting()"
+          (clicked)="suggest()" data-mapping-suggest>{{ t('lis.instruments.mapping.suggest') }}</sa-btn>
+      }
+      <sa-btn *appHasPerm="PERM.instrumentsUpdate" variant="edge" icon="plus" (clicked)="add()" data-mapping-add>
+        {{ t('lis.instruments.mapping.add') }}
+      </sa-btn>
+      <sa-btn *appHasPerm="PERM.instrumentsUpdate" variant="primary" color="success" icon="save" [loading]="saving()"
+        (clicked)="save()" data-mapping-save>{{ t('common.save') }}</sa-btn>
+    </div>
+
+    <sa-alert color="primary">{{ t('lis.instruments.mapping.hint') }}</sa-alert>
+
+    @if (unmatched().length) {
+      <sa-alert color="warning" data-mapping-unmatched>
+        <div class="font-medium">{{ t('lis.instruments.mapping.unmatchedTitle') }}</div>
+        <div class="mt-1 flex flex-wrap gap-1">
+          @for (s of unmatched(); track s.code) {
+            <sa-badge color="warning" [title]="s.note || ''"><bdi class="font-mono">{{ s.code }}</bdi></sa-badge>
+          }
+        </div>
+      </sa-alert>
+    }
+
+    @if (loading()) {
+      <p class="text-sm text-ink-secondary">{{ t('common.loading') }}</p>
+    } @else if (!rows.length) {
+      <p class="rounded-lg border border-dashed border-edge p-6 text-center text-sm text-ink-secondary" data-mapping-empty>
+        {{ t('lis.instruments.mapping.empty') }}
+      </p>
+    } @else {
+      <div class="overflow-x-auto rounded-lg border border-edge">
+        <table class="w-full text-sm">
+          <thead class="bg-panel-secondary text-start text-xs text-ink-secondary">
+            <tr>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.code') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.parameter') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.factor') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.offset') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.decimals') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.valueMap') }}</th>
+              <th class="p-2 text-start">{{ t('lis.instruments.mapping.flags') }}</th>
+              <th class="p-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows.controls; track row; let i = $index) {
+              <tr [formGroup]="row" class="border-t border-edge align-top" data-mapping-row>
+                <td class="w-32 p-2">
+                  <sa-control formControlName="code" [required]="true"></sa-control>
+                </td>
+                <td class="min-w-64 p-2">
+                  <sa-select #parameters formControlName="parameter" api="lab-parameters"
+                    [show_search]="true" [server_search]="true" [required]="true">
+                    @for (option of parameters.data(); track option._id) {
+                      <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                    }
+                    @if (savedOption(row, parameters.data()); as saved) {
+                      <sa-option [value]="saved.value" [label]="saved.label"></sa-option>
+                    }
+                  </sa-select>
+                </td>
+                <td class="w-24 p-2"><sa-control type="number" formControlName="factor"></sa-control></td>
+                <td class="w-24 p-2"><sa-control type="number" formControlName="offset"></sa-control></td>
+                <td class="w-20 p-2"><sa-control type="number" formControlName="decimals" [min]="0" [max]="6"></sa-control></td>
+                <td class="min-w-40 p-2">
+                  <sa-control type="textarea" [rows]="1" formControlName="valueMap"
+                    [placeholder]="'NEG=Negative'"></sa-control>
+                </td>
+                <td class="p-2">
+                  <div class="grid gap-1">
+                    <sa-selection formControlName="isActive" type="switch">{{ t('lis.instruments.mapping.active') }}</sa-selection>
+                    <sa-selection formControlName="sendInOrders" type="switch">{{ t('lis.instruments.mapping.inOrders') }}</sa-selection>
+                  </div>
+                </td>
+                <td class="p-2">
+                  <sa-btn *appHasPerm="PERM.instrumentsUpdate" icon="delete" color="error"
+                    [title]="t('common.delete')" (clicked)="removeAt(i)"></sa-btn>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</ng-container>

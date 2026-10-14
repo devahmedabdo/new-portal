@@ -1,22 +1,22 @@
 @import "tailwindcss";
-@source "../../../libs/space-ui/src";
-@source "../../../libs/space-ui-entity/src";
-@source "../../../libs/space-ui-modal/src";
-@source "../../../libs/space-ui-form/src";
-@source "../../../libs/space-core-http/src";
-@source "../../../libs/space-core-permissions/src";
+// Tailwind generates only the classes it finds, and the @space/* templates are
+// not in this workspace: they arrive as built packages. Scan the whole scope
+// rather than a list of packages, because a package missing from a list fails
+// silently: its components simply render without the classes they ask for.
+@source "../../../node_modules/@space";
+
 @import "tokens";
 @import "normalize";
 // Supports weights 100-900
 @import '@fontsource-variable/noto-kufi-arabic/wght.css';
-// The `dark:` variant is declared in tokens.css, which every component
-// stylesheet also references — see the note there.
+@custom-variant dark (&:where(.dark, .dark *));
 
 body {
   font-family: 'Noto Kufi Arabic Variable', sans-serif;
 
-  // The page ground. Both tokens flip under .dark on their own — this is the
-  // only place the app states them, and no component needs a `dark:` for it.
+  // The page ground, as the dashboard states it. Both tokens flip under `.dark`
+  // on their own, so this is the only place the app names them and no component
+  // needs a `dark:` variant for the surface it sits on.
   background-color: var(--color-panel-secondary);
   color: var(--color-ink);
 }
@@ -36,10 +36,10 @@ input {
     // Overrides the autofill background using an inset box-shadow,
     // since background-color is ignored by the browser here.
     // -webkit-box-shadow: 0 0 0 1000px #681414 inset !important;
-    box-shadow: 0 0 0 0px var(--panel-secondary) inset !important;
+    box-shadow: 0 0 0 0px var(--neutral-50) inset !important;
 
     // Forces your own text color instead of the browser default.
-    -webkit-text-fill-color: var(--ink) !important;
+    -webkit-text-fill-color: var(--neutral-900) !important;
     // caret-color: #000;
 
     // Delays the browser's own style application almost indefinitely,
@@ -59,40 +59,75 @@ input {
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: var(--color-edge-strong);
-  border-radius: 8px;
+  background-color: var(--color-neutral-300);
 }
-/**
- * Release notes rendered from the rich-text editor.
- *
- * The markup arrives with no classes of its own, and the reset strips the
- * browser defaults, so a list in an update note would otherwise come out as
- * unmarked lines. Only the few tags the editor actually produces are covered.
+
+/*
+ * Dragging (CDK). The preview is attached to <body>, outside every component,
+ * so it can only be styled from here — the data table's row reorder and the
+ * catalogue's parameter list both use it.
  */
-.release-notes {
-  ul,
-  ol {
-    padding-inline-start: 1.25rem;
+.cdk-drag-preview {
+  border-radius: 0.5rem;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  box-shadow: 0 10px 25px rgb(0 0 0 / 0.15);
+}
+
+.cdk-drag-placeholder {
+  opacity: 0.4;
+}
+
+.cdk-drag-animating,
+.cdk-drop-list-dragging .cdk-drag:not(.cdk-drag-placeholder) {
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+/*
+ * Printing.
+ *
+ * `PrintService` (`@space/core-print`) renders a job into `#print-root` — a
+ * container it appends to `<body>`, outside the routed tree — and flips
+ * `body.printing` for the duration. These rules are the other half of that
+ * contract, and they have to live in the app because only the app knows what
+ * else is in its `<body>`. Without them the dialog prints the WHOLE page: the
+ * rail, the header and the designer form around the sheet.
+ *
+ * Every sibling is hidden rather than `#print-root` shown alone, which is what
+ * keeps the CDK overlay container out of the printout — a sheet is often
+ * printed from a screen with an open popup or modal, and those are body-level
+ * elements too.
+ */
+#print-root {
+  display: none;
+}
+
+@media print {
+  body.printing {
+    background: #fff;
   }
 
-  ul {
-    list-style: disc;
+  body.printing > *:not(#print-root) {
+    display: none !important;
   }
 
-  ol {
-    list-style: decimal;
+  // The tokens' dark surfaces must not survive into the printout if the
+  // operator happens to be in dark mode: a report is read as ink on paper.
+  body.printing #print-root {
+    display: block;
+    color: #000;
+    background: #fff;
   }
 
-  strong,
-  b {
-    font-weight: 600;
+  // A job replaces this with its own paper and margins (`PrintOptions.page`) —
+  // a design's page settings, here.
+  @page {
+    size: A4;
+    margin: 12mm;
   }
 
-  a {
-    text-decoration: underline;
-  }
-
-  p + p {
-    margin-block-start: 0.25rem;
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

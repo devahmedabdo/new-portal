@@ -1,0 +1,243 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.salesInvoices.add') : t('factory.salesInvoices.edit')"
+    size="xl"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="flex flex-col gap-4">
+      <div class="grid gap-4 sm:grid-cols-3">
+        <sa-select
+          formControlName="partnerId"
+          class="w-full"
+          [required]="true"
+          [show_search]="true"
+          [label]="t('factory.salesInvoices.fields.partner')"
+        >
+          @for (customer of customers(); track customer._id) {
+            <sa-option [value]="customer._id" [label]="customer.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-datepicker
+          formControlName="invoiceDate"
+          [range]="false"
+          [required]="true"
+          [label]="t('factory.salesInvoices.fields.invoiceDate')"
+          [hint]="t('factory.salesInvoices.fields.invoiceDateHint')"
+        ></sa-datepicker>
+
+        <sa-datepicker
+          formControlName="dueDate"
+          [range]="false"
+          [label]="t('factory.salesInvoices.fields.dueDate')"
+          [hint]="t('factory.salesInvoices.fields.dueDateHint')"
+        ></sa-datepicker>
+
+        <!-- Empty means the books' own currency, which is most invoices. -->
+        <sa-select
+          formControlName="currencyCode"
+          class="w-full"
+          [label]="t('factory.salesInvoices.fields.currency')"
+          [hint]="t('factory.salesInvoices.fields.currencyHint')"
+        >
+          <sa-option value="" [label]="baseCode()"></sa-option>
+          @for (currency of foreignCurrencies(); track currency._id) {
+            <sa-option
+              [value]="currency.code"
+              [label]="currency.code + ' — ' + currency.nameAr"
+            ></sa-option>
+          }
+        </sa-select>
+
+        @if (isForeign()) {
+          <sa-control
+            formControlName="exchangeRate"
+            type="number"
+            [label]="t('factory.salesInvoices.fields.exchangeRate')"
+            [hint]="t('factory.salesInvoices.fields.exchangeRateHint')"
+          ></sa-control>
+        } @else {
+          <sa-control
+            formControlName="reference"
+            autocomplete="off"
+            [label]="t('factory.salesInvoices.fields.reference')"
+          ></sa-control>
+        }
+      </div>
+
+      <!-- The lines. Prices are typed in the INVOICE's currency; the server
+           converts and stores the base figure. -->
+      <div class="overflow-x-auto rounded-2xl border border-edge">
+        <table class="w-full min-w-[46rem] text-sm">
+          <thead class="bg-panel-secondary text-xs text-ink-secondary">
+            <tr>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.salesInvoices.fields.item') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.salesInvoices.fields.quantity') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.salesInvoices.fields.unitPrice') }}
+              </th>
+              <th class="px-3 py-2 text-start">
+                {{ t('factory.salesInvoices.fields.lineTotal') }}
+              </th>
+              <th class="w-px px-3 py-2"></th>
+            </tr>
+          </thead>
+
+          <tbody formArrayName="lines">
+            @for (line of lines.controls; track line) {
+              <tr class="border-t border-edge align-top" [formGroup]="line">
+                <td class="px-3 py-2">
+                  <sa-select
+                    class="w-full min-w-[13rem]"
+                    formControlName="itemId"
+                    [show_search]="true"
+                    [required]="true"
+                  >
+                    @for (item of items(); track item._id) {
+                      <sa-option [value]="item._id" [label]="item.label"></sa-option>
+                    }
+                  </sa-select>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[7rem]"
+                    formControlName="quantity"
+                    type="number"
+                    [required]="true"
+                  ></sa-control>
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-control
+                    class="w-full min-w-[7rem]"
+                    formControlName="unitPrice"
+                    type="number"
+                    [required]="true"
+                  ></sa-control>
+                </td>
+
+                <!-- Read-only: the product of the two fields beside it, and the
+                     server recomputes it anyway. A typed line total could claim
+                     something that is not its own product. -->
+                <td class="px-3 py-2 text-ink-secondary">
+                  {{
+                    (line.get('quantity')?.value || 0) *
+                      (line.get('unitPrice')?.value || 0) | number: '1.2-2'
+                  }}
+                </td>
+
+                <td class="px-3 py-2">
+                  <sa-btn
+                    variant=""
+                    icon="delete"
+                    color="error"
+                    [disabled]="lines.length <= 1"
+                    (clicked)="removeLine($index)"
+                  ></sa-btn>
+                </td>
+              </tr>
+            }
+          </tbody>
+
+          <tfoot class="border-t-2 border-edge bg-panel-secondary text-sm font-medium">
+            <tr>
+              <td class="px-3 py-2 text-ink" colspan="3">
+                {{ t('factory.reports.total') }}
+              </td>
+              <td class="px-3 py-2 text-ink" colspan="2">
+                {{ typedTotal() | number: '1.2-2' }}
+                @if (form.get('currencyCode')?.value) {
+                  <span class="text-xs text-ink-secondary">
+                    {{ form.get('currencyCode')?.value }}
+                  </span>
+                }
+              </td>
+            </tr>
+
+            <!-- What the invoice will be worth in the books. A 3,500 USD invoice
+                 lands as 178,890 EGP, and somebody who cannot see that figure
+                 before saving cannot check it. -->
+            @if (baseTotal(); as base) {
+              <tr class="border-t border-edge text-ink-secondary">
+                <td class="px-3 py-2" colspan="3">
+                  {{ t('factory.journal.baseTotal', { currency: baseCode() }) }}
+                </td>
+                <td class="px-3 py-2" colspan="2">
+                  {{ base | number: '1.2-2' }}
+                </td>
+              </tr>
+            }
+          </tfoot>
+        </table>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <sa-btn icon="plus" (clicked)="addLine()">
+          {{ t('factory.salesInvoices.addLine') }}
+        </sa-btn>
+      </div>
+
+      <!--
+        A LIABILITY: it never reaches the revenue account, which is what stops
+        turnover being overstated by the whole of it.
+      -->
+      <div class="grid gap-4 sm:grid-cols-3">
+        <!--
+          The catalogue proposes; the document decides. Picking a code fills the
+          amount in from `subtotal x rate` and then leaves it alone — the
+          control below stays editable and what stands there is what is billed.
+
+          No rate is shown here on purpose. The invoice keeps its OWN snapshot
+          of the rate it charged, and printing the catalogue's current rate
+          beside an old invoice would state something the invoice does not say.
+        -->
+        <sa-select
+          #taxCodes
+          api="tax-codes"
+          formControlName="taxCodeId"
+          class="w-full"
+          [show_search]="true"
+          [label]="t('factory.salesInvoices.fields.taxCode')"
+          [hint]="t('factory.salesInvoices.fields.taxCodeHint')"
+          (chosed)="applyTaxCode(taxCodes.data())"
+        >
+          <sa-option value="" [label]="t('factory.taxCodes.none')"></sa-option>
+          @for (option of codesForThisSide(taxCodes.data()); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+
+        <sa-control
+          formControlName="taxAmount"
+          type="number"
+          [min]="0"
+          [label]="t('factory.salesInvoices.fields.taxAmount')"
+          [hint]="t('factory.salesInvoices.fields.taxAmountHint')"
+        ></sa-control>
+
+        <div class="flex items-end pb-2 text-sm text-ink-secondary">
+          {{ t('factory.common.fields.grandTotal') }}:
+          <span class="ms-1 font-medium text-ink">
+            {{ grandTotal() | number: '1.2-2' }}
+          </span>
+        </div>
+      </div>
+
+      <sa-alert color="primary">{{ t('factory.salesInvoices.revenueHint') }}</sa-alert>
+
+      <sa-control
+        formControlName="notes"
+        type="textarea"
+        [rows]="2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

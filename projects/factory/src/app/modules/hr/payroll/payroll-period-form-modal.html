@@ -1,0 +1,78 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.payrollPeriods.add') : t('factory.payrollPeriods.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <sa-control
+        formControlName="name"
+        class="sm:col-span-2"
+        [required]="true"
+        [label]="t('factory.common.fields.name')"
+        [hint]="t('factory.payrollPeriods.fields.nameHint')"
+      ></sa-control>
+
+      <!-- The month is the run's identity: one run per month is what lets a
+           re-run replace its lines instead of double-charging every advance. -->
+      <sa-control
+        type="number"
+        formControlName="year"
+        [required]="true"
+        [label]="t('factory.leaveBalances.fields.year')"
+        [hint]="isNew ? '' : t('factory.payrollPeriods.monthFixed')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="month"
+        [required]="true"
+        [label]="t('factory.payrollPeriods.fields.month')"
+      >
+        @for (m of months; track m) {
+          <sa-option [value]="m" [label]="t('factory.month.' + m)"></sa-option>
+        }
+      </sa-select>
+
+      <!-- Left empty means the calendar month, which is what the server fills
+           in. Only set these for a run that does not follow it. -->
+      <sa-datepicker
+        formControlName="startDate"
+        [range]="false"
+        [label]="t('factory.payrollPeriods.fields.startDate')"
+        [hint]="t('factory.payrollPeriods.fields.datesHint')"
+      ></sa-datepicker>
+
+      <sa-datepicker
+        formControlName="endDate"
+        [range]="false"
+        [label]="t('factory.payrollPeriods.fields.endDate')"
+      ></sa-datepicker>
+
+      <sa-select
+        formControlName="absenceDeductionBasis"
+        class="sm:col-span-2"
+        [label]="t('factory.payrollPeriods.fields.basis')"
+        [hint]="isNew ? '' : t('factory.payrollPeriods.basisFrozen')"
+      >
+        @for (basis of bases; track basis) {
+          <sa-option [value]="basis" [label]="t('factory.absenceBasis.' + basis)"></sa-option>
+        }
+      </sa-select>
+
+      <!-- No correct default exists, so the choice is explained rather than
+           quietly pre-filled. -->
+      <sa-alert color="warning" class="sm:col-span-2">
+        {{ t('factory.payrollPeriods.basisRule') }}
+      </sa-alert>
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

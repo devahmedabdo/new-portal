@@ -1,0 +1,154 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.cuttingPatterns.add') : t('factory.cuttingPatterns.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.cuttingPatterns.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!--
+        A LABEL, not a constraint: the same pattern fits a 2,200 mm jumbo and
+        does not fit an 1,800 mm one, and the fit is checked on the ORDER, where
+        the reel is known.
+      -->
+      <sa-control
+        formControlName="designedForWidth"
+        type="number"
+        [label]="t('factory.cuttingPatterns.fields.designedForWidth')"
+        [hint]="t('factory.cuttingPatterns.fields.designedForWidthHint')"
+      ></sa-control>
+
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <!-- ===== the cuts ================================================ -->
+      <fieldset class="rounded-2xl border border-edge p-4 sm:col-span-2" formArrayName="lines">
+        <legend class="px-2 text-sm font-medium text-ink">
+          {{ t('factory.cuttingPatterns.linesTitle') }}
+        </legend>
+        <p class="mb-3 text-xs text-ink-secondary">
+          {{ t('factory.cuttingPatterns.linesHint') }}
+        </p>
+
+        <div class="flex flex-col gap-3">
+          @for (line of lines.controls; track line) {
+            <div class="grid gap-3 sm:grid-cols-4" [formGroup]="line">
+              <sa-control
+                formControlName="width"
+                type="number"
+                [required]="true"
+                [label]="t('factory.cuttingPatterns.fields.width')"
+              ></sa-control>
+
+              <!-- `count`, not four identical rows: "4 × 550" is how a slitter
+                   operator says it and how the machine's display reads. -->
+              <sa-control
+                formControlName="count"
+                type="number"
+                [required]="true"
+                [label]="t('factory.cuttingPatterns.fields.count')"
+              ></sa-control>
+
+              <div class="flex items-end">
+                <div>
+                  <div class="text-xs text-ink-secondary">
+                    {{ t('factory.cuttingPatterns.fields.lineTotal') }}
+                  </div>
+                  <div class="text-sm text-ink">
+                    {{ quantity(lineTotal($index)) }}
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-end justify-end">
+                <!-- The server requires at least one line. -->
+                @if (lines.length > 1) {
+                  <sa-btn
+                    variant=""
+                    color="error"
+                    icon="delete"
+                    [saTooltip]="t('common.remove')"
+                    (clicked)="removeLine($index)"
+                  ></sa-btn>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        <div class="mt-3">
+          <sa-btn icon="plus" (clicked)="addLine()">
+            {{ t('factory.cuttingPatterns.addLine') }}
+          </sa-btn>
+        </div>
+
+        <!-- Derived, here as on the server. Nothing stores it. -->
+        <div class="mt-4 flex flex-wrap items-center gap-4 border-t border-edge pt-3 text-sm">
+          <span class="text-ink-secondary">
+            {{ t('factory.cuttingPatterns.fields.totalWidth') }}:
+            <span class="text-ink">{{ quantity(totalWidth()) }}</span>
+          </span>
+
+          <span class="text-ink-secondary">
+            {{ t('factory.cuttingOrders.fields.rollCount') }}:
+            <span class="text-ink">{{ rollCount() }}</span>
+          </span>
+
+          @if (designTrim() !== null) {
+            <span class="text-ink-secondary">
+              {{ t('factory.cuttingPatterns.fields.designTrim') }}:
+              <span
+                [class.text-error]="designTrim()! < 0"
+                [class.text-ink]="designTrim()! >= 0"
+              >
+                {{ quantity(designTrim()!) }}
+              </span>
+            </span>
+          }
+        </div>
+      </fieldset>
+
+      <!--
+        A WARNING, never a refusal: the label is not a constraint, and a mill
+        keys the pattern before it finds the reel.
+      -->
+      @if (exceedsDesign()) {
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.cuttingPatterns.exceedsDesignHint') }}
+        </sa-alert>
+      }
+
+
+      <sa-control
+        class="sm:col-span-2"
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

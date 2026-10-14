@@ -1,0 +1,307 @@
+<ng-container *transloco="let t">
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-end gap-2">
+      <sa-btn icon="list" routerLink="/accounting">
+        {{ t('factory.accounting.backToOverview') }}
+      </sa-btn>
+
+      <form [formGroup]="filters">
+        <app-filter-panel
+          icon="chart-up"
+          [columns]="3"
+          [active]="applied()"
+          [title]="t('factory.accounting.generalLedger')"
+          [description]="t('factory.accounting.generalLedgerHint')"
+          (reset)="clear()"
+        >
+          <sa-btn
+            panel-actions
+            icon="reload"
+            [saTooltip]="t('common.refresh')"
+            [loading]="loading()"
+            (clicked)="load()"
+          ></sa-btn>
+
+          <!--
+            ONE range. Empty means everything ever posted, which is the right
+            default for a ledger — but the opening balances only exist when
+            there IS a `from`: nothing precedes the beginning of the books.
+
+            `start_date_key`/`end_date_key` are set explicitly because the
+            shipped defaults are `form` and `to` — `form`, not `from`.
+          -->
+          <sa-datepicker
+            formControlName="range"
+            icon="calendar"
+            class="sm:col-span-2"
+            start_date_key="from"
+            end_date_key="to"
+            [can_clear]="true"
+            [label]="t('factory.reports.period')"
+          ></sa-datepicker>
+
+          <!-- Only entries that CARRY a department answer this. Sales,
+               purchases and treasury do not belong to one. -->
+          <sa-select
+            #departments
+            api="departments"
+            formControlName="departmentId"
+            [show_search]="true"
+            [label]="t('factory.reports.department')"
+          >
+            <sa-option value="" [label]="t('factory.reports.allDepartments')"></sa-option>
+            @for (option of departments.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+
+          <sa-btn
+            panel-footer
+            variant="primary"
+            color="success"
+            icon="search"
+            [loading]="loading()"
+            (clicked)="load()"
+          >
+            {{ t('common.apply') }}
+          </sa-btn>
+        </app-filter-panel>
+      </form>
+    </div>
+
+    @if (loading() && !report()) {
+      <sa-loading></sa-loading>
+    } @else if (loadFailed()) {
+      <sa-alert color="error">{{ t('common.loadFailed') }}</sa-alert>
+    } @else if (report(); as book) {
+      <!-- ── what the book covers ──────────────────────────────────────── -->
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <sa-kpi
+          icon="list"
+          color="primary"
+          [label]="t('factory.accounts.title')"
+          [value]="book.totals.accounts"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="logs"
+          color="neutral"
+          [label]="t('factory.journal.title')"
+          [value]="book.totals.entries"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="arrow-down"
+          color="neutral"
+          [label]="t('factory.auditField.totalDebit')"
+          [value]="book.totals.debit | number: '1.2-2'"
+        ></sa-kpi>
+
+        <sa-kpi
+          icon="arrow-up"
+          color="neutral"
+          [label]="t('factory.auditField.totalCredit')"
+          [value]="book.totals.credit | number: '1.2-2'"
+        ></sa-kpi>
+      </div>
+
+      <!--
+        Zero on healthy books. Shown rather than thrown: a non-zero difference
+        is the one thing somebody opened this to find, and an error page would
+        hide it.
+      -->
+      @if (unbalanced()) {
+        <sa-alert color="error">
+          {{ t('factory.accounting.unbalanced') }}
+          <span class="ms-2 font-medium">
+            {{ book.totals.difference | number: '1.2-2' }}
+          </span>
+        </sa-alert>
+      }
+
+      @if (sections().length) {
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <sa-btn
+            [icon]="allOpen() ? 'arrow-up' : 'arrow-down'"
+            (clicked)="allOpen() ? closeAll() : openAll()"
+          >
+            {{ allOpen() ? t('common.collapseAll') : t('common.expandAll') }}
+          </sa-btn>
+        </div>
+      }
+
+      <!-- ── one section per account ───────────────────────────────────── -->
+      <div class="flex flex-col gap-3">
+        @for (section of sections(); track section.account._id) {
+          <div class="overflow-hidden rounded-2xl border border-edge bg-panel">
+            <!--
+              The header alone is a useful summary: it carries the brought
+              forward figure, what moved, and what the account closed on. That
+              is why a long book opens folded.
+            -->
+            <button
+              type="button"
+              class="flex w-full flex-wrap items-center justify-between gap-3 p-4 text-start hover:bg-panel-hover"
+              (click)="toggle(section)"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="font-mono text-sm text-ink-secondary">
+                  {{ section.account.code }}
+                </span>
+                <span class="truncate font-medium text-ink">
+                  {{ section.account.name | localized }}
+                </span>
+                <sa-badge color="neutral" [full_rounded]="true">
+                  {{ t('factory.accountType.' + section.account.type) }}
+                </sa-badge>
+              </span>
+
+              <span class="flex flex-wrap items-center gap-4 text-sm">
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.accounting.opening') }}
+                  </span>
+                  <span class="ms-1 text-ink">
+                    {{ section.opening.balance | number: '1.2-2' }}
+                  </span>
+                </span>
+
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.auditField.totalDebit') }}
+                  </span>
+                  <span class="ms-1 text-ink">
+                    {{ section.movement.debit | number: '1.2-2' }}
+                  </span>
+                </span>
+
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.auditField.totalCredit') }}
+                  </span>
+                  <span class="ms-1 text-ink">
+                    {{ section.movement.credit | number: '1.2-2' }}
+                  </span>
+                </span>
+
+                <span>
+                  <span class="text-ink-secondary">
+                    {{ t('factory.accounting.closing') }}
+                  </span>
+                  <!-- Signed in the account's OWN direction, so an overdrawn
+                       bank reads negative rather than positive the wrong way. -->
+                  <span
+                    class="ms-1 font-medium"
+                    [class.text-error-500]="section.closing.balance < 0"
+                    [class.text-ink]="section.closing.balance >= 0"
+                  >
+                    {{ section.closing.balance | number: '1.2-2' }}
+                  </span>
+                </span>
+              </span>
+            </button>
+
+            @if (isOpen(section)) {
+              <div class="overflow-x-auto border-t border-edge">
+                <table class="w-full min-w-[52rem] text-sm">
+                  <thead class="bg-panel-secondary text-xs text-ink-secondary">
+                    <tr>
+                      <th class="px-4 py-2 text-start">
+                        {{ t('factory.common.fields.date') }}
+                      </th>
+                      <th class="px-4 py-2 text-start">
+                        {{ t('factory.common.fields.code') }}
+                      </th>
+                      <th class="px-4 py-2 text-start">
+                        {{ t('factory.common.fields.description') }}
+                      </th>
+                      <th class="px-4 py-2 text-end">
+                        {{ t('factory.auditField.totalDebit') }}
+                      </th>
+                      <th class="px-4 py-2 text-end">
+                        {{ t('factory.auditField.totalCredit') }}
+                      </th>
+                      <th class="px-4 py-2 text-end">
+                        {{ t('factory.accounting.balance') }}
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    <!-- Brought forward. Everything posted BEFORE the period —
+                         so a ledger with no `from` opens at zero, because
+                         nothing precedes the beginning of the books. -->
+                    <tr class="border-t border-edge text-ink-secondary">
+                      <td class="px-4 py-2" colspan="5">
+                        {{ t('factory.accounting.openingBalance') }}
+                      </td>
+                      <td class="px-4 py-2 text-end">
+                        {{ section.opening.balance | number: '1.2-2' }}
+                      </td>
+                    </tr>
+
+                    @for (row of section.rows; track row.entryId) {
+                      <tr class="border-t border-edge">
+                        <td class="px-4 py-2 text-xs text-ink-secondary">
+                          {{ row.date | date: 'yyyy-MM-dd' }}
+                        </td>
+                        <td class="px-4 py-2 font-mono text-xs text-ink-secondary">
+                          {{ row.code }}
+                        </td>
+                        <td class="px-4 py-2 text-ink">
+                          {{ (row.lineDescription | localized) || (row.description | localized) }}
+                        </td>
+                        <td class="px-4 py-2 text-end text-ink-secondary">
+                          {{ row.debit ? (row.debit | number: '1.2-2') : '—' }}
+                        </td>
+                        <td class="px-4 py-2 text-end text-ink-secondary">
+                          {{ row.credit ? (row.credit | number: '1.2-2') : '—' }}
+                        </td>
+                        <td class="px-4 py-2 text-end text-ink">
+                          {{ row.balance | number: '1.2-2' }}
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td class="px-4 py-6 text-center text-ink-secondary" colspan="6">
+                          {{ t('factory.accounting.noMovement') }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+
+                  <tfoot class="border-t-2 border-edge bg-panel-secondary font-medium">
+                    <tr>
+                      <td class="px-4 py-2 text-ink" colspan="3">
+                        {{ t('factory.accounting.closingBalance') }}
+                      </td>
+                      <td class="px-4 py-2 text-end text-ink">
+                        {{ section.closing.debit | number: '1.2-2' }}
+                      </td>
+                      <td class="px-4 py-2 text-end text-ink">
+                        {{ section.closing.credit | number: '1.2-2' }}
+                      </td>
+                      <td class="px-4 py-2 text-end text-ink">
+                        {{ section.closing.balance | number: '1.2-2' }}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+
+                <div class="flex justify-end border-t border-edge p-3">
+                  <sa-btn icon="logs" (clicked)="openAccount(section.account._id)">
+                    {{ t('factory.accounting.accountLedger') }}
+                  </sa-btn>
+                </div>
+              </div>
+            }
+          </div>
+        } @empty {
+          <sa-alert color="primary">
+            {{ t('factory.accounting.noLedgerRows') }}
+          </sa-alert>
+        }
+      </div>
+    }
+  </div>
+</ng-container>

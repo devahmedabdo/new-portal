@@ -1,0 +1,217 @@
+<ng-container *transloco="let t">
+  <section class="rounded-xl border border-edge bg-panel p-5">
+    <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+      <h3 class="text-sm font-medium text-ink">{{ t('portal.subscription.title') }}</h3>
+
+      <div class="flex items-center gap-2">
+        @if (subscription(); as sub) {
+          <app-status-badge kind="subscription" [value]="sub.status"></app-status-badge>
+        }
+        <sa-btn
+          *appHasPerm="PERM.plansView"
+          variant=""
+          icon="reload"
+          (clicked)="reload()"
+        ></sa-btn>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <sa-loading classes="h-32"></sa-loading>
+    } @else if (loadFailed()) {
+      <div class="flex flex-col items-start gap-2">
+        <sa-alert color="error">{{ t('portal.subscription.loadFailed') }}</sa-alert>
+        <sa-btn icon="reload" (clicked)="reload()">{{ t('common.retry') }}</sa-btn>
+      </div>
+    } @else if (!plan()) {
+      <!--
+        Not an error: a lab that has never been put on a plan simply has no
+        subscription yet. Provisioning does not assign one.
+      -->
+      <div class="flex flex-col items-start gap-3">
+        <p class="text-sm text-ink-secondary">{{ t('portal.subscription.none') }}</p>
+        <sa-btn
+          *appHasPerm="PERM.plansUpdate"
+          variant="primary"
+          color="success"
+          icon="plus"
+          (clicked)="setPlan()"
+        >
+          {{ t('portal.subscription.assign') }}
+        </sa-btn>
+      </div>
+    } @else {
+      <!-- ----- the state that changes what the lab may do ----------------- -->
+      @if (isSuspended()) {
+        <!-- The only billing state that refuses a login. -->
+        <sa-alert color="error" class="mb-4">
+          {{ t('portal.subscription.suspendedBanner') }}
+        </sa-alert>
+      } @else if (isReadOnly()) {
+        <!--
+          Read-only, NOT locked out: every list, result and report still opens
+          and prints. Only writes return 402.
+        -->
+        <sa-alert color="warning" class="mb-4">
+          {{ t('portal.subscription.readOnlyBanner') }}
+        </sa-alert>
+      } @else if (graceRemaining() !== null && graceRemaining()! >= 0) {
+        <sa-alert color="warning" class="mb-4">
+          {{ t('portal.subscription.graceBanner', { days: graceRemaining() }) }}
+        </sa-alert>
+      }
+
+      <!-- ----- the plan --------------------------------------------------- -->
+      <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.plan') }}</dt>
+          <dd class="text-sm text-ink">
+            {{ plan()!.name | localized }}
+            <span class="ms-1 font-mono text-xs text-ink-secondary">{{ plan()!.code }}</span>
+          </dd>
+        </div>
+
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.period') }}</dt>
+          <dd class="text-sm text-ink">
+            @if (record(); as rec) {
+              {{ t('portal.plans.period.' + rec.period) }}
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.startsAt') }}</dt>
+          <dd class="text-sm text-ink">
+            {{ record()?.startsAt ? (record()!.startsAt | date: 'mediumDate') : '—' }}
+          </dd>
+        </div>
+
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.endsAt') }}</dt>
+          <dd class="text-sm text-ink">
+            {{ record()?.endsAt ? (record()!.endsAt | date: 'mediumDate') : '—' }}
+            @if (daysRemaining() !== null) {
+              <span class="ms-1 text-xs text-ink-secondary">
+                @if (daysRemaining()! >= 0) {
+                  ({{ t('portal.subscription.daysRemaining', { days: daysRemaining() }) }})
+                } @else {
+                  ({{ t('portal.subscription.daysOverdue', { days: -daysRemaining()! }) }})
+                }
+              </span>
+            }
+          </dd>
+        </div>
+
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.autoRenew') }}</dt>
+          <dd class="text-sm text-ink">
+            {{ record()?.autoRenew ? t('common.active') : t('common.inactive') }}
+          </dd>
+        </div>
+
+        <div>
+          <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.features') }}</dt>
+          <dd class="text-sm text-ink">
+            <sa-badge color="primary">{{ subscription()!.features.length }}</sa-badge>
+            <!--
+              These are a COPY taken when the period was activated, not a live
+              read through the plan — editing the plan does not re-entitle this
+              lab until its next renewal or plan change.
+            -->
+            <span class="ms-2 text-xs text-ink-secondary">
+              {{ t('portal.subscription.featuresSnapshot') }}
+            </span>
+          </dd>
+        </div>
+      </dl>
+
+      @if (record()?.notes) {
+        <div class="mt-4 rounded-lg bg-panel-secondary p-3">
+          <p class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.notes') }}</p>
+          <p class="text-sm text-ink">{{ record()!.notes }}</p>
+        </div>
+      }
+
+      <!-- ----- quotas ----------------------------------------------------- -->
+      <h4 class="mt-6 mb-2 text-sm font-medium text-ink">{{ t('portal.plans.limitsTitle') }}</h4>
+      <!--
+        Reported, not guaranteed: the server enforces quotas on a downgrade but
+        does not yet block creating the 26th user on a 25-user plan.
+      -->
+      <p class="mb-2 text-xs text-ink-secondary">{{ t('portal.subscription.limitsHint') }}</p>
+
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        @for (limit of limits(); track limit.key) {
+          <div class="rounded-lg bg-panel-secondary p-3">
+            <span class="block text-lg font-semibold text-ink">{{ limitLabel(limit) }}</span>
+            <span class="text-xs text-ink-secondary">
+              {{ t('portal.plans.limits.' + limit.key) }}
+            </span>
+          </div>
+        }
+      </div>
+
+      <!-- ----- recent platform invoices ----------------------------------- -->
+      <div class="mt-6 mb-2 flex items-center justify-between">
+        <h4 class="text-sm font-medium text-ink">
+          {{ t('portal.subscription.invoicesTitle') }}
+        </h4>
+        @if (pendingInvoices()) {
+          <sa-badge color="warning">
+            {{ t('portal.subscription.pendingCount', { count: pendingInvoices() }) }}
+          </sa-badge>
+        }
+      </div>
+
+      @if (invoices().length) {
+        <ul class="flex flex-col gap-2">
+          @for (invoice of invoices(); track invoice._id) {
+            <li class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge p-3">
+              <div>
+                <span class="block font-mono text-xs text-ink">{{ invoice.code || '—' }}</span>
+                <span class="block text-xs text-ink-secondary">
+                  {{ invoice.periodStart | date: 'shortDate' }} →
+                  {{ invoice.periodEnd | date: 'shortDate' }}
+                </span>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="text-sm text-ink">{{ invoice.amount }} {{ invoice.currency }}</span>
+                <app-status-badge kind="payment" [value]="invoice.paymentStatus"></app-status-badge>
+              </div>
+            </li>
+          }
+        </ul>
+        <!--
+          Confirming a payment lives on the invoices screen, not here: it is what
+          moves the period, and it is irreversible.
+        -->
+        <p class="mt-2 text-xs text-ink-secondary">{{ t('portal.subscription.confirmElsewhere') }}</p>
+      } @else {
+        <p class="text-sm text-ink-secondary">{{ t('portal.subscription.noInvoices') }}</p>
+      }
+
+      <!-- ----- actions ---------------------------------------------------- -->
+      <div class="mt-6 flex flex-wrap gap-2">
+        <sa-btn
+          *appHasPerm="PERM.plansUpdate"
+          icon="arrow-transfer"
+          (clicked)="setPlan()"
+        >
+          {{ t('portal.subscription.changePlan') }}
+        </sa-btn>
+
+        <sa-btn
+          *appHasPerm="PERM.plansUpdate"
+          icon="sliders-horizontal"
+          [color]="isSuspended() ? 'error' : 'warning'"
+          (clicked)="changeStatus()"
+        >
+          {{ t('portal.subscription.status.action') }}
+        </sa-btn>
+      </div>
+    }
+  </section>
+</ng-container>

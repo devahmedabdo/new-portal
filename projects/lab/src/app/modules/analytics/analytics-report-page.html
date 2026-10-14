@@ -1,0 +1,147 @@
+<ng-container *transloco="let t">
+  <!-- Export — the table as it stands, as a file or a print. -->
+  <ng-template pageHeadActions>
+    @if (shown() && canExport) {
+      <sa-popup [width]="200" data-report-export-menu>
+        <sa-btn popup-trigger icon="cloud-download" variant="edge" [loading]="exporting()" data-report-export>
+          {{ t('lis.analytics.export') }}
+        </sa-btn>
+        @for (item of exportFormats; track item.format) {
+          <menu-item [icon]="item.icon" [attr.data-report-export-format]="item.format" (clicked)="export(item.format)">
+            {{ t('report.' + (item.format === 'xlsx' ? 'excel' : item.format)) }}
+          </menu-item>
+        }
+      </sa-popup>
+    }
+  </ng-template>
+
+  <p class="mb-4 text-sm text-ink-secondary">{{ t('lis.analytics.reports.' + definition.key + '.description') }}</p>
+
+  <!-- The period, the branch and the grouping — kept in the URL. -->
+  <sa-card class="mb-4 block" data-report-filters>
+    <div class="flex flex-wrap items-end gap-3">
+      <sa-select class="w-full sm:w-48" [label]="t('lis.analytics.period')" [can_clear]="false"
+        [ngModel]="periodKey()" (ngModelChange)="setPeriod($event)" data-report-period>
+        @for (period of periods; track period) {
+          <sa-option [value]="period" [label]="periodLabel(period)"></sa-option>
+        }
+      </sa-select>
+
+      @if (periodKey() === 'custom') {
+        <sa-datepicker class="w-full sm:w-72" icon="calendar" start_date_key="from" end_date_key="to"
+          [label]="t('lis.analytics.range')" [ngModel]="custom()" (ngModelChange)="setCustom($event)" data-report-range>
+        </sa-datepicker>
+      }
+
+      @if (canBranches) {
+        <sa-select #branches api="branches" class="w-full sm:w-52" [label]="t('lis.analytics.branch')"
+          [placeholder]="t('lis.analytics.allBranches')" [ngModel]="branch()" (ngModelChange)="setBranch($event)"
+          data-report-branch>
+          <sa-option value="" [label]="t('lis.analytics.allBranches')"></sa-option>
+          @for (option of branches.data(); track option._id) {
+            <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          }
+        </sa-select>
+      }
+
+      @if (definition.groupings.length > 1) {
+        <sa-select class="w-full sm:w-48" [label]="t('lis.analytics.groupByLabel')" [can_clear]="false"
+          [ngModel]="groupBy()" (ngModelChange)="setGroupBy($event)" data-report-group-by>
+          @for (grouping of definition.groupings; track grouping.key) {
+            <sa-option [value]="grouping.key" [label]="t('lis.analytics.groupBy.' + grouping.key)"></sa-option>
+          }
+        </sa-select>
+      }
+    </div>
+    @if (customIncomplete()) {
+      <p class="mt-3 text-xs text-ink-secondary" data-report-range-hint>{{ t('lis.analytics.rangeHint') }}</p>
+    }
+  </sa-card>
+
+  @if (error(); as message) {
+    <sa-alert color="error" class="mb-4 block" data-report-error>{{ message }}</sa-alert>
+  }
+
+  @if (shown(); as s) {
+    <div class="transition-opacity" [class.opacity-50]="loading()">
+      @if (!s.report.money && definition.key === 'doctors') {
+        <sa-alert color="primary" class="mb-4 block" data-report-money-hidden>{{ t('lis.analytics.moneyHidden') }}</sa-alert>
+      }
+
+      <!-- The period at a glance. -->
+      @if (kpis().length) {
+        <div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" data-report-kpis>
+          @for (kpi of kpis(); track kpi.key) {
+            <sa-kpi [icon]="kpi.icon" [color]="kpi.color" [label]="t(kpi.labelKey)"
+              [hint]="kpi.hintKey ? t(kpi.hintKey) : ''" [value]="kpiValue(kpi)" [attr.data-report-kpi]="kpi.key"></sa-kpi>
+          }
+        </div>
+      }
+
+      @if (chart(); as c) {
+        <sa-card class="mb-4 block" [title]="t(c.titleKey)" data-report-chart>
+          <app-echart [options]="c.options" [height]="c.height"></app-echart>
+        </sa-card>
+      }
+
+      <!-- Every row, with the totals the server counted over ALL of them. -->
+      <sa-card data-report-table>
+        @if (s.report.truncated) {
+          <sa-alert color="warning" class="mb-3 block" data-report-truncated>{{ t('lis.analytics.truncated', { count: s.report.rows.length }) }}</sa-alert>
+        }
+        @if (rows().length) {
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="text-xs text-ink-secondary">
+                <tr>
+                  @for (column of columns(); track column.id) {
+                    <th class="whitespace-nowrap px-3 py-2 font-medium" [class.text-end]="numeric(column)"
+                      [class.text-start]="!numeric(column)" [attr.aria-sort]="sort()?.id === column.id ? (sort()!.direction === 1 ? 'ascending' : 'descending') : null">
+                      <button type="button" class="inline-flex items-center gap-1 hover:text-ink" (click)="sortBy(column)"
+                        [attr.data-report-sort]="column.id">
+                        {{ t(column.labelKey) }}
+                        @if (sort()?.id === column.id) {
+                          <span aria-hidden="true">{{ sort()!.direction === 1 ? '▲' : '▼' }}</span>
+                        }
+                      </button>
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-edge">
+                @for (row of rows(); track row.key) {
+                  <tr data-report-row [attr.data-report-row-key]="row.key">
+                    @for (column of columns(); track column.id) {
+                      <td class="px-3 py-2" [class.text-end]="numeric(column)" [class.tabular-nums]="numeric(column)"
+                        [class.whitespace-nowrap]="numeric(column) || column.kind === 'date' || column.kind === 'datetime'"
+                        [attr.data-report-cell]="column.id">
+                        @if (linkOf(column, row); as link) {
+                          <a class="text-primary-600 hover:underline dark:text-primary-400" [routerLink]="link.commands"
+                            [queryParams]="link.queryParams">{{ cell(column, row) }}</a>
+                        } @else {
+                          {{ cell(column, row) }}
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+              <tfoot class="border-t-2 border-edge font-semibold">
+                <tr data-report-totals>
+                  @for (column of columns(); track column.id; let i = $index) {
+                    <td class="px-3 py-2" [class.text-end]="numeric(column)" [class.tabular-nums]="numeric(column)"
+                      [class.whitespace-nowrap]="numeric(column)" [attr.data-report-total]="column.id">{{ total(column, i) }}</td>
+                  }
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        } @else {
+          <p class="py-10 text-center text-sm text-ink-secondary" data-report-empty>{{ t('lis.analytics.empty') }}</p>
+        }
+      </sa-card>
+    </div>
+  } @else if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  }
+</ng-container>

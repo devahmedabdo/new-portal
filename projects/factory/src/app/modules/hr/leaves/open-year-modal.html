@@ -1,0 +1,46 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.leaveBalances.openYear')" size="md" variant="top">
+    <form [formGroup]="form" class="grid gap-4">
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        type="number"
+        formControlName="year"
+        [required]="true"
+        [label]="t('factory.leaveBalances.fields.year')"
+      ></sa-control>
+
+      <!-- Safe to re-run: it is how you backfill after adding a type mid-year. -->
+      <sa-alert color="primary">{{ t('factory.leaveBalances.openYearRule') }}</sa-alert>
+
+      @if (result(); as res) {
+        <sa-alert [color]="res.created ? 'success' : 'warning'">
+          {{
+            t('factory.leaveBalances.openYearResult', {
+              created: res.created,
+              existing: res.existing
+            })
+          }}
+        </sa-alert>
+      }
+    </form>
+
+    <div modalFooter class="flex justify-end gap-2">
+      <sa-btn variant="" (clicked)="close()">{{ t('common.close') }}</sa-btn>
+      <sa-btn variant="primary" color="success" [loading]="saving()" (clicked)="submit()">
+        {{ t('factory.leaveBalances.openYear') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

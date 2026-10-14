@@ -1,0 +1,283 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="isNew ? t('lis.tests.add') : t('lis.tests.edit')" size="xl" variant="top">
+    <form appForm [formGroup]="form">
+      <sa-tabs>
+        <!-- ----- the catalogue entry itself ----- -->
+        <tab [label]="t('lis.tests.tabs.details')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2">
+            <sa-select #categories api="test-categories" formControlName="category" [required]="true"
+              class="sm:col-span-2" [label]="t('lis.tests.fields.category')">
+              @for (option of categories.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control formControlName="name" [required]="true" class="sm:col-span-2"
+              [label]="t('lis.tests.fields.name')"></sa-control>
+
+            <sa-control formControlName="code"
+              [label]="t('lis.tests.fields.code')"
+              [hint]="t('lis.common.codeGenerated')"></sa-control>
+
+            <sa-select formControlName="sampleType" [required]="true"
+              [label]="t('lis.tests.fields.sampleType')">
+              @for (type of sampleTypes; track type) {
+                <sa-option [value]="type" [label]="t('lis.sampleType.' + type)"></sa-option>
+              }
+            </sa-select>
+
+            <!-- Every tube it can be run from: a visit draws one tube per distinct choice. -->
+            <sa-select formControlName="tubes" [multiple]="true" [show_search]="true"
+              [label]="t('lis.tests.fields.tubes')"
+              [tooltip]="t('lis.tests.fields.tubesHint')">
+              @for (tube of tubes; track tube.code) {
+                <sa-option [value]="tube.code" [label]="tube.name | localized"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" formControlName="sampleVolume"
+              [label]="t('lis.tests.fields.sampleVolume')"></sa-control>
+
+            <sa-control type="number" formControlName="turnaroundTime"
+              [label]="t('lis.tests.fields.turnaround')"
+              [hint]="t('lis.tests.fields.turnaroundHint')"></sa-control>
+
+            <sa-control type="number" formControlName="defaultPrice"
+              [label]="t('lis.tests.fields.defaultPrice')"></sa-control>
+
+            <!-- Empty inherits: the category's code, its parent's, then the lab's default. -->
+            <sa-select *appHasPerm="PERM.taxCodesView" #taxCodes api="tax-codes" formControlName="taxCode"
+              data-test-tax-code
+              [label]="t('lis.taxes.fields.taxCode')"
+              [hint]="t('lis.taxes.testHint')">
+              <sa-option [value]="null" [label]="t('lis.taxes.inherit')"></sa-option>
+              @for (option of taxCodes.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-control type="number" formControlName="order" [min]="0"
+              [label]="t('lis.tests.fields.order')"
+              [hint]="t('lis.tests.fields.orderHint')"></sa-control>
+
+            <div formGroupName="method" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control formControlName="ar" [label]="t('lis.tests.fields.methodAr')"></sa-control>
+              <sa-control formControlName="en" [label]="t('lis.tests.fields.methodEn')"></sa-control>
+            </div>
+
+            <!-- Where result entry starts this analysis's note; the report prints the saved one. -->
+            <sa-control type="textarea" [rows]="3" class="sm:col-span-2" formControlName="reportComment"
+              [label]="t('lis.tests.fields.reportComment')"
+              [hint]="t('lis.tests.fields.reportCommentHint')"></sa-control>
+
+            <!-- Asked at reception when the test is ordered — once per visit, however many tests ask it. -->
+            <sa-select formControlName="clinicalQuestions" [multiple]="true" [show_search]="true"
+              class="sm:col-span-2" data-test-clinical-questions
+              [label]="t('lis.tests.fields.clinicalQuestions')"
+              [tooltip]="t('lis.tests.fields.clinicalQuestionsHint')">
+              @for (question of clinicalQuestions; track question.key) {
+                <sa-option [value]="question.key" [label]="question.label | localized"></sa-option>
+              }
+            </sa-select>
+          </div>
+        </tab>
+
+        <tab [label]="t('reportDesign.interpretations.title')" [badge]="interpretations.length">
+          <div class="pt-4">
+            <lab-interpretation-rules [rules]="interpretations" [codes]="interpretationCodes()"></lab-interpretation-rules>
+          </div>
+        </tab>
+
+        <!-- ----- which shared parameters this analysis measures ----- -->
+        <tab [label]="t('lis.tests.tabs.parameters')" [badge]="parameters.length">
+          <div class="pt-4">
+            <!-- It links; it does not define. Units and intervals live on the parameter. -->
+            <sa-alert color="primary" class="mb-4">{{ t('lis.tests.parametersHint') }}</sa-alert>
+
+            <!-- Sections: the headings the report groups the parameters under -->
+            <div class="mb-4 grid gap-2 rounded-lg border border-edge p-3" data-test-sections>
+              <div>
+                <p class="text-sm font-medium text-ink">{{ t('lis.tests.sections.title') }}</p>
+                <p class="text-xs text-ink-secondary">{{ t('lis.tests.sections.hint') }}</p>
+              </div>
+
+              <!--
+                Order is dragged. The handle is a real button and takes the
+                arrow keys too: dragging is the only way to reorder with a
+                mouse, and it must not become the only way at all. A section
+                being renamed or saved holds still.
+              -->
+              <div class="grid gap-2" cdkDropList (cdkDropListDropped)="dropSection($event)" data-section-list>
+                @for (section of sections(); track section._id; let s = $index) {
+                  <!-- `items-end`: while renaming, the row holds a labelled field, and
+                       buttons centred against it sit halfway up its label. -->
+                  <div cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="sectionsSaving() || renaming() === section._id"
+                    class="flex flex-wrap items-end gap-2 rounded-lg bg-panel-secondary px-3 py-2">
+                    @if (renaming() === section._id) {
+                      <sa-control class="min-w-48 grow" [formControl]="renameTo"
+                        [label]="t('lis.tests.sections.name')"></sa-control>
+                      <!-- Cancel first, then the one that commits. -->
+                      <sa-btn [disabled]="sectionsSaving()" (clicked)="cancelRename()">{{ t('common.cancel') }}</sa-btn>
+                      <sa-btn icon="check-mark" variant="primary" [loading]="sectionsSaving()"
+                        (clicked)="rename(section)">{{ t('common.save') }}</sa-btn>
+                    } @else {
+                      <button type="button" cdkDragHandle data-section-handle
+                        class="cursor-move rounded p-1 text-ink-secondary hover:bg-panel-secondary"
+                        [disabled]="sectionsSaving()"
+                        [saTooltip]="t('lis.tests.reorder')" [attr.aria-label]="t('lis.tests.reorder')"
+                        (keydown.arrowup)="moveSectionByKey(s, -1, $event)"
+                        (keydown.arrowdown)="moveSectionByKey(s, 1, $event)">
+                        <sa-icon icon="drag-drop-vertical" [size]="20"></sa-icon>
+                      </button>
+                      <span class="min-w-0 grow text-sm text-ink">{{ section.name }}</span>
+                      <sa-btn icon="edit" [disabled]="sectionsSaving()" (clicked)="startRename(section)"
+                        [title]="t('lis.tests.sections.rename')"></sa-btn>
+                      <sa-btn icon="delete" color="error" [disabled]="sectionsSaving()"
+                        (clicked)="removeSection(section)" [title]="t('lis.tests.sections.remove')"></sa-btn>
+                    }
+                  </div>
+                }
+              </div>
+
+              <div class="flex flex-wrap items-end gap-2">
+                <sa-control class="min-w-48 grow" [formControl]="newSection"
+                  [label]="t('lis.tests.sections.new')"
+                  [placeholder]="t('lis.tests.sections.placeholder')"></sa-control>
+                <sa-btn icon="plus" [disabled]="!newSection.value.trim()"
+                  [loading]="sectionsSaving() && !renaming()" (clicked)="addSection()">
+                  {{ t('lis.tests.sections.add') }}
+                </sa-btn>
+              </div>
+
+              @if (sectionError(); as message) {
+                <sa-alert color="warning">{{ message }}</sa-alert>
+              }
+            </div>
+
+            <!-- Link an existing one -->
+            <div class="mb-3 flex flex-wrap items-end gap-2">
+              <sa-select #picker api="lab-parameters" class="min-w-64 grow" [show_search]="true"
+                [formControl]="pick" [label]="t('lis.tests.pickParameter')">
+                @for (option of picker.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+              <sa-btn icon="plus" variant="primary" color="success" [disabled]="!pick.value"
+                (clicked)="attach($any(picker.data()))">
+                {{ t('lis.tests.attach') }}
+              </sa-btn>
+              <sa-btn icon="plus" (clicked)="newParameter()">{{ t('lis.tests.newParameter') }}</sa-btn>
+            </div>
+
+            <!-- Create from this test: the one-analyte test, in one click -->
+            <div class="mb-4 flex flex-wrap items-center gap-2 rounded-lg bg-panel-secondary px-3 py-2">
+              <sa-btn icon="flask" [disabled]="!!quickBlocker()" (clicked)="quickCreate()">
+                {{ t('lis.tests.quickCreate') }}
+              </sa-btn>
+              <span class="text-xs text-ink-secondary">
+                @switch (quickBlocker()) {
+                  @case ('name') { {{ t('lis.tests.quickCreateNeedsName') }} }
+                  @default { {{ t('lis.tests.quickCreateHint') }} }
+                }
+              </span>
+            </div>
+
+            @if (attachError(); as key) {
+              <sa-alert color="warning" class="mb-4">{{ t(key) }}</sa-alert>
+            }
+
+            <div formArrayName="parameters" class="grid gap-2" cdkDropList
+              (cdkDropListDropped)="dropParameter($event)" data-parameter-list>
+              @for (parameter of parameters.controls; track parameter; let i = $index) {
+                <!--
+                  One linked parameter: a fieldset with its name — and the buttons that act
+                  on it — in the legend, and the facts true only of THIS analysis using it
+                  laid out as a grid beneath.
+                -->
+                <fieldset [formGroupName]="i" cdkDrag cdkDragLockAxis="y"
+                  class="rounded-2xl border border-edge bg-panel px-4 pt-1 pb-4" data-parameter-row>
+                  <legend class="px-2">
+                    <span class="flex flex-wrap items-center gap-2">
+                      <!-- Order — dragged, or nudged with the arrow keys on the handle. -->
+                      <button type="button" cdkDragHandle data-parameter-handle
+                        class="cursor-move rounded p-1 text-ink-secondary hover:bg-panel-secondary"
+                        [saTooltip]="t('lis.tests.reorder')" [attr.aria-label]="t('lis.tests.reorder')"
+                        (keydown.arrowup)="moveByKey(i, -1, $event)"
+                        (keydown.arrowdown)="moveByKey(i, 1, $event)">
+                        <sa-icon icon="drag-drop-vertical" [size]="18"></sa-icon>
+                      </button>
+                      <span class="text-sm font-medium text-ink">{{ label(i) }}</span>
+                      <span class="font-mono text-xs text-ink-secondary">{{ row(i).code }}</span>
+                      @if (row(i).inline) {
+                        <sa-badge color="primary">{{ t('lis.tests.pendingCreate') }}</sa-badge>
+                      }
+                      @if (row(i).parameter) {
+                        <sa-btn icon="edit" size="sm" (clicked)="editParameter(i)" [title]="t('lis.tests.editParameter')"></sa-btn>
+                        <sa-btn icon="scale" size="sm" (clicked)="openReferences(i)">
+                          {{ t('lis.tests.referenceValues') }}
+                        </sa-btn>
+                      }
+                      <sa-btn icon="delete" size="sm" color="error" (clicked)="detach(i)"
+                        [title]="t('lis.tests.removeParameter')"></sa-btn>
+                    </span>
+                  </legend>
+
+                  <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <!-- What it is — read-only here, defined in the catalogue -->
+                    <p class="text-xs text-ink-secondary sm:col-span-2 lg:col-span-4">
+                      {{ row(i).unit || '—' }}
+                      @if (row(i).inputType) {
+                        · {{ t('lis.parameters.inputType.' + row(i).inputType) }}
+                      }
+                      @if (row(i).isCalculated) {
+                        · {{ t('lis.parameters.calculated') }}
+                      }
+                    </p>
+
+                    <!-- The section it prints under, once the test has any -->
+                    @if (sections().length) {
+                      <sa-select class="sm:col-span-2 lg:col-span-4" formControlName="section" [label]="t('lis.tests.sections.pick')">
+                        <sa-option value="" [label]="t('lis.tests.sections.none')"></sa-option>
+                        @for (section of sections(); track section._id) {
+                          <sa-option [value]="section._id" [label]="section.name"></sa-option>
+                        }
+                      </sa-select>
+                    }
+
+                    <!-- Bound controls: a (click) handler fires twice on a label. -->
+                    <sa-selection type="switch" size="s" formControlName="showInEntry" data-show-in-entry>
+                      {{ t('lis.tests.showInEntry') }}
+                    </sa-selection>
+                    <!-- Disabled while the field is kept off entry: it cannot be demanded there. -->
+                    <sa-selection type="switch" size="s" formControlName="required">
+                      {{ t('lis.tests.required') }}
+                    </sa-selection>
+                    <sa-selection type="switch" size="s" formControlName="visible">
+                      {{ t('lis.tests.visible') }}
+                    </sa-selection>
+                    <!-- Which rows print their earlier values on a report asked for them.
+                         None switched on means all of them, so a one-row analysis needs nothing. -->
+                    <sa-selection type="switch" size="s" formControlName="printPrevious" data-print-previous>
+                      {{ t('lis.tests.printPrevious') }}
+                    </sa-selection>
+                    <!-- A small chart of this reading's history beside the analysis. Off by default:
+                         a chart takes room on the page, and most readings do not need one. -->
+                    <sa-selection type="switch" size="s" formControlName="showTrend" data-show-trend>
+                      {{ t('lis.tests.showTrend') }}
+                    </sa-selection>
+                  </div>
+                </fieldset>
+              } @empty {
+                <p class="rounded-lg border border-dashed border-edge px-3 py-6 text-center text-sm text-ink-secondary">
+                  {{ t('lis.tests.noParameters') }}
+                </p>
+              }
+            </div>
+          </div>
+        </tab>
+      </sa-tabs>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

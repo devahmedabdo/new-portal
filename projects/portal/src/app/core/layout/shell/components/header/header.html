@@ -3,17 +3,20 @@
     class="flex items-center justify-between gap-2 rounded-b-xl border border-edge border-t-0 bg-panel p-3"
   >
     @if (isMobile()) {
-      <sa-btn icon="menu" class="shrink-0" variant="" (clicked)="openSidebar()"></sa-btn>
+      <sa-btn icon="menu" class="shrink-0" variant="" [attr.aria-label]="t('app.openMenu')"
+        (clicked)="openSidebar()" data-open-menu></sa-btn>
     }
 
     <!-- Pushed to the end on desktop, where nothing precedes it. -->
-    <div class="flex min-w-0 grow items-center md:justify-end gap-2">
-      <app-notifications class="shrink-0"></app-notifications>
-      <user-actions class="shrink-0"></user-actions>
+    <div class="flex min-w-0 grow items-center gap-2 md:justify-end">
+      <app-user-menu class="shrink-0"></app-user-menu>
     </div>
 
     @if (isMobile()) {
-      <img src="brand/logo-mini.svg" [attr.alt]="t('app.brandName')" class="size-9 shrink-0" />
+      <!-- The house mark on a phone, where the rail is closed — at fitness's
+           header size, which the rail cannot afford. -->
+      <app-logo class="h-6 shrink-0 text-ink" role="img" [attr.aria-label]="t('app.title')"
+        data-brand-mark></app-logo>
     }
   </header>
 </div>

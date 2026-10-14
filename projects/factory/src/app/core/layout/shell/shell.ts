@@ -1,8 +1,8 @@
 import { NgClass } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-import { ViewportService } from '@space-core-bootstrap';
-import { PageHead } from '@space-ui/ui';
+import { ViewportService } from '@space/core-bootstrap';
+import { PageHead } from '@space/ui';
 
 import { Header } from './components/header/header';
 import { Sidebar } from './components/sidebar/sidebar';

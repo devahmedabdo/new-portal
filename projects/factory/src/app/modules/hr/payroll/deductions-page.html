@@ -1,0 +1,177 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="deductionRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="kind" [label]="t('factory.deductions.fields.kind')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="penalty" [label]="t('factory.deductionKind.penalty')"></sa-option>
+            <sa-option value="recovery" [label]="t('factory.deductionKind.recovery')"></sa-option>
+            <sa-option
+              value="social_insurance"
+              [label]="t('factory.deductionKind.social_insurance')"
+            ></sa-option>
+            <sa-option
+              value="subscription"
+              [label]="t('factory.deductionKind.subscription')"
+            ></sa-option>
+            <sa-option
+              value="garnishment"
+              [label]="t('factory.deductionKind.garnishment')"
+            ></sa-option>
+            <sa-option value="other" [label]="t('factory.deductionKind.other')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="deductionStatus" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('factory.deductionStatus.active')"></sa-option>
+            <sa-option
+              value="suspended"
+              [label]="t('factory.deductionStatus.suspended')"
+            ></sa-option>
+            <sa-option
+              value="completed"
+              [label]="t('factory.deductionStatus.completed')"
+            ></sa-option>
+            <sa-option
+              value="cancelled"
+              [label]="t('factory.deductionStatus.cancelled')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="recurring" [label]="t('factory.deductions.fields.recurring')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.deductions.recurringYes')"></sa-option>
+            <sa-option value="false" [label]="t('factory.deductions.recurringNo')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="startPeriod" [label]="t('factory.advances.fields.startPeriod')">
+          <sa-control class="w-full" filterColumn></sa-control>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.deductionsCreate"
+        (clicked)="deductionRoute.open('new')"
+      >
+        {{ t('factory.deductions.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge color="neutral">{{ t('factory.deductionKind.' + row.kind) }}</sa-badge>
+      </td>
+
+      <!-- Always positive: the sign is in this being a deduction at all. -->
+      <td class="px-4 py-3 text-ink">{{ row.amount | number: '1.0-2' }}</td>
+
+      <!-- Whether it recurs, and for how long, is the whole behaviour of the
+           record — so it is one column rather than three fields to piece back
+           together. -->
+      <td class="px-4 py-3 text-xs">
+        @if (row.recurring) {
+          <div class="text-ink">{{ t('factory.deductions.recurringYes') }}</div>
+          <div class="font-mono text-ink-secondary">
+            {{ row.startPeriod }} →
+            {{ row.endPeriod || t('factory.deductions.openEnded') }}
+          </div>
+        } @else {
+          <div class="text-ink">{{ t('factory.deductions.recurringNo') }}</div>
+          <div class="font-mono text-ink-secondary">{{ row.startPeriod }}</div>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.deductionStatus)">
+          {{ t('factory.deductionStatus.' + row.deductionStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.date | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reason || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.deductionsUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); deductionRoute.open(row._id)"
+          ></sa-btn>
+
+          @if (row.deductionStatus === 'active') {
+            <sa-btn
+              *appHasPerm="PERM.deductionsUpdate"
+              variant=""
+              color="warning"
+              icon="pause"
+              [saTooltip]="t('factory.deductions.suspend')"
+              (clicked)="$event.stopPropagation(); suspend(row)"
+            ></sa-btn>
+          }
+
+          @if (row.deductionStatus === 'suspended') {
+            <sa-btn
+              *appHasPerm="PERM.deductionsUpdate"
+              variant=""
+              color="success"
+              icon="play"
+              [saTooltip]="t('factory.deductions.resume')"
+              (clicked)="$event.stopPropagation(); resume(row)"
+            ></sa-btn>
+          }
+
+          @if (row.deductionStatus === 'active' || row.deductionStatus === 'suspended') {
+            <sa-btn
+              *appHasPerm="PERM.deductionsUpdate"
+              variant=""
+              color="warning"
+              icon="circle-error"
+              [saTooltip]="t('factory.requests.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.deductionsDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

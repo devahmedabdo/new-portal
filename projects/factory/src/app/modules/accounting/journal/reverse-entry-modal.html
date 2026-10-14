@@ -1,0 +1,47 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.journal.reverseTitle')" size="md" variant="top">
+    <div class="flex flex-col gap-4">
+      <!-- What is being undone, in figures, so nobody reverses the wrong row. -->
+      <div class="rounded-2xl border border-edge bg-panel-secondary p-3 text-sm">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-mono text-ink">{{ entry.code }}</span>
+          <span class="text-ink-secondary">{{ entry.description | localized }}</span>
+        </div>
+        <div class="mt-1 text-ink-secondary">
+          {{ t('factory.journal.fields.amount') }}: {{ entry.totalDebit | number: '1.2-2' }}
+        </div>
+      </div>
+
+      <!-- Not undo: both rows stay. Said before the button, not after. -->
+      <sa-alert color="warning">{{ t('factory.journal.reverseHint') }}</sa-alert>
+
+      <form [formGroup]="form" class="grid gap-4">
+        <sa-datepicker
+          formControlName="date"
+          [range]="false"
+          [label]="t('factory.journal.fields.reversalDate')"
+          [hint]="t('factory.journal.fields.reversalDateHint')"
+        ></sa-datepicker>
+
+        <sa-control
+          formControlName="description"
+          [label]="t('factory.journal.fields.reversalReason')"
+          [hint]="t('factory.journal.fields.reversalReasonHint')"
+        ></sa-control>
+      </form>
+    </div>
+
+    <div modalFooter class="flex items-center justify-end gap-2">
+      <sa-btn (clicked)="cancel()">{{ t('common.cancel') }}</sa-btn>
+      <sa-btn
+        variant="primary"
+        color="warning"
+        icon="reload"
+        [loading]="busy()"
+        (clicked)="submit()"
+      >
+        {{ t('factory.journal.reverse') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

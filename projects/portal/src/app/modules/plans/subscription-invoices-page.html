@@ -1,0 +1,95 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="paymentStatus"
+          [label]="t('portal.subscriptionInvoices.fields.paymentStatus')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="pending" [label]="t('portal.payment.pending')"></sa-option>
+            <sa-option value="paid" [label]="t('portal.payment.paid')"></sa-option>
+            <sa-option value="cancelled" [label]="t('portal.payment.cancelled')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="period"
+          [label]="t('portal.subscriptionInvoices.fields.period')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="monthly" [label]="t('portal.plans.period.monthly')"></sa-option>
+            <sa-option value="yearly" [label]="t('portal.plans.period.yearly')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink">{{ row.code || '—' }}</td>
+
+      <td class="px-4 py-3">
+        @if (refOf(row.tenantId); as tenant) {
+          <button type="button" class="text-start text-ink hover:underline" (click)="openTenant(row)">
+            <span class="block">{{ tenant.name ? (tenant.name | localized) : tenant._id }}</span>
+            @if (tenant.code) {
+              <span class="block font-mono text-xs text-ink-secondary">{{ tenant.code }}</span>
+            }
+          </button>
+        } @else {
+          <span class="text-ink-secondary">—</span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        @if (refOf(row.plan); as plan) {
+          {{ plan.name ? (plan.name | localized) : plan.code || '—' }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        <span class="block text-sm text-ink">{{ t('portal.plans.period.' + row.period) }}</span>
+        <!-- The period this payment COVERS — not the date the invoice was raised. -->
+        <span class="block text-xs">
+          {{ row.periodStart | date: 'shortDate' }} → {{ row.periodEnd | date: 'shortDate' }}
+        </span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.amount }} {{ row.currency }}</td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="payment" [value]="row.paymentStatus"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.paidAt ? (row.paidAt | date: 'short') : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (confirmable(row)) {
+            <!--
+              Confirming is what MOVES the subscription period, and there is no
+              endpoint that undoes it — hence a full button rather than an icon.
+            -->
+            <sa-btn
+              *appHasPerm="PERM.plansUpdate"
+              variant="primary"
+              color="success"
+              icon="badge-check"
+              (clicked)="confirmPayment(row)"
+            >
+              {{ t('portal.subscriptionInvoices.confirm') }}
+            </sa-btn>
+          } @else {
+            <span class="text-xs text-ink-secondary">—</span>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

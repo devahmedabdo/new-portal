@@ -1,0 +1,64 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('portal.admins.add') : t('portal.admins.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('portal.admins.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('portal.admins.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="username"
+        autocomplete="off"
+        [required]="true"
+        [label]="t('portal.admins.fields.username')"
+      ></sa-control>
+
+      @if (isNew) {
+        <sa-control
+          type="password"
+          formControlName="password"
+          autocomplete="new-password"
+          [required]="true"
+          [label]="t('portal.admins.fields.password')"
+          [hint]="t('portal.admins.fields.passwordHint')"
+          [appFormFieldRegister]="form.get('password')"
+          [displayWith]="passwordDisplay"
+        ></sa-control>
+      } @else {
+        <!-- Rotating a password is its own endpoint; the list has the action. -->
+        <p class="self-center text-xs text-ink-secondary">
+          {{ t('portal.admins.fields.passwordSeparate') }}
+        </p>
+      }
+
+      <sa-select
+        #roles
+        api="admin-roles"
+        formControlName="roleId"
+        [required]="true"
+        class="sm:col-span-2"
+        [label]="t('portal.admins.fields.role')"
+      >
+        @for (option of roles.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+    </form>
+
+    @if (editable()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

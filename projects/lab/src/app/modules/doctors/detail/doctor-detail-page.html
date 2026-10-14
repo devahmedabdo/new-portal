@@ -1,0 +1,144 @@
+<ng-container *transloco="let t">
+  <!-- His details and commission, edited where the page head draws a page's own actions. -->
+  <ng-template pageHeadActions>
+    @if (stats()) {
+      <sa-btn *appHasPerm="PERM.doctorsUpdate" icon="edit" variant="edge" (clicked)="edit()" data-doctor-edit>
+        {{ t('common.edit') }}
+      </sa-btn>
+    }
+  </ng-template>
+
+  @if (error(); as message) {
+    <sa-alert color="error" class="mb-4 block">{{ message }}</sa-alert>
+  }
+
+  @if (stats(); as s) {
+    <!-- Who he is, what he earns, and the period everything below covers. -->
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-3" data-doctor-head>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-secondary">
+        @if (s.doctor.specialty) {
+          <span>{{ s.doctor.specialty }}</span>
+        }
+        @if (s.doctor.phone) {
+          <bdi>{{ s.doctor.phone }}</bdi>
+        }
+        @if (s.doctor.commissionEnabled) {
+          <sa-badge color="success" data-doctor-commission-badge>
+            {{ t('lis.doctors.commission.badge', { rate: s.doctor.commissionRate }) }}
+          </sa-badge>
+        } @else {
+          <sa-badge color="neutral" data-doctor-commission-badge>{{ t('lis.doctors.commission.off') }}</sa-badge>
+        }
+      </div>
+      <sa-select class="w-full sm:w-56" [ngModel]="periodKey()" (ngModelChange)="setPeriod($event)" data-doctor-period>
+        @for (period of periods; track period) {
+          <sa-option [value]="period" [label]="t('lis.doctors.detail.periods.' + period)"></sa-option>
+        }
+      </sa-select>
+    </div>
+
+    <!-- The period at a glance. Money only when the server sent it. -->
+    <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-doctor-kpis>
+      <sa-kpi icon="calendar" color="primary" [loading]="loading()" [label]="t('lis.doctors.detail.referrals')"
+        [value]="s.totals.visits" data-kpi-referrals></sa-kpi>
+      <sa-kpi icon="users" color="secondary" [loading]="loading()" [label]="t('lis.doctors.detail.patients')"
+        [value]="s.totals.patients" data-kpi-patients></sa-kpi>
+      @if (money()) {
+        <sa-kpi icon="money" color="neutral" [loading]="loading()" [label]="t('lis.doctors.detail.billed')"
+          [hint]="t('lis.doctors.detail.billedHint')" [value]="formatMoney(s.totals.billed)" data-kpi-billed></sa-kpi>
+        <sa-kpi icon="percent" color="success" [loading]="loading()" [label]="t('lis.doctors.detail.commission')"
+          [hint]="t('lis.doctors.detail.commissionHint')" [value]="formatMoney(s.totals.commission)" data-kpi-commission></sa-kpi>
+      }
+    </div>
+
+    <div class="mb-4 grid gap-4 xl:grid-cols-2">
+      <sa-card [title]="t('lis.doctors.detail.referralsByMonth')" data-doctor-referrals-chart>
+        @if (referralsChart(); as options) {
+          <app-echart [options]="options" [height]="260"></app-echart>
+        }
+        @if (!s.totals.visits) {
+          <p class="py-8 text-center text-sm text-ink-secondary">{{ t('lis.doctors.detail.noReferrals') }}</p>
+        }
+      </sa-card>
+
+      @if (moneyChart(); as options) {
+        <sa-card [title]="t('lis.doctors.detail.moneyByMonth')" data-doctor-money-chart>
+          <app-echart [options]="options" [height]="260"></app-echart>
+        </sa-card>
+      }
+
+      <sa-card [title]="t('lis.doctors.detail.topTests')" data-doctor-top-tests>
+        @if (topTestsChart(); as chart) {
+          <app-echart [options]="chart.options" [height]="chart.height"></app-echart>
+        } @else {
+          <p class="py-8 text-center text-sm text-ink-secondary">{{ t('lis.doctors.detail.noReferrals') }}</p>
+        }
+      </sa-card>
+    </div>
+
+    <!-- Every visit he referred in the period, newest first. -->
+    <sa-card [title]="t('lis.doctors.detail.referredVisits')" data-doctor-referrals>
+      @if (referrals(); as r) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[40rem] text-sm">
+            <thead class="text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.doctors.detail.date') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.doctors.detail.visit') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.doctors.detail.patient') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('common.status') }}</th>
+                @if (r.money) {
+                  <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.detail.billed') }}</th>
+                  <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.commission.rate') }}</th>
+                  <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.detail.commission') }}</th>
+                }
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-edge">
+              @for (row of r.data; track row.visit) {
+                <tr data-doctor-referral [attr.data-cancelled]="row.visitStatus === 'cancelled' || null"
+                  [class.text-ink-secondary]="row.visitStatus === 'cancelled'">
+                  <td class="px-3 py-2">{{ row.createdAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="px-3 py-2 font-mono text-xs">
+                    <a class="text-primary-600 hover:underline dark:text-primary-400" [routerLink]="['/visits']"
+                      [queryParams]="{ selected: row.visit }">{{ row.code }}</a>
+                  </td>
+                  <td class="px-3 py-2">{{ row.patient?.name || '—' }}</td>
+                  <td class="px-3 py-2"><app-status-badge kind="visit" [value]="row.visitStatus"></app-status-badge></td>
+                  @if (r.money) {
+                    <td class="px-3 py-2 text-end tabular-nums">{{ row.base | money }}</td>
+                    <td class="px-3 py-2 text-end tabular-nums">{{ row.rate ? row.rate + '%' : '—' }}</td>
+                    <td class="px-3 py-2 text-end font-medium tabular-nums" data-referral-commission>{{ row.commission | money }}</td>
+                  }
+                </tr>
+              } @empty {
+                <tr>
+                  <td [attr.colspan]="r.money ? 7 : 4" class="px-3 py-10 text-center text-ink-secondary">
+                    {{ t('lis.doctors.detail.noReferrals') }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (referralPages() > 1) {
+          <div class="mt-3 flex items-center justify-between gap-3 text-sm text-ink-secondary" data-referrals-pager>
+            <span>{{ t('lis.doctors.detail.pageOf', { page: r.pagination.page, pages: referralPages(), total: r.pagination.total }) }}</span>
+            <div class="flex gap-2">
+              <sa-btn icon="left" variant="edge" [disabled]="r.pagination.page <= 1" (clicked)="turnPage(-1)" data-referrals-prev>
+                {{ t('lis.doctors.detail.previous') }}
+              </sa-btn>
+              <sa-btn icon="right" variant="edge" [disabled]="r.pagination.page >= referralPages()" (clicked)="turnPage(1)" data-referrals-next>
+                {{ t('lis.doctors.detail.next') }}
+              </sa-btn>
+            </div>
+          </div>
+        }
+      } @else {
+        <sa-loading classes="h-32"></sa-loading>
+      }
+    </sa-card>
+  } @else if (loading()) {
+    <sa-loading classes="h-60"></sa-loading>
+  }
+</ng-container>

@@ -1,0 +1,27 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar></app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+      <td class="px-4 py-3">
+        <sa-badge color="neutral">{{ t('factory.deductionKind.' + row.kind) }}</sa-badge>
+      </td>
+      <td class="px-4 py-3 text-ink">{{ row.amount | number: '1.0-2' }}</td>
+      <td class="px-4 py-3">
+        <sa-btn
+          *appHasPerm="PERM.deductionsRestore"
+          variant=""
+          color="success"
+          icon="reload"
+          [saTooltip]="t('common.restore')"
+          (clicked)="restore(row)"
+        ></sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

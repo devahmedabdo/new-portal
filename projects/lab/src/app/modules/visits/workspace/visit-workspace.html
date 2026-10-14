@@ -1,0 +1,190 @@
+<ng-container *transloco="let t">
+  @if (!visitId()) {
+    <div
+      class="flex h-full min-h-72 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge p-8 text-center"
+    >
+      <sa-icon icon="cursor-in-window" [size]="36" class="text-ink-secondary"></sa-icon>
+      <p class="text-sm font-medium text-ink">{{ t('lis.visits.workspace.pickTitle') }}</p>
+      <p class="max-w-sm text-xs text-ink-secondary">{{ t('lis.visits.workspace.pickHint') }}</p>
+    </div>
+  } @else if (error(); as message) {
+    <sa-card classes="text-center">
+      <p class="py-8 text-sm text-error-700 dark:text-error-300">{{ message }}</p>
+      <div class="flex justify-center gap-2">
+        <sa-btn class="lg:hidden" icon="arrow-left" variant="edge" (clicked)="back.emit()">
+          {{ t('lis.visits.workspace.back') }}
+        </sa-btn>
+        <sa-btn icon="reload" (clicked)="refresh()">{{ t('common.retry') }}</sa-btn>
+      </div>
+    </sa-card>
+  } @else if (visit(); as v) {
+    <!-- Who, and how far the visit has got -->
+    <sa-card classes="mb-4">
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 items-start gap-3">
+          <sa-btn class="lg:hidden" icon="arrow-left" variant="edge" (clicked)="back.emit()">
+            {{ t('lis.visits.workspace.back') }}
+          </sa-btn>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="truncate text-lg font-medium text-ink">
+                {{ patient()?.name || t('lis.visits.fields.patient') }}
+              </h2>
+              <app-status-badge kind="priority" [value]="v.priority"></app-status-badge>
+              <app-status-badge kind="visit" [value]="status()"></app-status-badge>
+            </div>
+            <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+              <span class="font-mono">{{ v.code }}</span>
+              @if (patient(); as p) {
+                <span class="font-mono">{{ p.code }}</span>
+                @if (p.phone) {
+                  <span dir="ltr">{{ p.phone }}</span>
+                }
+              }
+              <span>{{ v.createdAt | date: 'short' }}</span>
+            </p>
+          </div>
+        </div>
+
+        <!--
+          Everything the visit can do next, in ONE menu — see `actionGroups`
+          for what each item needs. A click on an item closes the menu and runs it.
+        -->
+        <sa-popup [width]="260" data-visit-actions-menu>
+          <sa-btn popup-trigger icon="menu" variant="edge" [loading]="loading()" data-visit-actions>
+            {{ t('common.actions') }}
+          </sa-btn>
+          @for (group of actionGroups(); track $index; let lastGroup = $last) {
+            @for (action of group; track action.key; let lastInGroup = $last) {
+              <menu-item [icon]="action.icon" [divider]="lastInGroup && !lastGroup"
+                [classes]="action.danger ? 'text-error-600 dark:text-error-400' : ''"
+                [attr.data-visit-action]="action.key" (clicked)="run(action, v)">
+                {{ t(action.label, action.params) }}
+              </menu-item>
+            }
+          }
+        </sa-popup>
+      </div>
+
+      @if (cancelled()) {
+        <!-- Kept on record, with its invoice cancelled too; nothing more is done on it. -->
+        <sa-alert color="error" class="mt-4 block" data-visit-cancelled>
+          <p>
+            {{ t('lis.visits.cancel.banner', { date: (v.cancelledAt | date: 'short') ?? '—' }) }}
+            @if (cancelledBy(); as by) {
+              · {{ t('lis.visits.cancel.by', { name: by }) }}
+            }
+          </p>
+          @if (v.cancelReason) {
+            <p class="mt-1 whitespace-pre-line text-ink-secondary">{{ v.cancelReason }}</p>
+          }
+        </sa-alert>
+      }
+
+      <!-- Where the visit's tests stand, one tile per stage. A stage with
+           nothing in it greys its icon, so the eye goes to where work waits. -->
+      <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" data-visit-progress>
+        <sa-kpi size="sm" icon="hour-glass"
+          [color]="progress().awaitingSample ? 'warning' : 'neutral'"
+          [label]="t('lis.visits.workspace.stage.awaitingSample')"
+          [value]="progress().awaitingSample"></sa-kpi>
+        <sa-kpi size="sm" icon="flask"
+          [color]="progress().awaitingResult ? 'secondary' : 'neutral'"
+          [label]="t('lis.visits.workspace.stage.awaitingResult')"
+          [value]="progress().awaitingResult"></sa-kpi>
+        <sa-kpi size="sm" icon="clock"
+          [color]="progress().awaitingVerification ? 'primary' : 'neutral'"
+          [label]="t('lis.visits.workspace.stage.awaitingVerification')"
+          [value]="progress().awaitingVerification"></sa-kpi>
+        <sa-kpi size="sm" icon="badge-check"
+          [color]="progress().verified ? 'success' : 'neutral'"
+          [label]="t('lis.visits.workspace.stage.verified')"
+          [value]="progress().verified"></sa-kpi>
+      </div>
+    </sa-card>
+
+    <!-- One row per test, offering only the step it is waiting on -->
+    <sa-card [title]="t('lis.visits.items')">
+      <ul class="divide-y divide-edge">
+        @for (item of items(); track item._id) {
+          @let counts = readingCounts(item);
+          <!-- A click anywhere on the row opens its result — the button is
+               still there for who looks for it, and for keyboards. -->
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+            [class.cursor-pointer]="rowOpensResult(item)"
+            [class.hover:bg-panel-hover]="rowOpensResult(item)"
+            (click)="rowClicked(item)" data-visit-item>
+            <div class="min-w-0 grow basis-56">
+              <p class="text-sm text-ink">
+                {{ item.test.name | localized }}
+                <span class="ms-1 font-mono text-xs text-ink-secondary">{{ item.test.code }}</span>
+              </p>
+              <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+                <app-tube-chips [codes]="item.test.tubes"
+                  [fallback]="t('lis.sampleType.' + item.test.sampleType)"></app-tube-chips>
+                @if (item.sample?.barcode; as barcode) {
+                  <span class="font-mono" dir="ltr">{{ barcode }}</span>
+                }
+                <span>{{ item.price | money }}</span>
+              </p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1">
+              <app-status-badge kind="visitItem" [value]="item.status"></app-status-badge>
+              @if (item.result?.status === 'amended') {
+                <sa-badge color="warning">{{ t('lis.result.amended') }}</sa-badge>
+              }
+              @if (counts.critical) {
+                <sa-badge color="error">
+                  {{ t('lis.visits.workspace.critical', { count: counts.critical }) }}
+                </sa-badge>
+              }
+              @if (counts.abnormal) {
+                <sa-badge color="warning">
+                  {{ t('lis.results.abnormalCount', { count: counts.abnormal }) }}
+                </sa-badge>
+              }
+            </div>
+
+            <!-- Its buttons act on their own: a click on one must not also open
+                 the row's result behind it. -->
+            <div class="ms-auto flex flex-wrap justify-end gap-2" (click)="$event.stopPropagation()">
+              <!-- A cancelled visit takes no result, label or change. -->
+              @if (!cancelled()) {
+                @if (canEnterResult(item)) {
+                  <sa-btn *appHasPerm="PERM.resultsCreate" icon="edit"
+                    [variant]="item.result?.items?.length ? 'edge' : 'primary'"
+                    (clicked)="enterResult(item)">
+                    {{ item.result?.items?.length ? t('lis.results.amend') : t('lis.results.enter') }}
+                  </sa-btn>
+                }
+                @if (verifiableResultId(item)) {
+                  <sa-btn *appHasPerm="PERM.resultsUpdate" icon="check-mark" variant="primary" color="success"
+                    (clicked)="verify(item)">
+                    {{ t('lis.results.verify') }}
+                  </sa-btn>
+                }
+                <!--
+                  A label for this one test, on the visit's own barcode. What a test
+                  added to a visit whose tubes are already drawn needs to reach the
+                  bench — the tube is in the rack, only the label is missing.
+                -->
+                <sa-btn icon="qr-code" [title]="t('lis.visits.labels.printTest')"
+                  (clicked)="printTestLabel(v, item)" data-print-test-label></sa-btn>
+                <!-- Only while nothing has been read from it, and never the last one. -->
+                @if (canRemoveTest(item, items())) {
+                  <sa-btn *appHasPerm="PERM.visitsUpdate" icon="delete" color="error"
+                    [title]="t('lis.visits.removeTest.action')" (clicked)="removeTest(item)" data-remove-test></sa-btn>
+                }
+              }
+            </div>
+          </li>
+        } @empty {
+          <li class="py-8 text-center text-sm text-ink-secondary">{{ t('common.noData') }}</li>
+        }
+      </ul>
+    </sa-card>
+  } @else {
+    <sa-loading></sa-loading>
+  }
+</ng-container>

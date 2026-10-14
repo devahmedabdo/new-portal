@@ -1,0 +1,146 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="openRow($event)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="sourceType"
+          [label]="t('factory.exchangeRates.fields.sourceType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option
+              value="official"
+              [label]="t('factory.rateSourceType.official')"
+            ></sa-option>
+            <sa-option
+              value="market"
+              [label]="t('factory.rateSourceType.market')"
+            ></sa-option>
+            <sa-option
+              value="bank_buy"
+              [label]="t('factory.rateSourceType.bank_buy')"
+            ></sa-option>
+            <sa-option
+              value="bank_sell"
+              [label]="t('factory.rateSourceType.bank_sell')"
+            ></sa-option>
+            <sa-option
+              value="manual"
+              [label]="t('factory.rateSourceType.manual')"
+            ></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="baseCurrency"
+          [label]="t('factory.exchangeRates.fields.baseCurrency')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="USD" label="USD"></sa-option>
+            <sa-option value="EUR" label="EUR"></sa-option>
+            <sa-option value="GBP" label="GBP"></sa-option>
+            <sa-option value="SAR" label="SAR"></sa-option>
+            <sa-option value="AED" label="AED"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <!-- The morning button. USD/EGP from CBE is the one path that is always
+           the same, so it does not ask which pair first. -->
+      <sa-btn
+        toolbar-end
+        icon="reload"
+        [loading]="syncing()"
+        *appHasPerm="PERM.exchangeRatesSync"
+        [saTooltip]="t('factory.exchangeRates.syncFromCbeHint')"
+        (clicked)="syncFromCbe()"
+      >
+        {{ t('factory.exchangeRates.syncFromCbe') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        icon="reload"
+        [loading]="syncing()"
+        *appHasPerm="PERM.exchangeRatesSync"
+        [saTooltip]="t('factory.exchangeRates.syncAllHint')"
+        (clicked)="syncAll()"
+      >
+        {{ t('factory.exchangeRates.syncAll') }}
+      </sa-btn>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.exchangeRatesCreate"
+        (clicked)="openNew()"
+      >
+        {{ t('factory.exchangeRates.addManual') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink">
+        {{ row.baseCurrency }} → {{ row.quoteCurrency }}
+      </td>
+
+      <td class="px-4 py-3 font-medium text-ink">{{ row.rate }}</td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.date | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.source }}</td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="rateSourceType" [value]="row.sourceType"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.isAutomatic ? t('factory.exchangeRates.automatic') : t('factory.exchangeRates.manualEntry') }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="entity" [value]="row.status"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- An automatic row carries no edit or delete. It is a record of what
+               an authority published: editing it would make the installation
+               disagree with the bank while still naming the bank. The server
+               refuses it, and hiding the buttons means nobody finds that out by
+               being refused. The cure is a manual row for the same day. -->
+          @if (!row.isAutomatic) {
+            <sa-btn
+              variant=""
+              icon="edit"
+              *appHasPerm="PERM.exchangeRatesUpdate"
+              [saTooltip]="t('common.edit')"
+              (clicked)="$event.stopPropagation(); openRow(row)"
+            ></sa-btn>
+
+            <sa-btn
+              variant=""
+              icon="delete"
+              color="error"
+              *appHasPerm="PERM.exchangeRatesDelete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="remove(row, $event)"
+            ></sa-btn>
+          } @else {
+            <span
+              class="px-2 text-xs text-ink-secondary"
+              [saTooltip]="t('factory.exchangeRates.automaticHint')"
+            >
+              {{ t('factory.exchangeRates.locked') }}
+            </span>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

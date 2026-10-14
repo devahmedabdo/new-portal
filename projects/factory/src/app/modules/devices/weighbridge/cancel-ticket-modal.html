@@ -1,0 +1,51 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.weighbridge.cancelTitle')" size="md" variant="top">
+    <div class="flex flex-col gap-4">
+      <!--
+        Cancelling keeps the ticket. It is the record that a truck arrived and
+        something went wrong, and a cancelled ticket drops out of every total —
+        so nothing is lost by keeping it and the visit stays auditable.
+      -->
+      <sa-alert color="warning">{{ t('factory.weighbridge.cancelMessage') }}</sa-alert>
+
+      <div class="rounded-lg bg-surface-2 px-3 py-2 text-sm">
+        <span class="font-mono text-ink">{{ ticket.vehiclePlate }}</span>
+        <span class="ms-3 text-xs text-ink-secondary">{{ ticket.code }}</span>
+        <span class="ms-3 font-mono text-xs text-ink-secondary">
+          {{ ticket.firstWeight?.value }} {{ ticket.firstWeight?.unit }}
+        </span>
+      </div>
+
+      <!--
+        Required, and the reason this is a modal rather than a confirm: the
+        server demands it so a gate log cannot fill up with unexplained
+        cancellations.
+      -->
+      <sa-control
+        [(ngModel)]="reason"
+        [required]="true"
+        [label]="t('factory.weighbridge.cancelReason')"
+        [hint]="t('factory.weighbridge.cancelReasonHint')"
+      ></sa-control>
+
+      @if (serverError()) {
+        <sa-alert color="error">{{ serverError() }}</sa-alert>
+      }
+    </div>
+
+    <div modalFooter class="flex items-center justify-end gap-2">
+      <sa-btn (clicked)="close()">{{ t('common.back') }}</sa-btn>
+
+      <sa-btn
+        variant="primary"
+        color="error"
+        icon="x"
+        [loading]="saving()"
+        [disabled]="!reason.trim() || saving()"
+        (clicked)="submit()"
+      >
+        {{ t('factory.weighbridge.confirmCancel') }}
+      </sa-btn>
+    </div>
+  </sa-modal-shell>
+</ng-container>

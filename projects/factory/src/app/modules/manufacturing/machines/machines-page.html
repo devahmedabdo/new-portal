@@ -1,0 +1,122 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="machineRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template
+          filterField="productionLineId"
+          [label]="t('factory.productionLines.title')"
+        >
+          <sa-select #lines api="production-lines" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of lines.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template
+          filterField="machineType"
+          [label]="t('factory.machines.fields.machineType')"
+        >
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (type of enums().types; track type) {
+              <sa-option
+                [value]="type"
+                [label]="t('factory.machineType.' + type)"
+              ></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="isActive" [label]="t('factory.common.fields.usable')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="true" [label]="t('factory.common.active')"></sa-option>
+            <sa-option value="false" [label]="t('factory.common.retired')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.machinesCreate"
+        (clicked)="machineRoute.open('new')"
+      >
+        {{ t('factory.machines.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.name | localized }}
+        @if (row.manufacturer || row.model) {
+          <span class="ms-2 text-xs text-ink-secondary">
+            {{ row.manufacturer }} {{ row.model }}
+          </span>
+        }
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">
+        {{ row.productionLine?.name | localized }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ t('factory.machineType.' + row.machineType) }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ quantity(row.capacityPerHour) }}
+      </td>
+
+      <!-- A costing input phase 8 multiplies by machine hours. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.hourlyRate | money }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ row.commissionedAt ? (row.commissionedAt | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+
+      <td class="px-4 py-3">
+        <app-status-badge kind="usable" [value]="usable(row)"></app-status-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <sa-btn
+            *appHasPerm="PERM.machinesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); machineRoute.open(row._id)"
+          ></sa-btn>
+
+          <!-- Retirement, not running/stopped. -->
+          <sa-btn
+            *appHasPerm="PERM.machinesUpdate"
+            variant=""
+            [color]="row.isActive ? 'warning' : 'success'"
+            [icon]="row.isActive ? 'pause' : 'check-mark'"
+            [saTooltip]="row.isActive ? t('common.retire') : t('common.reinstate')"
+            (clicked)="$event.stopPropagation(); toggleActive(row)"
+          ></sa-btn>
+
+          <sa-btn
+            *appHasPerm="PERM.machinesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [saTooltip]="t('common.delete')"
+            (clicked)="$event.stopPropagation(); remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

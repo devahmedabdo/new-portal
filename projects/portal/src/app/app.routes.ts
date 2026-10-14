@@ -1,158 +1,318 @@
 import { Routes } from '@angular/router';
-import { permissionGuard } from '@space-core-permissions';
+import { permissionGuard } from '@space/core-permissions';
+import { pageHead } from '@space/ui';
 
 import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { Blank } from './core/layout/blank/blank';
 import { Shell } from './core/layout/shell/shell';
 import { PERM } from './core/permissions/perm-keys';
-import { pageHead } from '@space-ui/ui';
 
 /**
- * HelpDesk routes.
+ * Portal routes.
  *
- * Every screen is lazy-loaded and gated by the permission its endpoints
- * require. The guards only hide routes — the server re-checks every call, so a
- * hand-typed URL gets a 403 rather than data.
+ * Every screen is lazy-loaded, gated by the permission its endpoints require,
+ * and names itself through `pageHead({ … })`. The guards only hide routes — the
+ * server re-checks every call, so a hand-typed URL gets a 403 rather than data.
  *
- * Two things changed from the legacy routing on purpose:
- * - the password-reset states are their own routes instead of four modes of the
- *   login component switched by a field and a query param;
- * - `kb` sits inside the authenticated shell. It was declared OUTSIDE the guard
- *   in `app-routing.module.ts`, which left the knowledge base reachable
- *   anonymously.
+ * The head lives in route `data` rather than in each page's providers because
+ * `<app-page-head>` is rendered once by the SHELL, which sits above a route's
+ * injector and could not read a route-level provider. It also means a new
+ * screen needs no head markup at all — and `app.routes.spec.ts` checks that
+ * every key named here exists, in both bundles, since a missing one renders as
+ * itself rather than failing.
  */
+/**
+ * The catalogue's own crumb. Its three screens are siblings under it, and the
+ * section itself has no page — so the crumb has no link.
+ */
+const CATALOGUE_CRUMB = { labelKey: 'portal.catalogue.title' };
+
+/** The tenants list, which the detail and the bin both sit under. */
+const TENANTS_CRUMB = {
+  labelKey: 'portal.tenants.title',
+  link: ['/tenants'],
+};
+
 export const routes: Routes = [
   {
     path: 'auth',
     component: Blank,
     canMatch: [guestGuard],
     children: [
-      { path: '', redirectTo: 'login', pathMatch: 'full' },
       {
         path: 'login',
         loadComponent: () => import('./modules/auth/login/login').then((m) => m.Login),
       },
-      {
-        path: 'forgot-password',
-        loadComponent: () =>
-          import('./modules/auth/forgot-password/forgot-password').then((m) => m.ForgotPassword),
-      },
-      {
-        path: 'reset-password',
-        loadComponent: () =>
-          import('./modules/auth/reset-password/reset-password').then((m) => m.ResetPassword),
-      },
+      { path: '', redirectTo: 'login', pathMatch: 'full' },
     ],
   },
-
-  // The legacy app served the login screen from /login as well as /auth.
-  { path: 'login', redirectTo: 'auth/login', pathMatch: 'full' },
-  { path: 'reset-password', redirectTo: 'auth/reset-password' },
-
   {
     path: '',
     component: Shell,
     canMatch: [authGuard],
     children: [
       {
-        // No permission gate: this only ever reads and writes the caller's
-        // own account, so having one would be a gate on being signed in.
-        path: 'profile',
+        path: '',
+        // The overview draws its own greeting, so it declares no head.
         loadComponent: () =>
-          import('./modules/profile/profile-page').then((m) => m.ProfilePage),
-        data: pageHead({ crumbs: [{ labelKey: 'hd.profile.title', link: ['/profile'] }] }),
-      },
-      {
-        path: 'tickets',
-        loadComponent: () =>
-          import('./modules/tickets/tickets-page').then((m) => m.TicketsPage),
-        data: pageHead({ crumbs: [{ labelKey: 'hd.tickets.title', link: ['/tickets'] }] }),
-      },
-      {
-        path: 'tickets/:uuid',
-        loadComponent: () =>
-          import('./modules/tickets/ticket-detail-page').then((m) => m.TicketDetailPage),
-        // One crumb only: the page appends the ticket number itself once it
-        // loads (`dynamicLabel`), giving `التذاكر › #123`.
-        data: pageHead({ crumbs: [{ labelKey: 'hd.tickets.title', link: ['/tickets'] }] }),
+          import('./modules/overview/overview-page').then((m) => m.OverviewPage),
       },
 
+      // ----- tenants ------------------------------------------------------------
       {
-        path: 'customer-success',
-        canMatch: [permissionGuard(PERM.customerSuccessView)],
-        loadComponent: () =>
-          import('./modules/customer-success/customer-success-page').then(
-            (m) => m.CustomerSuccessPage,
-          ),
+        path: 'tenants',
         data: pageHead({
-          crumbs: [{ labelKey: 'hd.cs.title', link: ['/customer-success'] }],
+          crumbs: [TENANTS_CRUMB],
+          descriptionKey: 'portal.tenants.description',
+          deleted: { link: '/tenants/deleted', perm: PERM.tenantsViewDeleted },
         }),
+        canMatch: [permissionGuard(PERM.tenantsView)],
+        loadComponent: () =>
+          import('./modules/tenants/list/tenants-page').then((m) => m.TenantsPage),
       },
       {
-        path: 'customer-success/:key',
-        canMatch: [permissionGuard(PERM.customerSuccessView)],
-        loadComponent: () =>
-          import('./modules/customer-success/client-detail-page').then(
-            (m) => m.ClientDetailPage,
-          ),
-        // The page appends the client's trade name once the aggregate lands.
+        // Before `tenants/:id`, or the literal would be read as an id.
+        path: 'tenants/deleted',
         data: pageHead({
-          crumbs: [{ labelKey: 'hd.cs.title', link: ['/customer-success'] }],
+          crumbs: [TENANTS_CRUMB, { labelKey: 'common.deletedRecords' }],
         }),
-      },
-      {
-        path: 'sales',
-        canMatch: [permissionGuard(PERM.salesView)],
-        loadComponent: () => import('./modules/sales/sales-page').then((m) => m.SalesPage),
-        data: pageHead({ crumbs: [{ labelKey: 'hd.sales.title', link: ['/sales'] }] }),
-      },
-      {
-        path: 'sales/new',
-        canMatch: [permissionGuard(PERM.salesCreate)],
+        canMatch: [permissionGuard(PERM.tenantsViewDeleted)],
         loadComponent: () =>
-          import('./modules/sales/add-request-page').then((m) => m.AddRequestPage),
+          import('./modules/tenants/list/deleted-tenants-page').then((m) => m.DeletedTenantsPage),
+      },
+      {
+        path: 'tenants/:id',
+        data: pageHead({
+          // Stops one short of the record: the page sets that crumb itself from
+          // the tenant it loads (`dynamicLabel`).
+          crumbs: [TENANTS_CRUMB],
+        }),
+        canMatch: [permissionGuard(PERM.tenantsView)],
+        loadComponent: () =>
+          import('./modules/tenants/detail/tenant-detail-page').then((m) => m.TenantDetailPage),
+      },
+
+      // ----- billing ------------------------------------------------------------
+      // One permission module (`plans`) covers the package catalogue and the
+      // platform invoices: they are the same job seen from two ends.
+      {
+        path: 'plans',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.plans.title', link: ['/plans'] }],
+          descriptionKey: 'portal.plans.description',
+        }),
+        canMatch: [permissionGuard(PERM.plansView)],
+        loadComponent: () => import('./modules/plans/plans-page').then((m) => m.PlansPage),
+      },
+      {
+        path: 'subscription-invoices',
         data: pageHead({
           crumbs: [
-            { labelKey: 'hd.sales.title', link: ['/sales'] },
-            { labelKey: 'hd.sales.add' },
+            { labelKey: 'portal.subscriptionInvoices.title', link: ['/subscription-invoices'] },
           ],
+          descriptionKey: 'portal.subscriptionInvoices.description',
         }),
+        canMatch: [permissionGuard(PERM.plansView)],
+        loadComponent: () =>
+          import('./modules/plans/subscription-invoices-page').then(
+            (m) => m.SubscriptionInvoicesPage,
+          ),
+      },
+
+      // ----- the platform catalogue template -------------------------------------
+      // Categories, profiles and tests share `catalogue-templates:view`: they are
+      // edited together and there is no operator who may edit a test but not the
+      // category it sits in.
+      {
+        path: 'catalogue/categories',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.categories.title', link: ['/catalogue/categories'] },
+          ],
+          descriptionKey: 'portal.catalogue.categories.description',
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/categories/template-categories-page').then(
+            (m) => m.TemplateCategoriesPage,
+          ),
       },
       {
-        path: 'settings',
-        loadChildren: () =>
-          import('./modules/settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
+        path: 'catalogue/profiles',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.profiles.title', link: ['/catalogue/profiles'] },
+          ],
+          descriptionKey: 'portal.catalogue.profiles.description',
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/profiles/template-profiles-page').then(
+            (m) => m.TemplateProfilesPage,
+          ),
+      },
+      {
+        // The master parameters every template analysis links its columns to.
+        path: 'catalogue/parameters',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.parameters.title', link: ['/catalogue/parameters'] },
+          ],
+          descriptionKey: 'portal.catalogue.parameters.description',
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/parameters/template-master-parameters-page').then(
+            (m) => m.TemplateMasterParametersPage,
+          ),
+      },
+      {
+        // Before `catalogue/tests/:id`, or the literal is parsed as an id.
+        path: 'catalogue/tests/deleted',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.tests.title', link: ['/catalogue/tests'] },
+            { labelKey: 'common.deletedRecords' },
+          ],
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/tests/deleted-template-tests-page').then(
+            (m) => m.DeletedTemplateTestsPage,
+          ),
+      },
+      {
+        path: 'catalogue/tests',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.tests.title', link: ['/catalogue/tests'] },
+          ],
+          descriptionKey: 'portal.catalogue.tests.description',
+          // Offered to whoever can put one back; the list itself asks only for VIEW.
+          deleted: { link: '/catalogue/tests/deleted', perm: PERM.catalogueRestore },
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/tests/template-tests-page').then(
+            (m) => m.TemplateTestsPage,
+          ),
+      },
+      {
+        // The header-and-footer library: what a design points at, and what a
+        // laboratory can import on its own.
+        path: 'catalogue/letterheads',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.letterheads.title', link: ['/catalogue/letterheads'] },
+          ],
+          descriptionKey: 'portal.catalogue.letterheads.description',
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/letterheads/template-letterheads-page').then(
+            (m) => m.TemplateLetterheadsPage,
+          ),
+      },
+      {
+        // The designer; `new` for a letterhead not saved yet.
+        path: 'catalogue/letterheads/:id',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.letterheads.title', link: ['/catalogue/letterheads'] },
+            { labelKey: 'portal.catalogue.letterheads.designer' },
+          ],
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/letterheads/template-letterhead-page').then(
+            (m) => m.TemplateLetterheadPage,
+          ),
+      },
+      {
+        // Ready report looks every laboratory can import from its library.
+        path: 'catalogue/report-designs',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.reportDesigns.title', link: ['/catalogue/report-designs'] },
+          ],
+          descriptionKey: 'portal.catalogue.reportDesigns.description',
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/report-designs/template-report-designs-page').then(
+            (m) => m.TemplateReportDesignsPage,
+          ),
+      },
+      {
+        // The designer; `new` for a design not saved yet.
+        path: 'catalogue/report-designs/:id',
+        data: pageHead({
+          crumbs: [
+            CATALOGUE_CRUMB,
+            { labelKey: 'portal.catalogue.reportDesigns.title', link: ['/catalogue/report-designs'] },
+            { labelKey: 'portal.catalogue.reportDesigns.designer' },
+          ],
+        }),
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/report-designs/template-report-design-page').then(
+            (m) => m.TemplateReportDesignPage,
+          ),
+      },
+
+      // ----- operators ----------------------------------------------------------
+      {
+        path: 'admins',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.admins.title', link: ['/admins'] }],
+          descriptionKey: 'portal.admins.description',
+        }),
+        canMatch: [permissionGuard(PERM.adminsView)],
+        loadComponent: () => import('./modules/admins/admins-page').then((m) => m.AdminsPage),
+      },
+      {
+        path: 'admin-roles',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.adminRoles.title', link: ['/admin-roles'] }],
+          descriptionKey: 'portal.adminRoles.description',
+          deleted: { link: '/admin-roles/deleted', perm: PERM.adminRolesViewDeleted },
+        }),
+        canMatch: [permissionGuard(PERM.adminRolesView)],
+        loadComponent: () =>
+          import('./modules/admin-roles/admin-roles-page').then((m) => m.AdminRolesPage),
+      },
+      {
+        // A deleted role is worth keeping reachable: a role IS its set of
+        // permissions, and rebuilding one from memory is how a role comes back
+        // with the wrong boxes ticked.
+        path: 'admin-roles/deleted',
+        data: pageHead({
+          crumbs: [
+            { labelKey: 'portal.adminRoles.title', link: ['/admin-roles'] },
+            { labelKey: 'common.deletedRecords' },
+          ],
+        }),
+        canMatch: [permissionGuard(PERM.adminRolesViewDeleted)],
+        loadComponent: () =>
+          import('./modules/admin-roles/deleted-admin-roles-page').then(
+            (m) => m.DeletedAdminRolesPage,
+          ),
       },
 
       // Where a failed permission guard lands.
       {
         path: 'forbidden',
-        loadComponent: () => import('@space-ui/ui').then((m) => m.NoPer),
-      },
-      {
-        // The sidebar has always linked الرئيسية here; until now it redirected
-        // to the tickets list, so the entry pointed at another entry.
-        path: '',
-        pathMatch: 'full',
-        loadComponent: () => import('./modules/home/home-page').then((m) => m.HomePage),
-        data: pageHead({ crumbs: [{ labelKey: 'hd.home.title', link: ['/'] }] }),
+        loadComponent: () => import('@space/ui').then((m) => m.NoPer),
       },
       { path: '**', redirectTo: '' },
     ],
   },
 ];
-
-/**
- * Not yet ported, and so deliberately absent from the sidebar: with no route
- * to match, a link falls through the wildcard and lands the user on tickets,
- * which reads as a bug rather than as a screen that does not exist yet.
- *
- * Each becomes a child of the shell above, with `canMatch: [permissionGuard]`
- * where a permission applies.
- */
-export const PLANNED_ROUTES = {
-  /** `/` currently redirects to tickets. The API has a `dashboard` endpoint. */
-  home: { path: '', perm: null },
-  /** Knowledge base. Never surveyed; the legacy category editor wants a rich-text editor. */
-  kb: { path: 'kb', perm: null },
-} as const;

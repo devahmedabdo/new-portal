@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { ViewportService } from '@space-core-bootstrap';
-import { Btn, Icon } from '@space-ui/ui';
+import { ViewportService } from '@space/core-bootstrap';
+import { Btn } from '@space/ui';
 
+import { AppLogo } from '../../../components/brand/app-logo';
+import { NotificationBell } from '../../../components/notification-bell/notification-bell';
 import { UserMenu } from '../../../components/user-menu/user-menu';
 import { SidebarService } from '../sidebar/sidebar.service';
 
@@ -13,10 +15,9 @@ import { SidebarService } from '../sidebar/sidebar.service';
  * Dark mode and language are not here — they live inside the user menu, where a
  * set-once preference belongs.
  *
- * There is no notification bell either. The one in the lab dashboard is not a
- * standalone widget: it reads a `/notifications` endpoint, resolves rows
- * through `lis.*` keys and clicks through to an export or a visit. The ERP has
- * no notifications module, so a bell would open an empty panel backed by a 404.
+ * The bell is here now that the ERP has an inbox of its own (`/notifications`).
+ * It polls its count rather than listening on a socket, because this app runs no
+ * socket gateway — see the component for why that is the honest increment.
  *
  * On mobile the rail is off-screen, so the bar picks up the menu button at the
  * start and the brand mark at the end; the mark is then the only place the user
@@ -24,7 +25,7 @@ import { SidebarService } from '../sidebar/sidebar.service';
  */
 @Component({
   selector: 'app-header',
-  imports: [Btn, Icon, UserMenu, TranslocoDirective],
+  imports: [Btn, AppLogo, UserMenu, NotificationBell, TranslocoDirective],
   templateUrl: './header.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

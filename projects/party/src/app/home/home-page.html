@@ -1,0 +1,74 @@
+<ng-container *transloco="let t">
+  <section class="mx-auto max-w-3xl">
+    <div class="mb-6 text-center">
+      <h1 class="text-2xl font-bold text-ink sm:text-3xl">{{ t('party.home.title') }}</h1>
+      <p class="mt-2 text-sm text-ink-secondary">{{ t('party.home.subtitle') }}</p>
+    </div>
+
+    @if (video(); as pending) {
+      <sa-alert color="primary" class="mb-4 block" data-home-pending-video>
+        {{ t('party.home.pendingVideo') }}
+        <bdi class="mt-1 block truncate text-xs opacity-80" dir="ltr">{{ pending }}</bdi>
+      </sa-alert>
+    }
+
+    @if (error(); as message) {
+      <sa-alert color="error" class="mb-4 block" data-home-error>{{ message }}</sa-alert>
+    }
+
+    <sa-card class="mb-4 block" [title]="t('party.home.you')" title_icon="user">
+      <sa-control
+        [(ngModel)]="name"
+        [label]="t('party.home.name')"
+        [placeholder]="t('party.home.namePlaceholder')"
+        [hint]="t('party.home.nameHint')"
+        [maxLength]="40"
+        [required]="true"
+        [error]="nameMissing() ? t('party.home.nameRequired') : ''"
+        data-home-name
+      ></sa-control>
+    </sa-card>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <sa-card [title]="t('party.home.createTitle')" title_icon="plus" data-home-create>
+        <p class="mb-3 text-sm text-ink-secondary">{{ t('party.home.createHint') }}</p>
+        <sa-control
+          [(ngModel)]="roomName"
+          [label]="t('party.home.roomName')"
+          [placeholder]="t('party.home.roomNamePlaceholder')"
+          [maxLength]="60"
+          (keydown.enter)="create()"
+        ></sa-control>
+        <sa-btn class="mt-4 block" classes="w-full" variant="primary" icon="tv" [loading]="creating()" (clicked)="create()" data-home-create-btn>
+          {{ t('party.home.create') }}
+        </sa-btn>
+      </sa-card>
+
+      <sa-card [title]="t('party.home.joinTitle')" title_icon="users" data-home-join>
+        <p class="mb-3 text-sm text-ink-secondary">{{ t('party.home.joinHint') }}</p>
+        <sa-control
+          [(ngModel)]="code"
+          [label]="t('party.home.code')"
+          placeholder="AB3K9Q"
+          [maxLength]="9"
+          input_classes="font-mono tracking-[0.3em] uppercase"
+          [error]="codeInvalid() ? t('party.home.codeInvalid') : ''"
+          (keydown.enter)="join()"
+          data-home-code
+        ></sa-control>
+        <sa-btn class="mt-4 block" classes="w-full" variant="semi-primary" icon="login" (clicked)="join()" data-home-join-btn>
+          {{ t('party.home.join') }}
+        </sa-btn>
+      </sa-card>
+    </div>
+
+    <a
+      routerLink="/find"
+      class="mt-6 flex items-center justify-center gap-2 rounded-2xl border border-dashed border-edge p-4 text-sm text-ink-secondary hover:border-edge-strong hover:text-ink"
+      data-home-find
+    >
+      <sa-icon icon="search" [size]="18"></sa-icon>
+      {{ t('party.home.findLink') }}
+    </a>
+  </section>
+</ng-container>

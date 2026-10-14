@@ -1,0 +1,103 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.attendance.add') : t('factory.attendance.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!--
+        Both are disabled on edit: together they are the record's identity and
+        the server's unique index is built on the pair.
+      -->
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+        [hint]="isNew ? t('factory.attendance.fields.employeeHint') : t('factory.attendance.identityFixed')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="date"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.attendance.fields.date')"
+        [hint]="t('factory.attendance.fields.dateHint')"
+      ></sa-datepicker>
+
+      <sa-select
+        formControlName="attendanceStatus"
+        class="sm:col-span-2"
+        [label]="t('factory.attendance.fields.status')"
+      >
+        @for (status of enums().statuses; track status) {
+          <sa-option [value]="status" [label]="t('factory.attendanceStatus.' + status)"></sa-option>
+        }
+      </sa-select>
+
+      @if (worked(form.get('attendanceStatus')?.value)) {
+        <!--
+          Leaving both empty is a real entry, not an unfinished one: it asserts
+          the person did their hours and the server scores the shift's full
+          duration.
+        -->
+        <sa-alert color="primary" class="sm:col-span-2">
+          {{ t('factory.attendance.noTimesRule') }}
+        </sa-alert>
+
+        <sa-datepicker
+          formControlName="checkIn"
+          format="yyyy-MM-dd'T'HH:mm:ss"
+          [range]="false"
+          [show_time]="true"
+          [can_clear]="true"
+          [label]="t('factory.attendance.fields.checkIn')"
+        ></sa-datepicker>
+
+        <!-- Carries its own date because a night shift's check-out lands on the
+             next calendar day. -->
+        <sa-datepicker
+          formControlName="checkOut"
+          format="yyyy-MM-dd'T'HH:mm:ss"
+          [range]="false"
+          [show_time]="true"
+          [can_clear]="true"
+          [label]="t('factory.attendance.fields.checkOut')"
+          [hint]="t('factory.attendance.fields.checkOutHint')"
+        ></sa-datepicker>
+
+        @if (form.hasError('checkOutWithoutCheckIn')) {
+          <sa-alert color="error" class="sm:col-span-2">
+            {{ t('factory.attendance.checkOutWithoutCheckIn') }}
+          </sa-alert>
+        }
+        @if (form.hasError('checkOutBeforeCheckIn')) {
+          <sa-alert color="error" class="sm:col-span-2">
+            {{ t('factory.attendance.checkOutBeforeCheckIn') }}
+          </sa-alert>
+        }
+      } @else {
+        <!-- Says what the save is about to do, rather than silently dropping
+             times the clerk had already typed. -->
+        <sa-alert color="warning" class="sm:col-span-2">
+          {{ t('factory.attendance.clearedRule') }}
+        </sa-alert>
+      }
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

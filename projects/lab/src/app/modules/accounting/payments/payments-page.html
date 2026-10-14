@@ -1,0 +1,35 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="method" [label]="t('lis.payments.fields.method')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (method of methods; track method) {
+              <sa-option [value]="method" [label]="t('lis.paymentMethod.' + method)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="text-ink-secondary">{{ row.createdAt | date:'short' }}</td>
+      <td class="font-mono text-xs">{{ invoiceLabel(row) }}</td>
+      <td class="font-medium"
+        [class]="isCancelled(row) ? 'text-ink-secondary line-through' : 'text-success-700 dark:text-success-300'">
+        {{ row.amount | money }}
+      </td>
+      <td>
+        <span class="inline-flex flex-wrap items-center gap-1">
+          <sa-badge color="neutral">{{ t('lis.paymentMethod.' + row.method) }}</sa-badge>
+          @if (isCancelled(row)) {
+            <sa-badge color="error" data-payment-cancelled>{{ t('lis.payments.cancelledBadge') }}</sa-badge>
+          }
+        </span>
+      </td>
+      <td class="font-mono text-xs text-ink-secondary" dir="ltr">{{ row.reference || '—' }}</td>
+      <td class="text-ink-secondary">{{ row.createdBy?.username ?? '—' }}</td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

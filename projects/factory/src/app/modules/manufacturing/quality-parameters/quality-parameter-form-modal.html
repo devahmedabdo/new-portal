@@ -1,0 +1,152 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="
+      isNew ? t('factory.qualityParameters.add') : t('factory.qualityParameters.edit')
+    "
+    size="lg"
+    variant="top"
+  >
+    <!--
+      These bounds REJECT — phase 5 fails a lot on them. A stage measurement's
+      min/max only warns. Saying which kind this is, on the form that writes it.
+    -->
+    <sa-alert color="primary" class="mb-4 block">
+      {{ t('factory.qualityParameters.rejectsHint') }}
+    </sa-alert>
+
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-3">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.qualityParameters.activeHint')"
+      ></status-changer>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [label]="t('factory.common.fields.code')"
+        [hint]="t('factory.common.fields.codeHint')"
+      ></sa-control>
+
+      <!-- One control name per `formControlName`: a nested group needs its own
+           `formGroupName`, or Angular throws while rendering and the modal never
+           appears. -->
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('factory.common.fields.nameAr')"
+        ></sa-control>
+
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('factory.common.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="unit"
+        [label]="t('factory.qualityParameters.fields.unit')"
+        [hint]="t('factory.qualityParameters.fields.unitHint')"
+      ></sa-control>
+
+      <sa-select
+        formControlName="toleranceMode"
+        [label]="t('factory.qualityParameters.fields.mode')"
+        [hint]="t('factory.qualityParameters.fields.modeHint')"
+      >
+        @for (mode of enums().toleranceModes; track mode) {
+          <sa-option [value]="mode" [label]="t('factory.toleranceMode.' + mode)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="sequence"
+        type="number"
+        [label]="t('factory.qualityParameters.fields.sequence')"
+        [hint]="t('factory.qualityParameters.fields.sequenceHint')"
+      ></sa-control>
+
+      <!--
+        Exactly the bounds the mode uses. Rendering all four always is how a
+        parameter ends up with a limit its mode ignores.
+      -->
+      @if (uses('target')) {
+        <sa-control
+          formControlName="target"
+          type="number"
+          [required]="true"
+          [label]="t('factory.qualityParameters.fields.target')"
+        ></sa-control>
+      }
+
+      @if (uses('tolerance')) {
+        <sa-control
+          formControlName="tolerance"
+          type="number"
+          [required]="true"
+          [label]="t('factory.qualityParameters.fields.tolerance')"
+          [hint]="t('factory.qualityParameters.fields.toleranceHint')"
+        ></sa-control>
+      }
+
+      @if (uses('minValue')) {
+        <sa-control
+          formControlName="minValue"
+          type="number"
+          [required]="true"
+          [label]="t('factory.qualityParameters.fields.minValue')"
+        ></sa-control>
+      }
+
+      @if (uses('maxValue')) {
+        <sa-control
+          formControlName="maxValue"
+          type="number"
+          [required]="true"
+          [label]="t('factory.qualityParameters.fields.maxValue')"
+        ></sa-control>
+      }
+
+      <sa-control
+        formControlName="precision"
+        type="number" class="sm:col-span-2"
+        [label]="t('factory.qualityParameters.fields.precision')"
+        [hint]="t('factory.qualityParameters.fields.precisionHint')"
+      ></sa-control>
+
+      <sa-control
+        class="sm:col-span-3"
+        formControlName="description"
+        [label]="t('factory.common.fields.description')"
+      ></sa-control>
+
+      <sa-selection class="sm:col-span-3"  formControlName="isRequired">
+        {{ t('factory.qualityParameters.requiredHint') }}
+      </sa-selection>
+
+
+      <!--
+        What the lab will read on a test sheet. Live, so a mis-keyed tolerance is
+        caught here rather than on a failed reel.
+      -->
+      <div class="sm:col-span-3 rounded-xl border border-edge bg-surface-2 p-3">
+        <span class="text-xs text-ink-secondary">{{
+          t('factory.qualityParameters.preview')
+        }}</span>
+        <p class="mt-1 text-lg text-ink">{{ preview() }}</p>
+      </div>
+
+      @if (boundsMissing()) {
+        <sa-alert color="warning" class="sm:col-span-3">
+          {{ t('factory.qualityParameters.boundsRequired') }}
+        </sa-alert>
+      }
+
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

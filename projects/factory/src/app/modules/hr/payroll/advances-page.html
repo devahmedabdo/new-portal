@@ -1,0 +1,148 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="advanceRoute.open($event._id)">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="employeeId" [label]="t('factory.hr.fields.employee')">
+          <sa-select #employees api="employees" class="w-full" [show_search]="true" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (option of employees.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="advanceStatus" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="active" [label]="t('factory.advanceStatus.active')"></sa-option>
+            <sa-option value="settled" [label]="t('factory.advanceStatus.settled')"></sa-option>
+            <sa-option value="suspended" [label]="t('factory.advanceStatus.suspended')"></sa-option>
+            <sa-option value="cancelled" [label]="t('factory.advanceStatus.cancelled')"></sa-option>
+          </sa-select>
+        </ng-template>
+
+        <ng-template filterField="startPeriod" [label]="t('factory.advances.fields.startPeriod')">
+          <sa-control class="w-full" filterColumn></sa-control>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.advancesCreate"
+        (clicked)="advanceRoute.open('new')"
+      >
+        {{ t('factory.advances.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>
+
+      <td class="px-4 py-3 text-ink">
+        {{ row.employee?.name || '—' }}
+        <span class="block font-mono text-xs text-ink-secondary">{{ row.employee?.code }}</span>
+      </td>
+
+      <td class="px-4 py-3 text-ink">{{ row.amount | number: '1.0-2' }}</td>
+
+      <!-- The schedule is the point of the record, so it is one column rather
+           than three scattered numbers. -->
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        <div>
+          {{ t('factory.advances.scheduleValue', {
+            count: row.installments,
+            amount: (row.installmentAmount | number: '1.0-2')
+          }) }}
+        </div>
+        <div class="font-mono">{{ t('factory.advances.fromPeriod') }} {{ row.startPeriod }}</div>
+      </td>
+
+      <td class="px-4 py-3">
+        <span class="font-medium text-ink">{{ row.remainingAmount | number: '1.0-2' }}</span>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="statusColor(row.advanceStatus)">
+          {{ t('factory.advanceStatus.' + row.advanceStatus) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 font-mono text-xs text-ink-secondary">
+        {{ row.date | date: 'yyyy-MM-dd' }}
+      </td>
+
+      <td class="px-4 py-3 text-ink-secondary">{{ row.reason || '—' }}</td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          <!-- Descriptive fields stay editable throughout; the terms freeze once
+               money has been taken, which the form itself enforces. -->
+          <sa-btn
+            *appHasPerm="PERM.advancesUpdate"
+            variant=""
+            icon="edit"
+            [saTooltip]="t('common.edit')"
+            (clicked)="$event.stopPropagation(); advanceRoute.open(row._id)"
+          ></sa-btn>
+
+          @if (row.advanceStatus === 'active') {
+            <sa-btn
+              *appHasPerm="PERM.advancesUpdate"
+              variant=""
+              color="warning"
+              icon="pause"
+              [saTooltip]="t('factory.advances.suspend')"
+              (clicked)="$event.stopPropagation(); suspend(row)"
+            ></sa-btn>
+          }
+
+          @if (row.advanceStatus === 'suspended') {
+            <sa-btn
+              *appHasPerm="PERM.advancesUpdate"
+              variant=""
+              color="success"
+              icon="play"
+              [saTooltip]="t('factory.advances.resume')"
+              (clicked)="$event.stopPropagation(); resume(row)"
+            ></sa-btn>
+          }
+
+          @if (row.advanceStatus === 'active' || row.advanceStatus === 'suspended') {
+            <sa-btn
+              *appHasPerm="PERM.advancesUpdate"
+              variant=""
+              color="warning"
+              icon="circle-error"
+              [saTooltip]="t('factory.requests.cancel')"
+              (clicked)="$event.stopPropagation(); cancel(row)"
+            ></sa-btn>
+          }
+
+          <sa-btn
+            *appHasPerm="PERM.advancesUpdate"
+            variant=""
+            icon="reload"
+            [saTooltip]="t('factory.advances.recalculate')"
+            (clicked)="$event.stopPropagation(); recalculate(row)"
+          ></sa-btn>
+
+          <!-- Hidden once an instalment has been recovered: the server refuses
+               it, and offering a button that always fails is worse than none. -->
+          @if (!termsLocked(row)) {
+            <sa-btn
+              *appHasPerm="PERM.advancesDelete"
+              variant=""
+              color="error"
+              icon="delete"
+              [saTooltip]="t('common.delete')"
+              (clicked)="$event.stopPropagation(); remove(row)"
+            ></sa-btn>
+          }
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

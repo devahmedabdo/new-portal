@@ -1,0 +1,82 @@
+<ng-container *transloco="let t">
+  <!--
+    The worklist beside the open visit, each side scrolling on its own. Below lg
+    only one side shows at a time — the list, or the open visit with a way back —
+    because a phone has room for one.
+  -->
+  <div class="grid min-h-0 grow gap-4 lg:flex">
+    <section class="min-h-0 overflow-auto lg:block" [class.hidden]="!!selectedId()">
+      <app-data-table [stickyHeader]="true" (rowClick)="select($event)">
+        <app-toolbar>
+          <app-filter-menu>
+            <!--
+              The period is picked as a period — one calendar taking both ends,
+              with its own quick picks inside it. It opens on today, which is
+              where the list rests rather than a filter somebody set.
+            -->
+            <ng-template filterField="createdAt" segment="range-date" [label]="t('lis.visits.fields.when')">
+              <app-date-range-filter filterColumn [presets]="false"></app-date-range-filter>
+            </ng-template>
+
+            <ng-template filterField="status" [label]="t('common.status')">
+              <sa-select class="w-full" filterColumn>
+                <sa-option value="" [label]="t('common.all')"></sa-option>
+                @for (status of statuses; track status) {
+                  <sa-option [value]="status" [label]="t('lis.visit.' + status)"></sa-option>
+                }
+              </sa-select>
+            </ng-template>
+
+            <ng-template filterField="priority" [label]="t('lis.visits.fields.priority')">
+              <sa-select class="w-full" filterColumn>
+                <sa-option value="" [label]="t('common.all')"></sa-option>
+                @for (priority of priorities; track priority) {
+                  <sa-option [value]="priority" [label]="t('lis.priority.' + priority)"></sa-option>
+                }
+              </sa-select>
+            </ng-template>
+
+            <!-- Finding a patient by name: the search box reads visit codes only. -->
+            <ng-template filterField="patient" [label]="t('lis.visits.fields.patient')">
+              <sa-select #patients api="patients" class="w-full" filterColumn>
+                <sa-option value="" [label]="t('common.all')"></sa-option>
+                @for (option of patients.data(); track option._id) {
+                  <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                }
+              </sa-select>
+            </ng-template>
+          </app-filter-menu>
+
+          <sa-btn toolbar-end variant="primary" color="success" icon="plus"
+            *appHasPerm="PERM.visitsCreate" [routerLink]="['/visits/new']">
+            {{ t('lis.visits.add') }}
+          </sa-btn>
+        </app-toolbar>
+
+        <ng-template #rowTpl let-row>
+          <td [class.bg-brand-light]="row._id === selectedId()">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="truncate font-medium text-ink">{{ patientOf(row)?.name || '—' }}</span>
+              @if (row.priority !== 'normal') {
+                <app-status-badge kind="priority" [value]="row.priority"></app-status-badge>
+              }
+            </div>
+            <div class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-ink-secondary">
+              <span class="font-mono">{{ row.code }}</span>
+              <span>{{ row.createdAt | date: 'short' }}</span>
+            </div>
+          </td>
+
+        </ng-template>
+      </app-data-table>
+    </section>
+
+    <section class="min-h-0 overflow-auto lg:block grow" [class.hidden]="!selectedId()">
+      <app-visit-workspace
+        [visitId]="selectedId()"
+        (changed)="refreshList()"
+        (back)="clearSelection()"
+      ></app-visit-workspace>
+    </section>
+  </div>
+</ng-container>

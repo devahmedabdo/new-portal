@@ -1,0 +1,119 @@
+<ng-container *transloco="let t">
+  @if (loading() && !prefs()) {
+    <sa-loading></sa-loading>
+  } @else if (prefs(); as prefs) {
+    <div class="flex flex-col gap-4">
+      <!--
+        THE exception, stated rather than discovered.
+
+        An urgent notification ignores every switch on this page. A setting
+        whose exceptions are undocumented is a setting people mistrust — and the
+        alternative, letting a preference made in March hide a machine going
+        down in September, is worse than the interruption.
+      -->
+      <sa-alert color="warning">
+        {{ t('factory.notifications.urgentAlwaysHint') }}
+      </sa-alert>
+
+      <sa-card>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-semibold text-ink">
+              {{ t('factory.notifications.realtimeTitle') }}
+            </h3>
+            <p class="mt-1 text-xs text-ink-secondary">
+              {{ t('factory.notifications.realtimeHint') }}
+            </p>
+          </div>
+
+          <sa-selection
+            type="switch"
+            [ngModel]="prefs.realtimeEnabled"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="setRealtime($event)"
+          >
+            {{ t('factory.notifications.realtimeLabel') }}
+          </sa-selection>
+        </div>
+      </sa-card>
+
+      <sa-card>
+        <h3 class="mb-1 text-sm font-semibold text-ink">
+          {{ t('factory.notifications.categoriesTitle') }}
+        </h3>
+        <p class="mb-4 text-xs text-ink-secondary">
+          {{ t('factory.notifications.categoriesHint') }}
+        </p>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead class="text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start">
+                  {{ t('factory.notifications.fields.category') }}
+                </th>
+                <th class="px-3 py-2 text-start">
+                  {{ t('factory.notifications.fields.enabled') }}
+                </th>
+                <th class="px-3 py-2 text-start">
+                  {{ t('factory.notifications.fields.realtime') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of prefs.categories; track row.category) {
+                <tr class="border-t border-edge">
+                  <td class="px-3 py-2 text-ink">
+                    {{ t('factory.notificationCategory.' + row.category) }}
+                  </td>
+
+                  <!--
+                    "Tell me at all." Off means no row is created — not a row
+                    that is hidden — so a muted category costs nothing and
+                    leaves nothing to find later.
+                  -->
+                  <td class="px-3 py-2">
+                    <sa-selection
+                      type="switch"
+                      [ngModel]="row.enabled"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="toggle(row.category, 'enabled', $event)"
+                    ></sa-selection>
+                  </td>
+
+                  <!--
+                    "Interrupt me." A different question: off still puts it in
+                    the inbox, it simply arrives on the next page load rather
+                    than the instant it happens.
+                  -->
+                  <td class="px-3 py-2">
+                    <sa-selection
+                      type="switch"
+                      [ngModel]="row.realtime"
+                      [ngModelOptions]="{ standalone: true }"
+                      [disabled]="!row.enabled || !prefs.realtimeEnabled"
+                      (ngModelChange)="toggle(row.category, 'realtime', $event)"
+                    ></sa-selection>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </sa-card>
+
+      <div class="flex items-center justify-end gap-2">
+        <sa-btn routerLink="/notifications">{{ t('common.back') }}</sa-btn>
+        <sa-btn
+          variant="primary"
+          color="success"
+          icon="check-mark"
+          [loading]="saving()"
+          (clicked)="save()"
+        >
+          {{ t('common.save') }}
+        </sa-btn>
+      </div>
+    </div>
+  }
+</ng-container>

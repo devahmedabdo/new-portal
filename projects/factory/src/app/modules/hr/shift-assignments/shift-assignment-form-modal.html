@@ -1,0 +1,88 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('factory.shiftAssignments.add') : t('factory.shiftAssignments.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <!--
+        Disabled on edit: moving a period to another person would rewrite whose
+        attendance a whole stretch of days explains, and the API refuses it.
+      -->
+      <sa-select
+        #employees
+        api="employees"
+        formControlName="employeeId"
+        class="sm:col-span-2"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.hr.fields.employee')"
+        [hint]="isNew ? '' : t('factory.shiftAssignments.employeeFixed')"
+      >
+        @for (option of employees.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-select
+        #shifts
+        api="shifts"
+        formControlName="shiftId"
+        class="sm:col-span-2"
+        [required]="true"
+        [label]="t('factory.hr.fields.shift')"
+        [hint]="t('factory.shiftAssignments.fields.shiftHint')"
+      >
+        @for (option of shifts.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="effectiveFrom"
+        [range]="false"
+        [required]="true"
+        [label]="t('factory.shiftAssignments.fields.from')"
+        [hint]="t('factory.shiftAssignments.fields.fromHint')"
+      ></sa-datepicker>
+
+      <sa-datepicker
+        formControlName="effectiveTo"
+        [range]="false"
+        [can_clear]="true"
+        [label]="t('factory.shiftAssignments.fields.to')"
+        [hint]="t('factory.shiftAssignments.fields.toHint')"
+      ></sa-datepicker>
+
+      @if (form.hasError('endBeforeStart')) {
+        <sa-alert color="error" class="sm:col-span-2">
+          {{ t('factory.shiftAssignments.endBeforeStart') }}
+        </sa-alert>
+      }
+
+      <!--
+        The end date decides what this request MEANS, so the two outcomes are
+        spelled out rather than left to the field hint alone.
+      -->
+      <sa-alert
+        [color]="form.get('effectiveTo')?.value ? 'warning' : 'primary'"
+        class="sm:col-span-2"
+      >
+        @if (form.get('effectiveTo')?.value) {
+          {{ t('factory.shiftAssignments.insertionRule') }}
+        } @else {
+          {{ t('factory.shiftAssignments.successionRule') }}
+        }
+      </sa-alert>
+
+      <sa-control
+        type="textarea"
+        formControlName="notes"
+        class="sm:col-span-2"
+        [label]="t('factory.common.fields.notes')"
+      ></sa-control>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

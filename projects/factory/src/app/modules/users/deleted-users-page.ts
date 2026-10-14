@@ -3,16 +3,16 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { map } from 'rxjs';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space-core-permissions';
-import { LocalizedPipe } from '@space-core-translate';
-import { ConfirmService } from '@space-ui/modal';
-import { Btn, ToastService, TooltipDirective } from '@space-ui/ui';
+import { HasPermDirective } from '@space/core-permissions';
+import { LocalizedPipe } from '@space/core-translate';
+import { ConfirmService } from '@space/ui-modal';
+import { Btn, ToastService, TooltipDirective } from '@space/ui';
 import {
   DataTable,
   injectDataTable,
   provideDataTable,
   Toolbar,
-} from '@space-ui-entity';
+} from '@space/ui-entity';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
@@ -104,20 +104,19 @@ export class DeletedUsersPage {
         messageKey: 'factory.users.restoreMessage',
         color: 'success',
         confirmKey: 'common.restore',
+        action: () =>
+          this.api
+            .restore(row._id)
+            .pipe(takeUntilDestroyed(this.destroyRef)),
       })
-      .then((ok) => {
-        if (!ok) return;
-        this.api
-          .restore(row._id)
-          .pipe(takeUntilDestroyed(this.destroyRef))
-          .subscribe(() => {
-            this.toaster.show({
-              icon: 'reload',
-              message: this.transloco.translate('factory.users.restored'),
-              type: 'success',
-            });
-            this.store.revalidate();
-          });
+      .then((done) => {
+        if (!done) return;
+        this.toaster.show({
+          icon: 'reload',
+          message: this.transloco.translate('factory.users.restored'),
+          type: 'success',
+        });
+        this.store.revalidate();
       });
   }
 }

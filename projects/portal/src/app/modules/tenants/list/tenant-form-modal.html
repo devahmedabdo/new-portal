@@ -1,0 +1,107 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="isNew ? t('portal.tenants.add') : t('portal.tenants.edit')"
+    size="lg"
+    variant="top"
+  >
+    <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+        <sa-control
+          formControlName="ar"
+          [required]="true"
+          [label]="t('portal.tenants.fields.nameAr')"
+        ></sa-control>
+        <sa-control
+          formControlName="en"
+          [required]="true"
+          [label]="t('portal.tenants.fields.nameEn')"
+        ></sa-control>
+      </div>
+
+      <sa-control
+        formControlName="code"
+        autocomplete="off"
+        [required]="true"
+        [readonly]="!isNew"
+        [label]="t('portal.tenants.fields.code')"
+        [hint]="isNew ? t('portal.tenants.fields.codeHint') : t('portal.tenants.fields.codeLocked')"
+      ></sa-control>
+
+      <!-- The KIND of customer. A fixed list: each value decides which library
+           and which modules the customer gets. -->
+      <sa-select
+        formControlName="type"
+        [required]="true"
+        [label]="t('portal.tenants.fields.type')"
+        [hint]="t('portal.tenants.fields.typeHint')"
+      >
+        @for (type of types; track type) {
+          <sa-option [value]="type" [label]="t('portal.tenants.types.' + type)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-control
+        formControlName="email"
+        type="email"
+        autocomplete="off"
+        [label]="t('portal.tenants.fields.email')"
+      ></sa-control>
+
+      <sa-control formControlName="phone" [label]="t('portal.tenants.fields.phone')"></sa-control>
+
+      <sa-control formControlName="address" [label]="t('portal.tenants.fields.address')"></sa-control>
+
+      @if (isNew) {
+        <!--
+          Provisioning writes the tenant AND its first administrator in one
+          transaction. Without an owner the lab would exist with nobody able to
+          sign into it, and the admin API has no endpoint to add one later.
+        -->
+        <div class="sm:col-span-2">
+          <hr class="my-2 border-edge" />
+          <h4 class="mb-1 text-sm font-medium text-ink">{{ t('portal.tenants.ownerTitle') }}</h4>
+          <p class="mb-3 text-xs text-ink-secondary">{{ t('portal.tenants.ownerHint') }}</p>
+        </div>
+
+        <div formGroupName="ownerName" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <sa-control
+            formControlName="ar"
+            [required]="true"
+            [label]="t('portal.tenants.fields.ownerNameAr')"
+          ></sa-control>
+          <sa-control
+            formControlName="en"
+            [required]="true"
+            [label]="t('portal.tenants.fields.ownerNameEn')"
+          ></sa-control>
+        </div>
+
+        <sa-control
+          formControlName="ownerUsername"
+          autocomplete="off"
+          [required]="true"
+          [label]="t('portal.tenants.fields.ownerUsername')"
+        ></sa-control>
+
+        <sa-control
+          type="password"
+          formControlName="ownerPassword"
+          autocomplete="new-password"
+          [required]="true"
+          [label]="t('portal.tenants.fields.ownerPassword')"
+          [hint]="t('portal.tenants.fields.ownerPasswordHint')"
+          [appFormFieldRegister]="form.get('ownerPassword')"
+          [displayWith]="passwordDisplay"
+        ></sa-control>
+      } @else {
+        <sa-alert color="neutral" class="sm:col-span-2">
+          {{ t('portal.tenants.editOwnerNote') }}
+        </sa-alert>
+      }
+    </form>
+
+    @if (editable()) {
+      <app-form-save-bar modalFooter mode="embedded" />
+    }
+  </sa-modal-shell>
+</ng-container>

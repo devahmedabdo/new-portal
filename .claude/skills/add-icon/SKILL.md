@@ -1,15 +1,18 @@
 ---
 name: add-icon
-description: Find or add an icon in the shared SVG sprite (libs/space-ui/assets/icons/icons.svg), which both apps serve. Use whenever a component needs an icon, an `<sa-icon icon="...">` name has to be chosen, an icon renders blank, or an icon is missing and must be pulled from Hugeicons stroke-rounded — covers picking the `cat` and deciding whether the icon needs `dir="ltr"` so it does not mirror in Arabic.
+description: Find or add an icon in the shared SVG sprite (source in the libraries workspace, D:/Front-End/space-libs/projects/space-ui/assets/icons/icons.svg), which every app serves from the @space/ui package. Use whenever a component needs an icon, an `<sa-icon icon="...">` name has to be chosen, an icon renders blank, or an icon is missing and must be pulled from Hugeicons stroke-rounded — covers picking the `cat` and deciding whether the icon needs `dir="ltr"` so it does not mirror in Arabic.
 ---
 
 # Adding an icon
 
-All UI icons live in one sprite: [icons.svg](../../../libs/space-ui/assets/icons/icons.svg).
-It is a library asset, not an app one: `angular.json` copies `libs/space-ui/assets` into
-both `dashboard` and `portal` builds, so an icon added there reaches every app at once.
-`<sa-icon>` renders `<use href="icons/icons.svg#<id>">`, so an icon exists for the apps
-only once it is an entry in that file.
+All UI icons live in one sprite, and it is a LIBRARY asset: its source is
+[icons.svg](../../../../space-libs/projects/space-ui/assets/icons/icons.svg) in the libraries
+workspace beside this one (`D:\Front-End\space-libs`), never anything under `node_modules`.
+It ships inside the `@space/ui` package, and every app's `angular.json` copies
+`node_modules/@space/ui/assets` into its build, so an icon added there reaches every app at once
+— once the libraries are rebuilt: `npm run watch` running in `space-libs` does it on save,
+otherwise `npm run build` there. `<sa-icon>` renders `<use href="icons/icons.svg#<id>">`, so an
+icon exists for the apps only once it is an entry in that file.
 
 ```html
 <sa-icon icon="save" [size]="20"></sa-icon>
@@ -101,12 +104,15 @@ colours. Two duplicate ids (`circle-info`, `triangle-info`) predate this skill �
 more; if you touch them, keep the first occurrence and delete the later one.
 
 Then render it: an icon that fetches but shows nothing is almost always a `viewBox`
-mismatch or a hardcoded `fill`/`stroke` colour instead of `currentColor`.
+mismatch or a hardcoded `fill`/`stroke` colour instead of `currentColor` — or a sprite that
+was never rebuilt. The app serves the BUILT copy, `node_modules/@space/ui/assets/icons/icons.svg`
+(factory's `icon-names.spec.ts` reads that one too), so an id present in the source but absent
+there means the libraries need `npm run build` in `space-libs`.
 
 ## Notes
 
-- `libs/space-ui/assets/icons/components/components.svg` is a *separate* sprite for
+- `space-libs/projects/space-ui/assets/icons/components/components.svg` is a *separate* sprite for
   full-page illustrations (`error`, `permissions`), reached via `<sa-icon path="…">`. It has
   no `cat`/`dir` convention — don't put UI icons there.
-- The icon viewer at `projects/dashboard/src/app/modules/icon/test.ts` holds a stale
+- The icon viewer at `projects/lab/src/app/modules/icon/test.ts` holds a stale
   hardcoded list, not a registry. Adding an icon does not require updating it.

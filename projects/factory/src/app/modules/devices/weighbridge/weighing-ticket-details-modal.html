@@ -1,0 +1,228 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell
+    [title]="ticket()?.code || t('factory.weighbridge.registerTitle')"
+    size="md"
+    variant="top"
+  >
+    @if (loading() && !ticket()) {
+      <sa-loading></sa-loading>
+    } @else if (ticket(); as row) {
+      <div class="flex flex-col gap-4">
+        <!-- ── who, and what state ────────────────────────────────────── -->
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="font-mono text-2xl font-semibold text-ink" dir="ltr">
+              {{ row.vehiclePlate }}
+            </div>
+            @if (row.driverName) {
+              <div class="text-sm text-ink-secondary">{{ row.driverName }}</div>
+            }
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-badge [color]="row.direction === 'inbound' ? 'primary' : 'secondary'">
+              {{ t('factory.weighingDirection.' + row.direction) }}
+            </sa-badge>
+            <sa-badge [color]="statusTone(row.ticketStatus)">
+              {{ t('factory.weighingTicketStatus.' + row.ticketStatus) }}
+            </sa-badge>
+          </div>
+        </div>
+
+        <!--
+          ── the net, which is the figure a supplier is paid on ──────────
+          Derived server-side from the two weighings and never typed. Absent
+          until the truck has been weighed a second time, and shown as absent
+          rather than as a zero — a zero here reads like a load of nothing.
+        -->
+        <div class="rounded-2xl border border-edge bg-panel-secondary/40 p-4 text-center">
+          <div class="text-xs text-ink-secondary">
+            {{ t('factory.weighbridge.fields.netWeight') }}
+          </div>
+          @if (row.netWeight !== null && row.netWeight !== undefined) {
+            <div class="font-mono text-4xl font-semibold tabular-nums text-ink" dir="ltr">
+              {{ row.netWeight }}
+              <span class="text-lg text-ink-secondary">{{ row.weightUnit || 'KG' }}</span>
+            </div>
+          } @else {
+            <div class="font-mono text-4xl font-semibold text-ink-muted">—</div>
+            <p class="mt-1 text-xs text-ink-secondary">
+              {{ t('factory.weighbridge.awaitingSecond') }}
+            </p>
+          }
+        </div>
+
+        <!--
+          ── the two weighings ───────────────────────────────────────────
+          Labelled by DIRECTION, not by order: an inbound truck arrives loaded,
+          so its first weight is the gross; an outbound one leaves loaded, so
+          its second is. Deriving the labels means they cannot disagree with the
+          ticket, which storing a gross/tare pair would eventually allow.
+        -->
+        <div class="grid gap-3 sm:grid-cols-2">
+          @for (side of [
+            { key: 'first', capture: row.firstWeight, label: 'factory.weighbridge.fields.firstWeight' },
+            { key: 'second', capture: row.secondWeight, label: 'factory.weighbridge.fields.secondWeight' }
+          ]; track side.key) {
+            <div class="rounded-xl border border-edge p-4">
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-medium text-ink-secondary">
+                  {{ t(side.label) }}
+                </span>
+
+                <!-- Which one this is, in the language a weighbridge uses. -->
+                @if (side.capture && side.capture === gross()) {
+                  <sa-badge color="warning">
+                    {{ t('factory.weighbridge.fields.gross') }}
+                  </sa-badge>
+                } @else if (side.capture && side.capture === tare()) {
+                  <sa-badge color="neutral">
+                    {{ t('factory.weighbridge.fields.tare') }}
+                  </sa-badge>
+                }
+              </div>
+
+              @if (side.capture; as capture) {
+                <div class="font-mono text-2xl font-semibold tabular-nums text-ink" dir="ltr">
+                  {{ capture.value }}
+                  <span class="text-sm text-ink-secondary">{{ capture.unit }}</span>
+                </div>
+
+                <div class="mt-1 text-xs text-ink-secondary">
+                  {{ capture.at | date: 'yyyy-MM-dd HH:mm:ss' }}
+                </div>
+
+                <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                  <!--
+                    A hand-typed weight is flagged wherever it is shown. It is
+                    legitimate — a failed indicator still has to weigh trucks —
+                    and it is also the one way any number at all can reach a
+                    ticket, so whoever audits it must be able to see which.
+                  -->
+                  @if (capture.capturedManually) {
+                    <sa-badge color="warning" [saTooltip]="capture.notes || ''">
+                      {{ t('factory.weighbridge.manual') }}
+                    </sa-badge>
+                  } @else {
+                    <sa-badge color="success">{{ t('factory.devices.title') }}</sa-badge>
+                  }
+
+                  <!--
+                    Three-valued, and reported rather than judged. An indicator
+                    that never says is not "settled" — it is silent about it.
+                  -->
+                  @if (capture.stable === true) {
+                    <sa-badge color="success">{{ t('factory.devices.stable') }}</sa-badge>
+                  } @else if (capture.stable === false) {
+                    <sa-badge color="error">{{ t('factory.devices.unstable') }}</sa-badge>
+                  }
+                </div>
+
+                <!--
+                  ── the photograph ────────────────────────────────────
+                  Fetched only when asked for: the endpoint is authenticated, so
+                  it comes back as a blob rather than through a src attribute.
+                -->
+                <div class="mt-3">
+                  @if (hasPhoto($any(side.key))) {
+                    @if (photoFor($any(side.key)); as url) {
+                      <img
+                        [src]="url"
+                        [alt]="t('factory.devices.vehiclePhoto')"
+                        class="h-32 w-full cursor-zoom-in rounded-lg border border-edge object-cover"
+                        (click)="openPhoto(url)"
+                      />
+                    } @else {
+                      <sa-btn
+                        icon="image"
+                        [loading]="loadingPhoto() === side.key"
+                        (clicked)="loadPhoto($any(side.key))"
+                      >
+                        {{ t('factory.devices.vehiclePhoto') }}
+                      </sa-btn>
+                    }
+                  } @else {
+                    <span class="text-xs text-ink-muted">
+                      {{ t('factory.devices.noPhoto') }}
+                    </span>
+                  }
+                </div>
+              } @else {
+                <!-- The truck is still here. Not a gap in the record. -->
+                <div class="font-mono text-2xl font-semibold text-ink-muted">—</div>
+                <p class="mt-1 text-xs text-ink-secondary">
+                  {{ t('factory.weighbridge.awaitingSecond') }}
+                </p>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- ── the rest of the record ─────────────────────────────────── -->
+        <div class="grid gap-3 text-sm sm:grid-cols-2">
+          <div class="flex items-center gap-2">
+            <sa-icon icon="clock" class="text-ink-muted"></sa-icon>
+            <span class="text-ink-secondary">
+              {{ t('factory.weighbridge.fields.onSiteFor') }}:
+            </span>
+            <span class="text-ink">
+              {{ formatMinutes(onSiteFor()) }}
+              @if (!row.secondWeight) {
+                <span class="text-xs text-ink-muted">
+                  ({{ t('factory.weighbridge.stillHere') }})
+                </span>
+              }
+            </span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <span class="text-ink-secondary">
+              {{ t('factory.common.fields.createdAt') }}:
+            </span>
+            <span class="text-ink">{{ row.createdAt | date: 'yyyy-MM-dd HH:mm' }}</span>
+          </div>
+        </div>
+
+        <!--
+          Once a ticket has fed a receipt or a despatch its figure has reached
+          the ledger, and it can no longer be cancelled — the correction belongs
+          on that document. Said here rather than leaving somebody to wonder why.
+        -->
+        @if (row.goodsReceiptId) {
+          <div class="rounded-xl border border-edge p-3 text-sm">
+            <div class="mb-1 text-xs text-ink-secondary">
+              {{ t('factory.weighbridge.consumed') }}
+            </div>
+            <a
+              class="text-primary hover:underline"
+              [routerLink]="['/purchasing/goods-receipts', row.goodsReceiptId]"
+            >
+              {{ t('factory.goodsReceipts.title') }}
+            </a>
+            <p class="mt-1 text-xs text-ink-muted">
+              {{ t('factory.weighbridge.consumedHint') }}
+            </p>
+          </div>
+        }
+
+        @if (row.ticketStatus === 'cancelled' && row.cancelReason) {
+          <div class="rounded-xl border border-edge p-3">
+            <div class="mb-1 text-xs text-ink-secondary">
+              {{ t('factory.weighbridge.cancelReason') }}
+            </div>
+            <p class="text-sm text-ink">{{ row.cancelReason }}</p>
+          </div>
+        }
+
+        @if (row.notes) {
+          <div class="rounded-xl border border-edge p-3">
+            <div class="mb-1 text-xs text-ink-secondary">
+              {{ t('factory.common.fields.notes') }}
+            </div>
+            <p class="text-sm text-ink">{{ row.notes }}</p>
+          </div>
+        }
+      </div>
+    }
+  </sa-modal-shell>
+</ng-container>

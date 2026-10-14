@@ -1,0 +1,30 @@
+<div *transloco="let t" class="md:px-3">
+  <header
+    class="flex items-center justify-between gap-2 rounded-b-xl border border-edge border-t-0 bg-panel p-3"
+  >
+    @if (isMobile()) {
+      <sa-btn icon="menu" class="shrink-0" variant="" [attr.aria-label]="t('app.openMenu')"
+        (clicked)="openSidebar()"></sa-btn>
+    }
+
+    <!-- Pushed to the end on desktop, where nothing precedes it. -->
+    <div class="flex min-w-0 grow items-center gap-2 md:justify-end">
+      <app-notifications class="shrink-0"></app-notifications>
+      <user-actions class="shrink-0"></user-actions>
+    </div>
+
+    @if (isMobile()) {
+      <!--
+        The laboratory's own logo when it has uploaded one, the house mark
+        otherwise. Neither is boxed: a logo in a bordered square reads as an
+        avatar, and the white plate the uploaded one sat on was a white square
+        in the middle of a dark header.
+      -->
+      @if (labLogo(); as logo) {
+        <img [src]="logo" alt="" class="size-9 shrink-0 object-contain" />
+      } @else {
+        <sa-logo class="h-6 shrink-0 text-ink" role="img" [attr.aria-label]="t('app.brandName')"></sa-logo>
+      }
+    }
+  </header>
+</div>

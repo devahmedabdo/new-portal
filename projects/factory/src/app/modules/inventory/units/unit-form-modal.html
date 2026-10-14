@@ -5,6 +5,13 @@
     variant="top"
   >
     <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      <status-changer
+        class="col-span-full"
+        formControlName="isActive"
+        [label]="t('factory.common.fields.status')"
+        [hint]="t('factory.common.fields.usableHint')"
+      ></status-changer>
+
       <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -35,6 +42,7 @@
       <sa-select
         formControlName="dimension"
         [required]="true"
+        class=" sm:col-span-2"
         [label]="t('factory.units.fields.dimension')"
         [hint]="t('factory.units.fields.dimensionHint')"
       >
@@ -47,7 +55,7 @@
         `isBase` is derived, never chosen — the server accepts exactly one value
         per dimension. The note says which case applies and why.
       -->
-      <div class="self-center">
+      <div class="self-center sm:col-span-2">
         @if (checking()) {
           <p class="text-xs text-ink-secondary">{{ t('common.loading') }}</p>
         } @else if (!hasDimension()) {
@@ -82,9 +90,6 @@
         [hint]="t('factory.units.fields.precisionHint')"
       ></sa-control>
 
-      <sa-selection type="switch" formControlName="isActive" class="sm:col-span-2">
-        {{ t('factory.common.fields.usableHint') }}
-      </sa-selection>
     </form>
 
     <app-form-save-bar modalFooter mode="embedded" />

@@ -1,0 +1,51 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell [title]="t('factory.qualityInspections.add')" size="md" variant="top">
+    <p class="mb-4 text-xs text-ink-secondary">
+      {{ t('factory.qualityInspections.addHint') }}
+    </p>
+
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <!-- The reel under test. Everything the sheet concludes applies to it. -->
+      <sa-select
+        #lots
+        api="stock-lots"
+        formControlName="lotId"
+        [required]="true"
+        [show_search]="true"
+        [label]="t('factory.stockLots.title')"
+        [hint]="t('factory.qualityInspections.fields.lotHint')"
+      >
+        @for (option of lots.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <!-- Provenance: which shift made it, when the sheet is testing output. -->
+      <sa-select
+        #runs
+        api="production-runs"
+        formControlName="productionRunId"
+        [show_search]="true"
+        [label]="t('factory.productionRuns.title')"
+        [hint]="t('factory.qualityInspections.fields.runHint')"
+      >
+        <sa-option [value]="null" [label]="t('common.none')"></sa-option>
+        @for (option of runs.data(); track option._id) {
+          <sa-option [value]="option._id" [label]="option.label"></sa-option>
+        }
+      </sa-select>
+
+      <sa-datepicker
+        formControlName="inspectedAt"
+        [range]="false"
+        format="yyyy-MM-dd"
+        [can_clear]="true"
+        [label]="t('factory.qualityInspections.fields.inspectedAt')"
+      ></sa-datepicker>
+
+      <sa-alert color="primary">{{ t('factory.qualityInspections.draftHint') }}</sa-alert>
+    </form>
+
+    <app-form-save-bar modalFooter mode="embedded" />
+  </sa-modal-shell>
+</ng-container>

@@ -66,17 +66,18 @@
 
       <section class="panel">
         <h2 data-t="settings"></h2>
+        <p id="config-notice" class="alert" hidden></p>
         <form id="settings" autocomplete="off">
           <fieldset class="row">
             <legend data-t="mode"></legend>
-            <label class="choice"><input type="radio" name="mode" value="online" /> <span data-t="modeOnline"></span></label>
-            <label class="choice"><input type="radio" name="mode" value="offline" /> <span data-t="modeOffline"></span></label>
+            <label class="choice"><input type="radio" name="profile" value="online" /> <span data-t="modeOnline"></span></label>
+            <label class="choice"><input type="radio" name="profile" value="standalone" /> <span data-t="modeOffline"></span></label>
           </fieldset>
           <p class="muted" id="mode-hint"></p>
 
           <label class="field" id="app-url-field">
             <span data-t="appUrl"></span>
-            <input name="appUrl" type="text" dir="ltr" placeholder="https://lab.example.com" />
+            <input name="cloudUrl" type="text" dir="ltr" placeholder="https://lab.example.com" />
             <small class="muted" data-t="appUrlHint"></small>
           </label>
 

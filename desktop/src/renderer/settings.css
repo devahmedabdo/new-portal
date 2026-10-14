@@ -153,6 +153,12 @@ main {
   color: var(--warning);
 }
 
+/* Several problems at once, one per line. */
+#config-notice {
+  margin-bottom: 12px;
+  white-space: pre-line;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;

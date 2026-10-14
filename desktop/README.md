@@ -19,18 +19,27 @@ decides which visit a barcode belongs to, what an assay code means, and what a
 value converts to. A mapping fix therefore needs no reinstall here. The contract
 is `D:\Back-End\space-sass\apps\lab\src\modules\instruments\FRONTEND.md`.
 
-## Two modes
+## Profiles
 
-| Mode | The window opens | The connector sends to |
+What this PC is in the laboratory. The full design, and the phases still to
+come, are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+| Profile | The window opens | The connector sends to |
 |---|---|---|
-| **online** | the laboratory's address (`appUrl`) | `serverUrl`; if blank, worked out from the lab address (`https://host` → `https://host/api`; `http://host:port` → `http://host:5000`) |
-| **offline** | the lab build bundled with the app, served on `http://127.0.0.1:4310` | `http://127.0.0.1:5000`, the server installed on the same PC |
+| **online** | the laboratory's cloud address (`cloudUrl`) — HTTPS only in the installed app | `serverUrl`; if blank, worked out from the lab address (`https://host` → `https://host/api`) |
+| **standalone** | the lab build bundled with the app, served on `http://127.0.0.1:4310` | `http://127.0.0.1:5000`, the server installed on the same PC |
+| host, client | not available in this version — refused by name if a settings file names one | |
 
-Offline mode serves the build over HTTP on 127.0.0.1, not from a file. The lab
+A fresh install has no profile; the first run opens the settings. **The profile
+never changes by itself**: a server that stops answering is shown as
+unreachable, and the window never falls back to another laboratory. Changing
+the profile, or the laboratory's address, asks for confirmation in a dialog of
+the main process — the settings page cannot answer it.
+
+Standalone serves the build over HTTP on 127.0.0.1, not from a file. The lab
 app works out its API from the page's own address, and from `127.0.0.1` it
-finds port 5000 on the same PC. The port is fixed, so the origin (and with it
-local storage) stays the same between runs. The single-tenant server for this
-mode does not exist yet; the app is ready for it.
+finds port 5000 on the same PC. The single-laboratory server for this profile
+does not exist yet; the app is ready for it.
 
 ## Setting up a lab PC
 
@@ -85,7 +94,11 @@ HL7) need a driver of their own. The analyser form says so.
 
 `%APPDATA%\Space Lab\` holds:
 
-- `settings.json` — the key is encrypted with the Windows keychain (`safeStorage`)
+- `settings.json` — the configuration (`src/main/config/`); the key is encrypted with the Windows keychain (`safeStorage`)
+- `settings.json.bak` — the last good copy. A file that cannot be read is copied aside as
+  `settings.unreadable-<time>.json` and never overwritten; the app restores the backup, or
+  starts as a fresh install, and the settings window says which. To start over by hand, quit the
+  app and delete `settings.json` and `settings.json.bak` — the connector's queue is not in them.
 - `connector\queue.json` — messages waiting for the server
 - `connector\config-cache.json` — the last configuration, used only for the same server and key
 - `connector\logs\connector-YYYY-MM-DD.log`

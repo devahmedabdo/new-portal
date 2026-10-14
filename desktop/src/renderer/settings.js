@@ -74,6 +74,26 @@ const WORDS = {
       error: 'خطأ',
     },
     notConfigured: 'اكتب عنوان السيرفر ومفتاح الربط ثم احفظ.',
+    deploymentCancelled: 'لم تتغير طريقة العمل.',
+    problems: {
+      required: 'مطلوب',
+      'invalid-url': 'العنوان غير صحيح',
+      'unsupported-scheme': 'العنوان يجب أن يبدأ بـ https://',
+      'https-required': 'العنوان يجب أن يبدأ بـ https:// — الاتصال غير المشفّر مسموح فقط على هذا الكمبيوتر نفسه',
+      'credentials-in-url': 'لا تكتب اسم مستخدم أو كلمة مرور داخل العنوان',
+      'profile-unavailable': 'طريقة العمل هذه غير متاحة في هذا الإصدار',
+      'unknown-profile': 'طريقة عمل غير معروفة',
+      invalid: 'قيمة غير صحيحة',
+    },
+    fields: {
+      'deployment.profile': 'طريقة العمل',
+      'deployment.cloudUrl': 'عنوان المعمل',
+      'connector.serverUrl': 'عنوان السيرفر',
+    },
+    recovery: {
+      backup: 'تعذّرت قراءة ملف الإعدادات، فاستُعيدت آخر نسخة سليمة منه. راجع الإعدادات واحفظ.',
+      reset: 'تعذّرت قراءة ملف الإعدادات، فبدأ البرنامج كأنه جديد. نسخة من الملف التالف محفوظة بجواره في مجلد البرنامج.',
+    },
   },
   en: {
     title: 'Analyser connector',
@@ -142,6 +162,26 @@ const WORDS = {
       error: 'Error',
     },
     notConfigured: 'Enter the server address and connector key, then save.',
+    deploymentCancelled: 'How it runs was not changed.',
+    problems: {
+      required: 'Required',
+      'invalid-url': 'Not a valid address',
+      'unsupported-scheme': 'The address must start with https://',
+      'https-required': 'The address must start with https:// — an unencrypted connection is only allowed to this PC itself',
+      'credentials-in-url': 'Do not put a user name or password in the address',
+      'profile-unavailable': 'This way of running is not available in this version',
+      'unknown-profile': 'Unknown way of running',
+      invalid: 'Invalid value',
+    },
+    fields: {
+      'deployment.profile': 'How it runs',
+      'deployment.cloudUrl': 'Lab address',
+      'connector.serverUrl': 'Server address',
+    },
+    recovery: {
+      backup: 'The settings file could not be read, so the last good copy was restored. Check the settings and save.',
+      reset: 'The settings file could not be read, so the app started as a fresh install. A copy of the damaged file is kept beside it in the app’s folder.',
+    },
   },
 };
 
@@ -174,17 +214,34 @@ function applyLanguage() {
 function renderForm() {
   if (!settings) return;
   const form = $('#settings');
-  form.mode.value = settings.mode;
+  // A fresh install has no profile yet; the form offers online first, as before.
+  form.profile.value = settings.profile ?? 'online';
   form.openAtLogin.checked = !!settings.openAtLogin;
   form.startHidden.checked = !!settings.startHidden;
   $('#key-hint').textContent = settings.hasKey ? fill(words().keySaved, { hint: settings.keyHint }) : words().keyNone;
   renderMode();
+  renderNotice();
 }
 
 function renderMode() {
-  const offline = $('#settings').mode.value === 'offline';
+  const offline = $('#settings').profile.value === 'standalone';
   $('#app-url-field').hidden = offline;
   $('#mode-hint').textContent = offline ? words().modeOfflineHint : words().modeOnlineHint;
+}
+
+/** Problems with the configuration in use, and a file that had to be recovered. */
+function renderNotice() {
+  const lines = [];
+  if (settings.recovery) lines.push(words().recovery[settings.recovery] ?? settings.recovery);
+  lines.push(...describeProblems(settings.problems ?? []));
+  const notice = $('#config-notice');
+  notice.hidden = !lines.length;
+  notice.textContent = lines.join('\n');
+}
+
+/** @param {{ path: string, code: string }[]} problems */
+function describeProblems(problems) {
+  return problems.map(({ path, code }) => `${words().fields[path] ?? path}: ${words().problems[code] ?? code}`);
 }
 
 function renderStatus(status) {
@@ -272,8 +329,8 @@ async function loadPorts() {
 function formValue() {
   const form = $('#settings');
   return {
-    mode: form.mode.value,
-    appUrl: form.appUrl.value,
+    profile: form.profile.value || null,
+    cloudUrl: form.cloudUrl.value,
     serverUrl: form.serverUrl.value,
     connectorKey: form.connectorKey.value,
     language,
@@ -287,10 +344,18 @@ async function save(event) {
   const button = event.submitter ?? $('#settings button[type=submit]');
   button.disabled = true;
   try {
-    settings = await window.desktop.saveSettings(formValue());
-    $('#settings').connectorKey.value = '';
+    const result = await window.desktop.saveSettings(formValue());
+    settings = result;
+    const form = $('#settings');
+    form.connectorKey.value = '';
+    // Show what was actually kept, not what was typed: a refused address stays visible in the notice.
+    form.cloudUrl.value = settings.cloudUrl ?? '';
+    form.serverUrl.value = settings.serverUrl ?? '';
     renderForm();
-    $('#form-message').textContent = words().saved;
+    const refused = describeProblems(result.saveProblems ?? []);
+    const lines = refused.length ? refused : [words().saved];
+    if (result.deployment === 'cancelled') lines.push(words().deploymentCancelled);
+    $('#form-message').textContent = lines.join(' · ');
   } finally {
     button.disabled = false;
   }
@@ -300,7 +365,7 @@ async function test() {
   const form = $('#settings');
   const message = $('#form-message');
   message.textContent = words().testing;
-  const serverUrl = form.serverUrl.value || (form.mode.value === 'offline' ? 'http://127.0.0.1:5000' : settings?.suggestedServer);
+  const serverUrl = form.serverUrl.value || (form.profile.value === 'standalone' ? 'http://127.0.0.1:5000' : settings?.suggestedServer);
   const result = await window.desktop.test(serverUrl, form.connectorKey.value);
   if (result.ok) message.textContent = fill(words().testOk, { name: result.connector, n: result.instruments });
   else if (result.message === 'missing') message.textContent = words().testMissing;
@@ -313,18 +378,18 @@ async function start() {
   settings = await window.desktop.getSettings();
   language = settings.language === 'en' ? 'en' : 'ar';
   const form = $('#settings');
-  form.appUrl.value = settings.appUrl ?? '';
+  form.cloudUrl.value = settings.cloudUrl ?? '';
   form.serverUrl.value = settings.serverUrl ?? '';
   form.serverUrl.placeholder = settings.suggestedServer || form.serverUrl.placeholder;
   applyLanguage();
 
   form.addEventListener('submit', save);
-  for (const radio of form.mode) radio.addEventListener('change', renderMode);
-  form.appUrl.addEventListener('input', () => {
-    form.serverUrl.placeholder = suggestFrom(form.appUrl.value) || 'https://lab.example.com/api';
+  for (const radio of form.profile) radio.addEventListener('change', renderMode);
+  form.cloudUrl.addEventListener('input', () => {
+    form.serverUrl.placeholder = suggestFrom(form.cloudUrl.value) || 'https://lab.example.com/api';
   });
   $('#suggest').addEventListener('click', () => {
-    form.serverUrl.value = form.mode.value === 'offline' ? 'http://127.0.0.1:5000' : suggestFrom(form.appUrl.value);
+    form.serverUrl.value = form.profile.value === 'standalone' ? 'http://127.0.0.1:5000' : suggestFrom(form.cloudUrl.value);
   });
   $('#test').addEventListener('click', () => void test());
   $('#language').addEventListener('click', () => {
@@ -341,10 +406,10 @@ async function start() {
   void loadPorts();
 }
 
-/** The same rule the main process and the lab app use. */
+/** The same rule the main process and the lab app use. An address typed without a scheme means HTTPS. */
 function suggestFrom(appUrl) {
   try {
-    const url = new URL(/^https?:\/\//i.test(appUrl) ? appUrl : `http://${appUrl}`);
+    const url = new URL(/^https?:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`);
     return url.protocol === 'https:' ? `https://${url.hostname}/api` : `http://${url.hostname}:5000`;
   } catch {
     return '';

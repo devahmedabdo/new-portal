@@ -4,13 +4,14 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, safeStorage, shell } = require('electron');
 
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
 const { listSerialPorts } = require('../connector/link');
 const { serveBuild } = require('./offline-server');
-const { SettingsStore, apiFromAppUrl } = require('./settings-store');
+const { ConfigStore } = require('./config/store');
+const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 
 /**
  * The laboratory's desktop app.
@@ -37,7 +38,7 @@ if (!SELF_TEST && !app.requestSingleInstanceLock()) {
   app.quit();
 }
 
-const store = new SettingsStore(app.getPath('userData'), safeStorage);
+const store = new ConfigStore(app.getPath('userData'), safeStorage, { packaged: app.isPackaged });
 /** @type {ConnectorService | null} */
 let connector = null;
 /** @type {BrowserWindow | null} */
@@ -51,18 +52,35 @@ let offline = null;
 let quitting = false;
 let toldAboutTray = false;
 
-const t = (/** @type {string} */ ar, /** @type {string} */ en) => (store.settings.language === 'en' ? en : ar);
+const t = (/** @type {string} */ ar, /** @type {string} */ en) => (store.config.preferences.language === 'en' ? en : ar);
+
+/** Whether the configuration in use has a problem at this path (see `ConfigStore.problems`). */
+const broken = (/** @type {string} */ path) => store.problems().some((problem) => problem.path === path);
 
 // ── the connector ───────────────────────────────────────────────────────────
+
+/**
+ * Where results go: the address typed for the connector, or else the API of
+ * the lab this PC opens. An address the configuration rejects (plain HTTP to
+ * another machine, in the installed app) is not used at all — the connector
+ * shows "not set up" and the settings say why, rather than sending results
+ * where they should not go.
+ */
+function connectorServer() {
+  const { deployment, connector: settings } = store.config;
+  if (broken('connector.serverUrl')) return '';
+  if (settings.serverUrl) return settings.serverUrl;
+  if (deployment.profile === 'standalone') return LOCAL_API;
+  if (deployment.profile === 'online' && !broken('deployment.cloudUrl')) return apiFromAppUrl(deployment.cloudUrl);
+  return '';
+}
 
 function startConnector() {
   connector?.stop();
   connector = null;
-  const s = store.settings;
-  const serverUrl = s.serverUrl || (s.mode === 'offline' ? 'http://127.0.0.1:5000' : apiFromAppUrl(s.appUrl));
   connector = new ConnectorService({
-    serverUrl,
-    key: s.connectorKey,
+    serverUrl: connectorServer(),
+    key: store.config.connector.key,
     dataDir: path.join(app.getPath('userData'), 'connector'),
     version: app.getVersion(),
   });
@@ -85,9 +103,15 @@ function pushStatus() {
 
 // ── the dashboard window ────────────────────────────────────────────────────
 
+/**
+ * What the window opens, or null when the configuration does not say — a
+ * fresh install, or a deployment with a problem. Null opens the settings; it
+ * never falls back to some other laboratory.
+ */
 async function dashboardUrl() {
-  const s = store.settings;
-  if (s.mode === 'offline') {
+  const { profile, cloudUrl } = store.config.deployment;
+  if (store.problems().some((problem) => problem.path.startsWith('deployment.'))) return null;
+  if (profile === 'standalone') {
     if (!offline) {
       const candidates = app.isPackaged
         ? [path.join(process.resourcesPath, 'lab')]
@@ -98,7 +122,8 @@ async function dashboardUrl() {
     }
     return offline.url;
   }
-  return s.appUrl || null;
+  if (profile === 'online') return cloudUrl;
+  return null;
 }
 
 async function openDashboard() {
@@ -160,7 +185,7 @@ async function openDashboard() {
 
 /** @param {string} url @param {string} why */
 function unreachablePage(url, why) {
-  const ar = store.settings.language !== 'en';
+  const ar = store.config.preferences.language !== 'en';
   return `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}"><meta charset="utf-8"><title>Space Lab</title>
 <body style="font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f7f9;color:#1f2937">
 <div style="max-width:520px;text-align:center;padding:24px">
@@ -280,29 +305,70 @@ function createMenu() {
 
 // ── what the settings window may ask ────────────────────────────────────────
 
-ipcMain.handle('settings:get', () => ({ ...store.public(), suggestedServer: apiFromAppUrl(store.settings.appUrl) }));
+const publicSettings = () => ({ ...store.public(), suggestedServer: apiFromAppUrl(store.config.deployment.cloudUrl) });
 
+ipcMain.handle('settings:get', () => publicSettings());
+
+/**
+ * Saves the settings window's form. Preferences and the connector are saved
+ * as they come; the deployment (what this PC is, and which laboratory it
+ * opens) changes only once the person has confirmed it in a dialog this
+ * process shows — a window cannot answer that dialog for them.
+ *
+ * Returns the settings as saved, the problems that stopped any part from
+ * saving, and what became of a deployment change: `unchanged`, `changed` or
+ * `cancelled`.
+ */
 ipcMain.handle('settings:save', async (_event, input) => {
-  const before = { ...store.settings };
-  /** @type {Partial<import('./settings-store').Settings>} */
-  const changes = {
-    mode: input.mode === 'offline' ? 'offline' : 'online',
-    appUrl: cleanUrl(input.appUrl),
-    serverUrl: cleanUrl(input.serverUrl),
-    language: input.language === 'en' ? 'en' : 'ar',
-    openAtLogin: !!input.openAtLogin,
-    startHidden: !!input.startHidden,
+  const before = structuredClone(store.config);
+  /** @type {import('./config/schema').Problem[]} */
+  const problems = [];
+  const attempt = (/** @type {() => unknown} */ save) => {
+    try {
+      save();
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      problems.push(...error.problems);
+    }
   };
-  // A blank key field keeps the saved key: it is never sent to the window.
-  if (typeof input.connectorKey === 'string' && input.connectorKey.trim()) changes.connectorKey = input.connectorKey.trim();
-  const saved = store.save(changes);
 
-  app.setLoginItemSettings({ openAtLogin: saved.openAtLogin, args: saved.startHidden ? ['--hidden'] : [] });
-  if (saved.serverUrl !== before.serverUrl || saved.connectorKey !== before.connectorKey || saved.mode !== before.mode || saved.appUrl !== before.appUrl) {
+  attempt(() =>
+    store.savePreferences({ language: input?.language === 'en' ? 'en' : 'ar', openAtLogin: !!input?.openAtLogin, startHidden: !!input?.startHidden }),
+  );
+  // A blank key field keeps the saved key: it is never sent to the window.
+  attempt(() => store.saveConnector({ serverUrl: String(input?.serverUrl ?? ''), key: typeof input?.connectorKey === 'string' ? input.connectorKey : '' }));
+
+  const next = {
+    profile: PROFILES.includes(input?.profile) ? input.profile : before.deployment.profile,
+    cloudUrl: normalizeUrl(input?.cloudUrl),
+  };
+  /** @type {'unchanged' | 'changed' | 'cancelled'} */
+  let deployment = 'unchanged';
+  if (next.profile !== before.deployment.profile || next.cloudUrl !== before.deployment.cloudUrl) {
+    // Setting up a fresh install, or editing an address the window does not
+    // use, replaces nothing — only a change to what the window opens asks.
+    const replaces = before.deployment.profile !== null && (next.profile !== before.deployment.profile || next.profile === 'online');
+    if (!replaces || (await confirmDeploymentChange(before.deployment, next))) {
+      const count = problems.length;
+      attempt(() => store.changeDeployment(next));
+      deployment = problems.length === count ? 'changed' : 'unchanged';
+    } else {
+      deployment = 'cancelled';
+    }
+  }
+
+  const after = store.config;
+  app.setLoginItemSettings({ openAtLogin: after.preferences.openAtLogin, args: after.preferences.startHidden ? ['--hidden'] : [] });
+  if (
+    after.connector.serverUrl !== before.connector.serverUrl ||
+    after.connector.key !== before.connector.key ||
+    after.deployment.profile !== before.deployment.profile ||
+    after.deployment.cloudUrl !== before.deployment.cloudUrl
+  ) {
     startConnector();
   }
-  if (saved.mode !== before.mode || saved.appUrl !== before.appUrl) {
-    if (saved.mode !== 'offline') {
+  if (deployment === 'changed') {
+    if (after.deployment.profile !== 'standalone') {
       offline?.close();
       offline = null;
     }
@@ -311,19 +377,58 @@ ipcMain.handle('settings:save', async (_event, input) => {
       if (url) await mainWindow.loadURL(url).catch(() => undefined);
     }
   }
-  if (saved.language !== before.language) {
+  if (after.preferences.language !== before.preferences.language) {
     createMenu();
     updateTray();
   }
-  return { ...store.public(), suggestedServer: apiFromAppUrl(saved.appUrl) };
+  return { ...publicSettings(), saveProblems: problems, deployment };
 });
+
+/**
+ * Asks before this PC starts showing a different laboratory's data. The
+ * dialog belongs to this process, so nothing in a window can answer it.
+ * Replaced in the self-test, which cannot click.
+ *
+ * @param {import('./config/schema').Deployment} from
+ * @param {import('./config/schema').Deployment} to
+ */
+let confirmDeploymentChange = async (from, to) => {
+  const describe = (/** @type {import('./config/schema').Deployment} */ d) =>
+    d.profile === 'online'
+      ? `${t('أونلاين', 'Online')} — ${d.cloudUrl}`
+      : d.profile === 'standalone'
+        ? t('أوفلاين — سيرفر على هذا الكمبيوتر', 'Offline — a server on this PC')
+        : t('لم يُضبط بعد', 'Not set up');
+  /** @type {Electron.MessageBoxOptions} */
+  const options = {
+    type: 'warning',
+    title: 'Space Lab',
+    buttons: [t('تغيير', 'Change'), t('إلغاء', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    message: t('تغيير ما يفتحه البرنامج؟', 'Change what this app opens?'),
+    detail: [
+      `${t('من', 'From')}: ${describe(from)}`,
+      `${t('إلى', 'To')}: ${describe(to)}`,
+      '',
+      t(
+        'كل مكان يحفظ بياناته على حدة. هذا التغيير لا ينقل أي بيانات بينهما؛ النافذة ستفتح بيانات المكان الجديد فقط.',
+        'Each place keeps its own records. This change moves no data between them; the window will show the new place’s data only.',
+      ),
+    ].join('\n'),
+  };
+  const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+  return response === 0;
+};
 
 ipcMain.handle('connector:status', () => connector?.status() ?? null);
 
 /** Tries a server address and key without saving them. */
 ipcMain.handle('connector:test', async (_event, input) => {
-  const serverUrl = cleanUrl(input?.serverUrl) || connector?.client.serverUrl || '';
-  const key = (typeof input?.key === 'string' && input.key.trim()) || store.settings.connectorKey;
+  const serverUrl = normalizeUrl(input?.serverUrl) || connector?.client.serverUrl || '';
+  const key = (typeof input?.key === 'string' && input.key.trim()) || store.config.connector.key;
   if (!serverUrl || !key) return { ok: false, status: 0, message: 'missing' };
   try {
     const reply = await new GatewayClient({ serverUrl, key, timeoutMs: 10_000 }).config();
@@ -340,18 +445,6 @@ ipcMain.handle('connector:ports', () => listSerialPorts());
 ipcMain.handle('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
 ipcMain.handle('app:open-lab', () => openDashboard());
 
-/** @param {unknown} value */
-function cleanUrl(value) {
-  const text = String(value ?? '').trim().replace(/\/+$/, '');
-  if (!text) return '';
-  try {
-    const url = new URL(/^https?:\/\//i.test(text) ? text : `http://${text}`);
-    return url.toString().replace(/\/+$/, '');
-  } catch {
-    return '';
-  }
-}
-
 // ── the app ─────────────────────────────────────────────────────────────────
 
 app.on('second-instance', () => void openDashboard());
@@ -362,7 +455,7 @@ app.whenReady().then(async () => {
   createTray();
   startConnector();
   if (SELF_TEST) return selfTest();
-  if (process.argv.includes('--hidden') && store.settings.startHidden) return;
+  if (process.argv.includes('--hidden') && store.config.preferences.startHidden) return;
   await openDashboard();
 });
 
@@ -386,11 +479,38 @@ async function selfTest() {
     check('it reaches the main process through its bridge only', (await js('typeof window.desktop.saveSettings')) === 'function' && (await js('typeof require')) === 'undefined');
     check('a fresh install says it is not set up', (await js("document.querySelector('#state').textContent")) === 'لم يُضبط بعد');
 
+    // The self-test cannot click a dialog: record the question and give a set answer.
+    /** @type {boolean[]} */
+    const asked = [];
+    let answer = false;
+    confirmDeploymentChange = async () => {
+      asked.push(answer);
+      return answer;
+    };
+
     const saved = await js(
-      "window.desktop.saveSettings({ mode: 'online', appUrl: 'https://lab.example.com/', serverUrl: '', connectorKey: 'lck_selftest_abcd', language: 'ar' })",
+      "window.desktop.saveSettings({ profile: 'online', cloudUrl: 'https://lab.example.com/', serverUrl: '', connectorKey: 'lck_selftest_abcd', language: 'ar' })",
     );
+    check('setting up a fresh install asks nothing and saves the profile', asked.length === 0 && saved.profile === 'online' && saved.deployment === 'changed', saved);
     check('a saved key is never sent back to a window', !JSON.stringify(saved).includes('lck_selftest') && saved.keyHint === 'abcd', saved);
     check('the server is worked out from the lab address', saved.suggestedServer === 'https://lab.example.com/api', saved.suggestedServer);
+
+    const declined = await js(
+      "window.desktop.saveSettings({ profile: 'standalone', cloudUrl: 'https://lab.example.com', serverUrl: '', connectorKey: '', language: 'ar' })",
+    );
+    check(
+      'switching to offline asks first, and a "no" changes nothing',
+      asked.length === 1 && declined.deployment === 'cancelled' && store.config.deployment.profile === 'online',
+      { asked, deployment: declined.deployment, profile: store.config.deployment.profile },
+    );
+    answer = true;
+    const otherLab = await js(
+      "window.desktop.saveSettings({ profile: 'online', cloudUrl: 'https://other-lab.example.com', serverUrl: '', connectorKey: '', language: 'ar' })",
+    );
+    check('pointing at another laboratory asks too', asked.length === 2 && otherLab.deployment === 'changed' && otherLab.cloudUrl === 'https://other-lab.example.com', otherLab);
+    await js(
+      "window.desktop.saveSettings({ profile: 'online', cloudUrl: 'https://lab.example.com', serverUrl: '', connectorKey: '', language: 'ar' })",
+    );
     const onDisk = fs.readFileSync(path.join(app.getPath('userData'), 'settings.json'), 'utf8');
     check(
       safeStorage.isEncryptionAvailable() ? 'the key is stored encrypted' : 'no OS keychain here: the key is stored plain',
@@ -403,7 +523,7 @@ async function selfTest() {
     await js("document.getElementById('language').click()");
     check('it switches to English, left to right', (await js("document.querySelector('h1').textContent")) === 'Analyser connector' && (await js('document.dir')) === 'ltr');
 
-    store.save({ mode: 'offline' });
+    store.changeDeployment({ profile: 'standalone' });
     const url = await dashboardUrl();
     if (url) {
       const page = await (await fetch(url)).text();

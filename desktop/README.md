@@ -1,0 +1,132 @@
+# Space Lab — desktop app
+
+The laboratory's desktop program. Two things in one app, because a lab PC runs
+both all day:
+
+- **The dashboard** — the lab app in a window.
+- **The connector** — the analysers' lines. It runs in the main process, apart
+  from the window: closing the window leaves it in the tray, still receiving
+  results. Only **Quit** stops it.
+
+```
+analyser ──serial / TCP──▶ connector (this app) ──HTTPS──▶ lab API
+         ◀── host query ──                     ◀── orders ──
+```
+
+The connector does not interpret a result. It parses ASTM or HL7 into
+`{ sampleId, records[] }` and sends that to `/instrument-gateway/*`. The server
+decides which visit a barcode belongs to, what an assay code means, and what a
+value converts to. A mapping fix therefore needs no reinstall here. The contract
+is `D:\Back-End\space-sass\apps\lab\src\modules\instruments\FRONTEND.md`.
+
+## Two modes
+
+| Mode | The window opens | The connector sends to |
+|---|---|---|
+| **online** | the laboratory's address (`appUrl`) | `serverUrl`; if blank, worked out from the lab address (`https://host` → `https://host/api`; `http://host:port` → `http://host:5000`) |
+| **offline** | the lab build bundled with the app, served on `http://127.0.0.1:4310` | `http://127.0.0.1:5000`, the server installed on the same PC |
+
+Offline mode serves the build over HTTP on 127.0.0.1, not from a file. The lab
+app works out its API from the page's own address, and from `127.0.0.1` it
+finds port 5000 on the same PC. The port is fixed, so the origin (and with it
+local storage) stays the same between runs. The single-tenant server for this
+mode does not exist yet; the app is ready for it.
+
+## Setting up a lab PC
+
+1. In the lab: **Analysers → Connectors → Add connector**. Copy the **key** and
+   the **server address**. The key is shown only once; if it is lost, issue a
+   new one.
+2. On the PC, open the app. Under **Connector and settings**, enter the lab
+   address, the server address and the key. Use **Test the connection**, then
+   **Save**.
+3. In the lab: add each analyser on the **Analysers** screen. Pick its model so
+   the usual settings fill in, choose this connector, then fill in the code
+   table (**Suggest from the model**).
+4. Set the analyser's own LIS / host settings to match. When the connector is
+   the TCP **server**, enter this PC's IP address and the port in the
+   analyser's settings. Allow the app through **Windows Firewall** (private
+   networks) when Windows asks; without that, nothing can connect.
+
+The settings window shows every analyser's line: `listening` means waiting for
+the analyser to connect, `connected` means the line is up. It also shows the
+queue, and every message received and what the server did with it.
+
+## Supported protocols
+
+| | Notes |
+|---|---|
+| **ASTM E1381** (low level) | ENQ/ACK, frames with frame numbers 1–7,0, checksum, ETB continuation, NAK and re-send, the six-attempt limit, and contention (when both sides bid, the LIS yields). Used on serial, and on TCP when `lowLevel: e1381`. |
+| **ASTM bare records** | `lowLevel: none` — records over TCP with no framing; a transmission ends at its `L` record, or after a pause. |
+| **ASTM E1394** (records) | Delimiters are read from the H record. Several tubes in one transmission become one message each. Results are R records, with C records attached as comments. **O.12 = Q** marks a QC run. Escapes are undone. |
+| **ASTM host query** | The tube is read from the Q record's Q.3 (bare id, `PID^SID`, or Sysmex `rack^pos^SID^B`). The answer is P and O records, with O.3 echoing the analyser's own specimen field. With nothing to run, the answer is `L\|1\|I` ("no information"), so the analyser moves on. |
+| **HL7 v2 over MLLP** (or bare) | One message per OBR in an ORU^R01. CE values read their text. ED/RP (histograms) are skipped and blanked in the raw text. NTE becomes a comment. Every message is ACKed (MSA AA), echoing MSH-18. |
+| **HL7 host query** | Mindray BS-series style: QRY^Q02 → QCK^Q02 + DSR^Q03 (DSP-21 barcode, DSP-29+ one test each). Any other HL7 query is ACKed and answered "not found". |
+
+Analysers whose preset is marked **proprietary** (their own format, not ASTM or
+HL7) need a driver of their own. The analyser form says so.
+
+## Never losing a result
+
+- A result is written to `queue.json` **before** the analyser is acknowledged.
+  Each message keeps its own `messageId`, and the server answers a re-sent id
+  from its first answer, so sending twice never enters anything twice.
+- The last configuration is cached. The lines open even when the PC starts
+  without internet.
+- 401 (key refused), 402/403 (plan or subscription), 429, 5xx and network
+  errors leave the queue intact and retry later. Only a message the server
+  refuses on its own merits (400/422) is dropped, and it is logged. One bad
+  message never takes its batch down with it: the batch is re-sent one message
+  at a time to find it.
+- A host query the server cannot answer is answered "no orders", so the
+  analyser moves on.
+
+## Where things are on the PC
+
+`%APPDATA%\Space Lab\` holds:
+
+- `settings.json` — the key is encrypted with the Windows keychain (`safeStorage`)
+- `connector\queue.json` — messages waiting for the server
+- `connector\config-cache.json` — the last configuration, used only for the same server and key
+- `connector\logs\connector-YYYY-MM-DD.log`
+
+## Developing
+
+```cmd
+cd desktop
+npm install
+npm test                     REM protocol, queue, service and real-socket tests
+npm start                    REM run the app
+npx electron . --self-test   REM hidden windows, throwaway settings: checks the shell and exits
+```
+
+If Electron starts and stops with `Cannot read properties of undefined (reading 'setPath')`, the
+shell has `ELECTRON_RUN_AS_NODE` set (an editor's terminal can inherit it), and Electron is
+running as plain Node. Clear it with `set ELECTRON_RUN_AS_NODE=` and run again.
+
+### The analyser simulator
+
+`tools/simulate.js` plays an analyser over TCP. Use it to try a lab's setup
+before the real analyser is cabled.
+
+```cmd
+node tools/simulate.js --port 5100 --sample V-00070 --results WBC=7.2,HGB=14.1
+node tools/simulate.js --port 5100 --sample V-00070 --query
+node tools/simulate.js --port 5600 --protocol hl7 --code-component 1 --sample V-00070 --results 1=5.1
+node tools/simulate.js --port 5600 --protocol hl7 --sample V-00070 --query
+```
+
+`--listen` is for when the connector is the TCP **client**. `--lowlevel none`
+sends bare ASTM records.
+
+### Building the installer
+
+```cmd
+cd ..
+npx ng build lab
+cd desktop
+npm run dist
+```
+
+`npm run dist` copies `dist/lab/browser` into `app-bundle/lab` (without source
+maps), then builds an NSIS installer into `release/`.

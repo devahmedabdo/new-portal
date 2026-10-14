@@ -1,0 +1,32 @@
+{
+  "name": "space-lab-desktop",
+  "productName": "Space Lab",
+  "version": "1.0.0",
+  "description": "The laboratory's desktop app: the lab dashboard, and the connector that links its analysers.",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "simulate": "node tools/simulate.js",
+    "bundle:lab": "node tools/bundle-lab.js",
+    "dist": "npm run bundle:lab && electron-builder --win"
+  },
+  "dependencies": {
+    "iconv-lite": "^0.6.3",
+    "serialport": "^13.0.0"
+  },
+  "devDependencies": {
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "appId": "sa.retm.space.lab",
+    "productName": "Space Lab",
+    "directories": { "output": "release" },
+    "files": ["src/**/*", "package.json"],
+    "extraResources": [{ "from": "app-bundle/lab", "to": "lab", "filter": ["**/*", "!**/*.map"] }],
+    "win": { "target": ["nsis"], "icon": "build/icon.png" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true }
+  }
+}

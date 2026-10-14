@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Space Lab</title>
+    <link rel="stylesheet" href="settings.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div>
+        <h1 data-t="title"></h1>
+        <p class="muted" data-t="subtitle"></p>
+      </div>
+      <div class="actions">
+        <span id="state" class="pill"></span>
+        <button type="button" id="open-lab" data-t="openLab"></button>
+        <button type="button" id="open-logs" class="quiet" data-t="openLogs"></button>
+        <button type="button" id="language" class="quiet">English</button>
+      </div>
+    </header>
+
+    <main>
+      <p id="state-detail" class="alert" hidden></p>
+
+      <section class="cards">
+        <div class="card">
+          <div class="label" data-t="server"></div>
+          <bdi id="server" class="value mono">—</bdi>
+          <div id="connector-name" class="muted"></div>
+        </div>
+        <div class="card">
+          <div class="label" data-t="lastSync"></div>
+          <div id="last-sync" class="value">—</div>
+        </div>
+        <div class="card">
+          <div class="label" data-t="waiting"></div>
+          <div id="queue" class="value">0</div>
+          <div class="muted" data-t="waitingHint"></div>
+        </div>
+        <div class="card">
+          <div class="label" data-t="sent"></div>
+          <div id="sent" class="value">0</div>
+          <div id="dropped" class="muted"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2 data-t="analysers"></h2>
+        <p class="muted" data-t="analysersHint"></p>
+        <table>
+          <thead>
+            <tr>
+              <th data-t="name"></th>
+              <th data-t="line"></th>
+              <th data-t="protocol"></th>
+              <th data-t="state"></th>
+              <th data-t="lastMessage"></th>
+            </tr>
+          </thead>
+          <tbody id="instruments"></tbody>
+        </table>
+        <p id="no-instruments" class="empty" data-t="noAnalysers" hidden></p>
+      </section>
+
+      <section class="panel">
+        <h2 data-t="settings"></h2>
+        <form id="settings" autocomplete="off">
+          <fieldset class="row">
+            <legend data-t="mode"></legend>
+            <label class="choice"><input type="radio" name="mode" value="online" /> <span data-t="modeOnline"></span></label>
+            <label class="choice"><input type="radio" name="mode" value="offline" /> <span data-t="modeOffline"></span></label>
+          </fieldset>
+          <p class="muted" id="mode-hint"></p>
+
+          <label class="field" id="app-url-field">
+            <span data-t="appUrl"></span>
+            <input name="appUrl" type="text" dir="ltr" placeholder="https://lab.example.com" />
+            <small class="muted" data-t="appUrlHint"></small>
+          </label>
+
+          <label class="field">
+            <span data-t="serverUrl"></span>
+            <div class="inline">
+              <input name="serverUrl" type="text" dir="ltr" placeholder="https://lab.example.com/api" />
+              <button type="button" id="suggest" class="quiet" data-t="suggest"></button>
+            </div>
+            <small class="muted" data-t="serverUrlHint"></small>
+          </label>
+
+          <label class="field">
+            <span data-t="key"></span>
+            <input name="connectorKey" type="password" dir="ltr" placeholder="lck_…" />
+            <small class="muted" id="key-hint"></small>
+          </label>
+
+          <div class="row">
+            <label class="choice"><input type="checkbox" name="openAtLogin" /> <span data-t="openAtLogin"></span></label>
+            <label class="choice"><input type="checkbox" name="startHidden" /> <span data-t="startHidden"></span></label>
+          </div>
+
+          <div class="row buttons">
+            <button type="submit" class="primary" data-t="save"></button>
+            <button type="button" id="test" data-t="test"></button>
+            <span id="form-message" class="muted"></span>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2 data-t="ports"></h2>
+        <p class="muted" data-t="portsHint"></p>
+        <ul id="ports" class="ports"></ul>
+        <button type="button" id="refresh-ports" class="quiet" data-t="refresh"></button>
+      </section>
+
+      <section class="panel">
+        <h2 data-t="activity"></h2>
+        <ol id="log" class="log" dir="ltr"></ol>
+      </section>
+    </main>
+
+    <script src="settings.js"></script>
+  </body>
+</html>

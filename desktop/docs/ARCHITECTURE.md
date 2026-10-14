@@ -43,10 +43,10 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D7 | A host gateway is the only LAN listener: TLS with a certificate generated on the host, serving the build, `/api/` and `/socket.io/` like the cloud's nginx. The API and MongoDB listen on loopback. | Decided, built (Phase 4) |
 | D8 | Clients load the screens from the host, so screens and API can never be different versions. | Decided, built (Phase 4) |
 | D9 | Pairing: a one-time code both sides prove over the certificate fingerprint they see; the client pins the key and gets a device token the gateway requires. Issuing codes needs administrator rights on the host. Manual address always. | Decided, built (Phase 4) |
-| D10 | Offline uses the cloud's tenant schema with exactly one tenant, so migration is a filtered copy that keeps every `_id`. | Proposed |
+| D10 | Offline uses the cloud's tenant schema with exactly one tenant, so migration is a filtered copy that keeps every `_id`. | Decided, built (Phase 6) |
 | D11 | No Redis on an offline server: the API gets a single-process mode — an in-memory permission cache, socket.io without the Redis adapter, and a MongoDB-backed job queue that runs the worker's processors in-process. The cloud keeps Redis and BullMQ unchanged. | Decided 2026-10-14 |
 | D12 | MongoDB 8.0 on offline servers (7.0 ends 31 Aug 2027; 8.0 runs to Oct 2029), single-node replica set. How it is distributed waits on Q2. | Decided 2026-10-14 (version) |
-| D13 | A laboratory's tenant `_id` and code are reserved in the cloud registry when its licence is issued, so migration keeps every id and a code can never clash. | Decided 2026-10-14 |
+| D13 | A laboratory's tenant `_id` and code are reserved in the cloud registry before its server is set up (its licence then names them), so migration keeps every id and a code can never clash. | Decided, built (Phase 6: `POST /tenants/reserve`, the portal's “Reserve for an offline server”) |
 | D14 | WhatsApp sending is off by default on an offline server; print and save-as-PDF are the local alternative. | Decided 2026-10-14 |
 | D15 | The shell's own pages are served from `space-lab://app/`, not `file://`; the `file://` privileges fuse is off. | Decided, built (Phase 2) |
 | D16 | The lab window keeps no preload at all. Connection indicators come with host/client (Phase 4), through a read-only status bridge if the page needs one. | Decided |
@@ -293,6 +293,56 @@ unconfigured; it must be done before the first offline installation ships.
 expiry crossing into grace while a laboratory works (the states are unit-tested with a fixed
 clock; the 30-second cache means a session sees the change within half a minute).
 
+## Moving a laboratory online (Phase 6)
+
+An offline laboratory is the cloud's schema with exactly one tenant, set up with the `_id` the
+cloud reserved for it (D13). Moving it is therefore a **filtered copy that keeps every `_id`**
+(D10): nothing is renumbered, every reference stays true, and the copy can be compared document by
+document. Nothing runs by itself — every step is an administrator's request — and **nothing on the
+offline server is ever deleted**: after the switch it stays, read-only, for reference.
+
+```
+PORTAL (operator)                     CLOUD lab API                       OFFLINE lab API (the laboratory)
+reserve  ─▶ tenants {hosting:offline}                                     offline/init --tenant-id=<reserved>
+issue key ─▶ tenant_migrations {jti}                                      … years of work …
+   key (shown once) ──────── given to the laboratory ───────────────────▶ connect { key }
+                                       /migration/* (migration token) ◀── check · back up · rehearse
+                                                                       ◀── move (read-only here from now)
+                                                                       ◀── verify (compare, correct)
+                                       tenant active, key dead        ◀── switch
+each PC: settings → "Open the online laboratory on this PC" (and its analyser connector follows)
+```
+
+| | |
+|---|---|
+| The key (`libs/shared/src/tenant/migration-key.ts`) | Issued by the admin API (`POST /tenants/:id/migration`), shown once: the cloud lab API's address, the lab app's address, and a **migration token** — its own principal type (`migration`), admitted by `migration-jwt` and nothing else, naming one laboratory and a `jti` the migration record must still hold. Cancelling, re-issuing, completing or expiry (7 days by default) kills it at once. Refused unless the laboratory is a reservation and holds **no records** in the cloud. |
+| What moves (`apps/lab/src/migration/migration-format.ts`) | Every collection's rows of the laboratory (`tenantId`, as an ObjectId or a string), its code counters (the laboratory is in the counter's id), and the laboratory's own part of its row (name, logo, signatures, report settings — not the platform's fields). Not moved, each with its reason: sign-in sessions, the offline queue and licence clock, export history, billing, the platform's catalogue template. A collection with rows naming **no** laboratory stops the move at the checks — a module added later is never left behind in silence. |
+| The receiver (`apps/lab/src/migration/receiver`) | Cloud profile only. Upserts by `_id` **and** laboratory, so an id another laboratory already uses is a duplicate-key refusal, never an overwrite; refuses a collection its code has no model for (an older cloud) and anything not of this laboratory; never touches the platform's fields; prunes a copy only while the laboratory is still a reservation; writes nothing to the laboratory's audit log until the switch. Bodies are canonical Extended JSON, so every BSON type arrives as itself; files are written at the key their records name (`FileStorage.storeAt`: same bytes again is fine, different bytes is a conflict). |
+| The engine (`apps/lab/src/offline/migration`) | Offline profile only. One state document (`offline_migration`); a step cut off by a restart is marked interrupted and runs again from where it stopped — the copy from the last batch the cloud acknowledged. From `move` on the laboratory is **read-only** (the licence's entitlements with `isReadOnly`, so exactly the 402 an expired licence gives; reads, prints, exports and sign-ins keep working), for good once moved. `move` and `switch` need the laboratory's code typed. |
+| Checks | Before anything is copied: the cloud expects this laboratory and holds nothing of it, knows every collection that moves, no file too large or oddly named, backups set up and room for one; warnings for an invalid licence (which never stops a laboratory leaving), analyser connectors, a key about to expire. |
+| Backup | A full encrypted backup into `backups\before-move-online` (never pruned), checked with the recovery passphrase when it is given (`checkBackup`: decrypts every record and compares each collection's digest — no second database needed, which the laboratory's own database user could not create). |
+| Verification | Count and order-independent digest per collection on both ends, the laboratory's row, and every file's SHA-256. What differs — a sign-in during the move changes `lastLoginAt` and adds an audit row — is found by `_id` slices of 1000 and copied again, and the cloud's extras in a slice are removed **there**; up to three rounds. Rows a TTL index deletes within a day are copied but not compared (both ends drop them on their own). The switch compares once more and the cloud completes only if everything matches. |
+| The desktop app | The supervisor passes the API its backup paths and reports the move in `status.json`; a client reads the host's public summary through its pinned connection. The settings window says the laboratory is moving or has moved, and offers "Open the online laboratory on this PC" — the D3 confirmation, then the online profile at the new address, with the analyser connector pointed at the cloud API (same key: the connector moved with the laboratory; results that arrived meanwhile waited in its queue). |
+| The screens | Lab app `/move-online` (offline only, `lab-profile:update`): the seven steps, what each found, progress, the reason a step failed or a request was refused. Portal: "Reserve for an offline server" on the customer list; on a customer, the move panel — issue the key (shown once, copy), its state, cancel. |
+
+### Proved (Phase 6)
+
+| Check | Result |
+|---|---|
+| `test/offline-migration.e2e.js` — a real cloud (admin + lab API, Redis) and a real offline server, filled through its own API by `visit-lifecycle.e2e.js` plus a result picture: reservation; a key for another laboratory, a forged one, a cancelled one refused; a migration token opening nothing else; steps out of order refused; checks, a checked backup, a rehearsal writing nothing; cancel resets and kills the key; a clash planted mid-copy stops it read-only, and after removing the clash the copy resumes without resending finished collections; a sign-in during the move caught and corrected by verification (≥ 2 rounds); the switch; the owner signs in online with the same password and finds the same patients and the picture byte for byte; the key dead; the offline server read-only, saying where the laboratory went, refusing a second move; **every moved collection identical in both databases, compared directly**; nothing deleted offline | 37/37 |
+| `migration-format.spec.ts`, `migration-stages.spec.ts`: what moves, ownership by id and by string, counter ids, the laboratory's row, TTL cut-offs, id slices, every BSON type through a request, the key and its addresses; the whole table of which step may run at which stage | 23/23 |
+| `principal-type.spec.ts`: the migration token admitted only by `migration-jwt`, every other token refused there, and no `tenantId` on its principal | 49/49 |
+| Backend jest, all suites | 72 suites, 774 tests |
+| Lab app: `move-online-page.smoke.spec.ts` (5); portal: `tenant-migration.smoke.spec.ts` (5) | pass |
+
+**Not yet proved:** a move of a large laboratory (the e2e moves a few hundred records; batches,
+slices and resumption are size-independent, but no timing is measured); the desktop "Open the
+online laboratory on this PC" path end to end (its pieces are tested — the summary, the status
+file — but not the button through the Electron self-test); the cloud's `MIGRATION_API_URL` /
+`MIGRATION_APP_URL` must be set where the admin API runs, or each key's addresses typed in the
+portal. Migration keys travel from the operator to the laboratory out of band — by whatever channel
+you trust; the key alone moves nothing without the laboratory's administrator running each step.
+
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.
@@ -320,6 +370,6 @@ clock; the 30-second cache means a session sees the change within half a minute)
 | 3 | Offline runtime: single-process API mode (D11), the one-laboratory setup, `/health`, encrypted backups with verified restore, the server supervisor and its setup, the standalone profile with a fixed port and the lab app's CSP | Done 2026-10-14 (service registration and MongoDB distribution with Phase 7 / Q2) |
 | 4 | Host and clients: the host gateway, its certificate, pairing with pinned keys and device tokens, the firewall rule, the desktop app's host and client profiles | Done 2026-10-14 (first-run wizard and connection indicators moved to Phase 8, with the installer's flows) |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Done 2026-10-14 (Q3 default: offline signing tool; the issuing key is generated at deployment) |
-| 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | |
+| 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | Done 2026-10-14 |
 | 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |
 | 8 | Full verification and documentation | |

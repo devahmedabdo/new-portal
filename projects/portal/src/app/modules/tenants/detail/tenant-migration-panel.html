@@ -1,0 +1,92 @@
+<ng-container *transloco="let t">
+  @if (loaded() && visible()) {
+    <section class="rounded-xl border border-edge bg-panel p-5">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-medium text-ink">{{ t('portal.tenants.offline.title') }}</h3>
+        @if (migration(); as m) {
+          <sa-badge [color]="m.state === 'completed' ? 'success' : m.state === 'cancelled' ? 'neutral' : 'warning'">
+            {{ t('portal.tenants.offline.states.' + m.state) }}
+          </sa-badge>
+        }
+      </div>
+
+      @if (hosting() === 'offline') {
+        <p class="mb-4 text-sm text-ink-secondary">{{ t('portal.tenants.offline.hint') }}</p>
+      }
+
+      @if (migration(); as m) {
+        <dl class="mb-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.appUrl') }}</dt>
+            <dd><bdi class="font-mono">{{ m.appUrl }}</bdi></dd>
+          </div>
+          <div>
+            <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.expiresAt') }}</dt>
+            <dd>{{ m.expiresAt | date: 'medium' }}</dd>
+          </div>
+          @if (m.startedAt) {
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.startedAt') }}</dt>
+              <dd>{{ m.startedAt | date: 'medium' }}</dd>
+            </div>
+          }
+          @if (m.lastSeenAt) {
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.lastSeenAt') }}</dt>
+              <dd>{{ m.lastSeenAt | date: 'medium' }}</dd>
+            </div>
+          }
+          @if (m.completedAt) {
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.completedAt') }}</dt>
+              <dd>{{ m.completedAt | date: 'medium' }}</dd>
+            </div>
+          }
+          @if (m.source?.installation) {
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.fields.installation') }}</dt>
+              <dd><bdi class="font-mono text-xs">{{ m.source?.installation }}</bdi></dd>
+            </div>
+          }
+        </dl>
+      }
+
+      @if (key(); as k) {
+        <sa-alert color="warning" class="mb-3">{{ t('portal.tenants.offline.keyOnce') }}</sa-alert>
+        <textarea readonly rows="4" class="w-full rounded-lg border border-edge bg-panel-secondary p-2 font-mono text-xs break-all" [value]="k"></textarea>
+        <div class="mt-2 flex justify-end">
+          <sa-btn icon="check-mark" (clicked)="copy()">{{ t('portal.tenants.offline.copy') }}</sa-btn>
+        </div>
+      }
+
+      @if (failure(); as f) {
+        <sa-alert color="error" class="mb-3">{{ f }}</sa-alert>
+      }
+
+      @if (hosting() === 'offline') {
+        <div *appHasPerm="PERM.tenantsUpdate" class="grid gap-3">
+          <details>
+            <summary class="cursor-pointer text-sm text-ink-secondary">{{ t('portal.tenants.offline.advanced') }}</summary>
+            <div class="mt-3 grid gap-3 sm:grid-cols-3">
+              <sa-select [formControl]="validDays" [label]="t('portal.tenants.offline.fields.validDays')">
+                <sa-option [value]="7" [label]="t('portal.tenants.offline.days', { n: 7 })"></sa-option>
+                <sa-option [value]="14" [label]="t('portal.tenants.offline.days', { n: 14 })"></sa-option>
+                <sa-option [value]="30" [label]="t('portal.tenants.offline.days', { n: 30 })"></sa-option>
+              </sa-select>
+              <sa-control [formControl]="apiUrl" [label]="t('portal.tenants.offline.fields.apiUrl')" [placeholder]="t('portal.tenants.offline.serverDefault')"></sa-control>
+              <sa-control [formControl]="appUrl" [label]="t('portal.tenants.offline.fields.appUrl')" [placeholder]="t('portal.tenants.offline.serverDefault')"></sa-control>
+            </div>
+          </details>
+          <div class="flex flex-wrap justify-end gap-2">
+            @if (isOpen()) {
+              <sa-btn color="error" icon="circle-error" [loading]="busy()" (clicked)="cancel()">{{ t('portal.tenants.offline.cancel') }}</sa-btn>
+            }
+            <sa-btn variant="primary" icon="cloud-upload" [loading]="busy()" (clicked)="issue()">
+              {{ t(isOpen() ? 'portal.tenants.offline.reissue' : 'portal.tenants.offline.issue') }}
+            </sa-btn>
+          </div>
+        </div>
+      }
+    </section>
+  }
+</ng-container>

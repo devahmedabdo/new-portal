@@ -544,7 +544,11 @@ let confirmDeploymentChange = async (from, to) => {
       ? `${t('أونلاين', 'Online')} — ${d.cloudUrl}`
       : d.profile === 'standalone'
         ? t('أوفلاين — سيرفر على هذا الكمبيوتر', 'Offline — a server on this PC')
-        : t('لم يُضبط بعد', 'Not set up');
+        : d.profile === 'host'
+          ? t('أوفلاين — هذا الكمبيوتر سيرفر شبكة المعمل', 'Offline — this PC serves the laboratory’s network')
+          : d.profile === 'client'
+            ? `${t('أوفلاين — سيرفر المعمل', 'Offline — the laboratory’s server')} ${d.host?.url ?? ''}`
+            : t('لم يُضبط بعد', 'Not set up');
   /** @type {Electron.MessageBoxOptions} */
   const options = {
     type: 'warning',
@@ -600,6 +604,65 @@ answer('server:status', () => {
   } catch {
     return null;
   }
+});
+
+/**
+ * Whether the laboratory this PC shows is moving online or has moved, and
+ * where: from the server's status file on the server PC, from the host itself
+ * on a client (through the pinned connection and this PC's device credential).
+ * Null when it is not moving, or this PC is online already.
+ */
+async function movedSummary() {
+  const { profile, host } = store.config.deployment;
+  if (profile === 'standalone' || profile === 'host') {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(serverDataDir(), 'status.json'), 'utf8')).migration ?? null;
+    } catch {
+      return null;
+    }
+  }
+  if (profile === 'client' && host?.url) {
+    try {
+      const response = await net.fetch(`${host.url}/api/offline-migration/summary`, { headers: { 'x-space-device': store.hostCredential() } });
+      const summary = response.ok ? await response.json() : null;
+      return summary?.stage ? summary : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+answer('server:moved', () => movedSummary());
+
+/**
+ * After the laboratory has moved online: this PC opens it there, and its
+ * analyser connector sends there (same key — the connector moved with the
+ * laboratory). Asks first, like any change of what the window opens; the
+ * offline server is left as it is, read-only.
+ */
+answer('deployment:follow-move', async () => {
+  const moved = await movedSummary();
+  if (moved?.stage !== 'completed' || !moved.movedTo) return { ok: false, reason: 'not-moved' };
+  const before = structuredClone(store.config.deployment);
+  const next = { ...before, profile: /** @type {const} */ ('online'), cloudUrl: normalizeUrl(moved.movedTo) };
+  if (!(await confirmDeploymentChange(before, next))) return { ok: false, reason: 'cancelled' };
+  try {
+    store.changeDeployment({ profile: 'online', cloudUrl: next.cloudUrl });
+    if (moved.api && store.config.connector.key) store.saveConnector({ serverUrl: normalizeUrl(moved.api), key: '' });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  startConnector();
+  offline?.close();
+  offline = null;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const url = await dashboardUrl().catch(() => null);
+    if (url) await mainWindow.loadURL(url).catch(() => undefined);
+  }
+  return { ok: true, settings: publicSettings() };
 });
 
 /** Where the laboratory server on this PC keeps its data (`SPACE_LAB_SERVER_DATA` in tests). */

@@ -86,8 +86,14 @@ const readStatus = (dir) => {
   }
 };
 
-test('the server: set up, supervised, recovered, backed up, stopped and started again', { skip: !live && 'set SPACE_TEST_MONGOD and SPACE_TEST_SERVER_ROOT', timeout: 600_000 }, async () => {
+test('the server: set up, supervised, recovered, backed up, stopped and started again', { skip: !live && 'set SPACE_TEST_MONGOD and SPACE_TEST_SERVER_ROOT', timeout: 600_000 }, async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-server-'));
+  // A failed assertion must not leave a supervisor (and its mongod) running: shut down what is still up.
+  /** @type {Set<{ child: import('child_process').ChildProcess, stop: () => Promise<unknown> }>} */
+  const running = new Set();
+  t.after(async () => {
+    for (const server of running) if (server.child.exitCode === null) await Promise.race([server.stop(), new Promise((r) => setTimeout(r, 30_000))]);
+  });
   const API = 5299;
   const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
   const setupArgs = [
@@ -122,7 +128,9 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
       child.on('message', (m) => m?.started && resolve(undefined));
       child.on('exit', (code) => reject(new Error(`exited ${code}: ${out}`)));
     });
-    return { child, started, stop: () => new Promise((resolve) => { child.once('exit', resolve); child.send('shutdown'); }) };
+    const server = { child, started, stop: () => new Promise((resolve) => { child.once('exit', resolve); child.send('shutdown'); }) };
+    running.add(server);
+    return server;
   };
 
   const server = start();
@@ -158,6 +166,11 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
   assert.equal(backup.ok, true, JSON.stringify(backup));
   assert.ok(fs.existsSync(backup.file));
   assert.equal(readStatus(dataDir).backup.last.ok, true);
+
+  // Not moving online: the API says so to anyone on this PC, and the status file carries nothing.
+  const summary = await (await fetch(`http://127.0.0.1:${API}/offline-migration/summary`)).json();
+  assert.deepEqual(summary, { stage: null, running: null, movedTo: null, api: null, frozen: false });
+  assert.equal(readStatus(dataDir).migration, null);
 
   // An orderly stop: nothing left listening.
   const code = await server.stop();

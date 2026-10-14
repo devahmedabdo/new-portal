@@ -18,6 +18,7 @@ import { ResetOwnerPasswordModal } from './reset-owner-password-modal';
 import { TenantCatalogueModal } from './tenant-catalogue-modal';
 import { TenantFormModal } from '../list/tenant-form-modal';
 import { TenantSubscriptionPanel } from '../subscription/tenant-subscription-panel';
+import { TenantMigrationPanel } from './tenant-migration-panel';
 
 /**
  * One tenant (`/tenants/:id`) — the lab's record, its headline counts, and the
@@ -42,6 +43,7 @@ import { TenantSubscriptionPanel } from '../subscription/tenant-subscription-pan
     StatusBadge,
     DatePipe,
     TenantSubscriptionPanel,
+    TenantMigrationPanel,
   ],
 })
 export class TenantDetailPage {

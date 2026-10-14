@@ -551,6 +551,46 @@
         "hospital": "Hospital",
         "pharmacy": "Pharmacy",
         "other": "Other"
+      },
+      "reserve": {
+        "action": "Reserve for an offline server",
+        "title": "Reserve a laboratory for its own server",
+        "hint": "For a laboratory that will run on its own server. This keeps its code and id here — its server is set up with them and its licence names them — so that moving it online later keeps every record. It stays inactive, with no users, until then."
+      },
+      "offline": {
+        "badge": "Own server",
+        "title": "Own server and moving online",
+        "hint": "This laboratory runs on its own server. To move it here, issue a migration key and give it to the laboratory: they run the move from their server (Move online), and it becomes active here when it completes.",
+        "states": {
+          "prepared": "Key issued",
+          "receiving": "Receiving",
+          "verified": "Verified",
+          "completed": "Moved online",
+          "cancelled": "Cancelled"
+        },
+        "fields": {
+          "appUrl": "Laboratory address online",
+          "apiUrl": "Online API address",
+          "expiresAt": "Key valid until",
+          "startedAt": "Started",
+          "lastSeenAt": "Last heard from",
+          "completedAt": "Completed",
+          "installation": "Its server",
+          "validDays": "Key valid for"
+        },
+        "days": "{{ n }} days",
+        "advanced": "Addresses and validity",
+        "serverDefault": "The server’s default",
+        "issue": "Issue a migration key",
+        "reissue": "Issue a new key",
+        "reissueTitle": "Issue a new key?",
+        "reissueMessage": "The key already issued stops working at once. A move that has started cannot continue with a new key — the laboratory’s records received so far must be purged first.",
+        "cancel": "Cancel the move",
+        "cancelTitle": "Cancel this move?",
+        "cancelMessage": "Its key stops working at once and the laboratory carries on on its own server. Records already received stay here until its data is purged.",
+        "keyOnce": "Copy this key now and give it to the laboratory securely. It is shown only this once and cannot be shown again.",
+        "copy": "Copy the key",
+        "copied": "Key copied"
       }
     },
     "admins": {

@@ -14,6 +14,10 @@ contextBridge.exposeInMainWorld('desktop', {
   test: (/** @type {string} */ serverUrl, /** @type {string} */ key) => ipcRenderer.invoke('connector:test', { serverUrl, key }),
   ports: () => ipcRenderer.invoke('connector:ports'),
   serverStatus: () => ipcRenderer.invoke('server:status'),
+  /** Whether the laboratory this PC shows is moving online or has moved, and where. */
+  serverMoved: () => ipcRenderer.invoke('server:moved'),
+  /** After the move: this PC opens the laboratory online (asks first, in a main-process dialog). */
+  followMove: () => ipcRenderer.invoke('deployment:follow-move'),
   /** Pairs this PC with a laboratory server on the network (see server/pairing.js). */
   pair: (/** @type {string} */ url, /** @type {string} */ code) => ipcRenderer.invoke('host:pair', { url, code }),
   /** On the LAN host: a pairing code for a new PC, or a PC removed. Windows asks for administrator rights. */

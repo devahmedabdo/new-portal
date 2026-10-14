@@ -105,15 +105,18 @@
                 {{ t('common.edit') }}
               </sa-btn>
 
-              <sa-btn
-                *appHasPerm="PERM.tenantsUpdate"
-                [icon]="tenant.isActive ? 'lock' : 'unlock'"
-                [color]="tenant.isActive ? 'warning' : 'success'"
-                [loading]="busy()"
-                classes="w-full" (clicked)="toggleActivation()"
-              >
-                {{ tenant.isActive ? t('portal.tenants.suspend') : t('portal.tenants.resume') }}
-              </sa-btn>
+              <!-- A reservation comes alive by being moved online, never by this switch (the API refuses it). -->
+              @if (tenant.hosting !== 'offline') {
+                <sa-btn
+                  *appHasPerm="PERM.tenantsUpdate"
+                  [icon]="tenant.isActive ? 'lock' : 'unlock'"
+                  [color]="tenant.isActive ? 'warning' : 'success'"
+                  [loading]="busy()"
+                  classes="w-full" (clicked)="toggleActivation()"
+                >
+                  {{ tenant.isActive ? t('portal.tenants.suspend') : t('portal.tenants.resume') }}
+                </sa-btn>
+              }
 
               <!--
                 Guarded on catalogue-templates:import, not tenants:update — it
@@ -171,6 +174,11 @@
         (there) is an operator blocking login; read-only (here) is a lapsed
         subscription, which never hides a clinical record.
       -->
+      <!-- A laboratory on its own server: its reservation, and its move online. -->
+      <div class="lg:col-span-3">
+        <app-tenant-migration-panel [tenantId]="tenantId" [hosting]="tenant.hosting"></app-tenant-migration-panel>
+      </div>
+
       <div class="lg:col-span-3">
         <app-tenant-subscription-panel [tenantId]="tenantId"></app-tenant-subscription-panel>
       </div>

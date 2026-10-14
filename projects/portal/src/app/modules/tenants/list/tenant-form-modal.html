@@ -1,10 +1,13 @@
 <ng-container *transloco="let t">
   <sa-modal-shell
-    [title]="isNew ? t('portal.tenants.add') : t('portal.tenants.edit')"
+    [title]="isReserve ? t('portal.tenants.reserve.title') : isNew ? t('portal.tenants.add') : t('portal.tenants.edit')"
     size="lg"
     variant="top"
   >
     <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+      @if (isReserve) {
+        <sa-alert color="neutral" class="sm:col-span-2">{{ t('portal.tenants.reserve.hint') }}</sa-alert>
+      }
       <div formGroupName="name" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -22,9 +25,9 @@
         formControlName="code"
         autocomplete="off"
         [required]="true"
-        [readonly]="!isNew"
+        [readonly]="!isNew && !isReserve"
         [label]="t('portal.tenants.fields.code')"
-        [hint]="isNew ? t('portal.tenants.fields.codeHint') : t('portal.tenants.fields.codeLocked')"
+        [hint]="isNew || isReserve ? t('portal.tenants.fields.codeHint') : t('portal.tenants.fields.codeLocked')"
       ></sa-control>
 
       <!-- The KIND of customer. A fixed list: each value decides which library

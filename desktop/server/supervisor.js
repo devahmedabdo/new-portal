@@ -149,6 +149,8 @@ class Supervisor {
     ensureInstallationKey(this.paths.installationKey, (line) => this.log.line(line));
     /** @type {any} */
     this.license = null;
+    /** @type {any} */
+    this.migration = null;
     this.mongo = new ManagedMongo({
       binary: config.mongod.binary,
       dbPath: this.paths.db,
@@ -234,6 +236,10 @@ class Supervisor {
       WA_GATEWAY_URL: '',
       LICENSE_FILE: this.paths.license,
       INSTALLATION_KEY_FILE: this.paths.installationKey,
+      // Moving the laboratory online starts from a backup the API makes itself,
+      // into backups\before-move-online (never pruned: not a nightly backup).
+      BACKUP_KEYS_FILE: this.paths.backupKeys,
+      BACKUP_DIR: this.paths.backups,
     };
   }
 
@@ -335,14 +341,21 @@ class Supervisor {
     return configured === null ? licensed : Math.min(licensed, configured);
   }
 
-  /** The API's own account of the licence (GET /license, on this PC). */
+  /**
+   * The API's own account of the licence (GET /license), and of a move online
+   * (GET /offline-migration/summary), on this PC.
+   */
   async readLicense() {
-    try {
-      const response = await fetch(`http://127.0.0.1:${this.config.api.port}/license`, { signal: AbortSignal.timeout(5000) });
-      if (response.ok) this.license = await response.json();
-    } catch {
-      // The API is down: keep what was last known.
-    }
+    const read = async (/** @type {string} */ route) => {
+      try {
+        const response = await fetch(`http://127.0.0.1:${this.config.api.port}${route}`, { signal: AbortSignal.timeout(5000) });
+        return response.ok ? await response.json() : undefined;
+      } catch {
+        return undefined; // The API is down: keep what was last known.
+      }
+    };
+    this.license = (await read('/license')) ?? this.license;
+    this.migration = (await read('/offline-migration/summary')) ?? this.migration;
   }
 
   async checkHealth() {
@@ -431,6 +444,10 @@ class Supervisor {
       backup: { enabled: this.config.backup.enabled, last: this.lastBackup, next: this.nextBackupAt?.toISOString() ?? null, keep: this.config.backup.keep },
       license: this.license
         ? { state: this.license.state, daysRemaining: this.license.daysRemaining, edition: this.license.license?.edition ?? null, expiresAt: this.license.license?.expiresAt ?? null }
+        : null,
+      // Moving online, or moved: where the laboratory went (no key, no person).
+      migration: this.migration?.stage
+        ? { stage: this.migration.stage, frozen: !!this.migration.frozen, movedTo: this.migration.movedTo ?? null, api: this.migration.api ?? null }
         : null,
       // Names and dates of the paired PCs, never their tokens: the desktop app
       // lists them without needing administrator rights.

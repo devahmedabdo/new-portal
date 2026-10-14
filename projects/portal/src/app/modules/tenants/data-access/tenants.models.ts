@@ -44,6 +44,47 @@ export interface TenantRow extends SoftDeletable {
   logo?: string;
   /** false = suspended: the lab exists but nobody can log into it. */
   isActive: boolean;
+  /**
+   * `offline`: the laboratory runs on its own server, and this row is its
+   * RESERVATION — the `_id` and code that server and its licence use. Inactive
+   * and empty until the laboratory is moved online, which clears it.
+   */
+  hosting?: 'offline';
+}
+
+/** prepared → receiving → verified → completed, or cancelled at any point before. */
+export type TenantMigrationState = 'prepared' | 'receiving' | 'verified' | 'completed' | 'cancelled';
+
+/** One attempt at moving an offline laboratory online (`GET /tenants/:id/migration`). Never carries its key. */
+export interface TenantMigration {
+  _id: ObjectId;
+  laboratoryId: ObjectId;
+  state: TenantMigrationState;
+  expiresAt: string;
+  apiUrl: string;
+  appUrl: string;
+  source?: { installation?: string; laboratory?: string };
+  verification?: { at: string; ok: boolean; collections?: number };
+  startedAt?: string;
+  lastSeenAt?: string;
+  verifiedAt?: string;
+  completedAt?: string;
+  cancelledAt?: string;
+  cancelledBy?: string;
+  createdAt?: string;
+}
+
+/** `POST /tenants/:id/migration` — overrides of the server's defaults, all optional. */
+export interface PrepareMigrationPayload {
+  apiUrl?: string;
+  appUrl?: string;
+  validDays?: number;
+}
+
+/** The key is in this answer and nowhere else, ever. */
+export interface PrepareMigrationResult {
+  migration: TenantMigration;
+  key: string;
 }
 
 /** The bare-tenant create body (`POST /tenants`) and the update subset. */

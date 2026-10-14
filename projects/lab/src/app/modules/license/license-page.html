@@ -47,7 +47,7 @@
         <li>
           {{ t('lis.license.renew.step1') }}
           <div class="mt-2">
-            <sa-btn icon="cloud-download" [loading]="busy()" (click)="downloadRequest()">{{ t('lis.license.renew.download') }}</sa-btn>
+            <sa-btn icon="cloud-download" [loading]="busy()" (clicked)="downloadRequest()">{{ t('lis.license.renew.download') }}</sa-btn>
           </div>
         </li>
         <li>{{ t('lis.license.renew.step2') }}</li>
@@ -55,7 +55,7 @@
           {{ t('lis.license.renew.step3') }}
           <div class="mt-2">
             <input #licenseFile type="file" accept=".slic,.json,application/json" class="hidden" (change)="install($event)" />
-            <sa-btn icon="cloud-upload" variant="primary" [loading]="busy()" (click)="licenseFile.click()">
+            <sa-btn icon="cloud-upload" variant="primary" [loading]="busy()" (clicked)="licenseFile.click()">
               {{ t('lis.license.renew.install') }}
             </sa-btn>
           </div>

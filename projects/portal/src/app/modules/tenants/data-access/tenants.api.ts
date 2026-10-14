@@ -7,10 +7,13 @@ import {
   ProvisionResult,
   ProvisionTenantPayload,
   PurgeTenantDataPayload,
+  PrepareMigrationPayload,
+  PrepareMigrationResult,
   PurgeTenantDataResult,
   ResetOwnerPasswordPayload,
   TenantPayload,
   TenantRow,
+  TenantMigration,
   TenantStats,
   TenantUpdatePayload,
 } from './tenants.models';
@@ -56,5 +59,28 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
    */
   purgeData(id: ObjectId, payload: PurgeTenantDataPayload): Observable<PurgeTenantDataResult> {
     return this.api.post<PurgeTenantDataResult>(`${this.path}/${id}/purge-data`, payload);
+  }
+
+  /**
+   * Reserves a laboratory that will run on its own server: its `_id` and code,
+   * inactive, no users. The offline server is set up with that `_id`.
+   */
+  reserve(payload: TenantPayload): Observable<TenantRow> {
+    return this.api.post<TenantRow>(`${this.path}/reserve`, payload);
+  }
+
+  /** The laboratory's latest move online, if any. */
+  migration(id: ObjectId): Observable<{ migration: TenantMigration | null }> {
+    return this.api.get<{ migration: TenantMigration | null }>(`${this.path}/${id}/migration`);
+  }
+
+  /** Issues the migration key — returned this once. Retires any unused earlier key. */
+  prepareMigration(id: ObjectId, payload: PrepareMigrationPayload): Observable<PrepareMigrationResult> {
+    return this.api.post<PrepareMigrationResult>(`${this.path}/${id}/migration`, payload);
+  }
+
+  /** Abandons the open move: its key stops working at once. */
+  cancelMigration(id: ObjectId): Observable<{ migration: TenantMigration | null }> {
+    return this.api.delete<{ migration: TenantMigration | null }>(`${this.path}/${id}/migration`);
   }
 }

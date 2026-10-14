@@ -556,6 +556,14 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/license/license-page').then((m) => m.LicensePage),
       },
       {
+        // Moving an offline laboratory online, step by step. Offline only, like
+        // the licence: in the cloud the server has no such routes.
+        path: 'move-online',
+        canMatch: [permissionGuard(PERM.labProfileUpdate)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.moveOnline.title', link: ['/move-online'] }] }),
+        loadComponent: () => import('./modules/move-online/move-online-page').then((m) => m.MoveOnlinePage),
+      },
+      {
         // Every send, newest first.
         // The plan feature (`integrations.whatsapp`) is deliberately NOT a route
         // guard: the menu hides the entry, the server answers 402 and the page

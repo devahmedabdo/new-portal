@@ -28,6 +28,7 @@ import { LocalizedText, ObjectId } from '../../../core/models/admin.models';
 import { TenantsApi } from '../data-access/tenants.api';
 import { ProvisionResult, TENANT_TYPES, TenantRow, TenantType } from '../data-access/tenants.models';
 
+/** `new` (provision, with its owner), `reserve` (for an offline server: no owner), or a tenant's id. */
 interface TenantModalData {
   value: string;
 }
@@ -83,7 +84,8 @@ interface TenantFormValue {
         const isNew = inject<TenantModalData>(DIALOG_DATA).value === 'new';
 
         // The owner block only exists on create — provisioning is the only
-        // endpoint that accepts it.
+        // endpoint that accepts it. A reservation has none: its users come
+        // with the laboratory when it moves online.
         const ownerValidators = isNew ? [Validators.required] : [];
 
         return fb.group({
@@ -114,7 +116,7 @@ interface TenantFormValue {
       },
       load: () => {
         const { value } = inject<TenantModalData>(DIALOG_DATA);
-        return value === 'new' ? of(null) : inject(TenantsApi).get(value);
+        return value === 'new' || value === 'reserve' ? of(null) : inject(TenantsApi).get(value);
       },
       toForm: (row) =>
         row
@@ -162,6 +164,10 @@ interface TenantFormValue {
           return api.update(v.id, { name: v.name, type: v.type, ...optional });
         }
 
+        if (inject<TenantModalData>(DIALOG_DATA).value === 'reserve') {
+          return api.reserve({ name: v.name, code: v.code.trim().toLowerCase(), type: v.type, ...optional });
+        }
+
         return api.provision({
           name: v.name,
           code: v.code.trim().toLowerCase(),
@@ -183,6 +189,8 @@ export class TenantFormModal {
   protected readonly store = inject(FormStoreProvider) as FormStore<TenantRow | null, unknown>;
   protected readonly form = this.store.form;
   protected readonly isNew = inject<TenantModalData>(DIALOG_DATA).value === 'new';
+  /** A laboratory that will run on its own server: the code is chosen here, there is no owner. */
+  protected readonly isReserve = inject<TenantModalData>(DIALOG_DATA).value === 'reserve';
   protected readonly types = TENANT_TYPES;
 
   /** System tenants are locked server-side; the modal renders them read-only. */

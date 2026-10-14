@@ -4791,6 +4791,113 @@
         "grace": "Refused.",
         "valid": "Refused."
       }
+    },
+    "moveOnline": {
+      "title": "Move online",
+      "hint": "Moves this laboratory — every record and picture, exactly as it is — to the online service. Nothing is deleted here: once the move is complete this server stays, read-only, for reference. You need a migration key from your supplier.",
+      "frozen": "The move has started: nothing new is saved until it finishes or is cancelled. Reading, printing and exporting still work.",
+      "completed": {
+        "title": "The laboratory has moved online",
+        "body": "it now lives at {{url}}. This server stays read-only. On each PC, open Space Lab’s settings and choose “Open the online laboratory on this PC”."
+      },
+      "steps": {
+        "connect": {
+          "title": "Connect",
+          "body": "Paste the migration key your supplier gave you. It is checked with the online service, which must be expecting this laboratory."
+        },
+        "check": {
+          "title": "Check",
+          "body": "What will move, what stays and why, and anything that would stop the move — before anything is copied."
+        },
+        "backup": {
+          "title": "Back up",
+          "body": "A full encrypted backup of this server, kept on it."
+        },
+        "rehearse": {
+          "title": "Rehearse",
+          "body": "Every record and picture is offered to the online service, which checks it and saves nothing."
+        },
+        "move": {
+          "title": "Copy",
+          "body": "Everything is copied. From this step on the laboratory is read-only here. If the copy stops, it carries on from where it stopped."
+        },
+        "verify": {
+          "title": "Verify",
+          "body": "Every record and picture is compared on both sides; anything that changed meanwhile is copied again."
+        },
+        "switch": {
+          "title": "Switch",
+          "body": "A last comparison, then the laboratory goes live online. This server stays read-only for good."
+        },
+        "cancel": {
+          "title": "Cancel",
+          "body": ""
+        }
+      },
+      "fields": {
+        "key": "Migration key",
+        "passphrase": "Recovery passphrase (to check the backup)",
+        "code": "Type the laboratory’s code to confirm"
+      },
+      "passphraseHint": "The passphrase chosen when this server was installed. With it the backup is opened and checked in full; without it the backup is made but not checked.",
+      "moveWarning": "From this step on nobody can save anything here until the move finishes or is cancelled.",
+      "switchWarning": "After the switch the laboratory works online only. This cannot be undone from here.",
+      "actions": {
+        "connect": "Connect",
+        "check": "Run the checks",
+        "backup": "Back up now",
+        "rehearse": "Rehearse",
+        "move": "Start copying",
+        "resume": "Carry on copying",
+        "verify": "Verify",
+        "switch": "Switch to online",
+        "cancel": "Cancel the move"
+      },
+      "running": "Running…",
+      "found": {
+        "connect": "Connected — the laboratory will live at {{url}}. The key is valid until {{until}}.",
+        "check": "{{documents}} records and {{files}} files will move.",
+        "backup": "Backup made: {{documents}} records, {{files}} files — not checked (no passphrase).",
+        "backupChecked": "Backup made and checked: {{documents}} records, {{files}} files.",
+        "rehearse": "Rehearsed: {{documents}} records and {{files}} files accepted.",
+        "verified": "Identical on both sides: {{collections}} collections and {{files}} files ({{rounds}} round(s)).",
+        "differ": "Still different after {{rounds}} round(s):"
+      },
+      "blockers": {
+        "other-laboratory": "The online service expects another laboratory.",
+        "destination-live": "This laboratory is already live online.",
+        "destination-not-empty": "The online service already holds records of this laboratory; your supplier must clear them first.",
+        "unowned-rows": "Some records name no laboratory.",
+        "other-laboratory-rows": "Some records belong to another laboratory.",
+        "unknown-collection": "The online service is older than this server and must be updated first.",
+        "file-name": "A stored file has a name the online service cannot take.",
+        "file-size": "A stored file is too large to move.",
+        "no-backup": "Backups are not set up on this server.",
+        "disk-space": "Not enough free disk space for the backup."
+      },
+      "warnings": {
+        "license": "This server’s licence is not valid — that does not stop the move.",
+        "connectors": "Analyser connectors send to this server: after the move, each PC’s settings point them at the online service.",
+        "key-expires": "The migration key expires soon: finish the move before then.",
+        "counters-unscoped": "Some code counters belong to no laboratory and stay here."
+      },
+      "refused": {
+        "key": {
+          "invalid": "This is not a migration key.",
+          "insecure": "The key points at an address that is not secure (https).",
+          "other-laboratory": "This key is for another laboratory.",
+          "refused": "The online service no longer accepts this key: it was used, cancelled, replaced or has expired. Ask your supplier for a new one.",
+          "unreachable": "The online service could not be reached. Check this PC’s internet connection."
+        },
+        "code": {
+          "mismatch": "The code does not match this laboratory’s."
+        }
+      },
+      "failed": "“{{step}}” did not finish:",
+      "collections": "What moves, collection by collection",
+      "history": "History",
+      "ok": "done",
+      "notOk": "failed"
     }
   },
   "notification": {

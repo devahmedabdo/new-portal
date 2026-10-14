@@ -38,6 +38,10 @@
       >
         {{ t('portal.tenants.add') }}
       </sa-btn>
+      <!-- A laboratory that runs on its own server: reserved here, moved here later. -->
+      <sa-btn toolbar-end icon="cloud-download" *appHasPerm="PERM.tenantsCreate" (clicked)="tenantRoute.open('reserve')">
+        {{ t('portal.tenants.reserve.action') }}
+      </sa-btn>
     </app-toolbar>
 
     <ng-template #rowTpl let-row>
@@ -45,6 +49,9 @@
         {{ row.name | localized }}
         @if (row.isSystem) {
           <sa-badge classes="ms-2" color="neutral">{{ t('portal.common.system') }}</sa-badge>
+        }
+        @if (row.hosting === 'offline') {
+          <sa-badge classes="ms-2" color="secondary">{{ t('portal.tenants.offline.badge') }}</sa-badge>
         }
       </td>
       <td class="px-4 py-3 font-mono text-xs text-ink-secondary">{{ row.code }}</td>

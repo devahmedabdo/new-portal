@@ -1,0 +1,156 @@
+<ng-container *transloco="let t">
+  <div class="grid max-w-4xl gap-4">
+    <sa-alert color="neutral">{{ t('lis.moveOnline.hint') }}</sa-alert>
+
+    @if (completed()) {
+      <sa-alert color="success">
+        <strong>{{ t('lis.moveOnline.completed.title') }}</strong>
+        — {{ t('lis.moveOnline.completed.body', { url: status()?.movedTo }) }}
+      </sa-alert>
+    } @else if (status()?.frozen) {
+      <sa-alert color="warning">{{ t('lis.moveOnline.frozen') }}</sa-alert>
+    }
+
+    <sa-card [title]="t('lis.moveOnline.title')" [loading]="loading()">
+      <ol class="grid gap-3">
+        @for (item of STEPS; track item.step; let i = $index) {
+          @let state = stateOf(item.step, item.after);
+          <li class="rounded-lg border p-3" [class.border-primary]="state === 'current'" [class.border-edge]="state !== 'current'">
+            <div class="flex items-start gap-3">
+              <sa-icon
+                class="mt-0.5 shrink-0"
+                [icon]="state === 'done' ? 'circle-check' : running()?.step === item.step ? 'clock' : 'circle-info'"
+                [class.text-success]="state === 'done'"
+                [class.text-ink-secondary]="state === 'waiting'"
+              ></sa-icon>
+              <div class="grid flex-1 gap-2">
+                <div>
+                  <strong>{{ i + 1 }}. {{ t('lis.moveOnline.steps.' + item.step + '.title') }}</strong>
+                  <p class="text-ink-secondary text-sm">{{ t('lis.moveOnline.steps.' + item.step + '.body') }}</p>
+                </div>
+
+                @if (running()?.step === item.step) {
+                  <div class="grid gap-1" role="status">
+                    <div class="bg-edge h-2 overflow-hidden rounded">
+                      <div class="bg-primary h-2" [style.width.%]="progress() ?? 100" [class.animate-pulse]="progress() === null"></div>
+                    </div>
+                    <span class="text-ink-secondary text-sm">
+                      {{ t('lis.moveOnline.running') }}
+                      @if (running()?.progress; as p) {
+                        — <bdi>{{ p.label }}</bdi> {{ p.done | number }} / {{ p.total | number }}
+                      }
+                    </span>
+                  </div>
+                } @else if (state === 'current') {
+                  @switch (item.step) {
+                    @case ('connect') {
+                      <sa-control type="textarea" [rows]="3" [formControl]="key" [label]="t('lis.moveOnline.fields.key')"></sa-control>
+                      <div><sa-btn variant="primary" icon="cloud-upload" [loading]="busy()" (clicked)="connect()">{{ t('lis.moveOnline.actions.connect') }}</sa-btn></div>
+                    }
+                    @case ('backup') {
+                      <sa-control type="password" [formControl]="passphrase" [label]="t('lis.moveOnline.fields.passphrase')"></sa-control>
+                      <p class="text-ink-secondary text-sm">{{ t('lis.moveOnline.passphraseHint') }}</p>
+                      <div><sa-btn variant="primary" [loading]="busy()" (clicked)="run('backup')">{{ t('lis.moveOnline.actions.backup') }}</sa-btn></div>
+                    }
+                    @case ('move') {
+                      <sa-alert color="warning">{{ t('lis.moveOnline.moveWarning') }}</sa-alert>
+                      <sa-control [formControl]="code" [label]="t('lis.moveOnline.fields.code')"></sa-control>
+                      <div><sa-btn variant="primary" [loading]="busy()" (clicked)="run('move')">{{ t(stage() === 'moving' ? 'lis.moveOnline.actions.resume' : 'lis.moveOnline.actions.move') }}</sa-btn></div>
+                    }
+                    @case ('switch') {
+                      <sa-alert color="warning">{{ t('lis.moveOnline.switchWarning') }}</sa-alert>
+                      <sa-control [formControl]="code" [label]="t('lis.moveOnline.fields.code')"></sa-control>
+                      <div><sa-btn variant="primary" [loading]="busy()" (clicked)="run('switch')">{{ t('lis.moveOnline.actions.switch') }}</sa-btn></div>
+                    }
+                    @default {
+                      <div><sa-btn variant="primary" [loading]="busy()" (clicked)="run($any(item.step))">{{ t('lis.moveOnline.actions.' + item.step) }}</sa-btn></div>
+                    }
+                  }
+                }
+
+                <!-- What each step found, once it has run. -->
+                @if (item.step === 'connect' && status()?.destination; as d) {
+                  <p class="text-sm">{{ t('lis.moveOnline.found.connect', { url: d.app, until: (d.expiresAt | date: 'medium') }) }}</p>
+                }
+                @if (item.step === 'check' && status()?.check; as c) {
+                  <p class="text-sm">{{ t('lis.moveOnline.found.check', { documents: (c.documents | number), files: (c.files.count | number) }) }}</p>
+                  @for (problem of c.blockers; track $index) {
+                    <sa-alert color="error">
+                      {{ t('lis.moveOnline.blockers.' + problem.code) }}
+                      <span class="text-ink-secondary block text-sm" dir="ltr">{{ problem.message }}</span>
+                    </sa-alert>
+                  }
+                  @for (problem of c.warnings; track $index) {
+                    <sa-alert color="warning">
+                      {{ t('lis.moveOnline.warnings.' + problem.code) }}
+                      <span class="text-ink-secondary block text-sm" dir="ltr">{{ problem.message }}</span>
+                    </sa-alert>
+                  }
+                  <details>
+                    <summary class="cursor-pointer text-sm">{{ t('lis.moveOnline.collections') }}</summary>
+                    <table class="mt-2 w-full text-sm">
+                      <tbody>
+                        @for (row of c.collections; track row.name) {
+                          <tr class="border-edge border-t">
+                            <td class="py-1"><bdi class="font-mono">{{ row.name }}</bdi></td>
+                            <td class="py-1">{{ row.moves | number }} / {{ row.rows | number }}</td>
+                            <td class="text-ink-secondary py-1" dir="ltr">{{ row.reason ?? '' }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </details>
+                }
+                @if (item.step === 'backup' && status()?.backup; as b) {
+                  <p class="text-sm">
+                    {{ t(b.checked ? 'lis.moveOnline.found.backupChecked' : 'lis.moveOnline.found.backup', { documents: (b.documents | number), files: (b.files | number) }) }}
+                    <bdi class="text-ink-secondary block font-mono text-xs">{{ b.file }}</bdi>
+                  </p>
+                }
+                @if (item.step === 'rehearse' && status()?.rehearsal; as r) {
+                  <p class="text-sm">{{ t('lis.moveOnline.found.rehearse', { documents: (r.documents | number), files: (r.files | number) }) }}</p>
+                }
+                @if (item.step === 'verify' && status()?.verification; as v) {
+                  <p class="text-sm">{{ t(v.ok ? 'lis.moveOnline.found.verified' : 'lis.moveOnline.found.differ', { collections: v.collections, files: v.files, rounds: v.rounds }) }}</p>
+                  @if (!v.ok) {
+                    <bdi class="text-ink-secondary font-mono text-xs">{{ v.differ.join(', ') }}</bdi>
+                  }
+                }
+              </div>
+            </div>
+          </li>
+        }
+      </ol>
+
+      @if (status()?.error; as e) {
+        <sa-alert color="error" class="mt-4">
+          <strong>{{ t('lis.moveOnline.failed', { step: t('lis.moveOnline.steps.' + e.step + '.title') }) }}</strong>
+          <span class="block text-sm" dir="ltr">{{ e.message }}</span>
+        </sa-alert>
+      }
+      @if (refused(); as r) {
+        <sa-alert color="error" class="mt-4">{{ r.reason ? t('lis.moveOnline.refused.' + r.reason) : r.message }}</sa-alert>
+      }
+
+      @if (canCancel()) {
+        <div class="mt-4 flex justify-end">
+          <sa-btn [loading]="busy()" (clicked)="cancel()">{{ t('lis.moveOnline.actions.cancel') }}</sa-btn>
+        </div>
+      }
+    </sa-card>
+
+    @if (status()?.history?.length) {
+      <sa-card [title]="t('lis.moveOnline.history')">
+        <ul class="grid gap-1 text-sm">
+          @for (entry of status()!.history; track $index) {
+            <li class="flex gap-2">
+              <span class="text-ink-secondary">{{ entry.at | date: 'short' }}</span>
+              <span>{{ t('lis.moveOnline.steps.' + entry.step + '.title') }}</span>
+              <span [class.text-success]="entry.ok" [class.text-error]="!entry.ok">{{ t(entry.ok ? 'lis.moveOnline.ok' : 'lis.moveOnline.notOk') }}</span>
+            </li>
+          }
+        </ul>
+      </sa-card>
+    }
+  </div>
+</ng-container>

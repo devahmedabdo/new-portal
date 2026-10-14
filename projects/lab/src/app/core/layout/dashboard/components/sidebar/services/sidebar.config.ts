@@ -314,6 +314,15 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         deployment: 'offline',
       },
       {
+        // Moving the offline laboratory online: the wizard (its administrators only).
+        id: '/move-online',
+        name: { ar: 'الانتقال إلى الأونلاين', en: 'Move online' },
+        link: '/move-online',
+        icon: 'cloud-upload',
+        permission: PERM.labProfileUpdate,
+        deployment: 'offline',
+      },
+      {
         // The lab's own number: linking it, the wording, and every send.
         // Two gates: the PLAN must include WhatsApp, and the role must see it.
         id: 'sidebar.whatsapp',

@@ -110,6 +110,10 @@ const WORDS = {
     lastBackup: 'آخر نسخة احتياطية',
     diskFree: 'المساحة الفارغة',
     serverMissing: 'غير مثبت على هذا الكمبيوتر',
+    moving: 'المعمل ينتقل إلى الأونلاين: لا يُحفظ شيء جديد حتى ينتهي النقل، والاطلاع والطباعة متاحان.',
+    moved: 'انتقل المعمل إلى الأونلاين: {url} — هذا السيرفر يبقى للاطلاع فقط، ولم يُحذف منه شيء.',
+    followMove: 'افتح المعمل الأونلاين على هذا الكمبيوتر',
+    followFailed: 'لم يتم التحويل: {why}',
     serverStates: { running: 'يعمل', degraded: 'يعمل بمشكلة', starting: 'يبدأ…', stopping: 'يتوقف…' },
     restarts: 'أُعيد تشغيله {n} مرة',
     backupFailed: 'فشلت: {why}',
@@ -237,6 +241,10 @@ const WORDS = {
     lastBackup: 'Last backup',
     diskFree: 'Free disk space',
     serverMissing: 'Not installed on this PC',
+    moving: 'The laboratory is moving online: nothing new is saved until the move finishes; reading and printing still work.',
+    moved: 'The laboratory has moved online: {url} — this server stays, read-only, and nothing was deleted from it.',
+    followMove: 'Open the online laboratory on this PC',
+    followFailed: 'Not switched: {why}',
     serverStates: { running: 'Running', degraded: 'Running, with a problem', starting: 'Starting…', stopping: 'Stopping…' },
     restarts: 'Restarted {n} time(s)',
     backupFailed: 'Failed: {why}',
@@ -398,7 +406,19 @@ function renderServer(status) {
   set('#server-disk', typeof free === 'number' ? `${(free / 1024 ** 3).toFixed(1)} GB${status.disk.low ? ' — ' + words().diskLow : ''}` : '—');
 }
 
+/** Moving online, or moved: said at the top, with the way to follow on this PC. */
+async function pollMoved() {
+  const moved = ['standalone', 'host', 'client'].includes(settings?.profile) ? await window.desktop.serverMoved() : null;
+  const notice = $('#moved-notice');
+  notice.hidden = !moved;
+  if (!moved) return;
+  const completed = moved.stage === 'completed' && moved.movedTo;
+  $('#moved-text').textContent = completed ? fill(words().moved, { url: moved.movedTo }) : words().moving;
+  $('#follow-move').hidden = !completed;
+}
+
 async function pollServer() {
+  void pollMoved();
   if (!['standalone', 'host'].includes(settings?.profile)) return;
   const status = await window.desktop.serverStatus();
   renderServer(status);
@@ -573,6 +593,18 @@ async function start() {
     applyLanguage();
   });
   $('#open-lab').addEventListener('click', () => window.desktop.openLab());
+  $('#follow-move').addEventListener('click', async () => {
+    const result = await window.desktop.followMove();
+    if (result?.ok) {
+      settings = result.settings;
+      renderForm();
+      renderMode();
+      $('#follow-result').textContent = '';
+      void pollMoved();
+    } else if (result?.reason !== 'cancelled') {
+      $('#follow-result').textContent = fill(words().followFailed, { why: result?.reason ?? '' });
+    }
+  });
   $('#open-logs').addEventListener('click', () => window.desktop.openLogs());
   $('#refresh-ports').addEventListener('click', () => void loadPorts());
   $('#pair').addEventListener('click', () => void pairThisPc());

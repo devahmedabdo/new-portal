@@ -1,67 +1,82 @@
 # Space Lab desktop editions — release readiness
 
 Review of 2026-10-15, for whoever decides whether the desktop editions ship, and for the people
-who will clear the blockers. The design is in [ARCHITECTURE.md](ARCHITECTURE.md), the procedures in
-[OPERATIONS.md](OPERATIONS.md), and the tests still to run on clean machines in
-[ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md).
+who will clear what is left. **Updated the same day** after the owner's decisions on the review's
+findings (B1 deferred; B3, B4, B6 and M1–M3 to be built — all now built and tested). The design is
+in [ARCHITECTURE.md](ARCHITECTURE.md), the procedures in [OPERATIONS.md](OPERATIONS.md), and the
+tests still to run on clean machines in [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md).
 
-## Verdict: NO-GO
+## Verdict: NO-GO — for now
 
-The code is complete and its automated tests pass, but **no installer or server bundle that could
-ship exists yet**, and four of the things a release needs are decisions nobody has taken: the
-code-signing certificate, the release keys, MongoDB's distribution and the audit retention. The
-review also found **two release-blocking defects** in the server-install path; both are fixed and
-tested here, but the path they sit on — a real Windows service, real elevation — has still never
-run on a clean machine.
+What the code could settle is settled: every decision the owner took is built, each in its own
+commit with its tests, and one more defect found while re-verifying them is fixed (D-3). What is
+left is not code:
+
+- **No release keys exist (B2)** — every licence and every update bundle is refused until they do.
+- **Nothing has run on a clean machine (B5)** — the Windows service, UAC, the firewall rule, and
+  now MongoDB Community 8.0 inside the bundle and the administrator-recovery panel.
+- **Installers are unsigned (B1, deferred by the owner)** — SmartScreen warns on every PC, and
+  the desktop app cannot update itself. Shipping unsigned is the owner's call to make
+  explicitly; a pilot with a few laboratories installed by support staff can live with it.
+
+Once B2 is done and the acceptance plan passes on its builds, the remaining risks (M4–M7) do not
+block a first release.
 
 ## The repositories, as reviewed
 
 | | Frontend `D:\Front-End\Front Apps` | Backend `D:\Back-End\space-sass` |
 |---|---|---|
 | Branch | `desktop-editions` | `desktop-editions` |
-| Base | `main` `3df7203` — untouched; `desktop-editions` = main + 13 commits (the last three from this review) | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 5 commits |
-| Head | the review's documentation commit, after `97a1f36` | `d16638d` |
+| Base | `main` `3df7203` — untouched; `desktop-editions` = main + 20 commits | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
+| Head | the documentation commit after `2b4925c` | `ea23fb4` |
 | Working tree | clean apart from two files untracked before this work (`deleted-inventory.json`, `deleted-migrated.json`) | clean |
 | Pushed | **no** — neither branch has an upstream | **no** |
 
-**Release artifacts:** none fit to ship. `desktop/release/win-unpacked` is a build of 2026-10-14
-(phase 2) — the copy running on this PC with real settings, not a release. The installer built
-during Phase 8 (`Space Lab Setup 1.0.0.exe`, 140 MB) was a test build into a temporary folder:
-**unsigned**. No server bundle and no installation media were built with a real key; none can
-be, until the keys exist.
+**Release artifacts:** none fit to ship. No installer, bundle or media has been built with a real
+key or a certificate; none can be until B1 and B2 are done.
 
-## Blockers
+## Decisions taken, and what was built
 
-| # | Severity | Blocker | Evidence | Needs |
-|---|---|---|---|---|
-| B1 | **Blocker** | **Windows code signing (Q7).** Installers are unsigned; SmartScreen will warn; the app cannot update itself safely (D18). | `Get-AuthenticodeSignature` on the Phase 8 installer and app: `NotSigned`. A forced-signing build with no certificate **fails** (`exit 1`, *App is not signed and "forceCodeSigning" is set to true*) — so `dist:release` cannot ship an unsigned installer by accident. | Decision: OV or EV certificate, or Azure Trusted Signing; who holds it. Then `CSC_LINK` / `CSC_KEY_PASSWORD` on the build machine. |
-| B2 | **Blocker** | **Release keys not generated; no key procedure.** `LICENSE_PUBLIC_KEYS = {}` (backend) and `UPDATE_PUBLIC_KEYS = {}` (desktop): today every licence and every bundle is refused (fail closed, by design). | Both files read in this review. | Approval to run the key ceremony below, and named custodians. |
-| B3 | **Blocker** (for media that includes MongoDB) | **MongoDB distribution (Q2).** Community Server is SSPL; shipping it on media needs legal approval or MongoDB's OEM terms. The built fallback (MongoDB installed first, D19) avoids redistribution. | — | Decision: ship with the fallback, or obtain approval. Production cloud runs `mongo:7` (`docker-compose.prod.yml`), supported to 31 Aug 2027. |
-| B4 | **Blocker** (policy) | **Audit-log retention (Q5).** `audit_logs` expire after 90 days (TTL), offline and — after a move — in the cloud. A laboratory's record-keeping rules (e.g. ISO 15189 accreditation, national regulation) may require longer. | TTL index: `libs/audit-log/src/audit-log.schema.ts`. Unchanged by this review. | Decision on the retention period. Changing it is a one-line TTL change plus an index migration — not done without approval. |
-| B5 | **Blocker** | **Clean-machine acceptance never run.** Service registration as LocalService, ACLs, the firewall rule, reboot, elevation from the desktop app, update rollback under the real service, migration over a real network. | Every live test ran on this development PC as the administrator who owns the files; that is exactly how D-1 below stayed hidden. | Run [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md) on clean VMs; every case A–L must pass. |
-| B6 | **High** — decision | **Offline administrator recovery.** If an offline laboratory's only administrator forgets the password, nobody can sign in to change anything; the platform cannot reset it (the users live on that server). | Code: no reset path offline. Runbook asks for a second administrator on day one. | Decision: accept with that mitigation, or build an elevated, audited `admin.js reset-password` run on the server PC (Windows administrator rights as the proof). |
+| # | Decision (2026-10-15) | Built — commits | Evidence (actual results) |
+|---|---|---|---|
+| B1 | **Deferred.** Code signing waits. | — | Installers stay unsigned; `dist:release` still refuses to build without a certificate. |
+| B3 | **MongoDB inside the server bundle, updated with it.** | `0abfdbd` | The builder carries `mongod.exe` + licence files, its version in the signed manifest; the installer uses it with no question; an update may move it one release ahead of the data's FCV, never raises the FCV, refuses a jump of two releases or a return past a raise; `mongodb.js raise-fcv` is the deliberate step. A signed bundle refuses an Enterprise build (refused in 0.19 s, nothing written). Unit: `mongodb.test.js` 3/3 (the rule as a table, the refusals, a manual rollback allowed while MongoDB is down) and the refusals through `applyUpdate`/`rollback` in `update.test.js`. **Live** — real bundle, real API, the bundle's own mongod: installed naming no MongoDB; FCV 5.0; a bundle two releases ahead refused while the laboratory kept signing in; a same-release update kept, FCV unchanged — 1/1 (12.5 min). |
+| B4 | **Stop deleting audit entries automatically until a retention period is approved.** | backend `ec3e26e`, `ea23fb4` (D-3) | `AUDIT_LOG_RETENTION_DAYS` unset or 0 = kept for ever; the old 90-day TTL is dropped at start. Spec 6/6. On real MongoDB: 90-day TTL → plain index → 2555-day TTL. `offline-license.e2e.js`: no TTL after boot on a fresh database, 18/18. |
+| B6 | **Secure account recovery, and a backup administrator.** | `3068ee0`, `2b4925c`; backend `861ebea`, `d841af9` | The wizard requires a backup administrator (another account, its own password). On the server PC, elevated: `accounts.js` lists administrators, gives one a temporary password (made in the elevated process, shown once) or adds one; refresh tokens revoked, audit entries, refused on a database with more than one laboratory. `offline-accounts.e2e.js` 16/16. **Live server test** — setup with the backup administrator; it signs in; a reset through the real authenticated MongoDB; old password refused, temporary one accepted — part of 9/9. Self-test 32/32. |
+| M1 | **Tie the screens to the server's version.** | `1f18374`; backend `727438e` | The API sends `x-space-version`; the bundle's lab build carries `space-lab-version.json`; the lab app shows a banner with *Reload* when they differ; the server PC's window serves the server's own `current\lab`, not the desktop app's copy. Spec 4/4; licence e2e checks the header. |
+| M2 | **Remove the service safely, keeping the laboratory's data.** | `a994b2b` | A last backup (or nothing is removed), stop, unregister, firewall rule removed, program folder deleted, data folder kept whole; settings button behind a main-process confirmation. `uninstall.test.js` 4/4, including a real deletion through `cmd` with spaces and a junction. |
+| M3 | **No environment variable changes the production trust keys.** | `af5bb1d` | Bundle trust comes from `update-keys.js` alone; `--allow-unsigned` is ignored inside a bundle; the supervisor never passes `LICENSE_EXTRA_KEYS` to an installed API, which runs `production`. Unit tests for both. |
 
 ### Defects found by this review — fixed, regression-tested
 
-| # | Was | Evidence | Fix (isolated commit) | Verified |
-|---|---|---|---|---|
-| D-1 | **The Windows service could not have started.** `restrict()` cut inheritance on `secrets\` and granted SYSTEM, Administrators and the installing user — not LocalService, the service's account; `install.js`'s grant on the data folder never reached the secrets. The supervisor's first act is reading `secrets\secrets.json`. | Reproduced on real ACLs: LocalService `Modify` on the data folder and `logs\`; **no entry** on `secrets\`, `secrets.json`, `mongod.key`, `installation-key.pem`. | `5b2b548`: `restrict()` also grants `*S-1-5-19` Modify (`desktop/server/secrets.js`). | `secrets-acl.test.js`: fails without the fix, passes with it. Live server tests (setup, LAN host) pass. **Under the real service: not yet — case C5–C7.** |
-| D-2 | **Unverified code ran elevated.** Choosing the media checked only the manifest's signature; *Install* then ran the media's `node.exe` and `install.js` with administrator rights. The file-by-file check ran inside `install.js` — the code it was meant to vouch for. The UI said "signed and verified". | A signed bundle with `install.js` altered after signing: the media check `{"ok":true,"signed":true}`; a full check `changed-file: server/install.js`; `main.js` then elevates that bundle. | `97a1f36`: every file verified immediately before elevating, refusal worded; the media message no longer claims verification it did not do. | The Electron self-test installs from altered media and is refused (30/30). **On a clean PC with UAC: case A2.** |
-
-Residual, accepted with the fix: the media could still be swapped in the moments between the full
-check and Windows starting the elevated process. Closing that completely means copying the bundle
-to an administrators-only folder first and running it from there — a larger change, proposed below.
-
-### Major — not blocking a first release, blocking the first update or later
-
-| # | Risk | Evidence | Proposed |
+| # | Was | Fix | Verified |
 |---|---|---|---|
-| M1 | The server PC's own window serves the **desktop app's** bundled lab build, while LAN clients get the server's `current\lab`. After a server-only update the server PC shows older screens against a newer API. | `src/main/main.js:214` (`process.resourcesPath\lab`). | Serve `<install root>\current\lab` when the server is installed on this PC; until then the runbook must say "update the desktop app on the server PC with every server update". |
-| M2 | No uninstaller for the server: service, files and firewall rule are removed by hand. | No such command in `desktop/server`. | `install.js uninstall` (stop, `SpaceLabServer.exe uninstall`, remove the rule; keep the data folder). |
-| M3 | `SPACE_LAB_UPDATE_EXTRA_KEYS` is honoured in every environment (`server/bundle.js`), unlike `LICENSE_EXTRA_KEYS`, which the API ignores in production. A user-level process able to set environment variables could add a trusted bundle key. | `bundle.js` `trustedKeys()`. | Honour it in tests only (the tests already pass keys directly). |
-| M4 | The firewall rule names `current\node\node.exe`; whether Windows still matches it after an update repoints the junction is unknown. | Not testable without a clean PC. | Case I5; if it fails, re-apply the rule with the version's own path on each switch. |
-| M5 | `desktop/package.json` has no `author`: the installer and *Apps & features* show no publisher. | electron-builder warning *author is missed*. | Set it with the certificate's subject when B1 is decided. |
-| M6 | Install and update speed: the live update test took ~13 min, almost all copying and hashing ~20,000 module files (antivirus scans each). | `update-live.test.js` timings. | Set a time target in acceptance; if missed, pack `node_modules` into one archive in the bundle. |
+| D-1 | **The Windows service could not have started**: `secrets\` granted nothing to LocalService. | `5b2b548` | `secrets-acl.test.js` fails without the fix. **Under the real service: case C5–C7.** |
+| D-2 | **Unverified code ran elevated**: only the media's signature was checked before running its `install.js` as administrator. | `97a1f36` | Self-test refuses altered media. **With UAC on a clean PC: case A2.** |
+| D-3 | **A new server got no `createdAt` index on its audit log** (B4's reconcile failed with *ns does not exist* on a database with no audit entry yet; with a retention period set, it would have had no TTL either until a later restart). Found by rerunning the licence e2e on the final build; it had passed earlier by timing. | backend `ea23fb4` | New spec case fails without the fix; `offline-license.e2e.js` 18/18 on a fresh database; migration 37/37. |
+
+Residual, accepted with D-2's fix: the media could still be swapped between the full check and
+Windows starting the elevated process. Closing it completely means copying the bundle to an
+administrators-only folder first and running it from there.
+
+## Blockers left
+
+| # | Severity | Blocker | Needs |
+|---|---|---|---|
+| B1 | **Blocker for a general release** (deferred) | Installers unsigned: SmartScreen warns; no self-update (D18). | A certificate (OV/EV or Azure Trusted Signing) and its custodian — or an explicit decision to ship a pilot unsigned. |
+| B2 | **Blocker** | Release keys not generated: `LICENSE_PUBLIC_KEYS = {}`, `UPDATE_PUBLIC_KEYS = {}` — everything is refused (fail closed, by design). | Approval to run the key ceremony below, and named custodians. |
+| B5 | **Blocker** | Clean-machine acceptance never run. | [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md), sections A–N, on clean VMs. |
+
+## Risks — not blocking a first release
+
+| # | Risk | Proposed |
+|---|---|---|
+| M4 | The firewall rule names `current\node\node.exe`; whether Windows still matches it after an update repoints the junction is unknown. | Case I5; if it fails, re-apply the rule with the version's own path on each switch. |
+| M5 | `desktop/package.json` has no `author`: no publisher shown. | Set it with the certificate's subject when B1 is decided. |
+| M6 | Install and update speed: the live update test took ~14 min, almost all copying and hashing ~20,000 module files; the embedded MongoDB adds one large file. | A time target in acceptance; if missed, pack `node_modules` into one archive in the bundle. |
+| M7 | **MongoDB 8.0 has never run here**: the only MongoDB on this PC is Enterprise 5.0.9, so B3 was proved on it in an unsigned developer bundle. A real 7.0 → 8.0 upgrade with a raise has not run anywhere. | Acceptance section M on Community 7.0 and 8.0. |
+| M8 | **B4 changes the cloud too**: every app sharing `@app/audit-log` (lab, ERP, WhatsApp gateway) now keeps audit entries for ever, so `audit_logs` grows without bound. | Choose the period (the decision below) and set `AUDIT_LOG_RETENTION_DAYS` per deployment — the same value offline and in the cloud, since a move online compares the collection. |
+| M9 | **MongoDB's licence.** The build ships Community Server's binary unmodified with its licence files (SSPL) and refuses Enterprise. Whether SSPL suits a commercial installer, or MongoDB's OEM terms are wanted, is a question for counsel, not the code. | A legal opinion before the general release. |
 
 ## Release keys — the procedure to approve (B2)
 
@@ -78,55 +93,56 @@ Nothing below has been done: no production key exists, and none will be made wit
 
 ## Evidence — verified on this PC
 
-Each line is an actual result; dates are 2026-10-15 unless noted.
+Each line is an actual result of 2026-10-15, on the commits named; nothing here is inferred.
 
 | Area | Result |
 |---|---|
-| Backend jest | 72 suites, 774 tests passed |
-| Licence end to end (`offline-license.e2e.js`) | 16/16 |
-| Move online end to end (`offline-migration.e2e.js`) — real cloud + offline server, resume after a clash, a sign-in during the move corrected, both databases compared directly | 37/37 |
-| **Tenant isolation** (`tenant-isolation.e2e.js`, run in this review against a fresh cloud built from the committed backend, two customers provisioned through the admin API) | **20/20** |
-| Desktop `npm test` (after both fixes) | 119 passed, 3 skipped (the live tests below) |
-| Live server tests: setup, supervision, recovery, backup → restore into a new database → put into service; a LAN host, pairing, gateway, removal | 2/2 (after D-1's fix) |
-| Live bundle test: real bundles from both repositories, install, an update kept, a broken update rolled back by itself | 1/1 — rerun after both fixes, ≈12 min |
-| Electron self-test, development copy (after D-2's fix) | 30/30 |
-| Packaged app (Phase 8 build): fuses read back · self-test inside the package | 7/7 · 30/30 |
-| Forced-signing build without a certificate | refused (exit 1) |
-| Lab app (vitest) · build | 652 of 657 — the 5 failures predate this work (Transloco provider) · builds |
-| Portal (vitest) · build | 58/58 · builds |
+| Backend jest (`ea23fb4`) | 73 suites, 780 tests passed |
+| `offline-license.e2e.js` (`ea23fb4`, fresh database) | 18/18 |
+| `offline-migration.e2e.js` — a real move between two servers it starts (`ea23fb4`) | 37/37 |
+| `offline-accounts.e2e.js` — backup administrator, reset, sessions, audit, the multi-laboratory refusal | 16/16 |
+| **Tenant isolation** (`tenant-isolation.e2e.js`, against a fresh cloud) | 20/20 — **in the review, before B4 and B6; not rerun since** |
+| Desktop `npm test` (`0abfdbd`) | 136 passed, 4 skipped (the live tests below) |
+| Live server tests: setup with a backup administrator, supervision and recovery, a password reset through the authenticated MongoDB, backup → restore into a new database → put into service; a LAN host, pairing, gateway, removal | 9/9 (`3068ee0`) |
+| Live bundle test: install, an update kept, a broken update rolled back by itself | 1/1, ≈14 min (after B3) |
+| Live bundle test: MongoDB from the bundle (B3, above) | 1/1, ≈12.5 min |
+| Electron self-test, development copy | 32/32 (after B3; `2b4925c` changed only dialog wording since) |
+| Builder: a signed bundle carrying MongoDB Enterprise | refused, nothing written |
+| Forced-signing build without a certificate | refused (exit 1) — from the review |
+| Lab app (vitest) · build, after M1 | 656 of 661 — the same 5 failures as before this work, with the same error (`NG0201: No provider for TRANSLOCO_TRANSPILER`, in specs older than it) · builds |
+| Portal (vitest) · build | 58/58 · builds — from the review, untouched since |
 
 ## Assumptions — not tested anywhere yet
 
-- The Windows service (WinSW) registers, runs as LocalService, starts at boot, and stops cleanly
-  on `sc stop` within its 90 s; `update.js` controlling it through `sc.exe`.
+- The Windows service (WinSW) registers, runs as LocalService, starts at boot, stops cleanly on
+  `sc stop` within its 90 s; `update.js` and `uninstall.js` controlling it through `sc.exe`.
 - The firewall rule: private profile only, and still matching after a junction switch (M4).
-- UAC elevation from the desktop app, including Arabic names and paths with spaces passed
-  through PowerShell `Start-Process`.
+- UAC elevation from the desktop app — install, pairing, password reset, removal — including
+  Arabic names and paths with spaces passed through PowerShell `Start-Process`.
 - Windows Defender / SmartScreen behaviour on signed builds.
-- MongoDB **8.0** (every test here ran on 5.0 locally; the code uses no version-specific feature
-  knowingly).
-- A move online of a laboratory of realistic size (hours of data, thousands of pictures), over a
-  real internet link; its time and memory.
+- MongoDB Community **8.0**, and an upgrade from 7.0 with a raise (M7).
+- A move online of a laboratory of realistic size, over a real internet link; its time and memory.
 - Two or more clients against a host under real load.
 
 ## Required decisions
 
 | Decision | Owner (suggested) | Blocks |
 |---|---|---|
-| Code-signing route and certificate custody | Business owner + engineering lead | B1 |
+| Code signing: certificate route and custody — or ship a pilot unsigned | Business owner + engineering lead | B1 |
 | Approve the key ceremony; name two custodians per key; approve the two-update-key scheme | Engineering lead + security owner | B2 |
-| MongoDB: fallback only, or pursue distribution approval | Legal / business owner | B3 |
-| Audit retention period, offline and online | Compliance / quality manager | B4 |
-| Offline administrator recovery: accept the mitigation or build the reset tool | Product owner | B6 |
-| Whether M1–M3 are fixed before the first release or before the first update | Engineering lead | M1–M3 |
+| The audit retention period, the same offline and in the cloud | Compliance / quality manager | M8 |
+| MongoDB's licence for a commercial installer (SSPL or OEM terms) | Legal | M9 |
 
 ## Next actions
 
-1. Take the decisions above (none needs code).
-2. Run the key ceremony with **staging** keys first, and build the acceptance bundles and media as
-   [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md) section 0 says.
-3. Execute the plan on clean VMs; file the evidence; fix what fails on `desktop-editions`.
-4. Decide M1–M3; fix the ones chosen in isolated commits.
-5. With the certificate and production keys: `dist:release`, `server:bundle` signed, `media`,
-   then repeat sections A–C and H–I of the plan on the release artifacts themselves.
-6. Push `desktop-editions` and open the reviews; merge only after the go decision.
+1. Take the decisions above.
+2. Run the key ceremony with **staging** keys first, and build the acceptance bundles (with
+   Community 8.0 and 7.0) and media as [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md)
+   section 0 says.
+3. Execute the plan on clean VMs, sections A–N; file the evidence; fix what fails on
+   `desktop-editions`, each fix in its own commit.
+4. With the production keys (and the certificate, if B1 is decided): `dist:release`,
+   `server:bundle` signed with `--mongodb`, `media`; repeat sections A–C, H–I and M on those
+   artifacts themselves.
+5. Push `desktop-editions` in both repositories and open the reviews; merge only after the go
+   decision.

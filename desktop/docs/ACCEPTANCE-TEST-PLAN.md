@@ -37,19 +37,26 @@ adapter on `SRV` that can be switched to **Public** (case E6).
    `apps/lab/src/offline/license/license-keys.ts` and `desktop/server/update-keys.js`; build
    (`npx nest build lab`, `npx nest build admin`, `npx ng build lab`). Record `git rev-parse HEAD`
    and `git diff --stat` (which must show only those two files).
-3. Bundles, all signed with the staging update key:
+3. Bundles, all signed with the staging update key, carrying **MongoDB Community Server**
+   (downloaded from mongodb.com onto the build machine — never an Enterprise build, which the
+   builder refuses to sign). 8.0 for the main line; 7.0 for the upgrade cases in section M:
 
    ```cmd
-   npm run server:bundle -- --version=1.0.0 --out=D:\acc\server-1.0.0 --sign-key=D:\staging-keys\update.pem --kid=staging-1
-   npm run server:bundle -- --version=1.0.1 --out=D:\acc\server-1.0.1 --sign-key=D:\staging-keys\update.pem --kid=staging-1
+   set MDB8=C:\Program Files\MongoDB\Server\8.0
+   set MDB7=D:\mongodb-community-7.0
+   npm run server:bundle -- --version=1.0.0 --out=D:\acc\server-1.0.0 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB8%"
+   npm run server:bundle -- --version=1.0.1 --out=D:\acc\server-1.0.1 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB8%"
+   npm run server:bundle -- --version=0.9.0 --out=D:\acc\server-0.9.0-m7 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB7%"
    ```
+
+   Each prints `"mongodb": "<version>"`; record them.
 
    The **rollback canary** 1.0.2 — a validly signed release whose API cannot start:
 
    ```cmd
    xcopy /e /i /q D:\acc\server-1.0.1 D:\acc\server-1.0.2
    echo process.exit(1)> D:\acc\server-1.0.2\api\dist\apps\lab\apps\lab\src\main.js
-   node -e "require('./server/bundle').writeManifest(process.argv[1],{version:'1.0.2',kid:'staging-1',privateKeyPem:require('fs').readFileSync(process.argv[2],'utf8')}).then(()=>console.log('signed'))" D:\acc\server-1.0.2 D:\staging-keys\update.pem
+   node -e "const m=JSON.parse(require('fs').readFileSync(process.argv[1]+'/manifest.json','utf8'));require('./server/bundle').writeManifest(process.argv[1],{version:'1.0.2',extra:{node:m.node,mongodb:m.mongodb},kid:'staging-1',privateKeyPem:require('fs').readFileSync(process.argv[2],'utf8')}).then(()=>console.log('signed'))" D:\acc\server-1.0.2 D:\staging-keys\update.pem
    ```
 
 4. The installer (`npm run dist` — or `dist:release` once the certificate exists, case B1) and
@@ -74,16 +81,18 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 |---|---|---|
 | B1 | Right-click the installer → Properties → Digital Signatures; `powershell Get-AuthenticodeSignature "Space Lab Setup x.y.z.exe"` | **Valid**, signed by the publisher of Q7. Unsigned: record *fail — blocked by Q7* |
 | B2 | Run it as `labuser` on `CLI1` | installs per user without an administrator prompt; SmartScreen shows the publisher (signed) |
-| B3 | `"<install folder>\Space Lab.exe" --self-test` — the folder from the Start-menu shortcut's properties (per user, under `%LOCALAPPDATA%\Programs`) | every line `PASS` (30 at the time of writing) |
+| B3 | `"<install folder>\Space Lab.exe" --self-test` — the folder from the Start-menu shortcut's properties (per user, under `%LOCALAPPDATA%\Programs`) | every line `PASS` (32 at the time of writing) |
 | B4 | Start the app | *How does this laboratory work?* with three choices |
 
 ## C. Installing the server (`SRV`, as `labadmin`)
 
 | # | Steps | Expected |
 |---|---|---|
-| C1 | Install MongoDB 8.0 (defaults); install the desktop app | — |
+| C1 | Install the desktop app. **Do not install MongoDB** — `dir "C:\Program Files\MongoDB"` must fail | — |
 | C2 | Portal (staging): Customers → *Reserve for an offline server* → copy the *server setup key* | the customer is inactive, badge *Own server* |
-| C3 | App → *This PC is the laboratory's server* → choose the media → paste the key → owner `owner` / password → recovery passphrase twice → MongoDB 8.0 → **serve the network** → Install | UAC prompt once; progress lines; *Installed (version 1.0.0)*; the laboratory opens and its owner can sign in |
+| C3 | App → *This PC is the laboratory's server* → choose the media | the media line names the version, *signed*, and *It carries MongoDB 8.0.x*; **no MongoDB field** in the form |
+| C3a | Paste the key → owner `owner` / password → backup administrator `backup` / its password (try `owner` first: refused, *not the administrator's*) → recovery passphrase twice → **serve the network** → Install | UAC prompt once; progress lines; *Installed (version 1.0.0)*; the laboratory opens; `owner` and `backup` both sign in, both with every permission |
+| C3b | `type C:\ProgramData\SpaceLab\server\server.json` | `mongod.binary` is `C:\Program Files\SpaceLab\Server\current\mongodb\bin\mongod.exe` |
 | C4 | *(admin)* `sc qc SpaceLabServer` | `SERVICE_START_NAME : NT AUTHORITY\LocalService`, start type auto (delayed) |
 | C5 | *(admin)* `sc query SpaceLabServer`; `type C:\ProgramData\SpaceLab\server\status.json` | RUNNING; `"state": "running"`, `"version": "1.0.0"` |
 | C6 | *(admin)* `icacls C:\ProgramData\SpaceLab\server\secrets` and `icacls C:\ProgramData\SpaceLab\server\secrets\secrets.json` | `NT AUTHORITY\LOCAL SERVICE` with Modify; SYSTEM, Administrators; **no** `Users`/`Everyone` |
@@ -132,7 +141,8 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 |---|---|---|
 | H1 | *(admin)* `cd /d "C:\Program Files\SpaceLab\Server\current"` → `node\node.exe server\update.js apply --bundle=E:\server-1.0.1` | `"ok": true`, `"from": "1.0.0"`, `"to": "1.0.1"`; downtime under 2 minutes; `backups\before-update\…` exists |
 | H2 | `CLI1` reloads | the 1.0.1 screens; data intact |
-| H3 | `SRV`'s own window | **record which build it shows** (risk M1: the desktop app's own copy, not 1.0.1's) |
+| H3 | `SRV`'s own window, left open on a lab page through H1, then reloaded | before the reload: *the server is on another version* with *Reload*; after it: the 1.0.1 screens (they come from `current\lab`, not the desktop app) |
+| H4 | `curl -sI http://127.0.0.1:5000/health` on `SRV` | `x-space-version: 1.0.1` |
 | I1 | `update.js apply --bundle=E:\server-1.0.2` (the canary) | `"ok": false`, `"rolledBack": true`, `"healthyAfterRollback": true`; `status.json` version 1.0.1; data intact |
 | I2 | `update.js status` | history: installed, update, rolled-back 1.0.2; current 1.0.1, previous 1.0.0 |
 | I3 | `update.js rollback` | back to 1.0.0, healthy |
@@ -169,16 +179,31 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 | L2 | Kill `mongod.exe` in Task Manager | the supervisor restarts it; the API recovers within a minute |
 | L3 | Licence 10 days from its end | tray: *the licence ends soon* |
 
-## N. Known gaps to confirm, not to pass
+## M. MongoDB in the bundle (a second server VM, `SRV2`, same as `SRV` before section C)
 
-| # | Steps | Expected today |
+| # | Steps | Expected |
 |---|---|---|
-| N1 | Forget the only administrator's password on the offline server | **no recovery** in the product — confirms the B6 decision is needed |
-| N2 | Uninstall the server | no uninstaller: `SpaceLabServer.exe stop` / `uninstall`, delete `C:\Program Files\SpaceLab`, remove the firewall rule — by hand (M2) |
+| M1 | On the build machine: `server:bundle … --sign-key=… --mongodb=<an Enterprise MongoDB folder>` | refused at once: *MongoDB Enterprise … is never redistributed*; no output folder |
+| M2 | `SRV2`: install from media built on `server-0.9.0-m7` (section C, C1–C3a); add 3 patients | installed; *(admin)* `node\node.exe server\mongodb.js status` → `"bundled": true`, `"version": "7.0.x"`, `"fcv": "7.0"` |
+| M3 | *(admin)* `update.js apply --bundle=E:\server-1.0.0` (MongoDB 8.0) | `"ok": true`; `mongodb.js status` → version 8.0.x, **fcv still 7.0**, `"canRaise": true`; the 3 patients there |
+| M4 | *(admin)* `update.js rollback` | back on 0.9.0 and MongoDB 7.0, healthy, the 3 patients there |
+| M5 | `update.js apply --bundle=E:\server-1.0.0` again; then `mongodb.js raise-fcv` | `{"fcv":"8.0","changed":true,"from":"7.0"}` |
+| M6 | `update.js rollback` | **refused**: *the laboratory's data was raised to 8.0, which an older MongoDB cannot open*; the service never stopped |
+
+## N. Administrators and removal (`SRV`)
+
+| # | Steps | Expected |
+|---|---|---|
+| N1 | Sign in as `backup`; Users → the owner → set a password; sign out | works: the backup administrator is a full administrator |
+| N2 | Settings → *Administrator accounts* → username `owner` → *Temporary password* → confirm → UAC | a dialog first; then a password like `k7mq-2xpa-v9dn` shown once; the old password is refused at once, the temporary one works; `owner`'s open session on `CLI1` is sent to sign in within 15 minutes (its next token renewal) |
+| N3 | *Show administrators*; *Add an administrator* `deputy` | the list marks `owner (owner)`; `deputy` gets a temporary password and signs in |
+| N4 | Lab app → audit log, module Users | one entry per reset and per new administrator, *by the server PC's administrator* |
+| N5 | *(admin)* `setx /M SPACE_LAB_UPDATE_EXTRA_KEYS "{\"rogue-1\":\"<a public key>\"}"`; reboot; `update.js apply` with a bundle signed by `rogue-1` | refused (`unknown-key`): no environment variable adds a trusted key. Remove the variable after |
+| N6 | Settings → *Remove the server program from this PC* → confirm → UAC | `backups\before-uninstall\…` exists; `sc query SpaceLabServer` → 1060 (no such service); C8's rule gone; `C:\Program Files\SpaceLab\Server` gone; `C:\ProgramData\SpaceLab\server` intact; `CLI1` says the server cannot be reached |
+| N7 | Install again from the same media | the same laboratory, its patients, and the owner's password from before |
 
 ## Sign-off
 
-A release is accepted when every case in A–L passes on the builds recorded in section 0 (commit,
-diff, bundle versions, installer hash), with the evidence filed, and every N case has a recorded
-decision. Any failure is a defect against that commit; fix, rebuild, and rerun the affected
-sections from their snapshots.
+A release is accepted when every case in A–N passes on the builds recorded in section 0 (commit,
+diff, bundle versions, installer hash), with the evidence filed. Any failure is a defect against
+that commit; fix, rebuild, and rerun the affected sections from their snapshots.

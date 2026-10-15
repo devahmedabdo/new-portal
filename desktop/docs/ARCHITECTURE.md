@@ -428,19 +428,30 @@ found and fixed two blockers on the server-install path — the service account 
 its own secrets (`5b2b548`), and the install panel ran the media's code elevated after checking only
 the signature (`97a1f36`) — and ran the tenant-isolation suite against a fresh cloud: 20/20.
 
+**After the review, the same day**, on the owner's decisions: code signing (B1) deferred; MongoDB
+inside the bundle (B3, D19, `0abfdbd`); no automatic deletion of audit entries (B4, Q5,
+backend `ec3e26e`); a backup administrator and an elevated reset on the server PC (B6, `3068ee0`,
+backend `861ebea`); the server PC's window serves the server's own screens, and every screen
+knows the server's version (M1, `1f18374`, backend `727438e`); a server uninstaller that keeps
+the data (M2, `a994b2b`); no environment variable widens what an installed server trusts (M3,
+`af5bb1d`). Each with its tests; the results are in RELEASE-READINESS.md.
+
 **Not proved — and needs a decision or a clean test PC rather than more code:**
 
 - **Q7** — no code-signing certificate: every installer built so far is unsigned, and the shell
   does not update itself (D18).
-- **Q2** — MongoDB is installed separately; whether it may ship on the media is a licence question.
+- **MongoDB 8.0** has never run here: the only MongoDB on this PC is Enterprise 5.0.9, which a
+  signed bundle refuses to carry. The embedded path (D19) was proved on it in an unsigned
+  developer bundle; Community 8.0 and a real 7.0 → 8.0 upgrade with a raise are acceptance
+  section M.
 - On a **clean Windows test PC, as administrator**: `install.js` registering the WinSW service
   and starting it as LocalService, the firewall rule for a LAN host, and whether that rule
   (written for `current\node\node.exe`) still matches after an update switches the junction.
   None of it was run on this development PC, which already runs your own copy of the app.
-- **Owner password offline**: the platform cannot reset it (the users live on the laboratory's
-  server). The runbook says to create a second administrator on the first day; a recovery path
-  of its own would be new work.
-- **Q5** — audit retention (90 days, TTL) carries into the cloud after a move.
+- **Owner password offline** — built after the release review (B6): the installer requires a
+  backup administrator, and the server PC resets a password or adds an administrator elevated
+  (`server/accounts.js`, audited). Proved against the real API and an authenticated MongoDB; the
+  UAC prompts and the settings panel on a clean PC are acceptance section N.
 
 ## Open questions
 
@@ -457,8 +468,11 @@ the signature (`97a1f36`) — and ran the tenant-isolation suite against a fresh
   mounted secret in the admin API — can be added later beside it without changing the licence
   format; say if you want it.
 - **Q4 — Tenant id.** Decided: D13.
-- **Q5 — Audit retention.** `audit_logs` expire after 90 days (TTL index). Keep, or retain longer
-  offline (and therefore in the cloud after a migration)?
+- **Q5 — Audit retention.** Decided 2026-10-15: nothing is deleted automatically until a period
+  is approved. `AUDIT_LOG_RETENTION_DAYS` (unset or 0 = keep for ever) replaces the 90-day TTL in
+  every app sharing `@app/audit-log` — the cloud's included — and the old TTL index is dropped at
+  start. The period itself is still the compliance owner's to choose; give an offline server and
+  the cloud the same value.
 - **Q6 — WhatsApp offline.** Decided: D14.
 - **Q7 — Code signing.** Which certificate signs the installers (an OV or EV code-signing
   certificate, or Azure Trusted Signing). Phase 7 is built to take it: `npm run dist:release`

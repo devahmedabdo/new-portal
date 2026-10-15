@@ -207,7 +207,8 @@ new key and start again.
 **Administrator accounts** (the server PC, the service running): in the app's settings →
 *Administrator accounts*. Windows asks for administrator rights — holding them on the PC that
 holds the laboratory is the proof. *Temporary password* gives one account a new password, shown
-once, and signs it out everywhere; change it after signing in (Users → the account).
+once; the old password stops at once and the account's open sessions end within 15 minutes
+(their next token renewal). Change it after signing in (Users → the account).
 *Add an administrator* makes a new one with a temporary password; *Show administrators* lists
 them. Each change is in the laboratory's audit log. From a console, elevated:
 

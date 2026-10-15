@@ -978,8 +978,9 @@ answer('server:uninstall', async () => {
  * The laboratory's administrator accounts, from the server PC
  * (server/accounts.js), elevated: the list, a temporary password for one
  * account, or another administrator — the way back in when nobody can sign in
- * to manage users. A reset asks first, in a main-process dialog: it signs that
- * person out everywhere. The temporary password comes back to the page to be
+ * to manage users. A reset asks first, in a main-process dialog: it ends that
+ * person's sessions everywhere (refresh tokens revoked; an access token already
+ * issued lives out its 15 minutes). The temporary password comes back to the page to be
  * shown once; nothing keeps it.
  */
 answer('server:accounts', async (_event, input) => {
@@ -1005,8 +1006,8 @@ answer('server:accounts', async (_event, input) => {
       noLink: true,
       message: t(`كلمة مرور جديدة مؤقتة لـ «${username}»؟`, `A new temporary password for “${username}”?`),
       detail: t(
-        'تتوقف كلمة المرور الحالية فورًا، ويُسجَّل خروج هذا الحساب من كل جهاز، ويُكتب ذلك في سجل التدقيق. تظهر الكلمة المؤقتة مرة واحدة: سلّمها لصاحب الحساب ليغيّرها بعد الدخول.',
-        'The current password stops working at once, the account is signed out on every PC, and the change is written to the audit log. The temporary password is shown once: give it to the account’s owner to change after signing in.',
+        'تتوقف كلمة المرور الحالية فورًا، ويُسجَّل خروج هذا الحساب من كل جهاز خلال 15 دقيقة على الأكثر، ويُكتب ذلك في سجل التدقيق. تظهر الكلمة المؤقتة مرة واحدة: سلّمها لصاحب الحساب ليغيّرها بعد الدخول.',
+        'The current password stops working at once, the account is signed out on every PC within 15 minutes, and the change is written to the audit log. The temporary password is shown once: give it to the account’s owner to change after signing in.',
       ),
     };
     const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);

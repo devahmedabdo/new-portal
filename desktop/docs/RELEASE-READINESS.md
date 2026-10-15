@@ -28,8 +28,8 @@ block a first release.
 | | Frontend `D:\Front-End\Front Apps` | Backend `D:\Back-End\space-sass` |
 |---|---|---|
 | Branch | `desktop-editions` | `desktop-editions` |
-| Base | `main` `3df7203` — untouched; `desktop-editions` = main + 22 commits | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
-| Head | the documentation commit after `2b4925c` | `ea23fb4` |
+| Base | `main` `3df7203` — untouched; `desktop-editions` = main + the commits `git log main..desktop-editions` lists | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
+| Head | `746451c` (the last code and test change: `c7ce93f`) | `ea23fb4` |
 | Working tree | clean apart from two files untracked before this work (`deleted-inventory.json`, `deleted-migrated.json`) | clean |
 | Pushed | **no** — neither branch has an upstream | **no** |
 

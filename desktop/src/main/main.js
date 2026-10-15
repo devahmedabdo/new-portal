@@ -766,6 +766,12 @@ answer('server:install', async (_event, input) => {
   const target = { ...before, profile: /** @type {'host' | 'standalone'} */ (lan ? 'host' : 'standalone') };
   if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
 
+  // Every file, not only the signature: the bundle's node.exe and install.js are
+  // about to run with administrator rights, and media can be altered after it
+  // was chosen. (The choice checked the signature alone, to answer at once.)
+  const checked = await verifyBundle(chosenMedia.bundle, { allowUnsigned: process.env.SPACE_LAB_ALLOW_UNSIGNED === '1' });
+  if (!checked.ok) return { ok: false, reason: 'refused', message: checked.detail ? `${checked.reason}: ${checked.detail}` : checked.reason };
+
   const temp = app.getPath('temp');
   const id = randomUUID();
   const secretsFile = path.join(temp, `space-lab-install-${id}.json`);
@@ -978,6 +984,32 @@ async function selfTest() {
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
     check('installing the server needs the media chosen first — the page never names a program to run', noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed'), noMedia);
+    if (!serverInstalled()) {
+      // Media altered after it was chosen (signature still good): refused before
+      // anything on it runs. Never elevated here, whatever happens.
+      const { generateKeyPairSync } = require('node:crypto');
+      const { writeManifest } = require('../../server/bundle');
+      const key = generateKeyPairSync('ed25519');
+      const media = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-self-test-media-'));
+      const bundle = path.join(media, 'server');
+      for (const [name, text] of Object.entries({ 'server/node/node.exe': '', 'server/server/install.js': 'process.exit(1);\n', 'SpaceLabServer-WinSW.exe': '', 'mongod.exe': '' })) {
+        fs.mkdirSync(path.dirname(path.join(media, name)), { recursive: true });
+        fs.writeFileSync(path.join(media, name), text);
+      }
+      await writeManifest(bundle, { version: '1.0.0', kid: 'selftest-1', privateKeyPem: key.privateKey.export({ type: 'pkcs8', format: 'pem' }) });
+      fs.writeFileSync(path.join(bundle, 'server', 'install.js'), 'process.exit(0); // altered after signing\n');
+      process.env.SPACE_LAB_UPDATE_EXTRA_KEYS = JSON.stringify({ 'selftest-1': key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') });
+      process.env.SPACE_LAB_ADMIN_NO_ELEVATION = '1';
+      chosenMedia = { bundle, winsw: path.join(media, 'SpaceLabServer-WinSW.exe'), version: '1.0.0' };
+      const setupKey = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'selftest', name: { ar: 'اختبار', en: 'Self test' } })).toString('base64url');
+      const input = { setupKey, username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod: path.join(media, 'mongod.exe'), lan: false, catalogue: false };
+      const tampered = await js(`window.desktop.installServer(${JSON.stringify(input)})`);
+      check('media altered after it was chosen is refused before anything on it runs', tampered.ok === false && tampered.reason === 'refused' && /changed-file/.test(tampered.message ?? ''), tampered);
+      chosenMedia = null;
+      delete process.env.SPACE_LAB_UPDATE_EXTRA_KEYS;
+      delete process.env.SPACE_LAB_ADMIN_NO_ELEVATION;
+      fs.rmSync(media, { recursive: true, force: true });
+    }
     await probeLab();
     const firstLook = await js('window.desktop.connection()');
     check('the laboratory card says: not set up', firstLook?.state === 'not-set-up' && firstLook?.label?.ar === 'لم يُضبط بعد', firstLook);

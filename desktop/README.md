@@ -176,6 +176,50 @@ binary — `npm run fuses` is how you find out. Build again if it reports FAIL.
 `npmRebuild` is off: serialport ships an N-API prebuilt that Electron loads as it is, and
 rebuilding it would need Python and a C++ toolchain on the build machine for nothing.
 
+**Signing.** `npm run dist` builds an unsigned installer, for testing. A release is built with
+`npm run dist:release`, which **refuses to finish unsigned**: electron-builder takes the
+certificate from `CSC_LINK` / `CSC_KEY_PASSWORD` (which certificate is open question Q7 in
+`docs/ARCHITECTURE.md`). Windows SmartScreen warns about an unsigned installer, and rightly so.
+
+### Building the server and the installation media
+
+The laboratory server ships as a **bundle** — one version of everything it runs, its manifest
+signed with the release key (`server/bundle.js`; `docs/ARCHITECTURE.md`, Phase 7):
+
+```cmd
+REM once, on the machine that builds releases — the private key stays OFF this repository
+node tools\update-keygen.js --out-private=D:\keys\space-lab-update.pem --kid=2026-1
+REM   → put the printed public key in server\update-keys.js
+
+REM each release: both repositories built first (npx nest build lab; npx ng build lab)
+npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=D:\keys\space-lab-update.pem --kid=2026-1
+npm run dist:release
+npm run media -- --installer="release\Space Lab Setup 1.0.0.exe" --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe --out=D:\release\media-1.4.0
+```
+
+The media folder is what a laboratory without internet receives: the desktop installer (every
+PC), the server bundle (the server PC), WinSW (the service wrapper, from github.com/winsw/winsw),
+a README in Arabic and English, and `SHA256SUMS.txt`. **MongoDB is not on it** (Q2): the server
+PC installs MongoDB 8.0 first.
+
+**On the server PC** the desktop app installs it: Settings → *This PC is the laboratory's
+server* → choose the media folder → the laboratory setup key from the portal, the owner's
+password, the recovery passphrase → Install (Windows asks for administrator rights). By hand,
+elevated: `node <media>\server\server\install.js --bundle=<media>\server --winsw=… --mongod=… …`
+(see the file's header).
+
+**Updating a server** — elevated, with the laboratory working until the switch:
+
+```cmd
+"C:\Program Files\SpaceLab\Server\current\node\node.exe" "C:\Program Files\SpaceLab\Server\current\server\update.js" apply --bundle=E:\server
+"C:\Program Files\SpaceLab\Server\current\node\node.exe" "C:\Program Files\SpaceLab\Server\current\server\update.js" status
+"C:\Program Files\SpaceLab\Server\current\node\node.exe" "C:\Program Files\SpaceLab\Server\current\server\update.js" rollback
+```
+
+`apply` installs the new version beside the running one, backs the laboratory up
+(`backups\before-update`), switches, and keeps the new version only if it comes up healthy —
+otherwise it goes back by itself and says so.
+
 ## The security boundary
 
 - **The lab window has no preload** — no bridge to this process at all — and may only show its

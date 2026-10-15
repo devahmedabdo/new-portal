@@ -60,6 +60,15 @@ function nextDailyRun(time, now) {
  * @param {string[]} names
  * @param {number} keep
  */
+/** The server bundle's version (`../manifest.json`), or null outside one. */
+function readBundleVersion() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function backupsToPrune(names, keep) {
   const backups = names.filter((name) => /^space-lab-.*\.slbackup$/.test(name)).sort();
   return backups.slice(0, Math.max(0, backups.length - keep));
@@ -151,6 +160,8 @@ class Supervisor {
     this.license = null;
     /** @type {any} */
     this.migration = null;
+    // The version this supervisor belongs to: its bundle's manifest (none when run from the repository).
+    this.version = readBundleVersion();
     this.mongo = new ManagedMongo({
       binary: config.mongod.binary,
       dbPath: this.paths.db,
@@ -187,6 +198,7 @@ class Supervisor {
       await this.mongo.initialize();
       this.writeState({ mongoInitialized: true });
     }
+    await this.mongo.ensureAppAccess();
     await this.startApi();
     // Before the gateway opens: the licence sets how many PCs may pair.
     await this.readLicense();
@@ -436,6 +448,7 @@ class Supervisor {
     const free = await this.diskFree();
     const healthy = this.lastHealth?.status === 200;
     const status = {
+      version: this.version,
       state: this.stopping ? 'stopping' : !this.api || (this.config.mongod.managed && !this.mongo.running) ? 'starting' : healthy ? 'running' : 'degraded',
       at: this.now().toISOString(),
       api: { pid: this.api?.pid ?? null, port: this.config.api.port, restarts: this.apiRestarts, health: this.lastHealth },

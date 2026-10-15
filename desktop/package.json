@@ -12,7 +12,10 @@
     "bundle:lab": "node tools/bundle-lab.js",
     "dist": "npm run bundle:lab && electron-builder --win",
     "dist:dir": "npm run bundle:lab && electron-builder --win --dir",
-    "fuses": "node tools/check-fuses.js"
+    "fuses": "node tools/check-fuses.js",
+    "dist:release": "npm run bundle:lab && electron-builder --win --config.forceCodeSigning=true",
+    "server:bundle": "node tools/build-server-bundle.js",
+    "media": "node tools/build-media.js"
   },
   "dependencies": {
     "iconv-lite": "^0.6.3",
@@ -34,7 +37,9 @@
       "server/cert.js",
       "server/config.js",
       "server/pairing.js",
-      "server/pairing-client.js"
+      "server/pairing-client.js",
+      "server/bundle.js",
+      "server/update-keys.js"
     ],
     "extraResources": [
       {

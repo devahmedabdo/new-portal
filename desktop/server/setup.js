@@ -12,7 +12,7 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
 /**
  * Sets a PC up as an offline laboratory server, once — what the installer runs:
  *
- *   node setup.js --data-dir=<dir> --server-root=<bundle> --mongod=<mongod.exe>
+ *   node setup.js --data-dir=<dir> --server-root=<bundle> --mongod=<mongod.exe> [--node=<node.exe>]
  *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…> --username=<owner>
  *                 [--mongo-port=27117] [--api-port=5000] [--no-catalogue]
  *                 [--lan --lab-root=<lab build> [--gateway-port=8443] [--no-firewall]]
@@ -94,11 +94,14 @@ async function setup(argv, log = console.log) {
     : {
         ...DEFAULTS,
         serverRoot: path.resolve(need('server-root')),
-        node: process.execPath,
+        // The installer names the runtime through `current` (server/versions.js), so updates never rewrite this.
+        node: values.has('node') ? path.resolve(need('node')) : process.execPath,
         mongod: { ...DEFAULTS.mongod, binary: path.resolve(need('mongod')), port: Number(values.get('mongo-port') ?? DEFAULTS.mongod.port) },
         api: { ...DEFAULTS.api, port: Number(values.get('api-port') ?? DEFAULTS.api.port) },
       };
-  config.programDir = __dirname;
+  // Through the `current` junction when the installer says so (server/versions.js): Node resolves
+  // the junction in __dirname, and a version's own folder is gone once an update prunes it.
+  config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;
   if (values.has('lan')) {
     config.gateway = {
       ...config.gateway,
@@ -136,7 +139,18 @@ async function setup(argv, log = console.log) {
     const state = fs.existsSync(where.state) ? JSON.parse(fs.readFileSync(where.state, 'utf8')) : {};
     fs.writeFileSync(where.state, JSON.stringify({ ...state, mongoInitialized: true }, null, 2));
 
-    const env = { ...process.env, MONGO_URI: mongo.rootUri(), NODE_ENV: 'production', OFFLINE_OWNER_PASSWORD: owner };
+    // Everything the laboratory's setup needs, said here: an installed server has
+    // no .env for load-env.ts to find (and must not take one from wherever it
+    // runs) — without the profile it would start as the cloud, Redis and all.
+    const env = {
+      ...process.env,
+      DEPLOYMENT_PROFILE: 'offline',
+      JWT_SECRET: secrets.jwtSecret,
+      MONGO_URI: mongo.rootUri(),
+      NODE_ENV: 'production',
+      OFFLINE_OWNER_PASSWORD: owner,
+      WA_GATEWAY_URL: '',
+    };
     await runNode(
       config.node,
       initEntry(config.serverRoot),

@@ -1,9 +1,9 @@
 <!--
   The Windows service that runs the offline laboratory server (WinSW 2.x).
 
-  The installer copies WinSW's executable beside this file as SpaceLabServer.exe
-  and runs `SpaceLabServer.exe install`. %BASE% is the folder holding them —
-  the server's program folder; the DATA lives in %ProgramData%\SpaceLab\server
+  The installer (server/install.js) copies WinSW's executable beside this file as
+  SpaceLabServer.exe and runs `SpaceLabServer.exe install`. %BASE% is the folder
+  holding them — the server's program folder, whose versions\ sit side by side; the DATA lives in %ProgramData%\SpaceLab\server
   and is never touched by an update or an uninstall.
 
   NOT YET EXERCISED: registering a service needs administrator rights and the
@@ -19,9 +19,10 @@
   <name>Space Lab Server</name>
   <description>The laboratory's own server: its database and the lab API, on this PC only. Backs itself up every night.</description>
 
-  <executable>%BASE%\node\node.exe</executable>
-  <arguments>"%BASE%\server\main.js" --data-dir="%ProgramData%\SpaceLab\server"</arguments>
-  <workingdirectory>%BASE%</workingdirectory>
+  <!-- Always current\: a junction to the version that runs (server/versions.js). An update repoints it. -->
+  <executable>%BASE%\current\node\node.exe</executable>
+  <arguments>"%BASE%\current\server\main.js" --data-dir="%ProgramData%\SpaceLab\server"</arguments>
+  <workingdirectory>%BASE%\current</workingdirectory>
 
   <startmode>Automatic</startmode>
   <delayedAutoStart>true</delayedAutoStart>

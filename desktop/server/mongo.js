@@ -139,6 +139,27 @@ class ManagedMongo extends EventEmitter {
     }
   }
 
+  /**
+   * The API's database user may use the configured database — and only it.
+   * Run at every start: after a restore is put into service (restore.js use)
+   * the configuration names another database, and the user follows it.
+   */
+  async ensureAppAccess() {
+    const { driver, database, log } = this.options;
+    const root = await driver.MongoClient.connect(this.rootUri());
+    try {
+      const admin = root.db('admin');
+      const [user] = (await admin.command({ usersInfo: 'lab' })).users;
+      if (!user) return;
+      const roles = user.roles ?? [];
+      if (roles.length === 1 && roles[0].role === 'readWrite' && roles[0].db === database) return;
+      await admin.command({ updateUser: 'lab', roles: [{ role: 'readWrite', db: database }] });
+      log(`mongod: API user now uses ${database} (only)`);
+    } finally {
+      await root.close();
+    }
+  }
+
   /** Asks mongod to shut down cleanly; kills it only if it will not. */
   async stop(timeoutMs = 30_000) {
     const child = this.child;

@@ -1,0 +1,278 @@
+// @ts-check
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+
+const { backupEntry, loadServerConfig, paths } = require('./config');
+const { installVersion, layout, pruneVersions, readState, record, switchTo } = require('./versions');
+
+/**
+ * Updating — and if need be rolling back — the laboratory server:
+ *
+ *   node update.js apply    --bundle=<folder> [--install-root=<dir>] [--data-dir=<dir>]
+ *                           [--service=SpaceLabServer] [--health-timeout=180] [--no-backup]
+ *   node update.js rollback [--install-root=<dir>] [--data-dir=<dir>] [--service=SpaceLabServer]
+ *   node update.js status   [--install-root=<dir>]
+ *
+ * Needs administrator rights (the program folder and the service). `apply`:
+ *
+ *   1. verifies the bundle and installs it BESIDE the running version — the
+ *      laboratory keeps working meanwhile;
+ *   2. backs the laboratory up with the version that wrote its data, into
+ *      backups\before-update (never pruned): the way back for the data, should
+ *      a new version change something an older one cannot read;
+ *   3. stops the service, points `current` at the new version, starts it;
+ *   4. waits for the new version to say it is healthy — its own version in
+ *      status.json AND 200 from /health — and if it does not within the time
+ *      allowed, stops it, points `current` back, starts the old one and says so.
+ *
+ * Nothing in the data folder is replaced by an update; only the program is.
+ * `rollback` goes back to the previous version by hand (the data stays as the
+ * newer version left it — restore the before-update backup if it must not).
+ */
+
+const SERVICE = 'SpaceLabServer';
+const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
+const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
+
+/**
+ * @typedef {{ start(): Promise<void>, stop(): Promise<void> }} Controller
+ */
+
+/**
+ * The Windows service (WinSW, `winsw/SpaceLabServer.xml`), through sc.exe.
+ * `stop` waits for STOPPED: WinSW gives the supervisor up to 90 s to close the
+ * API and shut MongoDB down by command.
+ *
+ * @param {string} name
+ * @returns {Controller}
+ */
+function serviceController(name = SERVICE) {
+  const sc = (/** @type {string[]} */ args) => spawnSync('sc.exe', args, { encoding: 'utf8', windowsHide: true });
+  const state = () => /STATE\s*:\s*\d+\s+(\w+)/.exec(sc(['query', name]).stdout ?? '')?.[1] ?? 'UNKNOWN';
+  const until = async (/** @type {string} */ wanted, /** @type {number} */ ms) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      if (state() === wanted) return;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    throw new Error(`The service did not reach ${wanted} (it is ${state()}).`);
+  };
+  return {
+    async stop() {
+      if (state() === 'STOPPED') return;
+      sc(['stop', name]);
+      await until('STOPPED', 150_000);
+    },
+    async start() {
+      if (state() === 'RUNNING') return;
+      const result = sc(['start', name]);
+      if (result.status !== 0 && !/already been started/i.test(result.stdout ?? '')) throw new Error(`The service would not start: ${(result.stdout || result.stderr).trim()}`);
+      await until('RUNNING', 60_000);
+    },
+  };
+}
+
+/**
+ * The server run as a child of this process — exactly what the service runs
+ * (`current\node\node.exe current\server\main.js`), for tests and for a PC
+ * where it is started by hand.
+ *
+ * @param {string} root
+ * @param {string} dataDir
+ * @returns {Controller & { child: import('node:child_process').ChildProcess | null }}
+ */
+function childController(root, dataDir) {
+  const where = layout(root);
+  /** @type {Controller & { child: import('node:child_process').ChildProcess | null }} */
+  const controller = {
+    child: null,
+    async start() {
+      const node = path.join(where.current, 'node', 'node.exe');
+      const child = spawn(fs.existsSync(node) ? node : process.execPath, [path.join(where.current, 'server', 'main.js'), `--data-dir=${dataDir}`], {
+        stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+        windowsHide: true,
+      });
+      controller.child = child;
+      await new Promise((resolve) => {
+        child.once('message', resolve);
+        child.once('exit', resolve);
+      });
+    },
+    async stop() {
+      const child = controller.child;
+      controller.child = null;
+      if (!child || child.exitCode !== null) return;
+      await new Promise((resolve) => {
+        child.once('exit', resolve);
+        try {
+          child.send('shutdown');
+        } catch {
+          child.kill();
+        }
+      });
+    },
+  };
+  return controller;
+}
+
+/**
+ * Healthy, and the expected version: status.json names it (the supervisor
+ * reads its own bundle's manifest) and the API answers 200 on /health.
+ *
+ * @param {{ dataDir: string, port: number, version: string, timeoutMs: number }} options
+ */
+async function waitHealthy({ dataDir, port, version, timeoutMs }) {
+  const end = Date.now() + timeoutMs;
+  let last = 'no answer';
+  while (Date.now() < end) {
+    try {
+      const status = JSON.parse(fs.readFileSync(paths(dataDir).status, 'utf8'));
+      if (status.version !== version) last = `status.json says version ${status.version ?? 'none'}`;
+      else {
+        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
+        if (response.status === 200) return { ok: true };
+        last = `/health answered ${response.status}`;
+      }
+    } catch (error) {
+      last = /** @type {Error} */ (error).message;
+    }
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return { ok: false, reason: last };
+}
+
+/**
+ * The laboratory backed up by the version that wrote it, before anything
+ * changes: into backups\before-update, which the nightly pruning never
+ * touches. Needs the running server's database (the service is up).
+ *
+ * @param {{ root: string, dataDir: string, label: string }} options
+ */
+function backupBeforeUpdate({ root, dataDir, label }) {
+  const config = loadServerConfig(dataDir);
+  const where = paths(dataDir);
+  if (!fs.existsSync(where.backupKeys)) throw new Error('Backups are not set up on this server; an update starts from a backup (or pass --no-backup knowingly).');
+  const secrets = JSON.parse(fs.readFileSync(where.secretsFile, 'utf8'));
+  const uri = `mongodb://root:${encodeURIComponent(secrets.mongoRootPassword)}@127.0.0.1:${config.mongod.port}/${config.database}?replicaSet=${config.mongod.replSet}&authSource=admin`;
+  const out = path.join(where.backups, 'before-update', label);
+  const result = spawnSync(config.node, [backupEntry(config.serverRoot), 'create', `--keys=${where.backupKeys}`, `--out=${out}`, `--uploads=${where.uploads}`], {
+    cwd: config.serverRoot,
+    env: { ...process.env, MONGO_URI: uri },
+    encoding: 'utf8',
+    windowsHide: true,
+  });
+  if (result.status !== 0) throw new Error(`The backup before the update failed: ${(result.stderr || result.stdout).trim().split('\n').pop()}`);
+  return JSON.parse(result.stdout.trim().split('\n').pop() ?? '{}').file ?? out;
+}
+
+/**
+ * @param {{
+ *   bundleDir: string, root: string, dataDir: string, controller: Controller,
+ *   trust?: { keys?: Record<string, string>, allowUnsigned?: boolean },
+ *   healthTimeoutMs?: number, backup?: boolean, log?: (line: string) => void,
+ * }} options
+ */
+async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined }) {
+  const { version } = await installVersion(bundleDir, root, trust);
+  const before = readState(root);
+  const from = before.current;
+  if (from === version) return { ok: true, from, to: version, unchanged: true };
+  log(`installed ${version} beside ${from ?? '(none)'}`);
+
+  const backupFile = backup && from ? backupBeforeUpdate({ root, dataDir, label: `${from}-to-${version}-${Date.now()}` }) : null;
+  if (backupFile) log(`backed up: ${backupFile}`);
+
+  const port = loadServerConfig(dataDir).api.port;
+  await controller.stop();
+  switchTo(root, version, 'update');
+  log(`switched to ${version}; starting`);
+  await controller.start();
+  const health = await waitHealthy({ dataDir, port, version, timeoutMs: healthTimeoutMs });
+  if (health.ok) {
+    record(root, { at: new Date().toISOString(), event: 'kept', version, from });
+    const removed = await pruneVersions(root);
+    log(`${version} is healthy${removed.length ? `; removed ${removed.join(', ')}` : ''}`);
+    return { ok: true, from, to: version, backup: backupFile };
+  }
+
+  log(`${version} did not become healthy (${health.reason}); going back to ${from}`);
+  await controller.stop();
+  if (!from) return { ok: false, from, to: version, rolledBack: false, reason: health.reason, backup: backupFile };
+  switchTo(root, from, 'rollback', { previous: before.previous });
+  record(root, { at: new Date().toISOString(), event: 'rolled-back', version, from, note: String(health.reason).slice(0, 200) });
+  await controller.start();
+  const back = await waitHealthy({ dataDir, port, version: from, timeoutMs: healthTimeoutMs });
+  return { ok: false, from, to: version, rolledBack: true, healthyAfterRollback: back.ok, reason: health.reason, backup: backupFile };
+}
+
+/**
+ * Back to the previous version, by hand.
+ *
+ * @param {{ root: string, dataDir: string, controller: Controller, healthTimeoutMs?: number }} options
+ */
+async function rollback({ root, dataDir, controller, healthTimeoutMs = 180_000 }) {
+  const state = readState(root);
+  if (!state.previous) throw new Error('There is no previous version to go back to.');
+  const port = loadServerConfig(dataDir).api.port;
+  await controller.stop();
+  const { from, to } = switchTo(root, state.previous, 'rollback');
+  await controller.start();
+  const health = await waitHealthy({ dataDir, port, version: to, timeoutMs: healthTimeoutMs });
+  return { ok: health.ok, from, to, reason: health.ok ? undefined : health.reason };
+}
+
+function flags(/** @type {string[]} */ argv) {
+  /** @type {Map<string, string>} */
+  const values = new Map();
+  for (const arg of argv) {
+    const [flag, ...rest] = arg.replace(/^--/, '').split('=');
+    values.set(flag, rest.join('=') || 'true');
+  }
+  return values;
+}
+
+async function main() {
+  const [command, ...rest] = process.argv.slice(2);
+  const values = flags(rest);
+  const root = path.resolve(values.get('install-root') ?? DEFAULT_ROOT);
+  const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
+  const controller = values.has('no-service') ? childController(root, dataDir) : serviceController(values.get('service') ?? SERVICE);
+  const timeout = Number(values.get('health-timeout') ?? 180) * 1000;
+  const log = (/** @type {string} */ line) => console.log(line);
+  switch (command) {
+    case 'apply': {
+      const bundle = values.get('bundle');
+      if (!bundle) throw new Error('Missing --bundle=<folder>.');
+      // Unsigned bundles only on a developer's word, twice: the flag and the environment.
+      const allowUnsigned = values.has('allow-unsigned') && process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
+      const result = await applyUpdate({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, backup: !values.has('no-backup'), log });
+      console.log(JSON.stringify(result));
+      return result.ok ? 0 : 3;
+    }
+    case 'rollback': {
+      const result = await rollback({ root, dataDir, controller, healthTimeoutMs: timeout });
+      console.log(JSON.stringify(result));
+      return result.ok ? 0 : 3;
+    }
+    case 'status':
+      console.log(JSON.stringify(readState(root), null, 2));
+      return 0;
+    default:
+      throw new Error('Usage: node update.js apply|rollback|status …');
+  }
+}
+
+if (require.main === module) {
+  main().then(
+    (code) => process.exit(code),
+    (error) => {
+      console.error(JSON.stringify({ error: /** @type {Error} */ (error).message }));
+      process.exit(1);
+    },
+  );
+}
+
+module.exports = { applyUpdate, rollback, waitHealthy, serviceController, childController, backupBeforeUpdate };

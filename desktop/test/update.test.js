@@ -1,0 +1,169 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+
+const { safePath, verifyBundle, writeManifest } = require('../server/bundle');
+const { compareVersions, currentTarget, installVersion, layout, pruneVersions, readState, switchTo } = require('../server/versions');
+const { applyUpdate, rollback } = require('../server/update');
+const { paths } = require('../server/config');
+
+const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'space-update-'));
+const KEY = crypto.generateKeyPairSync('ed25519');
+const PEM = KEY.privateKey.export({ type: 'pkcs8', format: 'pem' });
+const KEYS = { 'test-1': KEY.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
+
+/** A small bundle: a few files, a manifest, signed unless told not to. */
+async function bundle(version, { sign = true, files = {} } = {}) {
+  const dir = scratch();
+  const content = { 'server/main.js': `// v${version}\n`, 'api/dist/x.js': 'module.exports = 1;\n', 'lab/index.html': '<!doctype html>', ...files };
+  for (const [name, text] of Object.entries(content)) {
+    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    fs.writeFileSync(path.join(dir, name), text);
+  }
+  await writeManifest(dir, { version, ...(sign ? { kid: 'test-1', privateKeyPem: PEM } : {}) });
+  return dir;
+}
+
+test('a bundle verifies only signed by a known key and exactly as signed', async () => {
+  const dir = await bundle('1.0.0');
+  assert.equal((await verifyBundle(dir, { keys: KEYS })).ok, true);
+  assert.equal((await verifyBundle(dir, { keys: {} })).reason, 'unknown-key');
+
+  const other = crypto.generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  assert.equal((await verifyBundle(dir, { keys: { 'test-1': other } })).reason, 'bad-signature');
+
+  fs.appendFileSync(path.join(dir, 'lab', 'index.html'), '<script>steal()</script>');
+  assert.deepEqual(await verifyBundle(dir, { keys: KEYS }), { ok: false, reason: 'changed-file', detail: 'lab/index.html' });
+
+  const planted = await bundle('1.0.0');
+  fs.writeFileSync(path.join(planted, 'server', 'extra.js'), 'evil()');
+  assert.deepEqual(await verifyBundle(planted, { keys: KEYS }), { ok: false, reason: 'extra-file', detail: 'server/extra.js' });
+
+  const missing = await bundle('1.0.0');
+  fs.rmSync(path.join(missing, 'api', 'dist', 'x.js'));
+  assert.equal((await verifyBundle(missing, { keys: KEYS })).reason, 'missing-file');
+
+  const edited = await bundle('1.0.0');
+  const manifest = JSON.parse(fs.readFileSync(path.join(edited, 'manifest.json'), 'utf8'));
+  manifest.version = '9.9.9';
+  fs.writeFileSync(path.join(edited, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  assert.equal((await verifyBundle(edited, { keys: KEYS })).reason, 'bad-signature');
+});
+
+test('an unsigned bundle is refused unless unsigned ones are allowed', async () => {
+  const dir = await bundle('1.0.0', { sign: false });
+  assert.equal((await verifyBundle(dir, { keys: KEYS })).reason, 'unsigned');
+  assert.equal((await verifyBundle(dir, { keys: KEYS, allowUnsigned: true })).ok, true);
+});
+
+test('a manifest can name nothing outside its bundle', () => {
+  for (const bad of ['../x', 'a/../../x', '/etc/passwd', 'C:/Windows/x', 'a\\b', 'a//b', 'con', 'lab/nul.txt', 'a/b?']) assert.equal(safePath(bad), false, bad);
+  for (const good of ['server/main.js', 'api/node_modules/@nestjs/core/index.js', 'lab/assets/i18n/ar.json']) assert.equal(safePath(good), true, good);
+});
+
+test('versions sit side by side; current is a junction; a different bundle cannot take a version’s name', async () => {
+  const root = scratch();
+  await installVersion(await bundle('1.0.0'), root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  assert.equal(currentTarget(root), layout(root).version('1.0.0'));
+  assert.equal(fs.readFileSync(path.join(layout(root).current, 'server', 'main.js'), 'utf8'), '// v1.0.0\n');
+
+  const again = await installVersion(await bundle('1.0.0'), root, { keys: KEYS }).catch((error) => error);
+  assert.equal(again.reason, 'version-clash', 'a rebuilt 1.0.0 is not the installed 1.0.0');
+
+  await installVersion(await bundle('1.1.0'), root, { keys: KEYS });
+  switchTo(root, '1.1.0', 'update');
+  assert.equal(currentTarget(root), layout(root).version('1.1.0'));
+  assert.equal(fs.readFileSync(path.join(layout(root).version('1.0.0'), 'server', 'main.js'), 'utf8'), '// v1.0.0\n', 'switching never touches the version left');
+  assert.deepEqual([readState(root).current, readState(root).previous], ['1.1.0', '1.0.0']);
+
+  const refused = await installVersion(await bundle('1.2.0', { sign: false }), root, { keys: KEYS }).catch((error) => error);
+  assert.equal(refused.reason, 'unsigned');
+  assert.equal(fs.existsSync(layout(root).version('1.2.0')), false, 'nothing of a refused bundle is left behind');
+});
+
+test('pruning keeps the current and the previous version', async () => {
+  const root = scratch();
+  for (const v of ['1.0.0', '1.1.0', '1.2.0']) await installVersion(await bundle(v), root, { keys: KEYS });
+  switchTo(root, '1.1.0');
+  switchTo(root, '1.2.0');
+  assert.deepEqual(await pruneVersions(root, 2), ['1.0.0']);
+  assert.deepEqual(fs.readdirSync(layout(root).versions).sort(), ['1.1.0', '1.2.0']);
+  assert.ok(compareVersions('1.10.0', '1.9.0') > 0 && compareVersions('1.0.0-beta.1', '1.0.0') < 0);
+});
+
+/**
+ * A stand-in for the server: start() reads the version `current` points at,
+ * writes it to status.json as the supervisor does, and answers /health — 200,
+ * or 503 when the version carries a `broken` marker.
+ */
+function fakeServer(root, dataDir, port) {
+  let server = null;
+  return {
+    starts: [],
+    async start() {
+      const manifest = JSON.parse(fs.readFileSync(path.join(layout(root).current, 'manifest.json'), 'utf8'));
+      const broken = fs.existsSync(path.join(layout(root).current, 'server', 'broken'));
+      this.starts.push(manifest.version);
+      fs.writeFileSync(paths(dataDir).status, JSON.stringify({ version: manifest.version, state: broken ? 'degraded' : 'running' }));
+      server = http.createServer((req, res) => res.writeHead(broken ? 503 : 200).end());
+      await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+    },
+    async stop() {
+      if (!server) return;
+      await new Promise((resolve) => server.close(resolve));
+      server = null;
+      fs.rmSync(paths(dataDir).status, { force: true });
+    },
+  };
+}
+
+test('an update that comes up healthy is kept; one that does not is rolled back, and previous never names it', async () => {
+  const root = scratch();
+  const dataDir = scratch();
+  const port = 5390 + Math.floor(Math.random() * 50);
+  fs.writeFileSync(paths(dataDir).config, JSON.stringify({ api: { port } }));
+  const server = fakeServer(root, dataDir, port);
+
+  await installVersion(await bundle('1.0.0'), root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  await server.start();
+
+  const kept = await applyUpdate({ bundleDir: await bundle('1.1.0'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000, backup: false });
+  assert.equal(kept.ok, true);
+  assert.deepEqual([readState(root).current, readState(root).previous], ['1.1.0', '1.0.0']);
+
+  const broken = await applyUpdate({ bundleDir: await bundle('1.2.0', { files: { 'server/broken': '' } }), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 4000, backup: false });
+  assert.equal(broken.ok, false);
+  assert.equal(broken.rolledBack, true);
+  assert.equal(broken.healthyAfterRollback, true);
+  assert.equal(currentTarget(root), layout(root).version('1.1.0'));
+  assert.deepEqual([readState(root).current, readState(root).previous], ['1.1.0', '1.0.0'], 'previous is still 1.0.0, not the version that failed');
+  assert.deepEqual(server.starts, ['1.0.0', '1.1.0', '1.2.0', '1.1.0']);
+  assert.ok(readState(root).history.some((h) => h.event === 'rolled-back' && h.version === '1.2.0'));
+
+  const back = await rollback({ root, dataDir, controller: server, healthTimeoutMs: 5000 });
+  assert.equal(back.ok, true);
+  assert.equal(back.to, '1.0.0');
+  await server.stop();
+});
+
+test('an update refuses to start without a backup when backups are not set up', async () => {
+  const root = scratch();
+  const dataDir = scratch();
+  fs.writeFileSync(paths(dataDir).config, JSON.stringify({ api: { port: 5389 } }));
+  const server = fakeServer(root, dataDir, 5389);
+  await installVersion(await bundle('1.0.0'), root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  await assert.rejects(
+    applyUpdate({ bundleDir: await bundle('1.1.0'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 2000 }),
+    /Backups are not set up/,
+  );
+  assert.equal(readState(root).current, '1.0.0', 'nothing switched');
+});

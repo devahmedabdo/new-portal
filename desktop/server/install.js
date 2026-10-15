@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { runningFromBundle } = require('./bundle');
+const { bundledMongod } = require('./mongodb');
 const { installVersion, layout, readState, switchTo } = require('./versions');
 
 /**
@@ -15,7 +16,7 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
  *   node <bundle>\server\install.js --bundle=<bundle folder>
  *        [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=C:\ProgramData\SpaceLab\server]
  *        [--winsw=<WinSW-x64.exe>] [--no-service]
- *        --mongod=<mongod.exe> --tenant-id=… --code=… --name-ar=… --name-en=… --username=…
+ *        [--mongod=<mongod.exe>] --tenant-id=… --code=… --name-ar=… --name-en=… --username=…
  *        [--backup-username=…]
  *        [--lan] [--no-catalogue] [--mongo-port=…] [--api-port=…] [--gateway-port=…] [--no-firewall]
  *
@@ -29,14 +30,17 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
  * 3. the service (WinSW) is registered beside the versions, runs as
  *    LocalService, and is given the data folder; then started.
  *
- * Every other setting and every later version goes through update.js. MongoDB
- * is NOT part of the bundle (Q2): --mongod names one installed beforehand.
+ * Every other setting and every later version goes through update.js.
+ * MongoDB: the bundle's own (`current\mongodb\bin\mongod.exe`, through the
+ * junction, so an update brings the next release with it — server/mongodb.js
+ * says when it may), unless --mongod names one installed apart, which updates
+ * then never change. A bundle without one needs --mongod.
  */
 
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
 const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 /** What setup.js takes and install.js passes on as it is. */
-const SETUP_FLAGS = ['mongod', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
+const SETUP_FLAGS = ['tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
 
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */
@@ -98,12 +102,15 @@ async function install({ argv, log = console.log, trust }) {
   log(`installed ${version} in ${root}`);
 
   const node = path.join(where.current, 'node', 'node.exe');
+  const mongod = values.get('mongod') ?? (bundledMongod(where.current) ? path.join(where.current, 'mongodb', 'bin', 'mongod.exe') : null);
+  if (!mongod || mongod === 'true') throw new Error('This bundle carries no MongoDB: pass --mongod=<mongod.exe> (an installed MongoDB 8.0).');
   const setupArgs = [
     path.join(where.current, 'server', 'setup.js'),
     `--data-dir=${dataDir}`,
     `--server-root=${path.join(where.current, 'api')}`,
     `--node=${node}`,
     `--program-dir=${path.join(where.current, 'server')}`,
+    `--mongod=${mongod}`,
     ...(values.has('lan') ? [`--lab-root=${path.join(where.current, 'lab')}`] : []),
     ...SETUP_FLAGS.filter((name) => values.has(name)).map((name) => (values.get(name) === 'true' ? `--${name}` : `--${name}=${values.get(name)}`)),
   ];

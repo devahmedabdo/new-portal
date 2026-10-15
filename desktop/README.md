@@ -192,15 +192,20 @@ node tools\update-keygen.js --out-private=D:\keys\space-lab-update.pem --kid=202
 REM   → put the printed public key in server\update-keys.js
 
 REM each release: both repositories built first (npx nest build lab; npx ng build lab)
-npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=D:\keys\space-lab-update.pem --kid=2026-1
+npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=D:\keys\space-lab-update.pem --kid=2026-1 --mongodb="C:\Program Files\MongoDB\Server\8.0"
 npm run dist:release
 npm run media -- --installer="release\Space Lab Setup 1.0.0.exe" --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe --out=D:\release\media-1.4.0
 ```
 
 The media folder is what a laboratory without internet receives: the desktop installer (every
 PC), the server bundle (the server PC), WinSW (the service wrapper, from github.com/winsw/winsw),
-a README in Arabic and English, and `SHA256SUMS.txt`. **MongoDB is not on it** (Q2): the server
-PC installs MongoDB 8.0 first.
+a README in Arabic and English, and `SHA256SUMS.txt`. **MongoDB is inside the server bundle**
+when it is built with `--mongodb=<MongoDB Community Server folder>` (8.0 for production): its
+`mongod.exe` and licence files go into `mongodb\`, its version into the signed manifest, and the
+installer uses it with no question asked. An Enterprise build is refused for any signed bundle
+(it is never redistributed). Updates bring the next MongoDB release with them, one release at a
+time, and never raise the data's compatibility version themselves — `server/mongodb.js` holds
+the rule and the explicit `raise-fcv`.
 
 **On the server PC** the desktop app installs it: Settings → *This PC is the laboratory's
 server* → choose the media folder → the laboratory setup key from the portal, the owner's

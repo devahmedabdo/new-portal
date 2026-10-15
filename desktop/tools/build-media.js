@@ -21,8 +21,9 @@ const { verifyBundle, trustedKeys } = require('../server/bundle');
  *   README.txt                  what goes where, in Arabic and English
  *   SHA256SUMS.txt              every file, to check a copy before trusting it
  *
- * MongoDB is not on the media (Q2): the server PC needs MongoDB 8.0 installed
- * first. The bundle must verify with the release keys (or --keys), so media is
+ * MongoDB comes inside the server bundle when it was built with --mongodb
+ * (its version in the signed manifest); a bundle without one needs MongoDB 8.0
+ * installed on the server PC first, and the README says so. The bundle must verify with the release keys (or --keys), so media is
  * never built around a bundle a laboratory's server would then refuse.
  */
 
@@ -50,13 +51,13 @@ async function* walk(/** @type {string} */ dir, base = dir) {
   }
 }
 
-const README = (/** @type {string} */ installer, /** @type {string} */ version) => `Space Lab ${version} — installation media / وسيط التثبيت
+const README = (/** @type {string} */ installer, /** @type {string} */ version, /** @type {string | null} */ mongodb) => `Space Lab ${version} — installation media / وسيط التثبيت
 
 العربية
 -------
 1. على كل كمبيوتر في المعمل: شغّل «${installer}».
 2. على كمبيوتر السيرفر فقط:
-   - ثبّت MongoDB 8.0 أولاً.
+${mongodb ? `   - MongoDB ${mongodb} مضمّن في الوسيط: لا حاجة لتثبيته.` : '   - ثبّت MongoDB 8.0 أولاً.'}
    - من البرنامج: الإعدادات ← إعداد هذا الكمبيوتر كسيرفر المعمل، واختر مجلد «server» من هذا الوسيط.
    - احتفظ بعبارة الاسترداد في مكان آمن: بدونها لا يمكن فتح أي نسخة احتياطية.
 3. على باقي الكمبيوترات: الإعدادات ← الربط بسيرفر المعمل، بالكود الذي يظهر على السيرفر.
@@ -66,7 +67,7 @@ English
 -------
 1. On every PC of the laboratory: run "${installer}".
 2. On the server PC only:
-   - install MongoDB 8.0 first;
+${mongodb ? `   - MongoDB ${mongodb} comes with this media: nothing to install first;` : '   - install MongoDB 8.0 first;'}
    - in the app: Settings → Set this PC up as the laboratory's server, and choose the "server" folder of this media;
    - keep the recovery passphrase somewhere safe: without it no backup can ever be opened.
 3. On the other PCs: Settings → Pair with the laboratory's server, with the code the server shows.
@@ -96,7 +97,7 @@ async function main() {
   const winsw = values.get('winsw');
   // Beside the bundle, not in it: it is not part of what the manifest signs.
   if (winsw) await fs.promises.copyFile(path.resolve(winsw), path.join(out, 'SpaceLabServer-WinSW.exe'));
-  await fs.promises.writeFile(path.join(out, 'README.txt'), README(path.basename(installer), checked.manifest.version), 'utf8');
+  await fs.promises.writeFile(path.join(out, 'README.txt'), README(path.basename(installer), checked.manifest.version, typeof checked.manifest.mongodb === 'string' ? checked.manifest.mongodb : null), 'utf8');
 
   const lines = [];
   for await (const name of walk(out)) {
@@ -104,7 +105,7 @@ async function main() {
     lines.push(`${await sha256(path.join(out, ...name.split('/')))}  ${name}`);
   }
   await fs.promises.writeFile(path.join(out, 'SHA256SUMS.txt'), lines.join('\n') + '\n');
-  console.log(JSON.stringify({ out, version: checked.manifest.version, signed: checked.signed, files: lines.length, winsw: !!winsw }));
+  console.log(JSON.stringify({ out, version: checked.manifest.version, signed: checked.signed, files: lines.length, winsw: !!winsw, mongodb: checked.manifest.mongodb ?? null }));
 }
 
 main().catch((error) => {

@@ -712,7 +712,7 @@ answer('lab:connection', () => connectionView());
 // ── setting this PC up as the laboratory's server ───────────────────────────
 
 /** The media chosen in the dialog — kept here: the page never names a path to run. */
-/** @type {{ bundle: string, winsw: string | null, version: string } | null} */
+/** @type {{ bundle: string, winsw: string | null, version: string, mongodb?: string | null } | null} */
 let chosenMedia = null;
 /** @type {string | null} */
 let installLog = null;
@@ -741,7 +741,7 @@ const serverInstalled = () => {
 
 answer('server:install-info', () => ({
   installed: serverInstalled(),
-  media: chosenMedia ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw } : null,
+  media: chosenMedia ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw, mongodb: chosenMedia.mongodb ?? null } : null,
   mongods: installedMongods(),
 }));
 
@@ -755,8 +755,9 @@ answer('server:choose-media', async () => {
   if (!found) return { ok: false, reason: 'no-bundle' };
   const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
   if (!checked.ok) return { ok: false, reason: 'refused', detail: checked.reason };
-  chosenMedia = { ...found, version: checked.manifest.version };
-  return { ok: true, version: chosenMedia.version, signed: checked.signed, winsw: !!found.winsw };
+  // The MongoDB the media carries, from the signed manifest (server/mongodb.js): then nothing is asked about MongoDB.
+  chosenMedia = { ...found, version: checked.manifest.version, mongodb: typeof checked.manifest.mongodb === 'string' ? checked.manifest.mongodb : null };
+  return { ok: true, version: chosenMedia.version, signed: checked.signed, winsw: !!found.winsw, mongodb: chosenMedia.mongodb };
 });
 
 /** The installation's progress, as install.js writes it. */
@@ -779,7 +780,7 @@ answer('server:install', async (_event, input) => {
   if (serverInstalled()) return { ok: false, reason: 'installed' };
   if (!chosenMedia) return { ok: false, reason: 'no-media' };
   if (!chosenMedia.winsw) return { ok: false, reason: 'no-winsw' };
-  const problems = installProblems(input ?? {});
+  const problems = installProblems(input ?? {}, { bundledMongo: !!chosenMedia.mongodb });
   if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
   const lab = /** @type {NonNullable<ReturnType<typeof decodeSetupKey>>} */ (decodeSetupKey(input.setupKey));
   const lan = !!input.lan;
@@ -806,7 +807,7 @@ answer('server:install', async (_event, input) => {
     `--secrets-file=${secretsFile}`,
     `--out=${out}`,
     `--log=${installLog}`,
-    `--mongod=${input.mongod}`,
+    ...(chosenMedia.mongodb ? [] : [`--mongod=${input.mongod}`]),
     `--tenant-id=${lab.id}`,
     `--code=${lab.code}`,
     `--name-ar=${lab.name.ar}`,

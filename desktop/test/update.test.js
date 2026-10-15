@@ -19,14 +19,14 @@ const PEM = KEY.privateKey.export({ type: 'pkcs8', format: 'pem' });
 const KEYS = { 'test-1': KEY.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
 
 /** A small bundle: a few files, a manifest, signed unless told not to. */
-async function bundle(version, { sign = true, files = {} } = {}) {
+async function bundle(version, { sign = true, files = {}, extra } = {}) {
   const dir = scratch();
   const content = { 'server/main.js': `// v${version}\n`, 'api/dist/x.js': 'module.exports = 1;\n', 'lab/index.html': '<!doctype html>', ...files };
   for (const [name, text] of Object.entries(content)) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
     fs.writeFileSync(path.join(dir, name), text);
   }
-  await writeManifest(dir, { version, ...(sign ? { kid: 'test-1', privateKeyPem: PEM } : {}) });
+  await writeManifest(dir, { version, extra, ...(sign ? { kid: 'test-1', privateKeyPem: PEM } : {}) });
   return dir;
 }
 
@@ -151,6 +151,36 @@ test('an update that comes up healthy is kept; one that does not is rolled back,
   const back = await rollback({ root, dataDir, controller: server, healthTimeoutMs: 5000 });
   assert.equal(back.ok, true);
   assert.equal(back.to, '1.0.0');
+  await server.stop();
+});
+
+test('an update carrying MongoDB two releases ahead of the data is refused before anything stops; a rollback past a raise too', async () => {
+  const root = scratch();
+  const dataDir = scratch();
+  const port = 5340 + Math.floor(Math.random() * 40);
+  const current = layout(root).current;
+  // A server running its bundle's MongoDB, as install.js sets it up.
+  fs.writeFileSync(paths(dataDir).config, JSON.stringify({ serverRoot: path.join(current, 'api'), api: { port }, mongod: { binary: path.join(current, 'mongodb', 'bin', 'mongod.exe') } }));
+  const server = fakeServer(root, dataDir, port);
+  const carrying = (version, mongodb, more = {}) => bundle(version, { files: { 'mongodb/bin/mongod.exe': `mongod ${mongodb}`, ...more }, extra: { mongodb } });
+
+  await installVersion(await carrying('1.0.0', '6.0.20'), root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  await server.start();
+
+  await assert.rejects(
+    applyUpdate({ bundleDir: await carrying('2.0.0', '8.0.4'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 2000, backup: false, fcv: async () => '6.0' }),
+    /more than one release behind/,
+  );
+  assert.equal(readState(root).current, '1.0.0', 'nothing switched');
+  assert.deepEqual(server.starts, ['1.0.0'], 'the server was never stopped');
+
+  const next = await applyUpdate({ bundleDir: await carrying('1.1.0', '7.0.14'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000, backup: false, fcv: async () => '6.0' });
+  assert.equal(next.ok, true, 'one release ahead of the data: kept');
+
+  // The data raised to 7.0 afterwards (mongodb.js raise-fcv): 6.0 can no longer open it.
+  await assert.rejects(rollback({ root, dataDir, controller: server, healthTimeoutMs: 2000, fcv: async () => '7.0' }), /raised to 7\.0/);
+  assert.equal(readState(root).current, '1.1.0');
   await server.stop();
 });
 

@@ -31,13 +31,15 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
    laboratory is created inactive, with no users — a reservation of its id and code.
 2. On the customer's page, *Own server and moving online* → **copy the server setup key**. It
    names the laboratory (id, code, name) and holds no secret.
-3. Bring the **installation media** (a USB stick built with `npm run media`) and
-   **MongoDB 8.0's installer** (not on the media — open question Q2).
+3. Bring the **installation media** (a USB stick built with `npm run media`). MongoDB is on it,
+   inside the server bundle — its README says which version. (Media built from a bundle without
+   `--mongodb` says *install MongoDB 8.0 first*; then bring its installer too.)
 
 **On the server PC (support staff, with the laboratory's owner present):**
 
-1. Install MongoDB 8.0 (the defaults are fine). The laboratory server starts its own instance of
-   it, on port 27117 with its own data folder; it does not use MongoDB's own service.
+1. Nothing to install first. The laboratory server runs the MongoDB its bundle carries, on port
+   27117 with its own data folder; it does not install or use a MongoDB service. (Older media
+   only: install MongoDB 8.0 with the defaults first; the app then asks which one to use.)
 2. Run `Space Lab Setup x.y.z.exe` from the media.
 3. The app opens on *How does this laboratory work?* → **This PC is the laboratory's server** →
    *Choose the installation media folder* (the media's root). It says the version and that it is
@@ -123,13 +125,29 @@ It installs the new version beside the running one (the laboratory keeps working
 laboratory up into `backups\before-update`, switches, and keeps the new version only if it
 comes up healthy within three minutes — otherwise it switches back by itself and prints
 `"rolledBack": true`. `update.js status` shows the history; `update.js rollback` goes back by
-hand. PCs connected to the server get the new screens on their next reload: they load them from
-the server.
+hand. Every PC — the server PC's own window included — gets the new screens on its next reload:
+they come from the server, and a screen that finds the server on another version says so and
+offers to reload.
+
+**MongoDB moves with the server.** A bundle carries its MongoDB, and the update brings it. The
+data's *compatibility version* (FCV) is never raised by an update, so a rollback can always
+reopen the data with the MongoDB before. A bundle more than one MongoDB release ahead of the
+data (8.0 on data still at 6.0) is refused before anything stops: install the release in
+between first. Once a new MongoDB release has run well for a while, raise the data to it
+*(admin, the service running)* — after this, `update.js rollback` to the older MongoDB is
+refused, because it could no longer open the data:
+
+```cmd
+cd /d "C:\Program Files\SpaceLab\Server\current"
+node\node.exe server\mongodb.js status
+node\node.exe server\mongodb.js raise-fcv
+```
+
+A server installed with a separately installed MongoDB (`--mongod`) keeps it: updates never
+change it.
 
 **The desktop app** — run the new `Space Lab Setup x.y.z.exe` on each PC. (Automatic updates of
-the app wait for the code-signing certificate, Q7.) **On the server PC, update the desktop app
-with every server update**: its own window shows the screens bundled in the app, not the
-server's, so the two must match (risk M1 in RELEASE-READINESS.md).
+the app wait for the code-signing certificate, Q7.)
 
 **Removing the server** — on the server PC: Space Lab's settings → *Remove the server program
 from this PC* (it asks, then Windows asks for administrator rights). Or *(admin)*:

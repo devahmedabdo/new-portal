@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
+const { mongodBuild } = require('../server/mongodb');
 
 /**
  * Builds a server bundle (server/bundle.js) — one version of the laboratory
@@ -17,9 +18,19 @@ const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
  *        [--node=<node.exe>]                     the runtime to ship (default: this one)
  *        [--modules=<prepared node_modules>]     else `npm ci --omit=dev` from the backend's lock file
  *        [--sign-key=<private.pem> --kid=<id>]   the release key (tools/update-keygen.js)
+ *        [--mongodb=<MongoDB Server folder>]     the MongoDB to ship, e.g. C:\Program Files\MongoDB\Server\8.0
+ *        [--allow-enterprise]                    an unsigned developer bundle only (see below)
  *
  * Unsigned without --sign-key: such a bundle installs only where a developer
- * has deliberately allowed unsigned ones. MongoDB is not bundled (Q2).
+ * has deliberately allowed unsigned ones.
+ *
+ * --mongodb copies its mongod.exe (and any DLL beside it) into mongodb\bin,
+ * its licence files into mongodb\, and names the version in the signed
+ * manifest — install.js then uses it and update.js decides when a new one may
+ * replace it (server/mongodb.js). It must be MongoDB Community Server: an
+ * Enterprise build is licensed per customer and is never redistributed, so it
+ * is refused, unless --allow-enterprise for an UNSIGNED bundle a developer
+ * tests with on their own PC.
  *
  * The production modules hold native code (bcrypt) built for ONE Node ABI:
  * the bundle refuses itself if they do not load with the Node it ships.
@@ -41,6 +52,24 @@ async function copyDir(/** @type {string} */ from, /** @type {string} */ to, /**
   await fs.promises.cp(from, to, { recursive: true, filter: (source) => keep(path.relative(from, source)), verbatimSymlinks: false, dereference: true });
 }
 
+/**
+ * The MongoDB to ship, checked before anything is built: where its mongod is,
+ * that it runs, and that it may be redistributed at all.
+ *
+ * @param {string} source a MongoDB Server folder, or its bin folder
+ * @param {{ allowEnterprise: boolean }} options
+ */
+function checkMongoSource(source, { allowEnterprise }) {
+  const bin = [path.join(source, 'bin'), source].find((dir) => fs.existsSync(path.join(dir, 'mongod.exe')));
+  if (!bin) throw new Error(`No mongod.exe in ${source} or its bin folder.`);
+  const build = mongodBuild(path.join(bin, 'mongod.exe'));
+  if (!build) throw new Error(`${path.join(bin, 'mongod.exe')} does not run here.`);
+  if (build.enterprise && !allowEnterprise) {
+    throw new Error(`${source} is MongoDB Enterprise ${build.version}: it is never redistributed. Ship MongoDB Community Server (--allow-enterprise only for an unsigned bundle on a developer's own PC).`);
+  }
+  return { bin, home: path.basename(bin).toLowerCase() === 'bin' ? path.dirname(bin) : bin, build };
+}
+
 async function main() {
   const values = flags(process.argv.slice(2));
   const need = (/** @type {string} */ name) => {
@@ -57,6 +86,7 @@ async function main() {
   const labEntry = path.join(backend, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
   if (!fs.existsSync(labEntry)) throw new Error(`No lab API build at ${labEntry}: run "npx nest build lab" in ${backend}.`);
   if (!fs.existsSync(path.join(lab, 'index.html'))) throw new Error(`No lab app build at ${lab}: run "ng build lab".`);
+  const mongoSource = values.has('mongodb') ? checkMongoSource(path.resolve(need('mongodb')), { allowEnterprise: values.has('allow-enterprise') && !values.has('sign-key') }) : null;
 
   const step = (/** @type {string} */ text) => console.log(`· ${text}`);
   await fs.promises.mkdir(out, { recursive: true });
@@ -93,6 +123,26 @@ async function main() {
   // x-space-version its API sends (the same version, from the same bundle).
   await fs.promises.writeFile(path.join(out, 'lab', 'space-lab-version.json'), `${JSON.stringify({ version })}\n`);
 
+  /** @type {string | null} */
+  let mongodb = null;
+  if (mongoSource) {
+    step('mongodb');
+    const { bin, home } = mongoSource;
+    const target = path.join(out, 'mongodb');
+    await fs.promises.mkdir(path.join(target, 'bin'), { recursive: true });
+    for (const name of fs.readdirSync(bin)) {
+      if (name.toLowerCase() === 'mongod.exe' || /\.dll$/i.test(name)) await fs.promises.copyFile(path.join(bin, name), path.join(target, 'bin', name));
+    }
+    for (const name of fs.readdirSync(home)) {
+      if (/^(LICENSE|MPL|README|THIRD-PARTY)/i.test(name) && fs.statSync(path.join(home, name)).isFile()) await fs.promises.copyFile(path.join(home, name), path.join(target, name));
+    }
+    // The copy itself must run: a missing DLL shows here, not on a laboratory's server.
+    const build = mongodBuild(path.join(target, 'bin', 'mongod.exe'));
+    if (!build || build.version !== mongoSource.build.version) throw new Error(`The copied mongod.exe does not run (${home}).`);
+    mongodb = build.version;
+    step(`mongodb ${mongodb}${build.enterprise ? ' (Enterprise — unsigned, never to ship)' : ''}`);
+  }
+
   step('server');
   await copyDir(path.join(DESKTOP, 'server'), path.join(out, 'server'), (name) => !name.includes('node_modules'));
   await fs.promises.mkdir(path.join(out, 'src', 'shared'), { recursive: true });
@@ -104,11 +154,11 @@ async function main() {
     version,
     kid: signKey ? need('kid') : undefined,
     privateKeyPem: signKey ? await fs.promises.readFile(path.resolve(signKey), 'utf8') : undefined,
-    extra: { node: spawnSync(path.join(out, 'node', 'node.exe'), ['-v'], { encoding: 'utf8' }).stdout.trim() },
+    extra: { node: spawnSync(path.join(out, 'node', 'node.exe'), ['-v'], { encoding: 'utf8' }).stdout.trim(), ...(mongodb ? { mongodb } : {}) },
   });
   const checked = await verifyBundle(out, { allowUnsigned: !signKey, keys: signKey ? { [need('kid')]: publicOf(await fs.promises.readFile(path.resolve(signKey), 'utf8')) } : {} });
   if (!checked.ok) throw new Error(`The bundle does not verify: ${checked.reason}`);
-  console.log(JSON.stringify({ out, version, files: Object.keys(manifest.files).length, signed: !!signKey, node: manifest.node }));
+  console.log(JSON.stringify({ out, version, files: Object.keys(manifest.files).length, signed: !!signKey, node: manifest.node, mongodb: manifest.mongodb ?? null }));
 }
 
 function publicOf(/** @type {string} */ pem) {

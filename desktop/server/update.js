@@ -7,6 +7,7 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const { backupEntry, loadServerConfig, paths } = require('./config');
 const { runningFromBundle } = require('./bundle');
+const { mongoChangeProblem } = require('./mongodb');
 const { installVersion, layout, pruneVersions, readState, record, switchTo } = require('./versions');
 
 /**
@@ -28,6 +29,10 @@ const { installVersion, layout, pruneVersions, readState, record, switchTo } = r
  *   4. waits for the new version to say it is healthy — its own version in
  *      status.json AND 200 from /health — and if it does not within the time
  *      allowed, stops it, points `current` back, starts the old one and says so.
+ *
+ * A version carrying another MongoDB release than the running one is refused
+ * before anything stops unless the data's compatibility version allows it
+ * (server/mongodb.js): one release ahead at most, and never back past a raise.
  *
  * Nothing in the data folder is replaced by an update; only the program is.
  * `rollback` goes back to the previous version by hand (the data stays as the
@@ -174,14 +179,17 @@ function backupBeforeUpdate({ root, dataDir, label, folder = 'before-update' }) 
  *   bundleDir: string, root: string, dataDir: string, controller: Controller,
  *   trust?: { keys?: Record<string, string>, allowUnsigned?: boolean },
  *   healthTimeoutMs?: number, backup?: boolean, log?: (line: string) => void,
- * }} options
+ *   fcv?: () => Promise<string>,
+ * }} options `fcv`: the data's compatibility version, read from the running server unless given (tests)
  */
-async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined }) {
+async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined, fcv }) {
   const { version } = await installVersion(bundleDir, root, trust);
   const before = readState(root);
   const from = before.current;
   if (from === version) return { ok: true, from, to: version, unchanged: true };
   log(`installed ${version} beside ${from ?? '(none)'}`);
+  const refused = await mongoChangeProblem({ dataDir, currentDir: layout(root).current, targetDir: layout(root).version(version), ...(fcv ? { fcv } : {}) });
+  if (refused) throw new Error(refused);
 
   const backupFile = backup && from ? backupBeforeUpdate({ root, dataDir, label: `${from}-to-${version}-${Date.now()}` }) : null;
   if (backupFile) log(`backed up: ${backupFile}`);
@@ -212,11 +220,14 @@ async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, h
 /**
  * Back to the previous version, by hand.
  *
- * @param {{ root: string, dataDir: string, controller: Controller, healthTimeoutMs?: number }} options
+ * @param {{ root: string, dataDir: string, controller: Controller, healthTimeoutMs?: number, fcv?: () => Promise<string> }} options
  */
-async function rollback({ root, dataDir, controller, healthTimeoutMs = 180_000 }) {
+async function rollback({ root, dataDir, controller, healthTimeoutMs = 180_000, fcv }) {
   const state = readState(root);
   if (!state.previous) throw new Error('There is no previous version to go back to.');
+  // Not past a raise of the data's compatibility version: the older MongoDB could not open it.
+  const refused = await mongoChangeProblem({ dataDir, currentDir: layout(root).current, targetDir: layout(root).version(state.previous), unreadable: 'allow', ...(fcv ? { fcv } : {}) });
+  if (refused) throw new Error(refused);
   const port = loadServerConfig(dataDir).api.port;
   await controller.stop();
   const { from, to } = switchTo(root, state.previous, 'rollback');

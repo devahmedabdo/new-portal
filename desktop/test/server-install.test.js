@@ -58,6 +58,9 @@ test('the installation is checked field by field before Windows is asked anythin
   assert.deepEqual(installProblems({ ...good, backupUsername: undefined, backupPassword: undefined }), { backupUsername: 'invalid', backupPassword: 'too-short' });
   assert.deepEqual(installProblems({ ...good, backupUsername: ' OWNER ' }), { backupUsername: 'same-as-owner' });
   assert.deepEqual(installProblems({ ...good, backupPasswordAgain: 'other' }), { backupPasswordAgain: 'mismatch' });
+  // Media carrying its own MongoDB asks for none.
+  assert.deepEqual(installProblems({ ...good, mongod: '' }), { mongod: 'missing' });
+  assert.deepEqual(installProblems({ ...good, mongod: '' }, { bundledMongo: true }), {});
   assert.deepEqual(installProblems({ ...good, passphrase: 'short', passphraseAgain: 'short' }), { passphrase: 'too-short' });
   assert.deepEqual(installProblems({ ...good, mongod: 'C:\\nowhere\\mongod.exe', username: 'x', setupKey: 'nope' }), { setupKey: 'invalid', username: 'invalid', mongod: 'missing' });
 });

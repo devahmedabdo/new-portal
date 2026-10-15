@@ -35,7 +35,8 @@ const WORDS = {
     welcomeClient: "الاتصال بسيرفر المعمل",
     welcomeClientHint: "كمبيوتر في معمل له سيرفر على الشبكة الداخلية.",
     installTitle: "تثبيت سيرفر المعمل على هذا الكمبيوتر",
-    installHint: "من وسيط التثبيت (مجلد أو فلاشة). يحتاج صلاحيات المسؤول — سيطلبها ويندوز — و MongoDB 8.0 مثبتاً على هذا الكمبيوتر.",
+    installHint: "من وسيط التثبيت (مجلد أو فلاشة). يحتاج صلاحيات المسؤول — سيطلبها ويندوز. يأتي MongoDB مع الوسيط؛ الوسائط الأقدم تحتاج MongoDB 8.0 مثبتاً على هذا الكمبيوتر.",
+    mediaMongo: " يحمل MongoDB {version} — لا حاجة لتثبيته.",
     chooseMedia: "اختيار مجلد وسيط التثبيت…",
     mediaReady: "سيرفر الإصدار {version} — موقّع. يُفحص كل ملف منه قبل تثبيت أي شيء.",
     mediaUnsigned: "سيرفر الإصدار {version} — غير موقّع (للتجربة فقط).",
@@ -222,7 +223,8 @@ const WORDS = {
     welcomeClient: "Connect to the laboratory’s server",
     welcomeClientHint: "A PC in a laboratory that has a server on its own network.",
     installTitle: "Install the laboratory server on this PC",
-    installHint: "From the installation media (a folder or a USB stick). Needs administrator rights — Windows will ask — and MongoDB 8.0 installed on this PC.",
+    installHint: "From the installation media (a folder or a USB stick). Needs administrator rights — Windows will ask. MongoDB comes with the media; older media need MongoDB 8.0 installed on this PC.",
+    mediaMongo: " It carries MongoDB {version}: nothing to install first.",
     chooseMedia: "Choose the installation media folder…",
     mediaReady: "Server version {version} — signed. Every file of it is checked before anything is installed.",
     mediaUnsigned: "Server version {version} — UNSIGNED (for testing only).",
@@ -459,6 +461,7 @@ async function loadInstallInfo() {
       ? installInfo.mongods.map((found) => Object.assign(document.createElement('option'), { value: found.binary, textContent: `MongoDB ${found.version} — ${found.binary}` }))
       : [Object.assign(document.createElement('option'), { value: '', textContent: words().mongodNone })]),
   );
+  $('#mongod-field').hidden = !!installInfo.media?.mongodb;
   renderMode();
 }
 
@@ -489,11 +492,16 @@ async function chooseMedia() {
   const status = $('#media-status');
   const result = await window.desktop.chooseMedia();
   if (result.ok) {
-    status.textContent = fill(result.signed ? words().mediaReady : words().mediaUnsigned, { version: result.version }) + (result.winsw ? '' : words().mediaNoWinsw);
+    status.textContent =
+      fill(result.signed ? words().mediaReady : words().mediaUnsigned, { version: result.version }) +
+      (result.mongodb ? fill(words().mediaMongo, { version: result.mongodb }) : '') +
+      (result.winsw ? '' : words().mediaNoWinsw);
   } else {
     status.textContent = fill(words().mediaFailed[result.reason] ?? result.reason, { why: result.detail ?? '' });
   }
   installInfo = await window.desktop.serverInstallInfo();
+  // Media that carries MongoDB asks nothing about it.
+  $('#mongod-field').hidden = !!installInfo.media?.mongodb;
 }
 
 /** Installs the server; Windows asks for administrator rights. Shows the installer's progress meanwhile. */

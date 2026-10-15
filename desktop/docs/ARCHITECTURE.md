@@ -45,14 +45,14 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D9 | Pairing: a one-time code both sides prove over the certificate fingerprint they see; the client pins the key and gets a device token the gateway requires. Issuing codes needs administrator rights on the host. Manual address always. | Decided, built (Phase 4) |
 | D10 | Offline uses the cloud's tenant schema with exactly one tenant, so migration is a filtered copy that keeps every `_id`. | Decided, built (Phase 6) |
 | D11 | No Redis on an offline server: the API gets a single-process mode — an in-memory permission cache, socket.io without the Redis adapter, and a MongoDB-backed job queue that runs the worker's processors in-process. The cloud keeps Redis and BullMQ unchanged. | Decided 2026-10-14 |
-| D12 | MongoDB 8.0 on offline servers (7.0 ends 31 Aug 2027; 8.0 runs to Oct 2029), single-node replica set. How it is distributed waits on Q2. | Decided 2026-10-14 (version) |
+| D12 | MongoDB 8.0 on offline servers (7.0 ends 31 Aug 2027; 8.0 runs to Oct 2029), single-node replica set. Distributed inside the server bundle (D19). | Decided 2026-10-14 (version), 2026-10-15 (distribution) |
 | D13 | A laboratory's tenant `_id` and code are reserved in the cloud registry before its server is set up (its licence then names them), so migration keeps every id and a code can never clash. | Decided, built (Phase 6: `POST /tenants/reserve`, the portal's “Reserve for an offline server”) |
 | D14 | WhatsApp sending is off by default on an offline server; print and save-as-PDF are the local alternative. | Decided 2026-10-14 |
 | D15 | The shell's own pages are served from `space-lab://app/`, not `file://`; the `file://` privileges fuse is off. | Decided, built (Phase 2) |
 | D16 | The lab window keeps no preload at all. The connection is shown by the shell itself — the tray and the settings window — so no bridge into the lab's page was needed. | Decided, built (Phase 8) |
 | D17 | The server updates side by side behind a `current` junction, from Ed25519-signed bundles, with a backup first and an automatic rollback when the new version is not healthy. Data is never part of an update. | Decided, built (Phase 7) |
 | D18 | The desktop app updates by its installer (offline media, or a download). Automatic shell updates wait for code signing (Q7): an auto-updater that cannot check the publisher would be the easiest way into every laboratory PC. | Decided |
-| D19 | MongoDB is not in the bundle until Q2 is answered: the server PC installs MongoDB 8.0 first and the installer is given its path. | Decided (follows Q2) |
+| D19 | MongoDB Community Server ships INSIDE the server bundle (`--mongodb`): `mongodb\bin\mongod.exe` with its licence files, its version in the signed manifest. The installer uses it through `current\`, so an update brings the next release — at most ONE release ahead of the data's featureCompatibilityVersion, which no update raises: `server/mongodb.js raise-fcv` does, deliberately, and after it a rollback to the older binary is refused. A signed bundle never carries an Enterprise build. `--mongod` still names one installed apart, which updates then leave alone. | Decided 2026-10-15 (Q2 answered: embed), built |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -384,7 +384,8 @@ refuses to build without one); registering the Windows service and the firewall 
 machine (`install.js` without `--no-service` needs WinSW and administrator rights on a clean test
 PC — this development PC was not changed); whether Windows Firewall's program rule matches the
 server's Node when it is started through the `current` junction (if it does not, the rule must
-name the version's own path and be renewed on each switch); MongoDB on the media (Q2).
+name the version's own path and be renewed on each switch). MongoDB on the media: D19, built after
+the release review.
 
 ## First run, connection, restore (Phase 8)
 
@@ -444,9 +445,10 @@ the signature (`97a1f36`) — and ran the tenant-isolation suite against a fresh
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.
-- **Q2 — MongoDB distribution.** Community Server is SSPL; whether bundling its binaries in a
-  commercial installer is acceptable needs your legal review (or MongoDB's OEM programme). Built
-  meanwhile: the fallback — MongoDB installed first, its path given to the installer (D19). The
+- **Q2 — MongoDB distribution.** Decided 2026-10-15: embedded in the server bundle and updated
+  with it (D19). The build ships Community Server's binary unmodified with its licence files and
+  refuses Enterprise; whether SSPL suits a commercial installer (or MongoDB's OEM terms are
+  wanted) remains a question for counsel, not one the code settles. The
   cloud runs `mongo:7` (`docker-compose.prod.yml`); a move online is a logical copy, so an
   offline 8.0 moving to a 7.0 cloud is not a problem for the data — but the cloud's 7.0 support
   ends 31 Aug 2027.
@@ -474,5 +476,5 @@ the signature (`97a1f36`) — and ran the tenant-isolation suite against a fresh
 | 4 | Host and clients: the host gateway, its certificate, pairing with pinned keys and device tokens, the firewall rule, the desktop app's host and client profiles | Done 2026-10-14 (first-run wizard and connection indicators moved to Phase 8, with the installer's flows) |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Done 2026-10-14 (Q3 default: offline signing tool; the issuing key is generated at deployment) |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | Done 2026-10-14 |
-| 7 | Signed installers, updates with rollback, offline installation media | Done 2026-10-15 (Authenticode waits on Q7; MongoDB on the media on Q2) |
+| 7 | Signed installers, updates with rollback, offline installation media | Done 2026-10-15 (Authenticode waits on Q7; MongoDB in the bundle added after the release review, D19) |
 | 8 | Full verification and documentation; the first-run wizard and server install, connection indicators, restore into service, the runbook | Done 2026-10-15 (see *Not proved* above) |

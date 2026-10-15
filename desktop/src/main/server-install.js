@@ -78,8 +78,9 @@ function installedMongods(programFiles = process.env.ProgramFiles ?? 'C:\\Progra
  * @param {{ setupKey?: unknown, username?: unknown, ownerPassword?: unknown, ownerPasswordAgain?: unknown,
  *           backupUsername?: unknown, backupPassword?: unknown, backupPasswordAgain?: unknown,
  *           passphrase?: unknown, passphraseAgain?: unknown, mongod?: unknown }} input
+ * @param {{ bundledMongo?: boolean }} [media] the media carries its own MongoDB: none is chosen
  */
-function installProblems(input) {
+function installProblems(input, media = {}) {
   /** @type {Record<string, string>} */
   const problems = {};
   const username = (/** @type {unknown} */ value) => (typeof value === 'string' && /^[a-z0-9._-]{3,40}$/i.test(value.trim()) ? value.trim().toLowerCase() : null);
@@ -93,7 +94,7 @@ function installProblems(input) {
   else if (input.backupPassword !== input.backupPasswordAgain) problems.backupPasswordAgain = 'mismatch';
   if (typeof input.passphrase !== 'string' || input.passphrase.length < 12) problems.passphrase = 'too-short';
   else if (input.passphrase !== input.passphraseAgain) problems.passphraseAgain = 'mismatch';
-  if (typeof input.mongod !== 'string' || !/mongod\.exe$/i.test(input.mongod) || !fs.existsSync(input.mongod)) problems.mongod = 'missing';
+  if (!media.bundledMongo && (typeof input.mongod !== 'string' || !/mongod\.exe$/i.test(input.mongod) || !fs.existsSync(input.mongod))) problems.mongod = 'missing';
   return problems;
 }
 

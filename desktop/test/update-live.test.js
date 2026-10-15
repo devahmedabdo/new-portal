@@ -30,9 +30,9 @@ const KEY = crypto.generateKeyPairSync('ed25519');
 const PEM_FILE = path.join(os.tmpdir(), `space-update-key-${process.pid}.pem`);
 const KEYS = { 'live-1': KEY.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
 
-function build(version, out) {
+function build(version, out, { sign = true, more = [] } = {}) {
   return new Promise((resolve, reject) => {
-    const args = [path.join(__dirname, '..', 'tools', 'build-server-bundle.js'), `--version=${version}`, `--out=${out}`, `--backend=${SERVER_ROOT}`, `--lab=${LAB_ROOT}`, `--sign-key=${PEM_FILE}`, '--kid=live-1'];
+    const args = [path.join(__dirname, '..', 'tools', 'build-server-bundle.js'), `--version=${version}`, `--out=${out}`, `--backend=${SERVER_ROOT}`, `--lab=${LAB_ROOT}`, ...(sign ? [`--sign-key=${PEM_FILE}`, '--kid=live-1'] : []), ...more];
     if (process.env.SPACE_TEST_MODULES) args.push(`--modules=${process.env.SPACE_TEST_MODULES}`);
     const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let log = '';
@@ -42,12 +42,18 @@ function build(version, out) {
   });
 }
 
-/** Another version of a built bundle: the same files, a new version — or a broken API. */
-async function variant(from, version, { breakApi = false } = {}) {
+/**
+ * Another version of a built bundle: the same files, a new version — or a broken
+ * API, or a manifest naming another MongoDB than the one it carries.
+ */
+async function variant(from, version, { breakApi = false, sign = true, mongodb } = {}) {
   const to = `${from}-${version}`;
   await fs.promises.cp(from, to, { recursive: true });
   if (breakApi) fs.writeFileSync(path.join(to, 'api', 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js'), "console.error('a broken release'); process.exit(1);\n");
-  await writeManifest(to, { version, kid: 'live-1', privateKeyPem: fs.readFileSync(PEM_FILE, 'utf8') });
+  const before = JSON.parse(fs.readFileSync(path.join(from, 'manifest.json'), 'utf8'));
+  const carries = mongodb ?? before.mongodb;
+  const extra = { node: before.node, ...(carries ? { mongodb: carries } : {}) };
+  await writeManifest(to, { version, extra, ...(sign ? { kid: 'live-1', privateKeyPem: fs.readFileSync(PEM_FILE, 'utf8') } : {}) });
   return to;
 }
 
@@ -102,4 +108,62 @@ test('the server installed from a bundle, updated, and an update that fails roll
   assert.deepEqual([readState(root).current, readState(root).previous], ['1.0.1', '1.0.0']);
   assert.equal(status().version, '1.0.1');
   assert.equal(await login(), 200, 'and still signs in after the rollback');
+});
+
+// The MongoDB the bundle carries (B3). Unsigned here only because the one on a
+// developer's PC is often Enterprise, which a signed bundle refuses to carry.
+test('MongoDB from the bundle: installed naming none, its data never raised by an update, a release too far refused while the laboratory runs', { skip: !live && 'set SPACE_TEST_MONGOD, SPACE_TEST_SERVER_ROOT and SPACE_TEST_LAB_ROOT', timeout: 2_400_000 }, async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'space-mongo-live-'));
+  const root = path.join(work, 'Server');
+  const dataDir = path.join(work, 'data');
+  const controller = childController(root, dataDir);
+  t.after(() => controller.stop().catch(() => undefined));
+
+  const v1 = path.join(work, 'bundle');
+  await build('1.0.0', v1, { sign: false, more: [`--mongodb=${path.dirname(path.dirname(MONGOD))}`, '--allow-enterprise'] });
+  const manifest = JSON.parse(fs.readFileSync(path.join(v1, 'manifest.json'), 'utf8'));
+  assert.match(manifest.mongodb ?? '', /^\d+\.\d+\.\d+$/, 'the signed manifest names the MongoDB it carries');
+  assert.ok(fs.existsSync(path.join(v1, 'mongodb', 'bin', 'mongod.exe')));
+  const tooFar = await variant(v1, '1.0.1', { sign: false, mongodb: `${Number(manifest.mongodb.split('.')[0]) + 2}.0.0` });
+  const same = await variant(v1, '1.0.2', { sign: false });
+
+  process.env.OFFLINE_OWNER_PASSWORD = 'OwnerPass!2026';
+  process.env.OFFLINE_BACKUP_ADMIN_PASSWORD = 'BackupPass!2026';
+  process.env.OFFLINE_BACKUP_PASSPHRASE = 'a recovery passphrase for tests';
+  const installed = await install({
+    argv: [
+      `--bundle=${v1}`, `--install-root=${root}`, `--data-dir=${dataDir}`, '--no-service', '--mongo-port=27417', '--api-port=5498',
+      '--tenant-id=6a3a23fb5248934a9c821efc', '--code=MongoTest', '--name-ar=مونجو', '--name-en=Mongo test', '--username=owner', '--backup-username=backup', '--no-catalogue',
+    ],
+    log: () => undefined,
+    trust: { allowUnsigned: true },
+  });
+  assert.equal(installed.version, '1.0.0');
+  const config = JSON.parse(fs.readFileSync(paths(dataDir).config, 'utf8'));
+  assert.equal(config.mongod.binary, path.join(layout(root).current, 'mongodb', 'bin', 'mongod.exe'), 'no --mongod: the bundle’s own, through current\\');
+
+  await controller.start();
+  const status = () => JSON.parse(fs.readFileSync(paths(dataDir).status, 'utf8'));
+  const login = async () => (await fetch('http://127.0.0.1:5498/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serviceCode: 'mongotest', username: 'owner', password: 'OwnerPass!2026' }) })).status;
+  assert.equal(await login(), 200);
+
+  const { mongodbCommand } = require('../server/mongodb');
+  const series = manifest.mongodb.split('.').slice(0, 2).join('.');
+  const before = await mongodbCommand(['status', `--data-dir=${dataDir}`]);
+  assert.deepEqual([before.bundled, before.version, before.fcv, before.canRaise], [true, manifest.mongodb, series, false], JSON.stringify(before));
+  assert.deepEqual(await mongodbCommand(['raise-fcv', `--data-dir=${dataDir}`]), { fcv: series, changed: false }, 'a raise to where the data is changes nothing');
+
+  await assert.rejects(
+    applyUpdate({ bundleDir: tooFar, root, dataDir, controller, trust: { allowUnsigned: true }, healthTimeoutMs: 180_000 }),
+    /more than one release behind/,
+  );
+  assert.equal(readState(root).current, '1.0.0', 'nothing switched');
+  assert.equal(status().version, '1.0.0');
+  assert.equal(await login(), 200, 'the laboratory kept running throughout');
+
+  const kept = await applyUpdate({ bundleDir: same, root, dataDir, controller, trust: { allowUnsigned: true }, healthTimeoutMs: 180_000 });
+  assert.equal(kept.ok, true, JSON.stringify(kept));
+  assert.equal(status().version, '1.0.2');
+  assert.equal(await login(), 200, 'and signs in on the new version, its MongoDB from the new version’s folder');
+  assert.equal((await mongodbCommand(['status', `--data-dir=${dataDir}`])).fcv, series, 'the update left the data’s compatibility version alone');
 });

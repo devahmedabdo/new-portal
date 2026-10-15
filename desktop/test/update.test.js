@@ -196,6 +196,7 @@ test('an installed server starts its API in production, with no test licence key
     const installed = Supervisor.prototype.apiEnv.call(fake('1.4.0'));
     assert.equal(installed.NODE_ENV, 'production');
     assert.equal(installed.LICENSE_EXTRA_KEYS, undefined);
+    assert.equal(installed.SPACE_LAB_VERSION, '1.4.0', 'the API is told its bundle version, to stamp on its answers (M1)');
     const repository = Supervisor.prototype.apiEnv.call(fake(null));
     assert.equal(repository.NODE_ENV, 'development', 'a developer running from the repository still may');
   } finally {

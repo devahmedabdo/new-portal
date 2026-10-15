@@ -89,6 +89,9 @@ async function main() {
 
   step('lab');
   await copyDir(lab, path.join(out, 'lab'), (name) => !name.endsWith('.map'));
+  // The screens' own version, beside index.html: the lab app compares it with the
+  // x-space-version its API sends (the same version, from the same bundle).
+  await fs.promises.writeFile(path.join(out, 'lab', 'space-lab-version.json'), `${JSON.stringify({ version })}\n`);
 
   step('server');
   await copyDir(path.join(DESKTOP, 'server'), path.join(out, 'server'), (name) => !name.includes('node_modules'));

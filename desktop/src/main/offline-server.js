@@ -57,7 +57,20 @@ const STANDALONE_PORT = 4310;
 function serveBuild(root, { port = STANDALONE_PORT, apiOrigin }) {
   const index = path.join(root, 'index.html');
   if (!fs.existsSync(index)) return Promise.reject(new Error(`no lab build at ${root}`));
-  const policy = contentSecurityPolicy({ html: fs.readFileSync(index, 'utf8'), apiOrigin });
+  // The CSP names the inline handlers' hashes, so it follows index.html: when the
+  // build behind `root` changes (a server update repoints current\lab), so does it.
+  let stamp = '';
+  let policy = '';
+  const currentPolicy = () => {
+    const stat = fs.statSync(index);
+    const key = `${stat.mtimeMs}:${stat.size}`;
+    if (key !== stamp) {
+      policy = contentSecurityPolicy({ html: fs.readFileSync(index, 'utf8'), apiOrigin });
+      stamp = key;
+    }
+    return policy;
+  };
+  currentPolicy();
   const base = path.normalize(root + path.sep);
 
   const server = http.createServer((request, response) => {
@@ -75,7 +88,7 @@ function serveBuild(root, { port = STANDALONE_PORT, apiOrigin }) {
     response.writeHead(200, {
       'Content-Type': TYPES[path.extname(target).toLowerCase()] ?? 'application/octet-stream',
       'Cache-Control': target === index ? 'no-cache' : 'public, max-age=31536000, immutable',
-      'Content-Security-Policy': policy,
+      'Content-Security-Policy': currentPolicy(),
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });

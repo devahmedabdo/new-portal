@@ -20,7 +20,7 @@ const { dataUrl, unreachablePage } = require('./pages');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
 const { verifyBundle } = require('../../server/bundle');
-const { decodeSetupKey, findBundle, installedMongods, installProblems } = require('./server-install');
+const { decodeSetupKey, findBundle, installedMongods, installProblems, serverLabBuild } = require('./server-install');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
@@ -207,12 +207,15 @@ function connectionView() {
 async function dashboardUrl() {
   const { profile, cloudUrl, host } = store.config.deployment;
   if (deploymentBroken()) return null;
-  // A LAN host is the server too: its own window opens the bundled lab, on this PC.
+  // A LAN host is the server too: its own window opens the lab on this PC — the
+  // server's own build first, so its screens are always its API's version (M1);
+  // the one bundled in this app only when the server carries none.
   if (profile === 'standalone' || profile === 'host') {
     if (!offline) {
-      const candidates = app.isPackaged
+      const bundled = app.isPackaged
         ? [path.join(process.resourcesPath, 'lab')]
         : [path.join(__dirname, '..', '..', 'app-bundle', 'lab'), path.join(__dirname, '..', '..', '..', 'dist', 'lab', 'browser')];
+      const candidates = [serverLabBuild(serverDataDir()), ...bundled].filter((dir) => typeof dir === 'string');
       const root = candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html')));
       if (!root) return null;
       // Throws PORT_IN_USE rather than moving: see offline-server.js.

@@ -87,4 +87,25 @@ function installProblems(input) {
   return problems;
 }
 
-module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems };
+/**
+ * The lab build that belongs to the server installed on this PC: the one in
+ * its own bundle (`<install root>\current\lab`, beside `current\api`), so the
+ * server PC's window shows exactly the screens of the API behind it — as the
+ * PCs on the network already do through the gateway. Null when this PC has no
+ * server, or its server carries no lab build (a developer's).
+ *
+ * @param {string} dataDir the server's data folder
+ * @returns {string | null}
+ */
+function serverLabBuild(dataDir) {
+  let config;
+  try {
+    config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+  } catch {
+    return null;
+  }
+  const candidates = [config.gateway?.labRoot, typeof config.serverRoot === 'string' ? path.join(path.dirname(config.serverRoot), 'lab') : null];
+  return candidates.find((dir) => typeof dir === 'string' && dir && fs.existsSync(path.join(dir, 'index.html'))) ?? null;
+}
+
+module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, serverLabBuild };

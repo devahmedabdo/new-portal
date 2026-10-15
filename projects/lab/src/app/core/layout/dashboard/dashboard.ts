@@ -1,4 +1,5 @@
 import { Component, inject } from '@angular/core';
+import { VersionBanner } from '../components/version-banner/version-banner';
 import { RouterOutlet } from '@angular/router';
 import { Header } from './components/header/header';
 import { Sidebar } from './components/sidebar/sidebar';
@@ -9,7 +10,7 @@ import { PageHead } from '@space/ui';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterOutlet, Header, Sidebar, NgClass, PageHead],
+  imports: [RouterOutlet, Header, Sidebar, NgClass, PageHead, VersionBanner],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss'
 })

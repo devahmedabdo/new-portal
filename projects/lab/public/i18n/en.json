@@ -4898,6 +4898,10 @@
       "history": "History",
       "ok": "done",
       "notOk": "failed"
+    },
+    "buildVersion": {
+      "mismatch": "This page is version {{page}}, and the laboratory server has been updated to {{server}}. Reload to use the matching screens.",
+      "reload": "Reload"
     }
   },
   "notification": {

@@ -5,6 +5,8 @@
     <app-header></app-header>
     <!-- 74px = the header card plus its inset, as in the factory shell. Content scrolls, chrome does not. -->
     <div class="p-6 h-[calc(100dvh-74px)] overflow-auto" (click)="isMobile() ? pinned.set(false):''" >
+      <!-- A page older (or newer) than its server, after an update: reload. -->
+      <app-version-banner></app-version-banner>
       <!-- One head for every screen; each route declares its own via `data`. -->
       <app-page-head></app-page-head>
       <router-outlet (activate)="activate()"/>

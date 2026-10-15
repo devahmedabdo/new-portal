@@ -240,6 +240,10 @@ class Supervisor {
     return {
       ...(fromRepository ? process.env : inherited),
       NODE_ENV: (fromRepository && process.env.SPACE_LAB_API_NODE_ENV) || 'production',
+      // The bundle's version: the API stamps it on every answer, and the lab build
+      // of the same bundle carries it too (space-lab-version.json) — the lab app
+      // compares the two and says so when a page is older than the server (M1).
+      ...(this.version ? { SPACE_LAB_VERSION: this.version } : {}),
       DEPLOYMENT_PROFILE: 'offline',
       PORT: String(api.port),
       BIND_HOST: api.bindHost,

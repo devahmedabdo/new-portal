@@ -53,3 +53,35 @@ test('the installation is checked field by field before Windows is asked anythin
   assert.deepEqual(installProblems({ ...good, passphrase: 'short', passphraseAgain: 'short' }), { passphrase: 'too-short' });
   assert.deepEqual(installProblems({ ...good, mongod: 'C:\\nowhere\\mongod.exe', username: 'x', setupKey: 'nope' }), { setupKey: 'invalid', username: 'invalid', mongod: 'missing' });
 });
+
+test("the server PC's window shows its own server's lab build, beside the API it talks to", () => {
+  const { serverLabBuild } = require('../src/main/server-install');
+  const root = path.join(scratch(), 'Server', 'current');
+  const dataDir = scratch();
+  fs.mkdirSync(path.join(root, 'api'), { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'server.json'), JSON.stringify({ serverRoot: path.join(root, 'api'), gateway: { labRoot: '' } }));
+  assert.equal(serverLabBuild(dataDir), null, 'no lab build in the bundle: the app falls back to its own');
+  fs.mkdirSync(path.join(root, 'lab'));
+  fs.writeFileSync(path.join(root, 'lab', 'index.html'), '<!doctype html>');
+  assert.equal(serverLabBuild(dataDir), path.join(root, 'lab'));
+  assert.equal(serverLabBuild(scratch()), null, 'no server here');
+});
+
+test('the lab server on this PC follows its build: a changed index.html gets a CSP with its own hashes', async () => {
+  const { serveBuild } = require('../src/main/offline-server');
+  const dir = scratch();
+  const page = (handler) => `<!doctype html><html><head><link rel="stylesheet" href="a.css" media="print" onload="${handler}"></head><body><app-root></app-root></body></html>`;
+  fs.writeFileSync(path.join(dir, 'index.html'), page("this.media='all'"));
+  const port = 5420 + Math.floor(Math.random() * 40);
+  const served = await serveBuild(dir, { port, apiOrigin: 'http://127.0.0.1:5000' });
+  try {
+    const first = (await fetch(`http://127.0.0.1:${port}/`)).headers.get('content-security-policy');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fs.writeFileSync(path.join(dir, 'index.html'), page("this.media='all';this.dataset.v='2'"));
+    const second = (await fetch(`http://127.0.0.1:${port}/`)).headers.get('content-security-policy');
+    assert.ok(first && second, 'a policy each time');
+    assert.notEqual(second, first, 'the new page brings its own handler hash');
+  } finally {
+    served.close();
+  }
+});

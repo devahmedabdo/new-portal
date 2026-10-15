@@ -28,6 +28,8 @@ import { SocketService } from './core/realtime/socket.service';
 import { authTokenInterceptor } from './core/http/auth-token.interceptor';
 import { langInterceptor } from './core/http/lang.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
+import { buildVersionInterceptor } from './core/http/build-version.interceptor';
+import { BuildVersionService } from './core/system/build-version.service';
 import { cacheInvalidationInterceptor, provideCache } from '@space/core-http';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
 import { ApiService } from './core/services/api.service';
@@ -63,6 +65,8 @@ export const appConfig: ApplicationConfig = {
       });
     }),
     provideAppInitializer(() => inject(PermissionsStore).hydrateFromStorage()),
+    // This page's version, to compare with the server's (an installed server only).
+    provideAppInitializer(() => inject(BuildVersionService).load()),
     {
       provide: PERMISSIONS_STORAGE_ADAPTER,
       useFactory: () => createSessionStorageAdapter(),
@@ -77,6 +81,8 @@ export const appConfig: ApplicationConfig = {
         langInterceptor,
         errorInterceptor,
         authTokenInterceptor,
+        // Innermost: it reads the server's version off the raw answer, failures included.
+        buildVersionInterceptor,
       ]),
     ),
     provideTransloco({

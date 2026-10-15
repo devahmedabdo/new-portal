@@ -152,13 +152,13 @@ async function waitHealthy({ dataDir, port, version, timeoutMs }) {
  *
  * @param {{ root: string, dataDir: string, label: string }} options
  */
-function backupBeforeUpdate({ root, dataDir, label }) {
+function backupBeforeUpdate({ root, dataDir, label, folder = 'before-update' }) {
   const config = loadServerConfig(dataDir);
   const where = paths(dataDir);
-  if (!fs.existsSync(where.backupKeys)) throw new Error('Backups are not set up on this server; an update starts from a backup (or pass --no-backup knowingly).');
+  if (!fs.existsSync(where.backupKeys)) throw new Error('Backups are not set up on this server; this starts from a backup (or pass --no-backup knowingly).');
   const secrets = JSON.parse(fs.readFileSync(where.secretsFile, 'utf8'));
   const uri = `mongodb://root:${encodeURIComponent(secrets.mongoRootPassword)}@127.0.0.1:${config.mongod.port}/${config.database}?replicaSet=${config.mongod.replSet}&authSource=admin`;
-  const out = path.join(where.backups, 'before-update', label);
+  const out = path.join(where.backups, folder, label);
   const result = spawnSync(config.node, [backupEntry(config.serverRoot), 'create', `--keys=${where.backupKeys}`, `--out=${out}`, `--uploads=${where.uploads}`], {
     cwd: config.serverRoot,
     env: { ...process.env, MONGO_URI: uri },

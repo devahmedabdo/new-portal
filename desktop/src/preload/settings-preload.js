@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld('desktop', {
   chooseMedia: () => ipcRenderer.invoke('server:choose-media'),
   installServer: (/** @type {object} */ input) => ipcRenderer.invoke('server:install', input),
   installLog: () => ipcRenderer.invoke('server:install-log'),
+  /** Removes the server program, keeping the data; asks first, then Windows asks for administrator rights. */
+  removeServer: () => ipcRenderer.invoke('server:uninstall'),
   /** The laboratory as this PC reaches it: connected, unreachable, read-only… */
   connection: () => ipcRenderer.invoke('lab:connection'),
   onConnection: (/** @type {(connection: unknown) => void} */ listener) => {

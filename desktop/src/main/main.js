@@ -722,8 +722,19 @@ let selfTestKeys;
 /** Unsigned media: only in a developer's copy, never in the installed app. */
 const allowUnsignedMedia = () => !PACKAGED && process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
 
-/** Whether this PC already has the laboratory server (its data folder holds a configuration). */
-const serverInstalled = () => fs.existsSync(path.join(serverDataDir(), 'server.json'));
+/**
+ * Whether this PC has the laboratory server: a configuration in its data folder
+ * AND the program it names. After server/uninstall.js the data stays and the
+ * program is gone — then it can be installed again, over the same data.
+ */
+const serverInstalled = () => {
+  try {
+    const config = JSON.parse(fs.readFileSync(path.join(serverDataDir(), 'server.json'), 'utf8'));
+    return typeof config.serverRoot === 'string' && fs.existsSync(config.serverRoot);
+  } catch {
+    return false;
+  }
+};
 
 answer('server:install-info', () => ({
   installed: serverInstalled(),
@@ -920,6 +931,44 @@ function runElevated(file, args) {
  * The LAN host's administration from its own settings window: a pairing code
  * for a new PC, or a PC removed. Needs administrator rights (server/admin.js).
  */
+/**
+ * Removes the laboratory server's program from this PC and keeps its data
+ * (server/uninstall.js): asks in a main-process dialog first, then runs it
+ * elevated from the installed version itself.
+ */
+answer('server:uninstall', async () => {
+  if (!serverInstalled()) return { ok: false, reason: 'not-installed' };
+  const dataDir = serverDataDir();
+  const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+  const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+  /** @type {Electron.MessageBoxOptions} */
+  const question = {
+    type: 'warning',
+    title: 'Space Lab',
+    buttons: [t('إزالة', 'Remove'), t('إلغاء', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    message: t('إزالة برنامج السيرفر من هذا الكمبيوتر؟', 'Remove the server program from this PC?'),
+    detail: t(
+      `تؤخذ نسخة احتياطية أخيرة، ثم يتوقف السيرفر وتُزال الخدمة. بيانات المعمل تبقى في ${dataDir} ولا يُحذف منها شيء. الكمبيوترات المرتبطة بهذا السيرفر لن تصل إلى المعمل حتى يُثبَّت من جديد.`,
+      `A last backup is taken, then the server stops and its service is removed. The laboratory's data stays in ${dataDir}; nothing in it is deleted. PCs paired with this server cannot reach the laboratory until it is installed again.`,
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  const out = path.join(app.getPath('temp'), `space-lab-uninstall-${randomUUID()}.json`);
+  const code = await runElevated(config.node, [path.join(config.programDir, 'uninstall.js'), `--data-dir=${dataDir}`, `--out=${out}`]);
+  try {
+    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
+    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+});
+
 answer('host:admin', async (_event, input) => {
   if (store.config.deployment.profile !== 'host') return { ok: false, reason: 'not-host' };
   const action = input?.action === 'revoke' ? 'revoke' : 'pair';
@@ -991,6 +1040,10 @@ async function selfTest() {
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
     check('installing the server needs the media chosen first — the page never names a program to run', noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed'), noMedia);
+    if (!serverInstalled()) {
+      const removal = await js('window.desktop.removeServer()');
+      check('removing a server that is not installed asks nothing and changes nothing', removal.ok === false && removal.reason === 'not-installed', removal);
+    }
     if (!serverInstalled()) {
       // Media altered after it was chosen (signature still good): refused before
       // anything on it runs. Never elevated here, whatever happens.

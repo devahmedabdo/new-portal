@@ -45,3 +45,7 @@ test('said in both languages', () => {
   assert.equal(describe(connection, 'en'), 'Connected to the laboratory · The licence ends soon');
   assert.equal(describe(connection, 'ar'), 'متصل بالمعمل · الترخيص ينتهي قريباً');
 });
+
+test('a server removed from this PC is no server, not a broken one', () => {
+  assert.equal(connectionState({ profile: 'standalone', status: { state: 'uninstalled' } }).state, 'no-server');
+});

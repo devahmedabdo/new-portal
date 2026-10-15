@@ -34,7 +34,7 @@ function connectionState({ profile, probe, status }) {
     if (profile === 'client' && probe.status === 503) return { state: 'degraded', warnings: [] };
     return { state: 'connected', warnings: [] };
   }
-  if (!status) return { state: 'no-server', warnings: [] };
+  if (!status || status.state === 'uninstalled') return { state: 'no-server', warnings: [] };
   /** @type {Warning[]} */
   const warnings = [];
   const license = status.license;

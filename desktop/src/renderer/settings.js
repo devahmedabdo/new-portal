@@ -8,6 +8,10 @@
 
 const WORDS = {
   ar: {
+    removeServer: 'إزالة برنامج السيرفر من هذا الكمبيوتر (تبقى بيانات المعمل)',
+    removing: 'جارٍ الإزالة… تؤخذ نسخة احتياطية أخيرة أولاً.',
+    removed: 'أُزيل برنامج السيرفر. بيانات المعمل باقية في {dir}، ويمكن التثبيت عليها من جديد.',
+    removeFailed: { cancelled: '', 'not-installed': 'لا يوجد سيرفر مثبت على هذا الكمبيوتر.', failed: 'لم تتم الإزالة: {why}' },
     laboratory: 'المعمل',
     welcomeTitle: "أهلاً — كيف يعمل هذا المعمل؟",
     welcomeHint: "اختر ما يكون هذا الكمبيوتر للمعمل. يمكن تغيير ذلك لاحقاً من الإعدادات.",
@@ -174,6 +178,10 @@ const WORDS = {
     },
   },
   en: {
+    removeServer: 'Remove the server program from this PC (the laboratory’s data stays)',
+    removing: 'Removing… a last backup is taken first.',
+    removed: 'The server program is removed. The laboratory’s data stays in {dir}, and it can be installed again over it.',
+    removeFailed: { cancelled: '', 'not-installed': 'There is no server installed on this PC.', failed: 'Not removed: {why}' },
     laboratory: 'Laboratory',
     welcomeTitle: "Welcome — how does this laboratory work?",
     welcomeHint: "Choose what this PC is to the laboratory. You can change it later in the settings.",
@@ -783,6 +791,14 @@ async function start() {
   });
   for (const button of document.querySelectorAll('[data-choice]')) button.addEventListener('click', () => welcome(button.dataset.choice));
   $('#choose-media').addEventListener('click', () => void chooseMedia());
+  $('#remove-server').addEventListener('click', async () => {
+    const message = $('#remove-message');
+    message.textContent = words().removing;
+    const result = await window.desktop.removeServer();
+    message.textContent = result.ok ? fill(words().removed, { dir: result.dataKept }) : fill(words().removeFailed[result.reason] ?? words().removeFailed.failed, { why: result.message ?? result.reason });
+    await loadInstallInfo();
+    void pollServer();
+  });
   $('#install-form').addEventListener('submit', (event) => void installServer(event));
   $('#install-form').setupKey.addEventListener('input', showSetupKey);
   void loadInstallInfo();

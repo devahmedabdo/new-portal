@@ -129,11 +129,21 @@ the app wait for the code-signing certificate, Q7.) **On the server PC, update t
 with every server update**: its own window shows the screens bundled in the app, not the
 server's, so the two must match (risk M1 in RELEASE-READINESS.md).
 
-**Removing the server** — there is no uninstaller yet (M2). *(admin)*:
-`"C:\Program Files\SpaceLab\Server\SpaceLabServer.exe" stop`, then `… uninstall`, then
-`netsh advfirewall firewall delete rule name="Space Lab Server (LAN)"`, then delete
-`C:\Program Files\SpaceLab`. Keep `C:\ProgramData\SpaceLab\server` until its backups are safe
-elsewhere: it is the laboratory's data.
+**Removing the server** — on the server PC: Space Lab's settings → *Remove the server program
+from this PC* (it asks, then Windows asks for administrator rights). Or *(admin)*:
+
+```cmd
+cd /d "C:\Program Files\SpaceLab\Server\current"
+node\node.exe server\uninstall.js
+```
+
+It takes a last backup into `backups\before-uninstall` (and removes nothing if that fails —
+`--no-backup` to go on without one), stops and unregisters the service, removes the network
+rule, and deletes `C:\Program Files\SpaceLab\Server`. **The data folder
+`C:\ProgramData\SpaceLab\server` is kept whole** — database, pictures, backups, licence,
+secrets. Installing again over it brings the same laboratory back, with the owner's password and
+the recovery passphrase it had (the ones typed in the new installation are not used). Delete the
+data folder by hand only once its backups are safe elsewhere.
 
 ## Moving a laboratory online
 

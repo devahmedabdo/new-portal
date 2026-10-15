@@ -7,7 +7,7 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const { backupEntry, loadServerConfig, paths } = require('./config');
 const { runningFromBundle } = require('./bundle');
-const { mongoChangeProblem } = require('./mongodb');
+const { bundledMongod, bundledRuntime, ensureMongodRuns, mongoChangeProblem, runsBundledMongo } = require('./mongodb');
 const { installVersion, layout, pruneVersions, readState, record, switchTo } = require('./versions');
 
 /**
@@ -179,10 +179,11 @@ function backupBeforeUpdate({ root, dataDir, label, folder = 'before-update' }) 
  *   bundleDir: string, root: string, dataDir: string, controller: Controller,
  *   trust?: { keys?: Record<string, string>, allowUnsigned?: boolean },
  *   healthTimeoutMs?: number, backup?: boolean, log?: (line: string) => void,
- *   fcv?: () => Promise<string>,
- * }} options `fcv`: the data's compatibility version, read from the running server unless given (tests)
+ *   fcv?: () => Promise<string>, mongodCheck?: typeof ensureMongodRuns,
+ * }} options `fcv`: the data's compatibility version, read from the running server unless given (tests);
+ *   `mongodCheck`: that the new version's mongod starts here (tests give a stand-in)
  */
-async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined, fcv }) {
+async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined, fcv, mongodCheck = ensureMongodRuns }) {
   const { version } = await installVersion(bundleDir, root, trust);
   const before = readState(root);
   const from = before.current;
@@ -190,6 +191,11 @@ async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, h
   log(`installed ${version} beside ${from ?? '(none)'}`);
   const refused = await mongoChangeProblem({ dataDir, currentDir: layout(root).current, targetDir: layout(root).version(version), ...(fcv ? { fcv } : {}) });
   if (refused) throw new Error(refused);
+  // A newer MongoDB may need a newer Visual C++ runtime: in place before anything stops.
+  const target = layout(root).version(version);
+  if (runsBundledMongo(loadServerConfig(dataDir)) && bundledMongod(target)) {
+    mongodCheck({ mongod: /** @type {string} */ (bundledMongod(target)), redist: bundledRuntime(target), log });
+  }
 
   const backupFile = backup && from ? backupBeforeUpdate({ root, dataDir, label: `${from}-to-${version}-${Date.now()}` }) : null;
   if (backupFile) log(`backed up: ${backupFile}`);

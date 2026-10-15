@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const { canOpen, mongoChangeProblem, runsBundledMongo, series } = require('../server/mongodb');
+const { canOpen, ensureMongodRuns, mongoChangeProblem, needsVcRuntime, runsBundledMongo, series } = require('../server/mongodb');
 const { DEFAULTS, paths } = require('../server/config');
 
 test('a MongoDB release opens data at its own compatibility version or the one before, nothing else', () => {
@@ -62,6 +62,42 @@ test('an update moves MongoDB one release at most, and never back past a raise o
   const down = () => Promise.reject(new Error('connect ECONNREFUSED'));
   assert.match(await mongoChangeProblem({ dataDir, currentDir: v7, targetDir: v8, fcv: down }), /must be running/, 'an update waits for a running server');
   assert.equal(await mongoChangeProblem({ dataDir, currentDir: v8, targetDir: v7, fcv: down, unreadable: 'allow' }), null, 'a rollback by hand does not: it is wanted most when the server is down');
+});
+
+test('a mongod that does not start for want of the Visual C++ runtime gets it from the bundle, and only then', () => {
+  const runs = { version: '8.0.34' };
+  const ran = [];
+  const install = (redist) => (ran.push(redist), 0);
+
+  // A PC that has the runtime: nothing is installed.
+  assert.deepEqual(ensureMongodRuns({ mongod: 'm.exe', redist: 'vc.exe', probe: () => runs, install }), { version: '8.0.34', runtimeInstalled: false });
+  assert.deepEqual(ran, []);
+
+  // A clean PC: installed quietly, then it starts.
+  let present = false;
+  const probe = () => (present ? runs : null);
+  const installing = (redist) => (ran.push(redist), (present = true), 0);
+  assert.deepEqual(ensureMongodRuns({ mongod: 'm.exe', redist: 'vc.exe', probe, install: installing }), { version: '8.0.34', runtimeInstalled: true });
+  assert.deepEqual(ran, ['vc.exe']);
+
+  // "A newer runtime is already installed" and "restart pending" are not failures.
+  for (const code of [1638, 3010]) {
+    present = false;
+    assert.equal(ensureMongodRuns({ mongod: 'm.exe', redist: 'vc.exe', probe, install: () => ((present = true), code) }).runtimeInstalled, true);
+  }
+
+  // What cannot be fixed is said plainly, before anything relies on it.
+  assert.throws(() => ensureMongodRuns({ mongod: 'm.exe', redist: null, probe: () => null, install }), /carries no Visual C\+\+ runtime installer/);
+  assert.throws(() => ensureMongodRuns({ mongod: 'm.exe', redist: 'vc.exe', probe: () => null, install: () => 1603 }), /did not install \(exit 1603\)/);
+  assert.throws(() => ensureMongodRuns({ mongod: 'm.exe', redist: 'vc.exe', probe: () => null, install: () => 0 }), /still does not start/);
+});
+
+test('a mongod that imports the Visual C++ runtime is recognised from its file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-vcrt-'));
+  fs.writeFileSync(path.join(dir, 'needs.exe'), Buffer.concat([Buffer.from('MZ…'), Buffer.from('KERNEL32.dll\0MSVCP140.dll\0VCRUNTIME140.dll\0', 'latin1')]));
+  fs.writeFileSync(path.join(dir, 'static.exe'), Buffer.from('MZ… KERNEL32.dll\0', 'latin1'));
+  assert.equal(needsVcRuntime(path.join(dir, 'needs.exe')), true);
+  assert.equal(needsVcRuntime(path.join(dir, 'static.exe')), false);
 });
 
 test('a MongoDB installed apart is never changed by an update, so nothing about it is checked', async () => {

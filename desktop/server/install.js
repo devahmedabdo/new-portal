@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { runningFromBundle } = require('./bundle');
-const { bundledMongod } = require('./mongodb');
+const { bundledMongod, bundledRuntime, ensureMongodRuns } = require('./mongodb');
 const { installVersion, layout, readState, switchTo } = require('./versions');
 
 /**
@@ -104,6 +104,8 @@ async function install({ argv, log = console.log, trust }) {
   const node = path.join(where.current, 'node', 'node.exe');
   const mongod = values.get('mongod') ?? (bundledMongod(where.current) ? path.join(where.current, 'mongodb', 'bin', 'mongod.exe') : null);
   if (!mongod || mongod === 'true') throw new Error('This bundle carries no MongoDB: pass --mongod=<mongod.exe> (an installed MongoDB 8.0).');
+  // The bundle's own MongoDB must start on this PC before setup relies on it (the Visual C++ runtime).
+  if (!values.has('mongod')) ensureMongodRuns({ mongod, redist: bundledRuntime(where.current), log });
   const setupArgs = [
     path.join(where.current, 'server', 'setup.js'),
     `--data-dir=${dataDir}`,

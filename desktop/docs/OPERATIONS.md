@@ -38,8 +38,10 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
 **On the server PC (support staff, with the laboratory's owner present):**
 
 1. Nothing to install first. The laboratory server runs the MongoDB its bundle carries, on port
-   27117 with its own data folder; it does not install or use a MongoDB service. (Older media
-   only: install MongoDB 8.0 with the defaults first; the app then asks which one to use.)
+   27117 with its own data folder; it does not install or use a MongoDB service. MongoDB needs
+   Microsoft's Visual C++ runtime, which Windows does not include: on a PC without it the
+   installation installs it from the media by itself (the progress says so). (Older media only:
+   install MongoDB 8.0 with the defaults first; the app then asks which one to use.)
 2. Run `Space Lab Setup x.y.z.exe` from the media.
 3. The app opens on *How does this laboratory work?* → **This PC is the laboratory's server** →
    *Choose the installation media folder* (the media's root). It says the version and that it is

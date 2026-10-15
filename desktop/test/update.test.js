@@ -157,7 +157,13 @@ test('an update that comes up healthy is kept; one that does not is rolled back,
 test('an update carrying MongoDB two releases ahead of the data is refused before anything stops; a rollback past a raise too', async () => {
   const root = scratch();
   const dataDir = scratch();
-  const port = 5340 + Math.floor(Math.random() * 40);
+  // A port the OS hands out: a fixed range can fall on one Windows reserves (5357 is WSD's).
+  const port = await new Promise((resolve) => {
+    const probe = http.createServer().listen(0, '127.0.0.1', () => {
+      const { port: free } = probe.address();
+      probe.close(() => resolve(free));
+    });
+  });
   const current = layout(root).current;
   // A server running its bundle's MongoDB, as install.js sets it up.
   fs.writeFileSync(paths(dataDir).config, JSON.stringify({ serverRoot: path.join(current, 'api'), api: { port }, mongod: { binary: path.join(current, 'mongodb', 'bin', 'mongod.exe') } }));
@@ -175,8 +181,12 @@ test('an update carrying MongoDB two releases ahead of the data is refused befor
   assert.equal(readState(root).current, '1.0.0', 'nothing switched');
   assert.deepEqual(server.starts, ['1.0.0'], 'the server was never stopped');
 
-  const next = await applyUpdate({ bundleDir: await carrying('1.1.0', '7.0.14'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000, backup: false, fcv: async () => '6.0' });
+  const checked = [];
+  const mongodCheck = (options) => (checked.push(options), { version: '7.0.14', runtimeInstalled: false });
+  const next = await applyUpdate({ bundleDir: await carrying('1.1.0', '7.0.14'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000, backup: false, fcv: async () => '6.0', mongodCheck });
   assert.equal(next.ok, true, 'one release ahead of the data: kept');
+  assert.equal(checked.length, 1, 'the new version’s mongod was checked to start here first');
+  assert.equal(checked[0].mongod, path.join(layout(root).version('1.1.0'), 'mongodb', 'bin', 'mongod.exe'));
 
   // The data raised to 7.0 afterwards (mongodb.js raise-fcv): 6.0 can no longer open it.
   await assert.rejects(rollback({ root, dataDir, controller: server, healthTimeoutMs: 2000, fcv: async () => '7.0' }), /raised to 7\.0/);

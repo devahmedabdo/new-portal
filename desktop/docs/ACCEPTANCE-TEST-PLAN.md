@@ -37,13 +37,14 @@ adapter on `SRV` that can be switched to **Public** (case E6).
    `apps/lab/src/offline/license/license-keys.ts` and `desktop/server/update-keys.js`; build
    (`npx nest build lab`, `npx nest build admin`, `npx ng build lab`). Record `git rev-parse HEAD`
    and `git diff --stat` (which must show only those two files).
-3. Bundles, all signed with the staging update key, carrying **MongoDB Community Server**
-   (downloaded from mongodb.com onto the build machine — never an Enterprise build, which the
-   builder refuses to sign). 8.0 for the main line; 7.0 for the upgrade cases in section M:
+3. Bundles, all signed with the staging update key, carrying **MongoDB Community Server** —
+   its Windows **zip packages** from mongodb.com, unzipped on the build machine (the zip carries
+   the Visual C++ runtime installer; an MSI-installed folder does not, and a signed build
+   refuses it), never an Enterprise build. 8.0 for the main line; 7.0 for section M:
 
    ```cmd
-   set MDB8=C:\Program Files\MongoDB\Server\8.0
-   set MDB7=D:\mongodb-community-7.0
+   set MDB8=D:\mongodb\mongodb-win32-x86_64-windows-8.0.34
+   set MDB7=D:\mongodb\mongodb-win32-x86_64-windows-7.0.45
    npm run server:bundle -- --version=1.0.0 --out=D:\acc\server-1.0.0 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB8%"
    npm run server:bundle -- --version=1.0.1 --out=D:\acc\server-1.0.1 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB8%"
    npm run server:bundle -- --version=0.9.0 --out=D:\acc\server-0.9.0-m7 --sign-key=D:\staging-keys\update.pem --kid=staging-1 --mongodb="%MDB7%"
@@ -88,11 +89,12 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 
 | # | Steps | Expected |
 |---|---|---|
-| C1 | Install the desktop app. **Do not install MongoDB** — `dir "C:\Program Files\MongoDB"` must fail | — |
+| C1 | Install the desktop app. **Do not install MongoDB** — `dir "C:\Program Files\MongoDB"` must fail. Record whether `C:\Windows\System32\vcruntime140.dll` exists (a fresh Windows usually has none; keep a snapshot that has none) | — |
 | C2 | Portal (staging): Customers → *Reserve for an offline server* → copy the *server setup key* | the customer is inactive, badge *Own server* |
 | C3 | App → *This PC is the laboratory's server* → choose the media | the media line names the version, *signed*, and *It carries MongoDB 8.0.x*; **no MongoDB field** in the form |
 | C3a | Paste the key → owner `owner` / password → backup administrator `backup` / its password (try `owner` first: refused, *not the administrator's*) → recovery passphrase twice → **serve the network** → Install | UAC prompt once; progress lines; *Installed (version 1.0.0)*; the laboratory opens; `owner` and `backup` both sign in, both with every permission |
 | C3b | `type C:\ProgramData\SpaceLab\server\server.json` | `mongod.binary` is `C:\Program Files\SpaceLab\Server\current\mongodb\bin\mongod.exe` |
+| C3c | On the snapshot without `vcruntime140.dll`: the install's progress lines; then `dir C:\Windows\System32\vcruntime140.dll` | *MongoDB needs the Visual C++ runtime: installing it*, then *… MongoDB 8.0.x starts*; the DLL now exists; the laboratory opened. (With the runtime already there: no such lines) |
 | C4 | *(admin)* `sc qc SpaceLabServer` | `SERVICE_START_NAME : NT AUTHORITY\LocalService`, start type auto (delayed) |
 | C5 | *(admin)* `sc query SpaceLabServer`; `type C:\ProgramData\SpaceLab\server\status.json` | RUNNING; `"state": "running"`, `"version": "1.0.0"` |
 | C6 | *(admin)* `icacls C:\ProgramData\SpaceLab\server\secrets` and `icacls C:\ProgramData\SpaceLab\server\secrets\secrets.json` | `NT AUTHORITY\LOCAL SERVICE` with Modify; SYSTEM, Administrators; **no** `Users`/`Everyone` |

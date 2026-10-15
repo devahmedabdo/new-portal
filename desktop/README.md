@@ -203,7 +203,11 @@ a README in Arabic and English, and `SHA256SUMS.txt`. **MongoDB is inside the se
 when it is built with `--mongodb=<MongoDB Community Server folder>` (8.0 for production): its
 `mongod.exe` and licence files go into `mongodb\`, its version into the signed manifest, and the
 installer uses it with no question asked. An Enterprise build is refused for any signed bundle
-(it is never redistributed). Updates bring the next MongoDB release with them, one release at a
+(it is never redistributed). Point `--mongodb` at MongoDB's **zip package**, unzipped — not a
+folder its MSI installed: `mongod.exe` imports the Visual C++ runtime, which Windows does not
+include, and only the zip carries its installer (`vc_redist.x64.exe`). It travels in the bundle
+and runs only on a PC where `mongod` does not start without it; a signed build refuses a
+`mongod` that needs it when it is missing. Updates bring the next MongoDB release with them, one release at a
 time, and never raise the data's compatibility version themselves — `server/mongodb.js` holds
 the rule and the explicit `raise-fcv`.
 

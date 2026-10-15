@@ -71,6 +71,49 @@ function mongodBuild(/** @type {string} */ binary) {
   return { version, enterprise: /"modules"\s*:\s*\[[^\]]*"enterprise"/.test(result.stdout) };
 }
 
+/** The Visual C++ runtime installer a bundle carries beside its MongoDB, or null. */
+function bundledRuntime(/** @type {string} */ dir) {
+  const redist = path.join(dir, 'mongodb', 'vc_redist.x64.exe');
+  return fs.existsSync(redist) ? redist : null;
+}
+
+/**
+ * Makes sure a bundle's mongod starts on THIS PC before anything relies on it.
+ * MongoDB's Windows builds import the Visual C++ 2015-2022 runtime
+ * (MSVCP140, VCRUNTIME140), which Windows does not include: on a clean PC the
+ * mongod a bundle carries would not start at all. When it does not, the
+ * runtime installer the bundle carries (`mongodb\vc_redist.x64.exe`, from
+ * MongoDB's own package) is run quietly — the caller is elevated — and the
+ * mongod tried again. A PC that has the runtime runs nothing.
+ *
+ * @param {{ mongod: string, redist: string | null, log?: (line: string) => void,
+ *           probe?: (binary: string) => ({ version: string } | null),
+ *           install?: (redist: string) => number | null }} options
+ */
+function ensureMongodRuns({ mongod, redist, log = () => undefined, probe = mongodBuild, install = runRuntimeInstaller }) {
+  const before = probe(mongod);
+  if (before) return { version: before.version, runtimeInstalled: false };
+  if (!redist) throw new Error(`MongoDB does not start on this PC (${mongod}), and the bundle carries no Visual C++ runtime installer to fix it.`);
+  log('MongoDB needs the Visual C++ runtime: installing it');
+  const code = install(redist);
+  // 1638: a newer runtime is already installed; 3010: installed, a restart pending.
+  if (code !== 0 && code !== 1638 && code !== 3010) throw new Error(`The Visual C++ runtime did not install (exit ${code}); MongoDB cannot start without it.`);
+  const after = probe(mongod);
+  if (!after) throw new Error(`MongoDB still does not start on this PC after the Visual C++ runtime was installed (exit ${code}): ${mongod}.`);
+  log(`Visual C++ runtime installed (exit ${code}); MongoDB ${after.version} starts`);
+  return { version: after.version, runtimeInstalled: true };
+}
+
+function runRuntimeInstaller(/** @type {string} */ redist) {
+  return spawnSync(redist, ['/install', '/quiet', '/norestart'], { windowsHide: true, timeout: 600_000 }).status;
+}
+
+/** Whether a mongod.exe imports the Visual C++ runtime — read from its import table, without running it. */
+function needsVcRuntime(/** @type {string} */ binary) {
+  const image = fs.readFileSync(binary);
+  return /VCRUNTIME140\.dll/i.test(image.toString('latin1'));
+}
+
 /** Whether this server runs the MongoDB of its installed version (`<root>\current\mongodb`) rather than one installed apart. */
 function runsBundledMongo(/** @type {import('./config').ServerConfig} */ config) {
   if (typeof config.serverRoot !== 'string' || typeof config.mongod?.binary !== 'string') return false;
@@ -188,4 +231,18 @@ if (require.main === module) {
   });
 }
 
-module.exports = { series, canOpen, bundledMongod, bundleMongoVersion, mongodBuild, runsBundledMongo, readFcv, mongoChangeProblem, raiseFcv, mongodbCommand };
+module.exports = {
+  series,
+  canOpen,
+  bundledMongod,
+  bundledRuntime,
+  bundleMongoVersion,
+  mongodBuild,
+  ensureMongodRuns,
+  needsVcRuntime,
+  runsBundledMongo,
+  readFcv,
+  mongoChangeProblem,
+  raiseFcv,
+  mongodbCommand,
+};

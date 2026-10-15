@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
-const { mongodBuild } = require('../server/mongodb');
+const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
 
 /**
  * Builds a server bundle (server/bundle.js) — one version of the laboratory
@@ -31,6 +31,13 @@ const { mongodBuild } = require('../server/mongodb');
  * Enterprise build is licensed per customer and is never redistributed, so it
  * is refused, unless --allow-enterprise for an UNSIGNED bundle a developer
  * tests with on their own PC.
+ *
+ * MongoDB's Windows builds import the Visual C++ runtime, which Windows does
+ * not include. Its installer, `vc_redist.x64.exe`, travels in MongoDB's zip
+ * package beside mongod.exe; it goes into mongodb\, and the server runs it
+ * only on a PC where the mongod does not start without it
+ * (server/mongodb.js ensureMongodRuns). A signed bundle is refused without it —
+ * use the zip package, not a folder an MSI installed.
  *
  * The production modules hold native code (bcrypt) built for ONE Node ABI:
  * the bundle refuses itself if they do not load with the Node it ships.
@@ -57,9 +64,9 @@ async function copyDir(/** @type {string} */ from, /** @type {string} */ to, /**
  * that it runs, and that it may be redistributed at all.
  *
  * @param {string} source a MongoDB Server folder, or its bin folder
- * @param {{ allowEnterprise: boolean }} options
+ * @param {{ allowEnterprise: boolean, signed: boolean }} options
  */
-function checkMongoSource(source, { allowEnterprise }) {
+function checkMongoSource(source, { allowEnterprise, signed }) {
   const bin = [path.join(source, 'bin'), source].find((dir) => fs.existsSync(path.join(dir, 'mongod.exe')));
   if (!bin) throw new Error(`No mongod.exe in ${source} or its bin folder.`);
   const build = mongodBuild(path.join(bin, 'mongod.exe'));
@@ -67,7 +74,14 @@ function checkMongoSource(source, { allowEnterprise }) {
   if (build.enterprise && !allowEnterprise) {
     throw new Error(`${source} is MongoDB Enterprise ${build.version}: it is never redistributed. Ship MongoDB Community Server (--allow-enterprise only for an unsigned bundle on a developer's own PC).`);
   }
-  return { bin, home: path.basename(bin).toLowerCase() === 'bin' ? path.dirname(bin) : bin, build };
+  const home = path.basename(bin).toLowerCase() === 'bin' ? path.dirname(bin) : bin;
+  const redist = [bin, home].map((dir) => path.join(dir, 'vc_redist.x64.exe')).find((file) => fs.existsSync(file)) ?? null;
+  if (!redist && needsVcRuntime(path.join(bin, 'mongod.exe'))) {
+    const why = `${path.join(bin, 'mongod.exe')} needs the Visual C++ runtime, and no vc_redist.x64.exe is beside it: a PC without the runtime could not start it. Use MongoDB's zip package, which carries it.`;
+    if (signed) throw new Error(why);
+    console.warn(`WARNING: ${why} (unsigned bundle: built anyway)`);
+  }
+  return { bin, home, build, redist };
 }
 
 async function main() {
@@ -86,7 +100,7 @@ async function main() {
   const labEntry = path.join(backend, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
   if (!fs.existsSync(labEntry)) throw new Error(`No lab API build at ${labEntry}: run "npx nest build lab" in ${backend}.`);
   if (!fs.existsSync(path.join(lab, 'index.html'))) throw new Error(`No lab app build at ${lab}: run "ng build lab".`);
-  const mongoSource = values.has('mongodb') ? checkMongoSource(path.resolve(need('mongodb')), { allowEnterprise: values.has('allow-enterprise') && !values.has('sign-key') }) : null;
+  const mongoSource = values.has('mongodb') ? checkMongoSource(path.resolve(need('mongodb')), { allowEnterprise: values.has('allow-enterprise') && !values.has('sign-key'), signed: values.has('sign-key') }) : null;
 
   const step = (/** @type {string} */ text) => console.log(`· ${text}`);
   await fs.promises.mkdir(out, { recursive: true });
@@ -136,7 +150,9 @@ async function main() {
     for (const name of fs.readdirSync(home)) {
       if (/^(LICENSE|MPL|README|THIRD-PARTY)/i.test(name) && fs.statSync(path.join(home, name)).isFile()) await fs.promises.copyFile(path.join(home, name), path.join(target, name));
     }
-    // The copy itself must run: a missing DLL shows here, not on a laboratory's server.
+    if (mongoSource.redist) await fs.promises.copyFile(mongoSource.redist, path.join(target, 'vc_redist.x64.exe'));
+    // The copy itself must run here. (The Visual C++ runtime it imports is on this PC either way:
+    // that one is checked on the laboratory's PC, by ensureMongodRuns.)
     const build = mongodBuild(path.join(target, 'bin', 'mongod.exe'));
     if (!build || build.version !== mongoSource.build.version) throw new Error(`The copied mongod.exe does not run (${home}).`);
     mongodb = build.version;

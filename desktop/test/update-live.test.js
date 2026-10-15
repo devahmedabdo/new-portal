@@ -10,7 +10,7 @@ const { test } = require('node:test');
 
 const { writeManifest } = require('../server/bundle');
 const { install } = require('../server/install');
-const { applyUpdate, childController } = require('../server/update');
+const { applyUpdate, childController, rollback } = require('../server/update');
 const { currentTarget, layout, readState } = require('../server/versions');
 const { paths } = require('../server/config');
 
@@ -166,4 +166,90 @@ test('MongoDB from the bundle: installed naming none, its data never raised by a
   assert.equal(status().version, '1.0.2');
   assert.equal(await login(), 200, 'and signs in on the new version, its MongoDB from the new version’s folder');
   assert.equal((await mongodbCommand(['status', `--data-dir=${dataDir}`])).fcv, series, 'the update left the data’s compatibility version alone');
+});
+
+// A real MongoDB release upgrade through the server's own update — acceptance
+// section M on this PC. Two MongoDB COMMUNITY Server folders, one release apart
+// (e.g. 7.0 and 8.0, unzipped from mongodb.com), and the server and lab builds:
+//
+//   SPACE_TEST_MONGODB_FROM=<Community 7.0> SPACE_TEST_MONGODB_TO=<Community 8.0>
+//   SPACE_TEST_SERVER_ROOT=… SPACE_TEST_LAB_ROOT=… [SPACE_TEST_MODULES=…]
+const MONGO_FROM = process.env.SPACE_TEST_MONGODB_FROM;
+const MONGO_TO = process.env.SPACE_TEST_MONGODB_TO;
+const upgradeLive = !!(SERVER_ROOT && LAB_ROOT && MONGO_FROM && MONGO_TO);
+
+test('a MongoDB release upgrade through an update: kept with the data unraised, rolled back, raised, and never back past the raise', { skip: !upgradeLive && 'set SPACE_TEST_MONGODB_FROM, SPACE_TEST_MONGODB_TO, SPACE_TEST_SERVER_ROOT and SPACE_TEST_LAB_ROOT', timeout: 3_600_000 }, async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'space-mongo-upgrade-'));
+  const root = path.join(work, 'Server');
+  const dataDir = path.join(work, 'data');
+  fs.writeFileSync(PEM_FILE, KEY.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  const controller = childController(root, dataDir);
+  t.after(async () => {
+    await controller.stop().catch(() => undefined);
+    fs.rmSync(PEM_FILE, { force: true });
+  });
+
+  // Signed, as a release is: Community Server may be carried, Enterprise may not.
+  const older = path.join(work, 'bundle-older');
+  const newer = path.join(work, 'bundle-newer');
+  await build('1.0.0', older, { more: [`--mongodb=${MONGO_FROM}`] });
+  await build('2.0.0', newer, { more: [`--mongodb=${MONGO_TO}`] });
+  const carried = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8')).mongodb;
+  const { series, mongodbCommand } = require('../server/mongodb');
+  const [from, to] = [carried(older), carried(newer)];
+  const [fromSeries, toSeries] = [series(from), series(to)];
+  assert.notEqual(fromSeries, toSeries, `two MongoDB releases are needed, not ${from} and ${to}`);
+
+  process.env.OFFLINE_OWNER_PASSWORD = 'OwnerPass!2026';
+  process.env.OFFLINE_BACKUP_ADMIN_PASSWORD = 'BackupPass!2026';
+  process.env.OFFLINE_BACKUP_PASSPHRASE = 'a recovery passphrase for tests';
+  await install({
+    argv: [
+      `--bundle=${older}`, `--install-root=${root}`, `--data-dir=${dataDir}`, '--no-service', '--mongo-port=27517', '--api-port=5598',
+      '--tenant-id=6a3a23fb5248934a9c821efd', '--code=UpgradeTest', '--name-ar=ترقية', '--name-en=Upgrade test', '--username=owner', '--backup-username=backup', '--no-catalogue',
+    ],
+    log: () => undefined,
+    trust: { keys: KEYS },
+  });
+  await controller.start();
+  const signIn = async (username, password) =>
+    (await fetch('http://127.0.0.1:5598/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ serviceCode: 'upgradetest', username, password }) })).status;
+  const both = async () => [await signIn('owner', 'OwnerPass!2026'), await signIn('backup', 'BackupPass!2026')];
+  const mongo = async () => {
+    const s = await mongodbCommand(['status', `--data-dir=${dataDir}`]);
+    return [s.bundled, s.version, s.fcv];
+  };
+  const serverVersion = () => JSON.parse(fs.readFileSync(paths(dataDir).status, 'utf8')).version;
+  const update = (bundleDir) => applyUpdate({ bundleDir, root, dataDir, controller, trust: { keys: KEYS }, healthTimeoutMs: 300_000 });
+  const back = () => rollback({ root, dataDir, controller, healthTimeoutMs: 300_000 });
+
+  assert.deepEqual(await mongo(), [true, from, fromSeries], 'installed on the older release, the data at it');
+  assert.deepEqual(await both(), [200, 200]);
+
+  // M3: one release ahead — kept, and the data left where it was.
+  const up = await update(newer);
+  assert.equal(up.ok, true, JSON.stringify(up));
+  assert.ok(up.backup && fs.existsSync(up.backup), 'backed up by the older version first');
+  assert.equal(serverVersion(), '2.0.0');
+  assert.deepEqual(await mongo(), [true, to, fromSeries], `MongoDB ${to} runs the data still at ${fromSeries}`);
+  assert.deepEqual(await both(), [200, 200]);
+
+  // M4: back to the older MongoDB, which opens the data because nothing raised it.
+  const down = await back();
+  assert.equal(down.ok, true, JSON.stringify(down));
+  assert.equal(serverVersion(), '1.0.0');
+  assert.deepEqual(await mongo(), [true, from, fromSeries]);
+  assert.deepEqual(await both(), [200, 200]);
+
+  // M5: forward again, then the deliberate raise.
+  assert.equal((await update(newer)).ok, true);
+  assert.deepEqual(await mongodbCommand(['raise-fcv', `--data-dir=${dataDir}`]), { fcv: toSeries, changed: true, from: fromSeries });
+  assert.deepEqual(await mongo(), [true, to, toSeries]);
+  assert.deepEqual(await both(), [200, 200]);
+
+  // M6: no way back past the raise — refused before anything stops.
+  await assert.rejects(back(), (error) => error.message.includes(`raised to ${toSeries},`));
+  assert.equal(readState(root).current, '2.0.0');
+  assert.equal(serverVersion(), '2.0.0');
+  assert.deepEqual(await both(), [200, 200], 'the laboratory kept running');
 });

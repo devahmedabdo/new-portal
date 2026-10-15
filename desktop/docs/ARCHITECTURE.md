@@ -52,7 +52,7 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D16 | The lab window keeps no preload at all. The connection is shown by the shell itself — the tray and the settings window — so no bridge into the lab's page was needed. | Decided, built (Phase 8) |
 | D17 | The server updates side by side behind a `current` junction, from Ed25519-signed bundles, with a backup first and an automatic rollback when the new version is not healthy. Data is never part of an update. | Decided, built (Phase 7) |
 | D18 | The desktop app updates by its installer (offline media, or a download). Automatic shell updates wait for code signing (Q7): an auto-updater that cannot check the publisher would be the easiest way into every laboratory PC. | Decided |
-| D19 | MongoDB Community Server ships INSIDE the server bundle (`--mongodb`): `mongodb\bin\mongod.exe` with its licence files, its version in the signed manifest. The installer uses it through `current\`, so an update brings the next release — at most ONE release ahead of the data's featureCompatibilityVersion, which no update raises: `server/mongodb.js raise-fcv` does, deliberately, and after it a rollback to the older binary is refused. A signed bundle never carries an Enterprise build. `--mongod` still names one installed apart, which updates then leave alone. | Decided 2026-10-15 (Q2 answered: embed), built |
+| D19 | MongoDB Community Server ships INSIDE the server bundle (`--mongodb`): `mongodb\bin\mongod.exe` with its licence files, its version in the signed manifest. The installer uses it through `current\`, so an update brings the next release — at most ONE release ahead of the data's featureCompatibilityVersion, which no update raises: `server/mongodb.js raise-fcv` does, deliberately, and after it a rollback to the older binary is refused. A signed bundle never carries an Enterprise build. `mongod.exe` imports the Visual C++ runtime, which Windows does not include: its installer travels in the bundle (from MongoDB's zip package) and runs, elevated, only where the bundle's `mongod` does not start without it — at install, and before an update switches. `--mongod` still names one installed apart, which updates then leave alone. | Decided 2026-10-15 (Q2 answered: embed), built |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -440,10 +440,11 @@ the data (M2, `a994b2b`); no environment variable widens what an installed serve
 
 - **Q7** — no code-signing certificate: every installer built so far is unsigned, and the shell
   does not update itself (D18).
-- **MongoDB 8.0** has never run here: the only MongoDB on this PC is Enterprise 5.0.9, which a
-  signed bundle refuses to carry. The embedded path (D19) was proved on it in an unsigned
-  developer bundle; Community 8.0 and a real 7.0 → 8.0 upgrade with a raise are acceptance
-  section M.
+- **The Visual C++ runtime installed on a clean PC.** MongoDB Community 7.0.45 and 8.0.34 (the
+  official zip packages, checksums verified) ran here in signed bundles through a real upgrade:
+  kept with the data at 7.0, rolled back, raised to 8.0, the rollback after the raise refused.
+  But this PC has the Visual C++ runtime, so the path that installs it was proved with stand-ins
+  only: acceptance case C3c.
 - On a **clean Windows test PC, as administrator**: `install.js` registering the WinSW service
   and starting it as LocalService, the firewall rule for a LAN host, and whether that rule
   (written for `current\node\node.exe`) still matches after an update switches the junction.

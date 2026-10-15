@@ -9,8 +9,9 @@ tests still to run on clean machines in [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TES
 ## Verdict: NO-GO — for now
 
 What the code could settle is settled: every decision the owner took is built, each in its own
-commit with its tests, and one more defect found while re-verifying them is fixed (D-3). What is
-left is not code:
+commit with its tests, and two more defects found while re-verifying them are fixed (D-3, D-4).
+MongoDB Community 7.0 and 8.0 have now run in signed bundles through a real upgrade. What is left
+is not code:
 
 - **No release keys exist (B2)** — every licence and every update bundle is refused until they do.
 - **Nothing has run on a clean machine (B5)** — the Windows service, UAC, the firewall rule, and
@@ -27,7 +28,7 @@ block a first release.
 | | Frontend `D:\Front-End\Front Apps` | Backend `D:\Back-End\space-sass` |
 |---|---|---|
 | Branch | `desktop-editions` | `desktop-editions` |
-| Base | `main` `3df7203` — untouched; `desktop-editions` = main + 20 commits | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
+| Base | `main` `3df7203` — untouched; `desktop-editions` = main + 22 commits | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
 | Head | the documentation commit after `2b4925c` | `ea23fb4` |
 | Working tree | clean apart from two files untracked before this work (`deleted-inventory.json`, `deleted-migrated.json`) | clean |
 | Pushed | **no** — neither branch has an upstream | **no** |
@@ -40,7 +41,7 @@ key or a certificate; none can be until B1 and B2 are done.
 | # | Decision (2026-10-15) | Built — commits | Evidence (actual results) |
 |---|---|---|---|
 | B1 | **Deferred.** Code signing waits. | — | Installers stay unsigned; `dist:release` still refuses to build without a certificate. |
-| B3 | **MongoDB inside the server bundle, updated with it.** | `0abfdbd` | The builder carries `mongod.exe` + licence files, its version in the signed manifest; the installer uses it with no question; an update may move it one release ahead of the data's FCV, never raises the FCV, refuses a jump of two releases or a return past a raise; `mongodb.js raise-fcv` is the deliberate step. A signed bundle refuses an Enterprise build (refused in 0.19 s, nothing written). Unit: `mongodb.test.js` 3/3 (the rule as a table, the refusals, a manual rollback allowed while MongoDB is down) and the refusals through `applyUpdate`/`rollback` in `update.test.js`. **Live** — real bundle, real API, the bundle's own mongod: installed naming no MongoDB; FCV 5.0; a bundle two releases ahead refused while the laboratory kept signing in; a same-release update kept, FCV unchanged — 1/1 (12.5 min). |
+| B3 | **MongoDB inside the server bundle, updated with it.** | `0abfdbd` | The builder carries `mongod.exe` + licence files, its version in the signed manifest; the installer uses it with no question; an update may move it one release ahead of the data's FCV, never raises the FCV, refuses a jump of two releases or a return past a raise; `mongodb.js raise-fcv` is the deliberate step. A signed bundle refuses an Enterprise build (refused in 0.19 s, nothing written). Unit: `mongodb.test.js` 3/3 (the rule as a table, the refusals, a manual rollback allowed while MongoDB is down) and the refusals through `applyUpdate`/`rollback` in `update.test.js`. **Live** — real bundle, real API, the bundle's own mongod: installed naming no MongoDB; FCV 5.0; a bundle two releases ahead refused while the laboratory kept signing in; a same-release update kept, FCV unchanged — 1/1 (12.5 min), on the local Enterprise 5.0.9 in an unsigned bundle. Then on **Community 7.0.45 → 8.0.34 in signed bundles**: the real upgrade, rollback, raise and refused rollback — 1/1 (Evidence, below). The runtime defect D-4 was found on the way and fixed. |
 | B4 | **Stop deleting audit entries automatically until a retention period is approved.** | backend `ec3e26e`, `ea23fb4` (D-3) | `AUDIT_LOG_RETENTION_DAYS` unset or 0 = kept for ever; the old 90-day TTL is dropped at start. Spec 6/6. On real MongoDB: 90-day TTL → plain index → 2555-day TTL. `offline-license.e2e.js`: no TTL after boot on a fresh database, 18/18. |
 | B6 | **Secure account recovery, and a backup administrator.** | `3068ee0`, `2b4925c`; backend `861ebea`, `d841af9` | The wizard requires a backup administrator (another account, its own password). On the server PC, elevated: `accounts.js` lists administrators, gives one a temporary password (made in the elevated process, shown once) or adds one; refresh tokens revoked, audit entries, refused on a database with more than one laboratory. `offline-accounts.e2e.js` 16/16. **Live server test** — setup with the backup administrator; it signs in; a reset through the real authenticated MongoDB; old password refused, temporary one accepted — part of 9/9. Self-test 32/32. |
 | M1 | **Tie the screens to the server's version.** | `1f18374`; backend `727438e` | The API sends `x-space-version`; the bundle's lab build carries `space-lab-version.json`; the lab app shows a banner with *Reload* when they differ; the server PC's window serves the server's own `current\lab`, not the desktop app's copy. Spec 4/4; licence e2e checks the header. |
@@ -53,6 +54,7 @@ key or a certificate; none can be until B1 and B2 are done.
 |---|---|---|---|
 | D-1 | **The Windows service could not have started**: `secrets\` granted nothing to LocalService. | `5b2b548` | `secrets-acl.test.js` fails without the fix. **Under the real service: case C5–C7.** |
 | D-2 | **Unverified code ran elevated**: only the media's signature was checked before running its `install.js` as administrator. | `97a1f36` | Self-test refuses altered media. **With UAC on a clean PC: case A2.** |
+| D-4 | **The bundled MongoDB could not have started on a clean PC.** `mongod.exe` imports `MSVCP140.dll`, `VCRUNTIME140.dll` and `VCRUNTIME140_1.dll` — the Visual C++ runtime, which Windows does not include; B3's bundle carried `mongod.exe` alone, and its "the copy runs" check passed only because the build PC has the runtime. Found by reading the import table of the Community 7.0.45 zip's `mongod.exe`, whose package ships `vc_redist.x64.exe` beside it. Every other native binary in the bundle (`node.exe`, bcrypt, sharp, msgpackr) is statically linked. | `c7ce93f` | The builder carries `vc_redist.x64.exe` and refuses a signed bundle whose `mongod` needs it without one (checked on a real folder: refused, nothing built); install and update run it, elevated and quiet, only when the bundle's `mongod` does not start — unit-tested with stand-ins (the runtime is present on this PC). **On a clean PC: case C3c.** |
 | D-3 | **A new server got no `createdAt` index on its audit log** (B4's reconcile failed with *ns does not exist* on a database with no audit entry yet; with a retention period set, it would have had no TTL either until a later restart). Found by rerunning the licence e2e on the final build; it had passed earlier by timing. | backend `ea23fb4` | New spec case fails without the fix; `offline-license.e2e.js` 18/18 on a fresh database; migration 37/37. |
 
 Residual, accepted with D-2's fix: the media could still be swapped between the full check and
@@ -74,7 +76,7 @@ administrators-only folder first and running it from there.
 | M4 | The firewall rule names `current\node\node.exe`; whether Windows still matches it after an update repoints the junction is unknown. | Case I5; if it fails, re-apply the rule with the version's own path on each switch. |
 | M5 | `desktop/package.json` has no `author`: no publisher shown. | Set it with the certificate's subject when B1 is decided. |
 | M6 | Install and update speed: the live update test took ~14 min, almost all copying and hashing ~20,000 module files; the embedded MongoDB adds one large file. | A time target in acceptance; if missed, pack `node_modules` into one archive in the bundle. |
-| M7 | **MongoDB 8.0 has never run here**: the only MongoDB on this PC is Enterprise 5.0.9, so B3 was proved on it in an unsigned developer bundle. A real 7.0 → 8.0 upgrade with a raise has not run anywhere. | Acceptance section M on Community 7.0 and 8.0. |
+| M7 | **The runtime installer has never run for real** (D-4): this PC has the Visual C++ runtime, so `vc_redist.x64.exe /install /quiet` was exercised with stand-ins only. MongoDB's zip `mongod.exe` carries no Authenticode signature (its integrity rests on the SHA-256 in MongoDB's index, then the bundle's signed manifest). | Case C3c on a snapshot without `vcruntime140.dll`. |
 | M8 | **B4 changes the cloud too**: every app sharing `@app/audit-log` (lab, ERP, WhatsApp gateway) now keeps audit entries for ever, so `audit_logs` grows without bound. | Choose the period (the decision below) and set `AUDIT_LOG_RETENTION_DAYS` per deployment — the same value offline and in the cloud, since a move online compares the collection. |
 | M9 | **MongoDB's licence.** The build ships Community Server's binary unmodified with its licence files (SSPL) and refuses Enterprise. Whether SSPL suits a commercial installer, or MongoDB's OEM terms are wanted, is a question for counsel, not the code. | A legal opinion before the general release. |
 
@@ -101,8 +103,10 @@ Each line is an actual result of 2026-10-15, on the commits named; nothing here 
 | `offline-license.e2e.js` (`ea23fb4`, fresh database) | 18/18 |
 | `offline-migration.e2e.js` — a real move between two servers it starts (`ea23fb4`) | 37/37 |
 | `offline-accounts.e2e.js` — backup administrator, reset, sessions, audit, the multi-laboratory refusal | 16/16 |
-| **Tenant isolation** (`tenant-isolation.e2e.js`, against a fresh cloud) | 20/20 — **in the review, before B4 and B6; not rerun since** |
-| Desktop `npm test` (`0abfdbd`) | 136 passed, 4 skipped (the live tests below) |
+| **Tenant isolation** (`tenant-isolation.e2e.js`, against a fresh cloud — admin and lab API built from `ea23fb4` — two customers provisioned through the admin API) | **20/20** |
+| Desktop `npm test` (with D-4's fix) | 138 passed, 5 skipped (the live tests below) |
+| **Live MongoDB upgrade** — MongoDB Community 7.0.45 and 8.0.34 (official zips, SHA-256 verified) in two **signed** bundles, the real API: installed on 7.0; updated to 8.0, data kept at FCV 7.0; rolled back to 7.0.45, healthy; forward again; `raise-fcv` → 8.0; rollback then refused while the laboratory kept running; owner and backup administrator signed in at every step | 1/1, 7.3 min |
+| Builder: a signed bundle from a Community folder without `vc_redist.x64.exe` | refused, nothing written |
 | Live server tests: setup with a backup administrator, supervision and recovery, a password reset through the authenticated MongoDB, backup → restore into a new database → put into service; a LAN host, pairing, gateway, removal | 9/9 (`3068ee0`) |
 | Live bundle test: install, an update kept, a broken update rolled back by itself | 1/1, ≈14 min (after B3) |
 | Live bundle test: MongoDB from the bundle (B3, above) | 1/1, ≈12.5 min |
@@ -120,7 +124,7 @@ Each line is an actual result of 2026-10-15, on the commits named; nothing here 
 - UAC elevation from the desktop app — install, pairing, password reset, removal — including
   Arabic names and paths with spaces passed through PowerShell `Start-Process`.
 - Windows Defender / SmartScreen behaviour on signed builds.
-- MongoDB Community **8.0**, and an upgrade from 7.0 with a raise (M7).
+- The Visual C++ runtime installing itself on a PC without it (M7, case C3c).
 - A move online of a laboratory of realistic size, over a real internet link; its time and memory.
 - Two or more clients against a host under real load.
 

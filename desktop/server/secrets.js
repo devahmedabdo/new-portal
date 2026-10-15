@@ -25,8 +25,12 @@ const { spawnSync } = require('node:child_process');
 const token = (bytes) => randomBytes(bytes).toString('base64url');
 
 /**
- * Restricts `file` to its owner's account, SYSTEM and Administrators. Windows
- * only; elsewhere the mode is 0600. Best effort: returns what went wrong.
+ * Restricts `file` to its owner's account, SYSTEM, Administrators — and
+ * LocalService (S-1-5-19), the account the Windows service runs the server as
+ * (winsw/SpaceLabServer.xml). Inheritance is cut here, so the service's grant on
+ * the data folder (install.js) does not reach these: without its own entry the
+ * service could not read its secrets and would not start. Windows only;
+ * elsewhere the mode is 0600. Best effort: returns what went wrong.
  *
  * @param {string} file
  * @returns {string} '' on success
@@ -38,10 +42,23 @@ function restrict(file) {
   }
   const account = process.env.USERDOMAIN && process.env.USERNAME ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : process.env.USERNAME ?? '';
   // A folder passes the same rights to everything later created inside it.
-  const rights = fs.statSync(file).isDirectory() ? '(OI)(CI)F' : 'F';
+  const folder = fs.statSync(file).isDirectory();
+  const rights = folder ? '(OI)(CI)F' : 'F';
+  // The service reads its secrets and writes new ones (the gateway's key, the paired PCs); it never changes their permissions.
+  const service = folder ? '(OI)(CI)M' : 'M';
   const result = spawnSync(
     'icacls',
-    [file, '/inheritance:r', '/grant:r', `*S-1-5-18:${rights}`, '/grant:r', `*S-1-5-32-544:${rights}`, ...(account ? ['/grant:r', `${account}:${rights}`] : [])],
+    [
+      file,
+      '/inheritance:r',
+      '/grant:r',
+      `*S-1-5-18:${rights}`,
+      '/grant:r',
+      `*S-1-5-32-544:${rights}`,
+      '/grant:r',
+      `*S-1-5-19:${service}`,
+      ...(account ? ['/grant:r', `${account}:${rights}`] : []),
+    ],
     { encoding: 'utf8', windowsHide: true },
   );
   return result.status === 0 ? '' : (result.stderr || result.stdout || `icacls exited ${result.status}`).trim();

@@ -421,6 +421,12 @@ from a folder with nothing but its build in it:
 | Lab app vitest · build | 652 of 657 (the same 5 pre-existing Transloco-provider failures) · builds |
 | Portal vitest · build | 58/58 · builds |
 
+**Release review, 2026-10-15** ([RELEASE-READINESS.md](RELEASE-READINESS.md)): verdict NO-GO until the
+decisions and the clean-machine plan ([ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md)) are done. It
+found and fixed two blockers on the server-install path — the service account had no access to
+its own secrets (`5b2b548`), and the install panel ran the media's code elevated after checking only
+the signature (`97a1f36`) — and ran the tenant-isolation suite against a fresh cloud: 20/20.
+
 **Not proved — and needs a decision or a clean test PC rather than more code:**
 
 - **Q7** — no code-signing certificate: every installer built so far is unsigned, and the shell

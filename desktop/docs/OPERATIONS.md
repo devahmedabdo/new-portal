@@ -40,8 +40,9 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
    it, on port 27117 with its own data folder; it does not use MongoDB's own service.
 2. Run `Space Lab Setup x.y.z.exe` from the media.
 3. The app opens on *How does this laboratory work?* → **This PC is the laboratory's server** →
-   *Choose the installation media folder* (the media's root). It says the version, and that it is
-   signed and verified — **stop if it says anything else**.
+   *Choose the installation media folder* (the media's root). It says the version and that it is
+   signed — **stop if it says anything else**. Every file is checked again when you press
+   Install, before anything runs; a refusal there means the media is damaged or altered.
 4. Paste the **setup key**; the owner chooses their **username and password**.
 5. The owner chooses the **recovery passphrase** (at least 12 characters) and **writes it down,
    on paper, kept away from the PC**. Without it no backup can ever be opened; nobody — not the
@@ -124,7 +125,15 @@ hand. PCs connected to the server get the new screens on their next reload: they
 the server.
 
 **The desktop app** — run the new `Space Lab Setup x.y.z.exe` on each PC. (Automatic updates of
-the app wait for the code-signing certificate, Q7.)
+the app wait for the code-signing certificate, Q7.) **On the server PC, update the desktop app
+with every server update**: its own window shows the screens bundled in the app, not the
+server's, so the two must match (risk M1 in RELEASE-READINESS.md).
+
+**Removing the server** — there is no uninstaller yet (M2). *(admin)*:
+`"C:\Program Files\SpaceLab\Server\SpaceLabServer.exe" stop`, then `… uninstall`, then
+`netsh advfirewall firewall delete rule name="Space Lab Server (LAN)"`, then delete
+`C:\Program Files\SpaceLab`. Keep `C:\ProgramData\SpaceLab\server` until its backups are safe
+elsewhere: it is the laboratory's data.
 
 ## Moving a laboratory online
 

@@ -49,7 +49,10 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D13 | A laboratory's tenant `_id` and code are reserved in the cloud registry before its server is set up (its licence then names them), so migration keeps every id and a code can never clash. | Decided, built (Phase 6: `POST /tenants/reserve`, the portal's “Reserve for an offline server”) |
 | D14 | WhatsApp sending is off by default on an offline server; print and save-as-PDF are the local alternative. | Decided 2026-10-14 |
 | D15 | The shell's own pages are served from `space-lab://app/`, not `file://`; the `file://` privileges fuse is off. | Decided, built (Phase 2) |
-| D16 | The lab window keeps no preload at all. Connection indicators come with host/client (Phase 4), through a read-only status bridge if the page needs one. | Decided |
+| D16 | The lab window keeps no preload at all. The connection is shown by the shell itself — the tray and the settings window — so no bridge into the lab's page was needed. | Decided, built (Phase 8) |
+| D17 | The server updates side by side behind a `current` junction, from Ed25519-signed bundles, with a backup first and an automatic rollback when the new version is not healthy. Data is never part of an update. | Decided, built (Phase 7) |
+| D18 | The desktop app updates by its installer (offline media, or a download). Automatic shell updates wait for code signing (Q7): an auto-updater that cannot check the publisher would be the easiest way into every laboratory PC. | Decided |
+| D19 | MongoDB is not in the bundle until Q2 is answered: the server PC installs MongoDB 8.0 first and the installer is given its path. | Decided (follows Q2) |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -343,13 +346,104 @@ file — but not the button through the Electron self-test); the cloud's `MIGRAT
 portal. Migration keys travel from the operator to the laboratory out of band — by whatever channel
 you trust; the key alone moves nothing without the laboratory's administrator running each step.
 
+## Installing and updating (Phase 7)
+
+**The server ships as a bundle** — one version of everything it runs, verified before it is
+installed and again on the disk it was copied to:
+
+```
+<bundle>\                       <install root> (C:\Program Files\SpaceLab\Server)
+  node\node.exe                   versions\1.4.0\   a whole bundle
+  api\dist\apps\lab\…             versions\1.5.0\
+  api\node_modules\  (production) current  ─────▶   junction to the version that runs
+  lab\               (lab build)  install.json      current, previous, history
+  server\  src\shared\            SpaceLabServer.exe/.xml   WinSW, runs current\node current\server\main.js
+  manifest.json  manifest.sig   data: C:\ProgramData\SpaceLab\server  (never touched by an update)
+```
+
+| | |
+|---|---|
+| `server/bundle.js` | `manifest.json` lists every file's SHA-256; `manifest.sig` is Ed25519 over its exact bytes, by a release key named by `kid`. A bundle is refused unless signed by a key in `server/update-keys.js` and every file matches — none missing, changed or extra, no link, no path that leaves the bundle. `update-keys.js` ships **empty**: until the release key exists every bundle is refused (an unsigned one is accepted only with `--allow-unsigned` AND `SPACE_LAB_ALLOW_UNSIGNED=1`). This is what makes a USB stick safe to carry to a laboratory; it is separate from Authenticode (Q7). |
+| `server/versions.js` | Versions side by side; `current` is a junction (no privilege needed); the service and `server.json` only ever name `current\…`, so an update or a rollback is repointing one junction while the service is stopped. A rebuilt bundle cannot take an installed version's name. Pruning keeps current and previous. |
+| `server/install.js` | First install from a bundle, elevated: the first version, setup.js run from `current\` (`--node`, `--server-root`, `--lab-root` through the junction), the data folder granted to LocalService, WinSW registered and started. |
+| `server/update.js` | `apply`: verify and install beside the running version (no downtime) → back the laboratory up with the version that wrote it (`backups\before-update`, never pruned; refused without backups unless `--no-backup`) → stop the service → switch → start → wait until status.json names the new version AND `/health` answers 200 → keep it, or stop, switch back, start the old one and say so. `rollback` goes back by hand; `status` shows the history. |
+| `tools/build-server-bundle.js` | Builds a bundle from both repositories: the Node runtime, the lab API's build with production modules (`npm ci --omit=dev`, or a prepared folder), the lab build, the server folder; refuses itself if the native modules do not load with the Node it ships; signs with the release key. |
+| `tools/update-keygen.js` | The release key: the private half written outside the repository (refused inside it), the public half printed for `update-keys.js`. |
+| `tools/build-media.js` | Offline installation media: the desktop installer (every PC), the server bundle (the server PC; verified with the release keys before it is put on the media), WinSW when given, a bilingual README and `SHA256SUMS.txt`. |
+| The desktop installer | electron-builder NSIS, per user, no administrator rights (D5). `npm run dist` builds it unsigned for testing; **`npm run dist:release` refuses to build unsigned** (`forceCodeSigning`) — the certificate comes from `CSC_LINK` / `CSC_KEY_PASSWORD`, which Q7 decides. |
+
+### Proved (Phase 7)
+
+| Check | Result |
+|---|---|
+| `test/update.test.js`: a bundle verifies only signed by a known key and exactly as signed (a changed, planted, missing file; an edited manifest; another key); unsigned refused unless allowed; no manifest path can leave the bundle; versions side by side through a real junction, a rebuilt version refused its name, nothing left of a refused bundle; pruning keeps current and previous; an update kept, a failing one rolled back with `previous` never naming it, a rollback by hand; no update without a backup | 7/7 |
+| `test/update-live.test.js` — real bundles built from both repositories (`tools/build-server-bundle.js`, signed with a throwaway key), a real mongod, the real supervisor and API: first install from a bundle (`install.js`, setup through `current\`), an update kept — backed up first, the new version's own status and `/health` — and an update whose API cannot start, **rolled back by itself**; the laboratory signs in after each | 1/1 (≈13 min, most of it copying 20,000 files) |
+
+**Not yet proved:** the installers' Authenticode signing (Q7: no certificate yet — `dist:release`
+refuses to build without one); registering the Windows service and the firewall rule on a real
+machine (`install.js` without `--no-service` needs WinSW and administrator rights on a clean test
+PC — this development PC was not changed); whether Windows Firewall's program rule matches the
+server's Node when it is started through the `current` junction (if it does not, the rule must
+name the version's own path and be renewed on each switch); MongoDB on the media (Q2).
+
+## First run, connection, restore (Phase 8)
+
+| | |
+|---|---|
+| First run | A fresh install opens on *How does this laboratory work?* — online; this PC is the laboratory's server; connect to the laboratory's server. Choosing the server where none is installed opens the install panel: the media folder (the main process opens the dialog and checks the bundle's signature there — the page never names a program to run), the **server setup key** the portal shows for a reservation (id, code, name; no secret), the owner's username and password, the recovery passphrase twice (with the warning that nobody can recover it), the MongoDB servers found under Program Files, network host or not, the standard catalogue or not. `server/install.js` runs elevated with the bundle's own Node; the two secrets reach it in a file only this user can read, which it deletes as it reads it; its progress (`--log`) is shown as it comes. Checks before Windows is asked anything: `src/main/server-install.js`. |
+| Connection indicators | `src/main/lab-connection.js`: every 30 s the main process looks at the laboratory as this PC reaches it — the cloud's address (online), the host's `/api/health` through the pinned connection with the device credential (client), or the server's `status.json` (standalone, host) — and shows it in the tray (tooltip and menu) and the settings window's *Laboratory* card. A notice says when the laboratory goes away (two missed looks, not one), comes back, or a warning appears: licence read-only or ending within 14 days, last backup failed, disk low, moving or moved online. A change of deployment starts with a fresh look and no notice. The lab window still has no bridge (D16). |
+| Restore | `server/restore.js`: `list`; `restore` — into a new database and folder, checked, with the server running; `use` — service stopped: server.json names the restored database, the files folder is set aside and replaced, the old database kept. The supervisor now gives the API's database user `readWrite` on the configured database, and only it, at **every** start (`ManagedMongo.ensureAppAccess`) — before, the user kept its rights on the first database for ever, so a restored copy could not have been put into service at all. |
+| Runbook | [OPERATIONS.md](OPERATIONS.md): each edition installed, licensed, updated, backed up, restored and moved online, who does what, what each warning means, who keeps which secret. |
+
+**Found by building from a bundle, not the repository** — both invisible until the server ran
+from a folder with nothing but its build in it:
+
+- `setup.js` ran the laboratory's `init` without `DEPLOYMENT_PROFILE` and `JWT_SECRET`. In the
+  repository the API's `load-env` found them in the developer's own `.env`; an installed server
+  has none, so `init` started as the cloud with no secret and failed. Every value is now passed.
+- The API reads its messages at run time from `libs/i18n/src/translation` under its working
+  folder — source, not build output. The bundle carries that folder beside `dist\`.
+- `setup.js` recorded the program folder as Node resolved it — through the junction, to one
+  version's own folder, which an update later prunes; the host's *Pair a new PC* runs `admin.js`
+  from there. The installer now passes `--program-dir=<root>\current\server`.
+
+### Proved (Phase 8) — and the whole, on 2026-10-15
+
+| Check | Result |
+|---|---|
+| Desktop: `npm test` — configuration, security boundary, queue, gateway, bundles and versions, install checks (`server-install.test.js`: setup keys, finding the bundle on media, MongoDB found, every field checked before Windows is asked), connection states and their notices (`lab-connection.test.js`) | 118 pass, 3 skipped (the live tests below, which need their environment) |
+| `server.test.js` live: setup, supervision, recovery, a backup, **that backup restored into a new database while the server runs, refused a switch while running, put into service once stopped, and the laboratory answering from it**; a LAN host paired, through the gateway, audited, a PC removed | 2/2 |
+| `update-live.test.js` live (Phase 7) | 1/1 |
+| Electron self-test, development copy: the first-run question and its three answers, the install channel refusing without media, the laboratory card, plus every earlier boundary check | 29/29 |
+| The NSIS installer built (`Space Lab Setup 1.0.0.exe`, per user); its fuses read back; the self-test **inside the packaged app** | builds · 7/7 fuses · 30/30 — **unsigned** (`Get-AuthenticodeSignature`: NotSigned; Q7) |
+| Backend jest | 72 suites, 774 tests |
+| `offline-license.e2e.js` · `offline-migration.e2e.js` | 16/16 · 37/37 |
+| Lab app vitest · build | 652 of 657 (the same 5 pre-existing Transloco-provider failures) · builds |
+| Portal vitest · build | 58/58 · builds |
+
+**Not proved — and needs a decision or a clean test PC rather than more code:**
+
+- **Q7** — no code-signing certificate: every installer built so far is unsigned, and the shell
+  does not update itself (D18).
+- **Q2** — MongoDB is installed separately; whether it may ship on the media is a licence question.
+- On a **clean Windows test PC, as administrator**: `install.js` registering the WinSW service
+  and starting it as LocalService, the firewall rule for a LAN host, and whether that rule
+  (written for `current\node\node.exe`) still matches after an update switches the junction.
+  None of it was run on this development PC, which already runs your own copy of the app.
+- **Owner password offline**: the platform cannot reset it (the users live on the laboratory's
+  server). The runbook says to create a second administrator on the first day; a recovery path
+  of its own would be new work.
+- **Q5** — audit retention (90 days, TTL) carries into the cloud after a move.
+
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.
 - **Q2 — MongoDB distribution.** Community Server is SSPL; whether bundling its binaries in a
-  commercial installer is acceptable needs your legal review (or MongoDB's OEM programme). The
-  fallback is an installer that requires MongoDB to be installed first. Also: which version runs on
-  the production server today?
+  commercial installer is acceptable needs your legal review (or MongoDB's OEM programme). Built
+  meanwhile: the fallback — MongoDB installed first, its path given to the installer (D19). The
+  cloud runs `mongo:7` (`docker-compose.prod.yml`); a move online is a logical copy, so an
+  offline 8.0 moving to a 7.0 cloud is not a problem for the data — but the cloud's 7.0 support
+  ends 31 Aug 2027.
 - **Q3 — Licence private key.** Built with the safer default: only in an offline signing tool
   (`tools/license/license-tool.ts`), activation by file. Online activation — the key as a
   mounted secret in the admin API — can be added later beside it without changing the licence
@@ -358,7 +452,10 @@ you trust; the key alone moves nothing without the laboratory's administrator ru
 - **Q5 — Audit retention.** `audit_logs` expire after 90 days (TTL index). Keep, or retain longer
   offline (and therefore in the cloud after a migration)?
 - **Q6 — WhatsApp offline.** Decided: D14.
-- **Q7 — Code signing.** Which certificate signs the installers. Needed by Phase 7.
+- **Q7 — Code signing.** Which certificate signs the installers (an OV or EV code-signing
+  certificate, or Azure Trusted Signing). Phase 7 is built to take it: `npm run dist:release`
+  signs with `CSC_LINK` / `CSC_KEY_PASSWORD` and refuses to build without them. Until then every
+  installer is unsigned and the desktop app does not update itself (D18).
 
 ## Phases
 
@@ -371,5 +468,5 @@ you trust; the key alone moves nothing without the laboratory's administrator ru
 | 4 | Host and clients: the host gateway, its certificate, pairing with pinned keys and device tokens, the firewall rule, the desktop app's host and client profiles | Done 2026-10-14 (first-run wizard and connection indicators moved to Phase 8, with the installer's flows) |
 | 5 | Licensing: signed licence, offline provider behind `SubscriptionService.resolve()`, activation, licence screen | Done 2026-10-14 (Q3 default: offline signing tool; the issuing key is generated at deployment) |
 | 6 | Move Laboratory to Online: preflight, backup, empty destination, dry run, transfer, verification, cutover, resume | Done 2026-10-14 |
-| 7 | Signed installers, updates with rollback, offline installation media | Needs Q7 |
-| 8 | Full verification and documentation | |
+| 7 | Signed installers, updates with rollback, offline installation media | Done 2026-10-15 (Authenticode waits on Q7; MongoDB on the media on Q2) |
+| 8 | Full verification and documentation; the first-run wizard and server install, connection indicators, restore into service, the runbook | Done 2026-10-15 (see *Not proved* above) |

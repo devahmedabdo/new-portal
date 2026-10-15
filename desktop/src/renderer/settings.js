@@ -8,6 +8,41 @@
 
 const WORDS = {
   ar: {
+    laboratory: 'المعمل',
+    welcomeTitle: "أهلاً — كيف يعمل هذا المعمل؟",
+    welcomeHint: "اختر ما يكون هذا الكمبيوتر للمعمل. يمكن تغيير ذلك لاحقاً من الإعدادات.",
+    welcomeOnline: "المعمل يعمل أونلاين",
+    welcomeOnlineHint: "يفتح البرنامج عنوان المعمل على الإنترنت.",
+    welcomeServer: "هذا الكمبيوتر هو سيرفر المعمل",
+    welcomeServerHint: "البيانات تُحفظ هنا، دون إنترنت. يمكنه أيضاً خدمة باقي كمبيوترات المعمل على الشبكة.",
+    welcomeClient: "الاتصال بسيرفر المعمل",
+    welcomeClientHint: "كمبيوتر في معمل له سيرفر على الشبكة الداخلية.",
+    installTitle: "تثبيت سيرفر المعمل على هذا الكمبيوتر",
+    installHint: "من وسيط التثبيت (مجلد أو فلاشة). يحتاج صلاحيات المسؤول — سيطلبها ويندوز — و MongoDB 8.0 مثبتاً على هذا الكمبيوتر.",
+    chooseMedia: "اختيار مجلد وسيط التثبيت…",
+    mediaReady: "سيرفر الإصدار {version} — موقّع ومتحقق منه.",
+    mediaUnsigned: "سيرفر الإصدار {version} — غير موقّع (للتجربة فقط).",
+    mediaNoWinsw: " ينقصه برنامج الخدمة (SpaceLabServer-WinSW.exe) على الوسيط.",
+    mediaFailed: {"no-bundle":"لا يوجد سيرفر في هذا المجلد.","refused":"السيرفر على هذا الوسيط مرفوض ({why}): قد يكون تالفاً أو معدّلاً.","cancelled":""},
+    setupKey: "مفتاح إعداد المعمل",
+    setupKeyHint: "من المورّد: يحدد المعمل (كوده واسمه ومعرّفه).",
+    setupKeyLab: "المعمل: {name} ({code})",
+    ownerUsername: "اسم مستخدم مدير المعمل",
+    ownerPassword: "كلمة مرور المدير (8 أحرف على الأقل)",
+    ownerPasswordAgain: "كلمة مرور المدير مرة أخرى",
+    passphraseWarning: "عبارة الاسترداد تفتح النسخ الاحتياطية. اكتبها واحفظها في مكان آمن: بدونها لا يمكن استعادة أي نسخة، ولا يمكن لأحد استرجاعها.",
+    passphrase: "عبارة الاسترداد (12 حرفاً على الأقل)",
+    passphraseAgain: "عبارة الاسترداد مرة أخرى",
+    mongod: "MongoDB على هذا الكمبيوتر",
+    mongodHint: "يُفضّل الإصدار 8.0.",
+    mongodNone: "لم يُعثر على MongoDB — ثبّته أولاً",
+    installLan: "يخدم باقي كمبيوترات المعمل على الشبكة",
+    installCatalogue: "البدء بدليل التحاليل القياسي",
+    install: "تثبيت",
+    installing: "جارٍ التثبيت… قد يستغرق عدة دقائق.",
+    installed: "تم التثبيت (الإصدار {version}).",
+    installFailed: {"installed":"سيرفر المعمل مثبت على هذا الكمبيوتر بالفعل.","no-media":"اختر مجلد وسيط التثبيت أولاً.","no-winsw":"الوسيط ينقصه برنامج الخدمة (SpaceLabServer-WinSW.exe).","invalid":"راجع الحقول المعلّمة.","cancelled":"لم يتم التثبيت: رُفض طلب صلاحيات المسؤول.","failed":"فشل التثبيت: {why}"},
+    installProblems: {"setupKey":"مفتاح الإعداد غير صحيح","username":"اسم المستخدم: 3 أحرف على الأقل، بالإنجليزية","ownerPassword":"كلمة المرور قصيرة","ownerPasswordAgain":"كلمتا المرور غير متطابقتين","passphrase":"العبارة قصيرة","passphraseAgain":"العبارتان غير متطابقتين","mongod":"اختر MongoDB"},
     title: 'برنامج الربط',
     subtitle: 'يستقبل نتائج أجهزة التحاليل ويرسلها للسيستم',
     openLab: 'فتح المعمل',
@@ -139,6 +174,41 @@ const WORDS = {
     },
   },
   en: {
+    laboratory: 'Laboratory',
+    welcomeTitle: "Welcome — how does this laboratory work?",
+    welcomeHint: "Choose what this PC is to the laboratory. You can change it later in the settings.",
+    welcomeOnline: "The laboratory works online",
+    welcomeOnlineHint: "The app opens the laboratory’s address on the internet.",
+    welcomeServer: "This PC is the laboratory’s server",
+    welcomeServerHint: "The records are kept here, with no internet. It can also serve the laboratory’s other PCs on the network.",
+    welcomeClient: "Connect to the laboratory’s server",
+    welcomeClientHint: "A PC in a laboratory that has a server on its own network.",
+    installTitle: "Install the laboratory server on this PC",
+    installHint: "From the installation media (a folder or a USB stick). Needs administrator rights — Windows will ask — and MongoDB 8.0 installed on this PC.",
+    chooseMedia: "Choose the installation media folder…",
+    mediaReady: "Server version {version} — signed and verified.",
+    mediaUnsigned: "Server version {version} — UNSIGNED (for testing only).",
+    mediaNoWinsw: " The service program (SpaceLabServer-WinSW.exe) is missing from the media.",
+    mediaFailed: {"no-bundle":"There is no server in this folder.","refused":"The server on this media is refused ({why}): it may be damaged or altered.","cancelled":""},
+    setupKey: "Laboratory setup key",
+    setupKeyHint: "From your supplier: it names the laboratory (its code, name and id).",
+    setupKeyLab: "Laboratory: {name} ({code})",
+    ownerUsername: "The laboratory administrator’s username",
+    ownerPassword: "Administrator’s password (at least 8)",
+    ownerPasswordAgain: "Administrator’s password again",
+    passphraseWarning: "The recovery passphrase opens the backups. Write it down and keep it safe: without it no backup can ever be restored, and nobody can recover it.",
+    passphrase: "Recovery passphrase (at least 12)",
+    passphraseAgain: "Recovery passphrase again",
+    mongod: "MongoDB on this PC",
+    mongodHint: "Version 8.0 is recommended.",
+    mongodNone: "No MongoDB found — install it first",
+    installLan: "Serve the laboratory’s other PCs on the network",
+    installCatalogue: "Start with the standard test catalogue",
+    install: "Install",
+    installing: "Installing… this can take several minutes.",
+    installed: "Installed (version {version}).",
+    installFailed: {"installed":"The laboratory server is already installed on this PC.","no-media":"Choose the installation media folder first.","no-winsw":"The media is missing the service program (SpaceLabServer-WinSW.exe).","invalid":"Check the fields marked.","cancelled":"Not installed: administrator rights were refused.","failed":"The installation failed: {why}"},
+    installProblems: {"setupKey":"The setup key is not right","username":"Username: at least 3 letters, in English","ownerPassword":"The password is too short","ownerPasswordAgain":"The passwords do not match","passphrase":"The passphrase is too short","passphraseAgain":"The passphrases do not match","mongod":"Choose MongoDB"},
     title: 'Analyser connector',
     subtitle: 'Receives the analysers’ results and sends them to the lab',
     openLab: 'Open the lab',
@@ -296,6 +366,7 @@ function applyLanguage() {
   renderForm();
   if (lastStatus) renderStatus(lastStatus);
   if (lastServer !== undefined) renderServer(lastServer);
+  if (lastConnection) renderConnection(lastConnection);
 }
 
 function renderForm() {
@@ -320,6 +391,111 @@ function renderMode() {
   $('#host-panel').hidden = settings?.profile !== 'host';
   $('#client-paired').textContent = settings?.host?.paired ? fill(words().paired, { url: settings.host.url }) : '';
   if (!$('#settings').hostUrl.value && settings?.host?.url) $('#settings').hostUrl.value = settings.host.url;
+  // A fresh install asks first what this PC is; choosing a server where none is installed offers to install one.
+  $('#welcome').hidden = settings?.profile !== null;
+  $('#install-panel').hidden = !(['standalone', 'host'].includes(chosen) && installInfo && !installInfo.installed);
+}
+
+let lastConnection = null;
+
+/** The laboratory as this PC reaches it, worded by the main process in both languages. */
+function renderConnection(connection) {
+  lastConnection = connection;
+  const element = $('#lab-connection');
+  element.textContent = connection?.label?.[language] ?? '—';
+  element.classList.toggle('error-text', !!connection && connection.state !== 'connected' && connection.state !== 'not-set-up');
+}
+
+/** Whether this PC has the laboratory server, the media chosen, the MongoDB servers found. */
+let installInfo = null;
+
+async function loadInstallInfo() {
+  installInfo = await window.desktop.serverInstallInfo();
+  const select = $('#install-form').mongod;
+  select.replaceChildren(
+    ...(installInfo.mongods.length
+      ? installInfo.mongods.map((found) => Object.assign(document.createElement('option'), { value: found.binary, textContent: `MongoDB ${found.version} — ${found.binary}` }))
+      : [Object.assign(document.createElement('option'), { value: '', textContent: words().mongodNone })]),
+  );
+  renderMode();
+}
+
+/** The first run's three answers. */
+function welcome(choice) {
+  const form = $('#settings');
+  form.profile.value = choice === 'server' ? 'standalone' : choice;
+  renderMode();
+  const target = choice === 'online' ? form.cloudUrl : choice === 'client' ? form.hostUrl : $('#install-panel').hidden ? form : $('#choose-media');
+  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.focus?.();
+}
+
+/** Shows which laboratory a setup key names, as it is typed. */
+function showSetupKey() {
+  const text = $('#install-form').setupKey.value.trim();
+  let lab = null;
+  try {
+    const bytes = Uint8Array.from(atob(text.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+    lab = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    lab = null;
+  }
+  $('#setup-key-lab').textContent = lab?.code ? fill(words().setupKeyLab, { name: (language === 'ar' ? lab.name?.ar : lab.name?.en) || lab.code, code: lab.code }) : '';
+}
+
+async function chooseMedia() {
+  const status = $('#media-status');
+  const result = await window.desktop.chooseMedia();
+  if (result.ok) {
+    status.textContent = fill(result.signed ? words().mediaReady : words().mediaUnsigned, { version: result.version }) + (result.winsw ? '' : words().mediaNoWinsw);
+  } else {
+    status.textContent = fill(words().mediaFailed[result.reason] ?? result.reason, { why: result.detail ?? '' });
+  }
+  installInfo = await window.desktop.serverInstallInfo();
+}
+
+/** Installs the server; Windows asks for administrator rights. Shows the installer's progress meanwhile. */
+async function installServer(event) {
+  event.preventDefault();
+  const form = $('#install-form');
+  const message = $('#install-message');
+  for (const field of form.querySelectorAll('[aria-invalid]')) field.removeAttribute('aria-invalid');
+  message.textContent = words().installing;
+  $('#install-button').disabled = true;
+  const progress = setInterval(async () => {
+    const lines = await window.desktop.installLog();
+    $('#install-log').replaceChildren(...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })));
+  }, 1500);
+  try {
+    const result = await window.desktop.installServer({
+      setupKey: form.setupKey.value,
+      username: form.username.value,
+      ownerPassword: form.ownerPassword.value,
+      ownerPasswordAgain: form.ownerPasswordAgain.value,
+      passphrase: form.passphrase.value,
+      passphraseAgain: form.passphraseAgain.value,
+      mongod: form.mongod.value,
+      lan: form.lan.checked,
+      catalogue: form.catalogue.checked,
+    });
+    if (result.ok) {
+      for (const name of ['ownerPassword', 'ownerPasswordAgain', 'passphrase', 'passphraseAgain']) form[name].value = '';
+      message.textContent = fill(words().installed, { version: result.version });
+      settings = result.settings;
+      await loadInstallInfo();
+      renderForm();
+      void pollServer();
+      return;
+    }
+    if (result.problems) {
+      for (const name of Object.keys(result.problems)) form[name]?.setAttribute('aria-invalid', 'true');
+    }
+    const problems = result.problems ? Object.keys(result.problems).map((name) => words().installProblems[name] ?? name).join(' · ') : '';
+    message.textContent = fill(words().installFailed[result.reason] ?? words().installFailed.failed, { why: result.message ?? result.reason }) + (problems ? ` ${problems}` : '');
+  } finally {
+    clearInterval(progress);
+    $('#install-button').disabled = false;
+  }
 }
 
 /** Pairs this PC with the laboratory server; the main process asks before anything changes. */
@@ -605,12 +781,19 @@ async function start() {
       $('#follow-result').textContent = fill(words().followFailed, { why: result?.reason ?? '' });
     }
   });
+  for (const button of document.querySelectorAll('[data-choice]')) button.addEventListener('click', () => welcome(button.dataset.choice));
+  $('#choose-media').addEventListener('click', () => void chooseMedia());
+  $('#install-form').addEventListener('submit', (event) => void installServer(event));
+  $('#install-form').setupKey.addEventListener('input', showSetupKey);
+  void loadInstallInfo();
   $('#open-logs').addEventListener('click', () => window.desktop.openLogs());
   $('#refresh-ports').addEventListener('click', () => void loadPorts());
   $('#pair').addEventListener('click', () => void pairThisPc());
   $('#new-pairing').addEventListener('click', () => void newPairing());
 
   window.desktop.onStatus(renderStatus);
+  window.desktop.onConnection(renderConnection);
+  renderConnection(await window.desktop.connection());
   const status = await window.desktop.status();
   if (status) renderStatus(status);
   void loadPorts();

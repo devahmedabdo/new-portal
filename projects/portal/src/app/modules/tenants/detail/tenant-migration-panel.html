@@ -14,6 +14,16 @@
         <p class="mb-4 text-sm text-ink-secondary">{{ t('portal.tenants.offline.hint') }}</p>
       }
 
+      @if (setupKey(); as s) {
+        <div class="mb-4 grid gap-2">
+          <p class="text-xs text-ink-secondary">{{ t('portal.tenants.offline.setupKeyHint') }}</p>
+          <textarea readonly rows="2" class="w-full rounded-lg border border-edge bg-panel-secondary p-2 font-mono text-xs break-all" [value]="s"></textarea>
+          <div class="flex justify-end">
+            <sa-btn icon="check-mark" (clicked)="copy(s)">{{ t('portal.tenants.offline.copySetupKey') }}</sa-btn>
+          </div>
+        </div>
+      }
+
       @if (migration(); as m) {
         <dl class="mb-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>

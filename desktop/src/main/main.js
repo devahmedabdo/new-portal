@@ -19,6 +19,9 @@ const { originOf } = require('./security/url-policy');
 const { dataUrl, unreachablePage } = require('./pages');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
+const { verifyBundle } = require('../../server/bundle');
+const { decodeSetupKey, findBundle, installedMongods, installProblems } = require('./server-install');
+const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
@@ -130,6 +133,68 @@ function pushStatus() {
     if (settingsWindow && !settingsWindow.isDestroyed() && status) settingsWindow.webContents.send('connector:status', status);
     updateTray();
   }, 250);
+}
+
+// ── the laboratory, as this PC sees it ──────────────────────────────────────
+
+/** @type {import('./lab-connection').Connection | null} */
+let labConnection = null;
+let probeMisses = 0;
+/** What was probed last: after a change of deployment the next look is a first look, with no notice. */
+let probedTarget = '';
+const PROBE_EVERY_MS = 30_000;
+
+/**
+ * Looks at the laboratory the way this PC reaches it — the cloud's address,
+ * the host through its pinned connection with this PC's credential, or this
+ * PC's own server's status file — and tells the person when that changes.
+ * One missed probe is not an outage: unreachable needs two in a row.
+ */
+async function probeLab() {
+  const { profile, cloudUrl, host } = store.config.deployment;
+  /** @type {{ ok: boolean, status?: number } | null} */
+  let probe = null;
+  let status = null;
+  const reach = async (/** @type {() => Promise<Response>} */ call) => {
+    try {
+      const response = await call();
+      return { ok: true, status: response.status };
+    } catch {
+      return { ok: false };
+    }
+  };
+  if (profile === 'online' && cloudUrl) {
+    probe = await reach(() => net.fetch(cloudUrl, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10_000) }));
+  } else if (profile === 'client' && host?.url) {
+    probe = await reach(() => net.fetch(`${host.url}/api/health`, { headers: { 'x-space-device': store.hostCredential() }, signal: AbortSignal.timeout(10_000) }));
+  } else if (profile === 'standalone' || profile === 'host') {
+    try {
+      status = JSON.parse(fs.readFileSync(path.join(serverDataDir(), 'status.json'), 'utf8'));
+    } catch {
+      status = null;
+    }
+  }
+  const target = `${profile}|${cloudUrl}|${host?.url ?? ''}`;
+  if (target !== probedTarget) {
+    probedTarget = target;
+    labConnection = null;
+    probeMisses = 0;
+  }
+  const next = connectionState({ profile, probe, status });
+  if (next.state === 'unreachable' && ++probeMisses < 2 && labConnection) return;
+  if (next.state !== 'unreachable') probeMisses = 0;
+  const language = store.config.preferences.language === 'en' ? 'en' : 'ar';
+  for (const notice of connectionNotices(labConnection, next)) {
+    tray?.displayBalloon?.({ title: 'Space Lab', content: say(notice.kind, language), iconType: notice.level === 'error' ? 'error' : notice.level === 'warning' ? 'warning' : 'info' });
+  }
+  labConnection = next;
+  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lab:connection', connectionView());
+  updateTray();
+}
+
+/** The connection as the settings window shows it, in both languages. */
+function connectionView() {
+  return labConnection ? { ...labConnection, label: { ar: describeConnection(labConnection, 'ar'), en: describeConnection(labConnection, 'en') } } : null;
 }
 
 // ── the dashboard window ────────────────────────────────────────────────────
@@ -371,13 +436,16 @@ function updateTray() {
   const status = connector?.status();
   const words = STATE_WORDS[status?.state ?? 'stopped'] ?? [status?.state, status?.state];
   const waiting = status?.queue ? ` · ${status.queue} ${t('في الانتظار', 'waiting')}` : '';
-  tray.setToolTip(`Space Lab — ${t(words[0], words[1])}${waiting}`);
+  const lab = labConnection ? describeConnection(labConnection, store.config.preferences.language === 'en' ? 'en' : 'ar') : '';
+  // Windows cuts a tray tooltip at 127 characters.
+  tray.setToolTip(`Space Lab — ${lab ? `${lab} · ` : ''}${t('الأجهزة', 'Analysers')}: ${t(words[0], words[1])}${waiting}`.slice(0, 127));
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: t('فتح المعمل', 'Open the lab'), click: () => void openDashboard() },
       { label: t('برنامج الربط والإعدادات', 'Connector and settings'), click: openSettings },
       { type: 'separator' },
-      { label: `${t('الحالة', 'Status')}: ${t(words[0], words[1])}${waiting}`, enabled: false },
+      ...(lab ? [{ label: `${t('المعمل', 'Laboratory')}: ${lab}`, enabled: false }] : []),
+      { label: `${t('الأجهزة', 'Analysers')}: ${t(words[0], words[1])}${waiting}`, enabled: false },
       ...(status?.instruments ?? []).map((i) => ({ label: `${i.name} — ${i.state}`, enabled: false })),
       { type: 'separator' },
       {
@@ -635,6 +703,114 @@ async function movedSummary() {
 
 answer('server:moved', () => movedSummary());
 
+/** The laboratory as this PC sees it (lab-connection.js), for the settings window. */
+answer('lab:connection', () => connectionView());
+
+// ── setting this PC up as the laboratory's server ───────────────────────────
+
+/** The media chosen in the dialog — kept here: the page never names a path to run. */
+/** @type {{ bundle: string, winsw: string | null, version: string } | null} */
+let chosenMedia = null;
+/** @type {string | null} */
+let installLog = null;
+
+/** Whether this PC already has the laboratory server (its data folder holds a configuration). */
+const serverInstalled = () => fs.existsSync(path.join(serverDataDir(), 'server.json'));
+
+answer('server:install-info', () => ({
+  installed: serverInstalled(),
+  media: chosenMedia ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw } : null,
+  mongods: installedMongods(),
+}));
+
+/** Asks for the installation media's folder and checks the bundle on it before anything else. */
+answer('server:choose-media', async () => {
+  const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+  const options = /** @type {Electron.OpenDialogOptions} */ ({ properties: ['openDirectory'], title: t('اختر مجلد وسيط التثبيت', 'Choose the installation media folder') });
+  const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  if (picked.canceled || !picked.filePaths[0]) return { ok: false, reason: 'cancelled' };
+  const found = findBundle(picked.filePaths[0]);
+  if (!found) return { ok: false, reason: 'no-bundle' };
+  const allowUnsigned = process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
+  const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned });
+  if (!checked.ok) return { ok: false, reason: 'refused', detail: checked.reason };
+  chosenMedia = { ...found, version: checked.manifest.version };
+  return { ok: true, version: chosenMedia.version, signed: checked.signed, winsw: !!found.winsw };
+});
+
+/** The installation's progress, as install.js writes it. */
+answer('server:install-log', () => {
+  if (!installLog) return [];
+  try {
+    return fs.readFileSync(installLog, 'utf8').split(/\r?\n/).filter(Boolean).slice(-8);
+  } catch {
+    return [];
+  }
+});
+
+/**
+ * Installs the laboratory server from the chosen media, elevated (Windows
+ * asks), then makes this PC the server: standalone, or the host of the
+ * laboratory's network. The two secrets reach the elevated installer in a file
+ * only this user can read, which it deletes as it reads it.
+ */
+answer('server:install', async (_event, input) => {
+  if (serverInstalled()) return { ok: false, reason: 'installed' };
+  if (!chosenMedia) return { ok: false, reason: 'no-media' };
+  if (!chosenMedia.winsw) return { ok: false, reason: 'no-winsw' };
+  const problems = installProblems(input ?? {});
+  if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
+  const lab = /** @type {NonNullable<ReturnType<typeof decodeSetupKey>>} */ (decodeSetupKey(input.setupKey));
+  const lan = !!input.lan;
+  const before = structuredClone(store.config.deployment);
+  const target = { ...before, profile: /** @type {'host' | 'standalone'} */ (lan ? 'host' : 'standalone') };
+  if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
+
+  const temp = app.getPath('temp');
+  const id = randomUUID();
+  const secretsFile = path.join(temp, `space-lab-install-${id}.json`);
+  const out = path.join(temp, `space-lab-install-${id}.out.json`);
+  installLog = path.join(temp, `space-lab-install-${id}.log`);
+  fs.writeFileSync(secretsFile, JSON.stringify({ ownerPassword: input.ownerPassword, backupPassphrase: input.passphrase }), { mode: 0o600 });
+  const args = [
+    path.join(chosenMedia.bundle, 'server', 'install.js'),
+    `--bundle=${chosenMedia.bundle}`,
+    `--winsw=${chosenMedia.winsw}`,
+    `--secrets-file=${secretsFile}`,
+    `--out=${out}`,
+    `--log=${installLog}`,
+    `--mongod=${input.mongod}`,
+    `--tenant-id=${lab.id}`,
+    `--code=${lab.code}`,
+    `--name-ar=${lab.name.ar}`,
+    `--name-en=${lab.name.en}`,
+    `--username=${String(input.username).trim().toLowerCase()}`,
+    ...(lan ? ['--lan'] : []),
+    ...(input.catalogue === false ? ['--no-catalogue'] : []),
+  ];
+  const code = await runElevated(path.join(chosenMedia.bundle, 'node', 'node.exe'), args);
+  fs.rmSync(secretsFile, { force: true });
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(out, 'utf8'));
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+  if (result.error) return { ok: false, reason: 'failed', message: result.error };
+  try {
+    store.changeDeployment({ profile: target.profile });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  startConnector();
+  await openDashboard();
+  return { ok: true, version: result.version, settings: publicSettings() };
+});
+
 /**
  * After the laboratory has moved online: this PC opens it there, and its
  * analyser connector sends there (same key — the connector moved with the
@@ -773,7 +949,10 @@ app.whenReady().then(async () => {
   createMenu();
   createTray();
   startConnector();
+  // The self-test probes when it means to: never the internet on its own.
   if (SELF_TEST) return selfTest();
+  void probeLab();
+  setInterval(() => void probeLab(), PROBE_EVERY_MS);
   if (process.argv.includes('--hidden') && store.config.preferences.startHidden) return;
   await openDashboard();
 });
@@ -794,6 +973,14 @@ async function selfTest() {
     check('the settings page renders, in Arabic, right to left', title === 'برنامج الربط' && (await js('document.dir')) === 'rtl', title);
     check('it reaches the main process through its bridge only', (await js('typeof window.desktop.saveSettings')) === 'function' && (await js('typeof require')) === 'undefined');
     check('a fresh install says it is not set up', (await js("document.querySelector('#state').textContent")) === 'لم يُضبط بعد');
+    check('and asks first what this PC is to the laboratory', (await js("!document.querySelector('#welcome').hidden && document.querySelectorAll('[data-choice]').length === 3")) === true);
+    const info = await js('window.desktop.serverInstallInfo()');
+    check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
+    const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
+    check('installing the server needs the media chosen first — the page never names a program to run', noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed'), noMedia);
+    await probeLab();
+    const firstLook = await js('window.desktop.connection()');
+    check('the laboratory card says: not set up', firstLook?.state === 'not-set-up' && firstLook?.label?.ar === 'لم يُضبط بعد', firstLook);
 
     // The self-test cannot click a dialog: record the question and give a set answer.
     /** @type {boolean[]} */
@@ -835,11 +1022,21 @@ async function selfTest() {
     check('the connector restarted on the new server', connector?.status().serverUrl === 'https://lab.example.com/api', connector?.status().serverUrl);
     await new Promise((resolve) => setTimeout(resolve, 400));
     check('the page follows the connector live', (await js("document.querySelector('#server').textContent")) === 'https://lab.example.com/api');
+    // As after a person's own save: the page reads its settings again.
+    win.webContents.reload();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    check('once set up, the first-run question is gone', (await js("document.querySelector('#welcome').hidden")) === true);
 
     await js("document.getElementById('language').click()");
     check('it switches to English, left to right', (await js("document.querySelector('h1').textContent")) === 'Analyser connector' && (await js('document.dir')) === 'ltr');
 
     store.changeDeployment({ profile: 'standalone' });
+    await probeLab();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    if (!serverInstalled()) {
+      const card = await js("document.querySelector('#lab-connection').textContent");
+      check('a server PC with no server installed says so, in the laboratory card', card === 'The laboratory server is not installed on this PC', card);
+    }
     const url = await dashboardUrl();
     if (url) {
       const page = await (await fetch(url)).text();

@@ -172,20 +172,33 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
   assert.deepEqual(summary, { stage: null, running: null, movedTo: null, api: null, frozen: false });
   assert.equal(readStatus(dataDir).migration, null);
 
+  // The backup restored beside the laboratory, while it runs — into a new database, checked.
+  const { restoreCommand } = require('../server/restore');
+  process.env.OFFLINE_BACKUP_PASSPHRASE = env.OFFLINE_BACKUP_PASSPHRASE;
+  const listed = await restoreCommand(['list', `--data-dir=${dataDir}`]);
+  assert.ok(listed.backups.some((b) => b.file === backup.file), 'the backup is listed');
+  const restored = await restoreCommand(['restore', `--file=${backup.file}`, `--data-dir=${dataDir}`]);
+  assert.notEqual(restored.database, listed.database, 'never into the database in use');
+  await assert.rejects(restoreCommand(['use', `--restored=${restored.name}`, `--data-dir=${dataDir}`]), /stop the service/, 'never switched under a running server');
+
   // An orderly stop: nothing left listening.
   const code = await server.stop();
   assert.equal(code, 0);
   assert.equal(await getHealth(API, 1000), null);
   assert.equal(readStatus(dataDir).state, 'stopping');
 
-  // And it starts again on the same data, without setting anything up twice.
+  // Put into service with the server stopped; it starts on the restored copy, its database
+  // user following the configuration — and without setting anything up twice.
+  const used = await restoreCommand(['use', `--restored=${restored.name}`, `--data-dir=${dataDir}`]);
+  assert.equal(used.using, restored.database);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8')).database, restored.database);
   const second = start();
   await second.started;
   const back = await until(async () => {
     const h = await getHealth(API);
     return h?.status === 200 ? h : null;
   });
-  assert.equal(back.body.laboratory.code, 'servertest');
+  assert.equal(back.body.laboratory.code, 'servertest', 'the laboratory answers from the restored database');
   await second.stop();
   const log = fs.readFileSync(path.join(dataDir, 'logs', 'server.log'), 'utf8');
   assert.doesNotMatch(log, /initiated|administrator created/, 'the service never re-initialises what setup made');

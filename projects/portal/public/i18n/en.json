@@ -590,7 +590,9 @@
         "cancelMessage": "Its key stops working at once and the laboratory carries on on its own server. Records already received stay here until its data is purged.",
         "keyOnce": "Copy this key now and give it to the laboratory securely. It is shown only this once and cannot be shown again.",
         "copy": "Copy the key",
-        "copied": "Key copied"
+        "copied": "Key copied",
+        "setupKeyHint": "The server setup key: what this laboratory’s own server is set up with (its id, code and name — no secret). Paste it into the desktop app when installing the server.",
+        "copySetupKey": "Copy the setup key"
       }
     },
     "admins": {

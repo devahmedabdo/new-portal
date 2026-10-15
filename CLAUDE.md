@@ -32,7 +32,8 @@ simulator (`tools/simulate.js`). The connector only PARSES: barcode → visit, c
 unit conversion happen on the server, so a mapping fix needs no reinstall. Read `desktop/README.md`
 and the lab backend's `apps/lab/src/modules/instruments/FRONTEND.md` before touching either side.
 The desktop editions — online, standalone, LAN host and client — with their decisions, open
-questions and phase plan are in `desktop/docs/ARCHITECTURE.md`; read it before changing the
+questions and phase plan are in `desktop/docs/ARCHITECTURE.md` (installing, licensing, updating,
+restoring and moving a laboratory, step by step: `desktop/docs/OPERATIONS.md`); read it before changing the
 shell's configuration, its security boundary (the lab window has NO preload and may show only its
 laboratory's origin), or anything the offline server will run.
 

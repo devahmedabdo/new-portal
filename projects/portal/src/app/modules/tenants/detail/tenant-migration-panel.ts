@@ -7,7 +7,7 @@ import { HasPermDirective } from '@space/core-permissions';
 import { ConfirmService } from '@space/ui-modal';
 import { Alert, Badge, Btn, Option, SaControl, Select, ToastService } from '@space/ui';
 
-import { ObjectId } from '../../../core/models/admin.models';
+import { LocalizedText, ObjectId } from '../../../core/models/admin.models';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { TenantsApi } from '../data-access/tenants.api';
 import { TenantMigration } from '../data-access/tenants.models';
@@ -33,6 +33,8 @@ export class TenantMigrationPanel implements OnInit {
   readonly tenantId = input.required<ObjectId>();
   /** The reservation's `hosting`: `offline` until the laboratory has moved. */
   readonly hosting = input<'offline' | undefined>();
+  readonly code = input<string>('');
+  readonly name = input<LocalizedText | null>(null);
 
   protected readonly PERM = PERM;
   private readonly api = inject(TenantsApi);
@@ -54,6 +56,17 @@ export class TenantMigrationPanel implements OnInit {
 
   protected readonly isOpen = computed(() => OPEN.has(this.migration()?.state ?? ''));
   protected readonly visible = computed(() => this.hosting() === 'offline' || !!this.migration());
+
+  /**
+   * What the laboratory's server is set up with — its reserved id, code and
+   * name, as one string the desktop app's server setup takes (no secret in it):
+   * base64url of `{ v: 1, id, code, name }`.
+   */
+  protected readonly setupKey = computed(() => {
+    if (this.hosting() !== 'offline' || !this.code()) return null;
+    const bytes = new TextEncoder().encode(JSON.stringify({ v: 1, id: this.tenantId(), code: this.code(), name: this.name() }));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  });
 
   ngOnInit(): void {
     this.load();
@@ -124,8 +137,8 @@ export class TenantMigrationPanel implements OnInit {
       });
   }
 
-  protected async copy(): Promise<void> {
-    const key = this.key();
+  protected async copy(text: string | null = this.key()): Promise<void> {
+    const key = text;
     if (!key) return;
     try {
       await navigator.clipboard.writeText(key);

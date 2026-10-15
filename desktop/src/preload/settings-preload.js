@@ -18,6 +18,19 @@ contextBridge.exposeInMainWorld('desktop', {
   serverMoved: () => ipcRenderer.invoke('server:moved'),
   /** After the move: this PC opens the laboratory online (asks first, in a main-process dialog). */
   followMove: () => ipcRenderer.invoke('deployment:follow-move'),
+  /** Installing the laboratory server here: what is installed, the media, MongoDB found. */
+  serverInstallInfo: () => ipcRenderer.invoke('server:install-info'),
+  /** The folder dialog belongs to the main process, which checks the bundle there. */
+  chooseMedia: () => ipcRenderer.invoke('server:choose-media'),
+  installServer: (/** @type {object} */ input) => ipcRenderer.invoke('server:install', input),
+  installLog: () => ipcRenderer.invoke('server:install-log'),
+  /** The laboratory as this PC reaches it: connected, unreachable, read-only… */
+  connection: () => ipcRenderer.invoke('lab:connection'),
+  onConnection: (/** @type {(connection: unknown) => void} */ listener) => {
+    const handler = (/** @type {unknown} */ _event, /** @type {unknown} */ connection) => listener(connection);
+    ipcRenderer.on('lab:connection', handler);
+    return () => ipcRenderer.removeListener('lab:connection', handler);
+  },
   /** Pairs this PC with a laboratory server on the network (see server/pairing.js). */
   pair: (/** @type {string} */ url, /** @type {string} */ code) => ipcRenderer.invoke('host:pair', { url, code }),
   /** On the LAN host: a pairing code for a new PC, or a PC removed. Windows asks for administrator rights. */

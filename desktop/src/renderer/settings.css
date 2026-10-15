@@ -302,3 +302,42 @@ button:disabled {
     display: none;
   }
 }
+
+/* The first run: three ways this PC can be part of the laboratory. */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.choice-card {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  text-align: start;
+  border-radius: 12px;
+}
+
+.choice-card:hover,
+.choice-card:focus-visible {
+  border-color: var(--primary);
+}
+
+textarea,
+select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+
+[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.value.error-text {
+  color: var(--error);
+}

@@ -1,0 +1,90 @@
+// @ts-check
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+/**
+ * Setting this PC up as the laboratory's server, from the installation media
+ * (tools/build-media.js) — the parts of it that are plain checks, kept apart
+ * from main.js so they can be tested without Electron.
+ */
+
+/**
+ * The server setup key the portal shows for a laboratory reserved for its own
+ * server: base64url of `{ v: 1, id, code, name: { ar, en } }`. No secret in it
+ * — it saves typing a 24-character id and gets the code right.
+ *
+ * @param {unknown} text
+ * @returns {{ id: string, code: string, name: { ar: string, en: string } } | null}
+ */
+function decodeSetupKey(text) {
+  try {
+    const value = JSON.parse(Buffer.from(String(text ?? '').trim(), 'base64url').toString('utf8'));
+    if (value?.v !== 1 || !/^[0-9a-f]{24}$/.test(value.id) || typeof value.code !== 'string' || !/^[a-z0-9-]+$/.test(value.code)) return null;
+    const name = { ar: String(value.name?.ar ?? '').trim(), en: String(value.name?.en ?? '').trim() };
+    if (!name.ar && !name.en) return null;
+    return { id: value.id, code: value.code, name: { ar: name.ar || name.en, en: name.en || name.ar } };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where the bundle is, given the folder the person chose: the media's root
+ * (holding `server\`) or the bundle itself. The service wrapper sits on the
+ * media beside it.
+ *
+ * @param {string} folder
+ * @returns {{ bundle: string, winsw: string | null } | null}
+ */
+function findBundle(folder) {
+  for (const bundle of [folder, path.join(folder, 'server')]) {
+    if (!fs.existsSync(path.join(bundle, 'manifest.json')) || !fs.existsSync(path.join(bundle, 'server', 'install.js'))) continue;
+    const winsw = [path.join(path.dirname(bundle), 'SpaceLabServer-WinSW.exe'), path.join(bundle, '..', 'SpaceLabServer-WinSW.exe')].find((file) => fs.existsSync(file)) ?? null;
+    return { bundle, winsw };
+  }
+  return null;
+}
+
+/**
+ * The MongoDB servers installed in the usual place, newest first.
+ *
+ * @param {string} [programFiles]
+ * @returns {{ version: string, binary: string }[]}
+ */
+function installedMongods(programFiles = process.env.ProgramFiles ?? 'C:\\Program Files') {
+  const base = path.join(programFiles, 'MongoDB', 'Server');
+  let names = [];
+  try {
+    names = fs.readdirSync(base);
+  } catch {
+    return [];
+  }
+  return names
+    .map((version) => ({ version, binary: path.join(base, version, 'bin', 'mongod.exe') }))
+    .filter((found) => /^\d+\.\d+$/.test(found.version) && fs.existsSync(found.binary))
+    .sort((a, b) => Number(b.version.split('.')[0]) - Number(a.version.split('.')[0]) || Number(b.version.split('.')[1]) - Number(a.version.split('.')[1]));
+}
+
+/**
+ * Everything the installation needs, checked before Windows is asked for
+ * administrator rights. Returns the problems by field (empty when sound).
+ *
+ * @param {{ setupKey?: unknown, username?: unknown, ownerPassword?: unknown, ownerPasswordAgain?: unknown,
+ *           passphrase?: unknown, passphraseAgain?: unknown, mongod?: unknown }} input
+ */
+function installProblems(input) {
+  /** @type {Record<string, string>} */
+  const problems = {};
+  if (!decodeSetupKey(input.setupKey)) problems.setupKey = 'invalid';
+  if (typeof input.username !== 'string' || !/^[a-z0-9._-]{3,40}$/i.test(input.username.trim())) problems.username = 'invalid';
+  if (typeof input.ownerPassword !== 'string' || input.ownerPassword.length < 8) problems.ownerPassword = 'too-short';
+  else if (input.ownerPassword !== input.ownerPasswordAgain) problems.ownerPasswordAgain = 'mismatch';
+  if (typeof input.passphrase !== 'string' || input.passphrase.length < 12) problems.passphrase = 'too-short';
+  else if (input.passphrase !== input.passphraseAgain) problems.passphraseAgain = 'mismatch';
+  if (typeof input.mongod !== 'string' || !/mongod\.exe$/i.test(input.mongod) || !fs.existsSync(input.mongod)) problems.mongod = 'missing';
+  return problems;
+}
+
+module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems };

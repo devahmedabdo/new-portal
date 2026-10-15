@@ -73,6 +73,20 @@ describe('moving an offline laboratory online, from the portal', () => {
     expect(text(fixture)).toContain('portal.tenants.offline.issue');
   });
 
+  it('a reservation shows the server setup key: its id, code and name, UTF-8 and base64url', () => {
+    configure({ migration: () => of({ migration: null }) });
+    const fixture = TestBed.createComponent(TenantMigrationPanel);
+    fixture.componentRef.setInput('tenantId', ID);
+    fixture.componentRef.setInput('hosting', 'offline');
+    fixture.componentRef.setInput('code', 'alnoor');
+    fixture.componentRef.setInput('name', { ar: 'معمل النور', en: 'Al Noor' });
+    fixture.detectChanges();
+    const value = (fixture.nativeElement.querySelector('textarea') as HTMLTextAreaElement).value;
+    expect(value).toMatch(/^[A-Za-z0-9_-]+$/);
+    const json = new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)));
+    expect(JSON.parse(json)).toEqual({ v: 1, id: ID, code: 'alnoor', name: { ar: 'معمل النور', en: 'Al Noor' } });
+  });
+
   it('a laboratory that never ran offline shows nothing', () => {
     expect(text(panel(undefined, null)).trim()).toBe('');
   });

@@ -1,0 +1,178 @@
+# Space Lab — operations runbook
+
+For the people who set laboratories up and keep them running: the platform's operators (the
+portal) and support staff on site. How each edition is installed, licensed, updated, backed up,
+restored and moved online — step by step, with who does what. The *why* behind each step is in
+[ARCHITECTURE.md](ARCHITECTURE.md); building releases is in [../README.md](../README.md).
+
+Commands are for `cmd.exe`, run **as administrator** where it says so.
+
+## The four editions
+
+| A laboratory that… | Its PCs run | Where its records live |
+|---|---|---|
+| works online | the desktop app, **Online** | the cloud |
+| has one PC, no internet | the desktop app, **This PC is the laboratory's server** | that PC |
+| has several PCs, no internet | the server PC as above **serving the network**; every other PC **Connect to the laboratory's server** | the server PC |
+
+Analysers connect to whichever PC runs the connector for them, in every edition.
+
+## An online laboratory
+
+1. **Portal** → Customers → *Add* (the laboratory and its first administrator).
+2. On each PC: install `Space Lab Setup x.y.z.exe` → *The laboratory works online* → the
+   laboratory's address.
+
+## An offline laboratory — first installation
+
+**Before the visit (the platform):**
+
+1. **Portal** → Customers → *Reserve for an offline server*: the code and the name. The
+   laboratory is created inactive, with no users — a reservation of its id and code.
+2. On the customer's page, *Own server and moving online* → **copy the server setup key**. It
+   names the laboratory (id, code, name) and holds no secret.
+3. Bring the **installation media** (a USB stick built with `npm run media`) and
+   **MongoDB 8.0's installer** (not on the media — open question Q2).
+
+**On the server PC (support staff, with the laboratory's owner present):**
+
+1. Install MongoDB 8.0 (the defaults are fine). The laboratory server starts its own instance of
+   it, on port 27117 with its own data folder; it does not use MongoDB's own service.
+2. Run `Space Lab Setup x.y.z.exe` from the media.
+3. The app opens on *How does this laboratory work?* → **This PC is the laboratory's server** →
+   *Choose the installation media folder* (the media's root). It says the version, and that it is
+   signed and verified — **stop if it says anything else**.
+4. Paste the **setup key**; the owner chooses their **username and password**.
+5. The owner chooses the **recovery passphrase** (at least 12 characters) and **writes it down,
+   on paper, kept away from the PC**. Without it no backup can ever be opened; nobody — not the
+   supplier, not the platform — can recover it.
+6. *Serve the laboratory's other PCs on the network* — for a laboratory with several PCs.
+7. **Install** → Windows asks for administrator rights → a few minutes. The laboratory opens.
+
+**Licence** (until then the laboratory is read-only — everyone can sign in and look, nothing new
+is saved):
+
+1. In the lab app: **Licence** → *Download the activation request* → send the file to the
+   platform.
+2. On the **issuing machine** (the only place the licence private key exists):
+
+   ```cmd
+   cd D:\Back-End\space-sass
+   npx ts-node -r tsconfig-paths/register tools/license/license-tool.ts issue --private=D:\keys\licence.pem --kid=2026-1 --request=activation-request-alnoor.json --edition=offline-host --expires=2027-12-31 --max-devices=5 --out=alnoor.slic
+   ```
+
+   `--edition=offline-standalone` for a one-PC laboratory (it then pairs no PCs). Every licence
+   issued is appended to `issued-licences.jsonl` beside the private key.
+3. Send `alnoor.slic` back; in the lab app: **Licence** → *Install a licence file*.
+
+**The other PCs** (a laboratory with several):
+
+1. On the server PC: Space Lab's settings → *Paired PCs* → **Pair a new PC** (Windows asks for
+   administrator rights) → a code, valid ten minutes, and the addresses to use.
+2. On each PC: install the app → **Connect to the laboratory's server** → the address and the
+   code → *Pair*. Each PC is shown in *Paired PCs*; *Remove* stops it at once.
+
+**Analysers:** in the lab app, *Analysers → Connectors → Add connector* → the key goes into the
+settings of the PC the analyser is cabled to (see the README, *Setting up a lab PC*).
+
+## Renewing a licence
+
+The same three licence steps, before the licence ends — the tray and the settings window warn
+from two weeks before. After the end date there are `graceDays` (14 by default) of full use, then
+the laboratory is read-only until a licence is installed. A licence is refused if it names
+another laboratory or another server; a server whose clock has been wound back is read-only
+until the date is corrected.
+
+## Backups and restoring one
+
+Every night at 02:30 the server backs itself up, encrypted, into
+`C:\ProgramData\SpaceLab\server\backups`, keeping 14. Copy that folder elsewhere regularly: a
+backup on the same disk does not survive the disk. The settings window shows the last backup;
+the tray warns when one fails.
+
+To bring a backup back (**as administrator**, with the owner and the recovery passphrase):
+
+```cmd
+cd /d "C:\Program Files\SpaceLab\Server\current"
+node\node.exe server\restore.js list
+set OFFLINE_BACKUP_PASSPHRASE=<the recovery passphrase>
+node\node.exe server\restore.js restore --file="C:\ProgramData\SpaceLab\server\backups\space-lab-2026-10-14T02-30-00-000Z.slbackup"
+set OFFLINE_BACKUP_PASSPHRASE=
+sc stop SpaceLabServer
+node\node.exe server\restore.js use --restored=r20261015093000
+sc start SpaceLabServer
+```
+
+`restore` puts the backup into a **new** database and checks it, with the server running and the
+laboratory untouched; `use` (service stopped) switches to it and sets the current files aside as
+`uploads.before-<name>`. The previous database is kept — nothing is deleted.
+
+## Updating a laboratory
+
+**The server** — from new media or a downloaded bundle, **as administrator**:
+
+```cmd
+cd /d "C:\Program Files\SpaceLab\Server\current"
+node\node.exe server\update.js apply --bundle=E:\server
+```
+
+It installs the new version beside the running one (the laboratory keeps working), backs the
+laboratory up into `backups\before-update`, switches, and keeps the new version only if it
+comes up healthy within three minutes — otherwise it switches back by itself and prints
+`"rolledBack": true`. `update.js status` shows the history; `update.js rollback` goes back by
+hand. PCs connected to the server get the new screens on their next reload: they load them from
+the server.
+
+**The desktop app** — run the new `Space Lab Setup x.y.z.exe` on each PC. (Automatic updates of
+the app wait for the code-signing certificate, Q7.)
+
+## Moving a laboratory online
+
+**The platform:**
+
+1. Customer → *Own server and moving online* → **Issue a migration key** (valid 7 days by
+   default) → copy it, give it to the laboratory securely. It is shown once.
+
+**The laboratory's administrator**, in the lab app → **Move online**, one step at a time:
+
+1. *Connect* — paste the key.
+2. *Run the checks* — everything listed must be green; each problem says what to do.
+3. *Back up now* — with the recovery passphrase, so the backup is checked too.
+4. *Rehearse* — the online service checks every record and saves nothing.
+5. *Start copying* — type the laboratory's code. **From here the laboratory is read-only** (it
+   can still be read and printed). If the copy stops, *Carry on copying*.
+6. *Verify* — both sides compared; anything that changed meanwhile is copied again.
+7. *Switch to online* — type the code. The laboratory is live online with the same records,
+   users and passwords; this server stays, read-only, and nothing is deleted from it.
+
+Then on **each PC**: Space Lab's settings → **Open the online laboratory on this PC** (the
+analyser connector follows, with the same key; results that arrived meanwhile were kept in its
+queue).
+
+**If a move is abandoned** after copying started (*Cancel the move*, or the key expired): in the
+portal, *Delete all customer data* on that customer (it holds only the partial copy), then issue a
+new key and start again.
+
+## When something is wrong
+
+| What the PC says | What it means | What to do |
+|---|---|---|
+| *The laboratory cannot be reached* (a connected PC) | the server PC is off, asleep, or the network is down | wake the server PC; check both are on the laboratory's network |
+| *The laboratory's server no longer knows this PC* | it was removed from *Paired PCs* | pair it again |
+| *The laboratory's server has a problem* | the database or the disk | on the server PC: `C:\ProgramData\SpaceLab\server\logs` — `server.log`, `api.log`, `mongod.log` |
+| *The licence is not valid: the laboratory is read-only* | expired, or for another laboratory or server | the licence steps above |
+| *The last backup failed* | usually the disk is full | free space; the next night's backup retries |
+| A port in use (the app says so) | another program holds 4310 or 5000 | close it, or restart the PC |
+
+Services: `services.msc` → **Space Lab Server** (it starts by itself with Windows and restarts
+itself after a failure).
+
+## Who keeps which secret
+
+| Secret | Kept by | Never |
+|---|---|---|
+| The licence signing key | the issuing machine, offline, backed up | on a server, in a repository, in an e-mail |
+| The update signing key | the machine that builds releases | as above |
+| The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
+| A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |
+| The owner's password | the laboratory | — online, the platform can reset it in the portal. **Offline it cannot**: the users live on the laboratory's own server, so create a second administrator there on the first day |

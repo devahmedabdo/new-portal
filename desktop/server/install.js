@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
+const { runningFromBundle } = require('./bundle');
 const { installVersion, layout, readState, switchTo } = require('./versions');
 
 /**
@@ -88,7 +89,8 @@ async function install({ argv, log = console.log, trust }) {
   const where = layout(root);
   if (readState(root).current) throw new Error(`The server is already installed in ${root}; later versions go through update.js.`);
 
-  const allowUnsigned = values.has('allow-unsigned') && process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
+  // Unsigned bundles only for a developer running this from a repository — never from a bundle.
+  const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
   const { version } = await installVersion(path.resolve(bundle), root, trust ?? { allowUnsigned });
   switchTo(root, version, 'first install');
   log(`installed ${version} in ${root}`);

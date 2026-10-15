@@ -149,12 +149,22 @@ async function writeManifest(dir, options) {
 }
 
 /**
- * The update keys this server trusts: the built-in ones, and — for tests —
- * SPACE_LAB_UPDATE_EXTRA_KEYS (JSON { kid: base64 spki }).
+ * The update keys this server trusts: the built-in ones, and nothing else. No
+ * environment variable adds one — a process that can set a variable for the
+ * person installing must not be able to make a bundle of its own trusted.
+ * Tests and the release tools pass their keys explicitly (`keys`).
  */
 function trustedKeys() {
-  const extra = process.env.SPACE_LAB_UPDATE_EXTRA_KEYS ? JSON.parse(process.env.SPACE_LAB_UPDATE_EXTRA_KEYS) : {};
-  return { ...UPDATE_PUBLIC_KEYS, ...extra };
+  return { ...UPDATE_PUBLIC_KEYS };
+}
+
+/**
+ * Whether this code runs from an installed bundle (its manifest beside
+ * server), rather than from a repository. Inside a bundle nothing may be
+ * relaxed: no unsigned bundles, no test keys, no non-production API.
+ */
+function runningFromBundle() {
+  return fs.existsSync(path.join(__dirname, '..', MANIFEST));
 }
 
 /**
@@ -231,4 +241,4 @@ async function verifyBundle(dir, options = {}) {
   return { ok: true, manifest, signed };
 }
 
-module.exports = { PRODUCT, MANIFEST, SIGNATURE, hashFile, listFiles, copyTree, inPool, safePath, safeVersion, writeManifest, verifyBundle, trustedKeys };
+module.exports = { PRODUCT, MANIFEST, SIGNATURE, hashFile, listFiles, copyTree, inPool, safePath, safeVersion, writeManifest, verifyBundle, trustedKeys, runningFromBundle };

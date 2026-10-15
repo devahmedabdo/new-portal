@@ -232,10 +232,14 @@ class Supervisor {
 
   apiEnv() {
     const { api } = this.config;
+    // An installed server's API is production, full stop: LICENSE_EXTRA_KEYS (test
+    // licence keys) is honoured outside production only, so neither it nor a way to
+    // leave production reaches the API from a bundle. From a repository, a test may.
+    const fromRepository = this.version === null;
+    const { LICENSE_EXTRA_KEYS: _testKeys, ...inherited } = process.env;
     return {
-      ...process.env,
-      // Production always; a test may ask otherwise (LICENSE_EXTRA_KEYS is honoured outside production only).
-      NODE_ENV: process.env.SPACE_LAB_API_NODE_ENV || 'production',
+      ...(fromRepository ? process.env : inherited),
+      NODE_ENV: (fromRepository && process.env.SPACE_LAB_API_NODE_ENV) || 'production',
       DEPLOYMENT_PROFILE: 'offline',
       PORT: String(api.port),
       BIND_HOST: api.bindHost,

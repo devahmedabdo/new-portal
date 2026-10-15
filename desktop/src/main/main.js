@@ -713,6 +713,14 @@ answer('lab:connection', () => connectionView());
 let chosenMedia = null;
 /** @type {string | null} */
 let installLog = null;
+/**
+ * Update keys the self-test signs its own bundles with — set by selfTest() and
+ * nothing else. The installed app trusts only the keys built into it.
+ * @type {Record<string, string> | undefined}
+ */
+let selfTestKeys;
+/** Unsigned media: only in a developer's copy, never in the installed app. */
+const allowUnsignedMedia = () => !PACKAGED && process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
 
 /** Whether this PC already has the laboratory server (its data folder holds a configuration). */
 const serverInstalled = () => fs.existsSync(path.join(serverDataDir(), 'server.json'));
@@ -731,8 +739,7 @@ answer('server:choose-media', async () => {
   if (picked.canceled || !picked.filePaths[0]) return { ok: false, reason: 'cancelled' };
   const found = findBundle(picked.filePaths[0]);
   if (!found) return { ok: false, reason: 'no-bundle' };
-  const allowUnsigned = process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
-  const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned });
+  const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
   if (!checked.ok) return { ok: false, reason: 'refused', detail: checked.reason };
   chosenMedia = { ...found, version: checked.manifest.version };
   return { ok: true, version: chosenMedia.version, signed: checked.signed, winsw: !!found.winsw };
@@ -769,7 +776,7 @@ answer('server:install', async (_event, input) => {
   // Every file, not only the signature: the bundle's node.exe and install.js are
   // about to run with administrator rights, and media can be altered after it
   // was chosen. (The choice checked the signature alone, to answer at once.)
-  const checked = await verifyBundle(chosenMedia.bundle, { allowUnsigned: process.env.SPACE_LAB_ALLOW_UNSIGNED === '1' });
+  const checked = await verifyBundle(chosenMedia.bundle, { allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
   if (!checked.ok) return { ok: false, reason: 'refused', message: checked.detail ? `${checked.reason}: ${checked.detail}` : checked.reason };
 
   const temp = app.getPath('temp');
@@ -998,7 +1005,7 @@ async function selfTest() {
       }
       await writeManifest(bundle, { version: '1.0.0', kid: 'selftest-1', privateKeyPem: key.privateKey.export({ type: 'pkcs8', format: 'pem' }) });
       fs.writeFileSync(path.join(bundle, 'server', 'install.js'), 'process.exit(0); // altered after signing\n');
-      process.env.SPACE_LAB_UPDATE_EXTRA_KEYS = JSON.stringify({ 'selftest-1': key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') });
+      selfTestKeys = { 'selftest-1': key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64') };
       process.env.SPACE_LAB_ADMIN_NO_ELEVATION = '1';
       chosenMedia = { bundle, winsw: path.join(media, 'SpaceLabServer-WinSW.exe'), version: '1.0.0' };
       const setupKey = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'selftest', name: { ar: 'اختبار', en: 'Self test' } })).toString('base64url');
@@ -1006,7 +1013,7 @@ async function selfTest() {
       const tampered = await js(`window.desktop.installServer(${JSON.stringify(input)})`);
       check('media altered after it was chosen is refused before anything on it runs', tampered.ok === false && tampered.reason === 'refused' && /changed-file/.test(tampered.message ?? ''), tampered);
       chosenMedia = null;
-      delete process.env.SPACE_LAB_UPDATE_EXTRA_KEYS;
+      selfTestKeys = undefined;
       delete process.env.SPACE_LAB_ADMIN_NO_ELEVATION;
       fs.rmSync(media, { recursive: true, force: true });
     }

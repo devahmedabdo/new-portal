@@ -167,3 +167,39 @@ test('an update refuses to start without a backup when backups are not set up', 
   );
   assert.equal(readState(root).current, '1.0.0', 'nothing switched');
 });
+
+test('no environment variable makes a key trusted, or relaxes anything, for code inside a bundle', async () => {
+  const { runningFromBundle, trustedKeys } = require('../server/bundle');
+  const dir = await bundle('1.0.0');
+  process.env.SPACE_LAB_UPDATE_EXTRA_KEYS = JSON.stringify(KEYS);
+  try {
+    assert.deepEqual(trustedKeys(), require('../server/update-keys').UPDATE_PUBLIC_KEYS, 'only the built-in keys');
+    assert.equal((await verifyBundle(dir)).reason, 'unknown-key', 'a key named in the environment is not trusted');
+  } finally {
+    delete process.env.SPACE_LAB_UPDATE_EXTRA_KEYS;
+  }
+  assert.equal(runningFromBundle(), false, 'the repository is not a bundle');
+});
+
+test('an installed server starts its API in production, with no test licence keys passed on', () => {
+  const { Supervisor } = require('../server/supervisor');
+  const fake = (version) => ({
+    version,
+    config: { api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: [] } },
+    mongo: { appUri: () => 'mongodb://x' },
+    secrets: { jwtSecret: 's' },
+    paths: { uploads: 'u', exports: 'e', license: 'l', installationKey: 'k', backupKeys: 'b', backups: 'bk' },
+  });
+  process.env.SPACE_LAB_API_NODE_ENV = 'development';
+  process.env.LICENSE_EXTRA_KEYS = '{"evil":"key"}';
+  try {
+    const installed = Supervisor.prototype.apiEnv.call(fake('1.4.0'));
+    assert.equal(installed.NODE_ENV, 'production');
+    assert.equal(installed.LICENSE_EXTRA_KEYS, undefined);
+    const repository = Supervisor.prototype.apiEnv.call(fake(null));
+    assert.equal(repository.NODE_ENV, 'development', 'a developer running from the repository still may');
+  } finally {
+    delete process.env.SPACE_LAB_API_NODE_ENV;
+    delete process.env.LICENSE_EXTRA_KEYS;
+  }
+});

@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { backupEntry, loadServerConfig, paths } = require('./config');
+const { runningFromBundle } = require('./bundle');
 const { installVersion, layout, pruneVersions, readState, record, switchTo } = require('./versions');
 
 /**
@@ -246,8 +247,8 @@ async function main() {
     case 'apply': {
       const bundle = values.get('bundle');
       if (!bundle) throw new Error('Missing --bundle=<folder>.');
-      // Unsigned bundles only on a developer's word, twice: the flag and the environment.
-      const allowUnsigned = values.has('allow-unsigned') && process.env.SPACE_LAB_ALLOW_UNSIGNED === '1';
+      // Unsigned bundles only for a developer running this from a repository — never from a bundle.
+      const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
       const result = await applyUpdate({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, backup: !values.has('no-backup'), log });
       console.log(JSON.stringify(result));
       return result.ok ? 0 : 3;

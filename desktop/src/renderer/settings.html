@@ -58,6 +58,10 @@
           <label class="field"><span data-t="ownerUsername"></span><input name="username" type="text" dir="ltr" value="owner" /></label>
           <label class="field"><span data-t="ownerPassword"></span><input name="ownerPassword" type="password" /></label>
           <label class="field"><span data-t="ownerPasswordAgain"></span><input name="ownerPasswordAgain" type="password" /></label>
+          <p class="muted" data-t="backupAdminHint"></p>
+          <label class="field"><span data-t="backupUsername"></span><input name="backupUsername" type="text" dir="ltr" value="backup" /></label>
+          <label class="field"><span data-t="backupPassword"></span><input name="backupPassword" type="password" /></label>
+          <label class="field"><span data-t="backupPasswordAgain"></span><input name="backupPasswordAgain" type="password" /></label>
           <p class="alert" data-t="passphraseWarning"></p>
           <label class="field"><span data-t="passphrase"></span><input name="passphrase" type="password" /></label>
           <label class="field"><span data-t="passphraseAgain"></span><input name="passphraseAgain" type="password" /></label>
@@ -124,6 +128,18 @@
             <div id="server-disk" class="value">—</div>
           </div>
         </section>
+        <!-- The laboratory's administrator accounts, when nobody can sign in to manage them (server/accounts.js). -->
+        <h2 data-t="accountsTitle"></h2>
+        <p class="muted" data-t="accountsHint"></p>
+        <label class="field"><span data-t="accountUsername"></span><input id="account-username" type="text" dir="ltr" autocomplete="off" /></label>
+        <div class="row buttons">
+          <button type="button" id="reset-password" data-t="resetPassword"></button>
+          <button type="button" id="add-admin" class="quiet" data-t="addAdmin"></button>
+          <button type="button" id="list-admins" class="quiet" data-t="listAdmins"></button>
+        </div>
+        <p id="accounts-message" class="muted"></p>
+        <p id="accounts-password" class="mono" dir="ltr" hidden></p>
+        <ul id="accounts-list"></ul>
         <!-- Removing the server program; the laboratory's data stays (server/uninstall.js). -->
         <div class="row buttons">
           <button type="button" id="remove-server" class="quiet" data-t="removeServer"></button>

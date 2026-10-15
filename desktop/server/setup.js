@@ -14,6 +14,7 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  *
  *   node setup.js --data-dir=<dir> --server-root=<bundle> --mongod=<mongod.exe> [--node=<node.exe>]
  *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…> --username=<owner>
+ *                 [--backup-username=<second administrator>]
  *                 [--mongo-port=27117] [--api-port=5000] [--no-catalogue]
  *                 [--lan --lab-root=<lab build> [--gateway-port=8443] [--no-firewall]]
  *
@@ -22,6 +23,8 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  * in, on PRIVATE networks only. Without it nothing listens on the network.
  *
  *   OFFLINE_OWNER_PASSWORD     the laboratory owner's password (at least 8)
+ *   OFFLINE_BACKUP_ADMIN_PASSWORD  with --backup-username: that administrator's password (at least 8).
+ *                              A second way in from the first day; an existing one keeps its password.
  *   OFFLINE_BACKUP_PASSPHRASE  the recovery passphrase that opens backups (at least 12).
  *                              Write it down: without it no backup can ever be read.
  *
@@ -86,6 +89,9 @@ async function setup(argv, log = console.log) {
   const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
   if (owner.length < 8) throw new Error('OFFLINE_OWNER_PASSWORD must hold the owner’s password (at least 8 characters).');
   if (passphrase.length < 12) throw new Error('OFFLINE_BACKUP_PASSPHRASE must hold the recovery passphrase (at least 12 characters).');
+  const backupUsername = values.has('backup-username') ? need('backup-username') : null;
+  const backupPassword = process.env.OFFLINE_BACKUP_ADMIN_PASSWORD ?? '';
+  if (backupUsername && backupPassword.length < 8) throw new Error('OFFLINE_BACKUP_ADMIN_PASSWORD must hold the backup administrator’s password (at least 8 characters).');
 
   const dataDir = path.resolve(need('data-dir'));
   const where = paths(dataDir);
@@ -149,12 +155,17 @@ async function setup(argv, log = console.log) {
       MONGO_URI: mongo.rootUri(),
       NODE_ENV: 'production',
       OFFLINE_OWNER_PASSWORD: owner,
+      OFFLINE_BACKUP_ADMIN_PASSWORD: backupPassword,
       WA_GATEWAY_URL: '',
     };
     await runNode(
       config.node,
       initEntry(config.serverRoot),
-      [`--tenant-id=${need('tenant-id')}`, `--code=${need('code')}`, `--name-ar=${need('name-ar')}`, `--name-en=${need('name-en')}`, `--username=${need('username')}`, ...(values.has('no-catalogue') ? ['--no-catalogue'] : [])],
+      [
+        `--tenant-id=${need('tenant-id')}`, `--code=${need('code')}`, `--name-ar=${need('name-ar')}`, `--name-en=${need('name-en')}`, `--username=${need('username')}`,
+        ...(backupUsername ? [`--backup-username=${backupUsername}`] : []),
+        ...(values.has('no-catalogue') ? ['--no-catalogue'] : []),
+      ],
       { cwd: config.serverRoot, env },
     );
     log(`laboratory: ${need('code').toLowerCase()} (${need('tenant-id')})`);

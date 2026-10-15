@@ -71,16 +71,26 @@ function installedMongods(programFiles = process.env.ProgramFiles ?? 'C:\\Progra
  * Everything the installation needs, checked before Windows is asked for
  * administrator rights. Returns the problems by field (empty when sound).
  *
+ * A backup administrator is required: the platform cannot reset an offline
+ * laboratory's passwords, so a second account is the way in when the owner's
+ * is lost (and server/accounts.js, on the server PC, the way after that).
+ *
  * @param {{ setupKey?: unknown, username?: unknown, ownerPassword?: unknown, ownerPasswordAgain?: unknown,
+ *           backupUsername?: unknown, backupPassword?: unknown, backupPasswordAgain?: unknown,
  *           passphrase?: unknown, passphraseAgain?: unknown, mongod?: unknown }} input
  */
 function installProblems(input) {
   /** @type {Record<string, string>} */
   const problems = {};
+  const username = (/** @type {unknown} */ value) => (typeof value === 'string' && /^[a-z0-9._-]{3,40}$/i.test(value.trim()) ? value.trim().toLowerCase() : null);
   if (!decodeSetupKey(input.setupKey)) problems.setupKey = 'invalid';
-  if (typeof input.username !== 'string' || !/^[a-z0-9._-]{3,40}$/i.test(input.username.trim())) problems.username = 'invalid';
+  if (!username(input.username)) problems.username = 'invalid';
   if (typeof input.ownerPassword !== 'string' || input.ownerPassword.length < 8) problems.ownerPassword = 'too-short';
   else if (input.ownerPassword !== input.ownerPasswordAgain) problems.ownerPasswordAgain = 'mismatch';
+  if (!username(input.backupUsername)) problems.backupUsername = 'invalid';
+  else if (username(input.backupUsername) === username(input.username)) problems.backupUsername = 'same-as-owner';
+  if (typeof input.backupPassword !== 'string' || input.backupPassword.length < 8) problems.backupPassword = 'too-short';
+  else if (input.backupPassword !== input.backupPasswordAgain) problems.backupPasswordAgain = 'mismatch';
   if (typeof input.passphrase !== 'string' || input.passphrase.length < 12) problems.passphrase = 'too-short';
   else if (input.passphrase !== input.passphraseAgain) problems.passphraseAgain = 'mismatch';
   if (typeof input.mongod !== 'string' || !/mongod\.exe$/i.test(input.mongod) || !fs.existsSync(input.mongod)) problems.mongod = 'missing';

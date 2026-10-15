@@ -772,7 +772,7 @@ answer('server:install-log', () => {
 /**
  * Installs the laboratory server from the chosen media, elevated (Windows
  * asks), then makes this PC the server: standalone, or the host of the
- * laboratory's network. The two secrets reach the elevated installer in a file
+ * laboratory's network. The secrets reach the elevated installer in a file
  * only this user can read, which it deletes as it reads it.
  */
 answer('server:install', async (_event, input) => {
@@ -798,7 +798,7 @@ answer('server:install', async (_event, input) => {
   const secretsFile = path.join(temp, `space-lab-install-${id}.json`);
   const out = path.join(temp, `space-lab-install-${id}.out.json`);
   installLog = path.join(temp, `space-lab-install-${id}.log`);
-  fs.writeFileSync(secretsFile, JSON.stringify({ ownerPassword: input.ownerPassword, backupPassphrase: input.passphrase }), { mode: 0o600 });
+  fs.writeFileSync(secretsFile, JSON.stringify({ ownerPassword: input.ownerPassword, backupAdminPassword: input.backupPassword, backupPassphrase: input.passphrase }), { mode: 0o600 });
   const args = [
     path.join(chosenMedia.bundle, 'server', 'install.js'),
     `--bundle=${chosenMedia.bundle}`,
@@ -812,6 +812,7 @@ answer('server:install', async (_event, input) => {
     `--name-ar=${lab.name.ar}`,
     `--name-en=${lab.name.en}`,
     `--username=${String(input.username).trim().toLowerCase()}`,
+    `--backup-username=${String(input.backupUsername).trim().toLowerCase()}`,
     ...(lan ? ['--lan'] : []),
     ...(input.catalogue === false ? ['--no-catalogue'] : []),
   ];
@@ -972,6 +973,65 @@ answer('server:uninstall', async () => {
   }
 });
 
+/**
+ * The laboratory's administrator accounts, from the server PC
+ * (server/accounts.js), elevated: the list, a temporary password for one
+ * account, or another administrator — the way back in when nobody can sign in
+ * to manage users. A reset asks first, in a main-process dialog: it signs that
+ * person out everywhere. The temporary password comes back to the page to be
+ * shown once; nothing keeps it.
+ */
+answer('server:accounts', async (_event, input) => {
+  if (!serverInstalled()) return { ok: false, reason: 'not-installed' };
+  const action = /** @type {Record<string, string>} */ ({ list: 'list-admins', reset: 'reset-password', add: 'add-admin' })[String(input?.action)];
+  if (!action) return { ok: false, reason: 'bad-action' };
+  const username = String(input?.username ?? '').trim();
+  // What would break the elevated command line, as server/accounts.js refuses it.
+  if (action !== 'list-admins' && (username.length < 3 || username.length > 100 || /["\p{Cc}]/u.test(username))) return { ok: false, reason: 'bad-username' };
+  const dataDir = serverDataDir();
+  const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+  const script = path.join(config.programDir, 'accounts.js');
+  if (!fs.existsSync(script)) return { ok: false, reason: 'needs-update' };
+  if (action === 'reset-password') {
+    const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+    /** @type {Electron.MessageBoxOptions} */
+    const question = {
+      type: 'warning',
+      title: 'Space Lab',
+      buttons: [t('تعيين كلمة مرور مؤقتة', 'Set a temporary password'), t('إلغاء', 'Cancel')],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      message: t(`كلمة مرور جديدة مؤقتة لـ «${username}»؟`, `A new temporary password for “${username}”?`),
+      detail: t(
+        'تتوقف كلمة المرور الحالية فورًا، ويُسجَّل خروج هذا الحساب من كل جهاز، ويُكتب ذلك في سجل التدقيق. تظهر الكلمة المؤقتة مرة واحدة: سلّمها لصاحب الحساب ليغيّرها بعد الدخول.',
+        'The current password stops working at once, the account is signed out on every PC, and the change is written to the audit log. The temporary password is shown once: give it to the account’s owner to change after signing in.',
+      ),
+    };
+    const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+    if (response !== 0) return { ok: false, reason: 'cancelled' };
+  }
+  const name = String(input?.name ?? '').trim().slice(0, 100);
+  const out = path.join(app.getPath('temp'), `space-lab-accounts-${randomUUID()}.json`);
+  const args = [
+    script,
+    action,
+    `--data-dir=${dataDir}`,
+    `--out=${out}`,
+    ...(action === 'list-admins' ? [] : [`--username=${username}`]),
+    ...(action === 'add-admin' && name && !/["\p{Cc}]/u.test(name) ? [`--name=${name}`] : []),
+  ];
+  const code = await runElevated(config.node, args);
+  try {
+    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
+    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+});
+
 answer('host:admin', async (_event, input) => {
   if (store.config.deployment.profile !== 'host') return { ok: false, reason: 'not-host' };
   const action = input?.action === 'revoke' ? 'revoke' : 'pair';
@@ -1046,6 +1106,8 @@ async function selfTest() {
     if (!serverInstalled()) {
       const removal = await js('window.desktop.removeServer()');
       check('removing a server that is not installed asks nothing and changes nothing', removal.ok === false && removal.reason === 'not-installed', removal);
+      const reset = await js("window.desktop.serverAccounts('reset', 'owner')");
+      check('resetting a password needs this PC to hold the server: nothing asked, nothing run', reset.ok === false && reset.reason === 'not-installed', reset);
     }
     if (!serverInstalled()) {
       // Media altered after it was chosen (signature still good): refused before
@@ -1065,7 +1127,7 @@ async function selfTest() {
       process.env.SPACE_LAB_ADMIN_NO_ELEVATION = '1';
       chosenMedia = { bundle, winsw: path.join(media, 'SpaceLabServer-WinSW.exe'), version: '1.0.0' };
       const setupKey = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'selftest', name: { ar: 'اختبار', en: 'Self test' } })).toString('base64url');
-      const input = { setupKey, username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod: path.join(media, 'mongod.exe'), lan: false, catalogue: false };
+      const input = { setupKey, username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', backupUsername: 'backup', backupPassword: 'BackupPass!1', backupPasswordAgain: 'BackupPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod: path.join(media, 'mongod.exe'), lan: false, catalogue: false };
       const tampered = await js(`window.desktop.installServer(${JSON.stringify(input)})`);
       check('media altered after it was chosen is refused before anything on it runs', tampered.ok === false && tampered.reason === 'refused' && /changed-file/.test(tampered.message ?? ''), tampered);
       chosenMedia = null;

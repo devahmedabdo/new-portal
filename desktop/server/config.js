@@ -71,6 +71,7 @@ function paths(dataDir) {
 const apiEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
 const initEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'init.js');
 const backupEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'backup', 'cli.js');
+const accountsEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'accounts.js');
 
 /**
  * Everything wrong with a configuration, as readable sentences; empty when it
@@ -146,4 +147,4 @@ function writeAtomic(file, text) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { DEFAULTS, paths, apiEntry, initEntry, backupEntry, validateServerConfig, loadServerConfig, writeServerConfig, writeAtomic };
+module.exports = { DEFAULTS, paths, apiEntry, initEntry, backupEntry, accountsEntry, validateServerConfig, loadServerConfig, writeServerConfig, writeAtomic };

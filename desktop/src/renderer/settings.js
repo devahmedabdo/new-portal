@@ -12,6 +12,19 @@ const WORDS = {
     removing: 'جارٍ الإزالة… تؤخذ نسخة احتياطية أخيرة أولاً.',
     removed: 'أُزيل برنامج السيرفر. بيانات المعمل باقية في {dir}، ويمكن التثبيت عليها من جديد.',
     removeFailed: { cancelled: '', 'not-installed': 'لا يوجد سيرفر مثبت على هذا الكمبيوتر.', failed: 'لم تتم الإزالة: {why}' },
+    accountsTitle: 'حسابات المديرين',
+    accountsHint: 'إذا لم يستطع أي مدير الدخول: كلمة مرور مؤقتة لحساب، أو مدير جديد. يحتاج صلاحيات المسؤول على هذا الكمبيوتر وأن يكون السيرفر يعمل، ويُكتب في سجل التدقيق.',
+    accountUsername: 'اسم المستخدم',
+    resetPassword: 'كلمة مرور مؤقتة',
+    addAdmin: 'إضافة مدير',
+    listAdmins: 'عرض المديرين',
+    accountsWorking: 'انتظر — سيطلب ويندوز صلاحيات المسؤول…',
+    temporaryPassword: 'كلمة المرور المؤقتة لـ «{user}» — تظهر هذه المرة فقط. بعد الدخول بها تُغيَّر من شاشة المستخدمين.',
+    sessionsEnded: ' سُجِّل خروج الحساب من {n} جلسة.',
+    adminAdded: 'أُضيف «{user}» مديرًا.',
+    adminRow: '{user}{owner} — آخر دخول: {when}',
+    ownerMark: ' (المالك)',
+    accountsFailed: { cancelled: '', 'not-installed': 'لا يوجد سيرفر مثبت على هذا الكمبيوتر.', 'bad-username': 'اكتب اسم المستخدم أولاً.', 'needs-update': 'السيرفر المثبت أقدم من هذه الميزة: حدّثه أولاً.', failed: 'لم يتم: {why}' },
     laboratory: 'المعمل',
     welcomeTitle: "أهلاً — كيف يعمل هذا المعمل؟",
     welcomeHint: "اختر ما يكون هذا الكمبيوتر للمعمل. يمكن تغيير ذلك لاحقاً من الإعدادات.",
@@ -34,6 +47,10 @@ const WORDS = {
     ownerUsername: "اسم مستخدم مدير المعمل",
     ownerPassword: "كلمة مرور المدير (8 أحرف على الأقل)",
     ownerPasswordAgain: "كلمة مرور المدير مرة أخرى",
+    backupAdminHint: "مدير احتياطي: طريق ثانٍ للدخول إذا فُقدت كلمة مرور المدير. احفظ بياناته بعيدًا عن بيانات المدير.",
+    backupUsername: "اسم مستخدم المدير الاحتياطي",
+    backupPassword: "كلمة مرور المدير الاحتياطي (8 أحرف على الأقل)",
+    backupPasswordAgain: "كلمة مرور المدير الاحتياطي مرة أخرى",
     passphraseWarning: "عبارة الاسترداد تفتح النسخ الاحتياطية. اكتبها واحفظها في مكان آمن: بدونها لا يمكن استعادة أي نسخة، ولا يمكن لأحد استرجاعها.",
     passphrase: "عبارة الاسترداد (12 حرفاً على الأقل)",
     passphraseAgain: "عبارة الاسترداد مرة أخرى",
@@ -46,7 +63,7 @@ const WORDS = {
     installing: "جارٍ التثبيت… قد يستغرق عدة دقائق.",
     installed: "تم التثبيت (الإصدار {version}).",
     installFailed: {"installed":"سيرفر المعمل مثبت على هذا الكمبيوتر بالفعل.","no-media":"اختر مجلد وسيط التثبيت أولاً.","no-winsw":"الوسيط ينقصه برنامج الخدمة (SpaceLabServer-WinSW.exe).","invalid":"راجع الحقول المعلّمة.","cancelled":"لم يتم التثبيت: رُفض طلب صلاحيات المسؤول.","failed":"فشل التثبيت: {why}","refused":"لم يُثبَّت شيء: ملفات السيرفر على الوسيط لا تطابق ما وُقّع ({why}) — قد يكون الوسيط تالفاً أو معدّلاً."},
-    installProblems: {"setupKey":"مفتاح الإعداد غير صحيح","username":"اسم المستخدم: 3 أحرف على الأقل، بالإنجليزية","ownerPassword":"كلمة المرور قصيرة","ownerPasswordAgain":"كلمتا المرور غير متطابقتين","passphrase":"العبارة قصيرة","passphraseAgain":"العبارتان غير متطابقتين","mongod":"اختر MongoDB"},
+    installProblems: {"setupKey":"مفتاح الإعداد غير صحيح","username":"اسم المستخدم: 3 أحرف على الأقل، بالإنجليزية","ownerPassword":"كلمة المرور قصيرة","ownerPasswordAgain":"كلمتا المرور غير متطابقتين","backupUsername":"اسم المدير الاحتياطي: 3 أحرف على الأقل، بالإنجليزية، وغير اسم المدير","backupPassword":"كلمة مرور المدير الاحتياطي قصيرة","backupPasswordAgain":"كلمتا مرور المدير الاحتياطي غير متطابقتين","passphrase":"العبارة قصيرة","passphraseAgain":"العبارتان غير متطابقتين","mongod":"اختر MongoDB"},
     title: 'برنامج الربط',
     subtitle: 'يستقبل نتائج أجهزة التحاليل ويرسلها للسيستم',
     openLab: 'فتح المعمل',
@@ -179,6 +196,19 @@ const WORDS = {
   },
   en: {
     removeServer: 'Remove the server program from this PC (the laboratory’s data stays)',
+    accountsTitle: 'Administrator accounts',
+    accountsHint: 'When no administrator can sign in: a temporary password for an account, or a new administrator. Needs administrator rights on this PC and the server running, and is written to the audit log.',
+    accountUsername: 'Username',
+    resetPassword: 'Temporary password',
+    addAdmin: 'Add an administrator',
+    listAdmins: 'Show administrators',
+    accountsWorking: 'Waiting — Windows asks for administrator rights…',
+    temporaryPassword: 'The temporary password for “{user}”, shown this once. After signing in with it, change it from the Users screen.',
+    sessionsEnded: ' The account was signed out of {n} sessions.',
+    adminAdded: '“{user}” was added as an administrator.',
+    adminRow: '{user}{owner} — last signed in: {when}',
+    ownerMark: ' (owner)',
+    accountsFailed: { cancelled: '', 'not-installed': 'No laboratory server is installed on this PC.', 'bad-username': 'Type the username first.', 'needs-update': 'The installed server predates this: update it first.', failed: 'Not done: {why}' },
     removing: 'Removing… a last backup is taken first.',
     removed: 'The server program is removed. The laboratory’s data stays in {dir}, and it can be installed again over it.',
     removeFailed: { cancelled: '', 'not-installed': 'There is no server installed on this PC.', failed: 'Not removed: {why}' },
@@ -204,6 +234,10 @@ const WORDS = {
     ownerUsername: "The laboratory administrator’s username",
     ownerPassword: "Administrator’s password (at least 8)",
     ownerPasswordAgain: "Administrator’s password again",
+    backupAdminHint: "A backup administrator: a second way in if the administrator’s password is lost. Keep its details apart from the administrator’s.",
+    backupUsername: "Backup administrator’s username",
+    backupPassword: "Backup administrator’s password (at least 8)",
+    backupPasswordAgain: "Backup administrator’s password again",
     passphraseWarning: "The recovery passphrase opens the backups. Write it down and keep it safe: without it no backup can ever be restored, and nobody can recover it.",
     passphrase: "Recovery passphrase (at least 12)",
     passphraseAgain: "Recovery passphrase again",
@@ -216,7 +250,7 @@ const WORDS = {
     installing: "Installing… this can take several minutes.",
     installed: "Installed (version {version}).",
     installFailed: {"installed":"The laboratory server is already installed on this PC.","no-media":"Choose the installation media folder first.","no-winsw":"The media is missing the service program (SpaceLabServer-WinSW.exe).","invalid":"Check the fields marked.","cancelled":"Not installed: administrator rights were refused.","failed":"The installation failed: {why}","refused":"Nothing was installed: the server’s files on the media do not match what was signed ({why}) — the media may be damaged or altered."},
-    installProblems: {"setupKey":"The setup key is not right","username":"Username: at least 3 letters, in English","ownerPassword":"The password is too short","ownerPasswordAgain":"The passwords do not match","passphrase":"The passphrase is too short","passphraseAgain":"The passphrases do not match","mongod":"Choose MongoDB"},
+    installProblems: {"setupKey":"The setup key is not right","username":"Username: at least 3 letters, in English","ownerPassword":"The password is too short","ownerPasswordAgain":"The passwords do not match","backupUsername":"Backup username: at least 3 letters, in English, not the administrator’s","backupPassword":"The backup administrator’s password is too short","backupPasswordAgain":"The backup administrator’s passwords do not match","passphrase":"The passphrase is too short","passphraseAgain":"The passphrases do not match","mongod":"Choose MongoDB"},
     title: 'Analyser connector',
     subtitle: 'Receives the analysers’ results and sends them to the lab',
     openLab: 'Open the lab',
@@ -480,6 +514,9 @@ async function installServer(event) {
       username: form.username.value,
       ownerPassword: form.ownerPassword.value,
       ownerPasswordAgain: form.ownerPasswordAgain.value,
+      backupUsername: form.backupUsername.value,
+      backupPassword: form.backupPassword.value,
+      backupPasswordAgain: form.backupPasswordAgain.value,
       passphrase: form.passphrase.value,
       passphraseAgain: form.passphraseAgain.value,
       mongod: form.mongod.value,
@@ -487,7 +524,7 @@ async function installServer(event) {
       catalogue: form.catalogue.checked,
     });
     if (result.ok) {
-      for (const name of ['ownerPassword', 'ownerPasswordAgain', 'passphrase', 'passphraseAgain']) form[name].value = '';
+      for (const name of ['ownerPassword', 'ownerPasswordAgain', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain']) form[name].value = '';
       message.textContent = fill(words().installed, { version: result.version });
       settings = result.settings;
       await loadInstallInfo();
@@ -503,6 +540,50 @@ async function installServer(event) {
   } finally {
     clearInterval(progress);
     $('#install-button').disabled = false;
+  }
+}
+
+/**
+ * The laboratory's administrators, on the server PC: the list, a temporary
+ * password (the main process asks first), or another administrator. A
+ * temporary password is shown here once and kept nowhere.
+ */
+async function serverAccounts(action) {
+  const message = $('#accounts-message');
+  const shown = $('#accounts-password');
+  const list = $('#accounts-list');
+  const username = $('#account-username').value.trim();
+  shown.hidden = true;
+  shown.textContent = '';
+  list.replaceChildren();
+  message.textContent = words().accountsWorking;
+  const buttons = ['#reset-password', '#add-admin', '#list-admins'].map((id) => $(id));
+  for (const button of buttons) button.disabled = true;
+  try {
+    const result = await window.desktop.serverAccounts(action, username);
+    if (!result.ok) {
+      message.textContent = fill(words().accountsFailed[result.reason] ?? words().accountsFailed.failed, { why: result.message ?? result.reason });
+      return;
+    }
+    if (action === 'list') {
+      message.textContent = '';
+      list.replaceChildren(
+        ...result.administrators.map((row) =>
+          Object.assign(document.createElement('li'), {
+            textContent: fill(words().adminRow, { user: row.username, owner: row.owner ? words().ownerMark : '', when: when(row.lastLoginAt) }),
+          }),
+        ),
+      );
+      return;
+    }
+    message.textContent =
+      (action === 'add' ? `${fill(words().adminAdded, { user: result.username })} ` : '') +
+      fill(words().temporaryPassword, { user: result.username }) +
+      (action === 'reset' ? fill(words().sessionsEnded, { n: result.sessionsEnded ?? 0 }) : '');
+    shown.textContent = result.password;
+    shown.hidden = false;
+  } finally {
+    for (const button of buttons) button.disabled = false;
   }
 }
 
@@ -799,6 +880,9 @@ async function start() {
     await loadInstallInfo();
     void pollServer();
   });
+  for (const [id, action] of [['#reset-password', 'reset'], ['#add-admin', 'add'], ['#list-admins', 'list']]) {
+    $(id).addEventListener('click', () => void serverAccounts(action));
+  }
   $('#install-form').addEventListener('submit', (event) => void installServer(event));
   $('#install-form').setupKey.addEventListener('input', showSetupKey);
   void loadInstallInfo();

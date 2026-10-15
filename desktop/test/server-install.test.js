@@ -47,9 +47,17 @@ test('MongoDB servers are found where their installer puts them, newest first', 
 test('the installation is checked field by field before Windows is asked anything', () => {
   const mongod = path.join(scratch(), 'mongod.exe');
   fs.writeFileSync(mongod, '');
-  const good = { setupKey: key(LAB), username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod };
+  const good = {
+    setupKey: key(LAB), username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1',
+    backupUsername: 'backup', backupPassword: 'BackupPass!1', backupPasswordAgain: 'BackupPass!1',
+    passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod,
+  };
   assert.deepEqual(installProblems(good), {});
   assert.deepEqual(installProblems({ ...good, ownerPasswordAgain: 'other' }), { ownerPasswordAgain: 'mismatch' });
+  // The backup administrator: required, another account than the owner, its own password.
+  assert.deepEqual(installProblems({ ...good, backupUsername: undefined, backupPassword: undefined }), { backupUsername: 'invalid', backupPassword: 'too-short' });
+  assert.deepEqual(installProblems({ ...good, backupUsername: ' OWNER ' }), { backupUsername: 'same-as-owner' });
+  assert.deepEqual(installProblems({ ...good, backupPasswordAgain: 'other' }), { backupPasswordAgain: 'mismatch' });
   assert.deepEqual(installProblems({ ...good, passphrase: 'short', passphraseAgain: 'short' }), { passphrase: 'too-short' });
   assert.deepEqual(installProblems({ ...good, mongod: 'C:\\nowhere\\mongod.exe', username: 'x', setupKey: 'nope' }), { setupKey: 'invalid', username: 'invalid', mongod: 'missing' });
 });

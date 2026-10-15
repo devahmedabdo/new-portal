@@ -16,9 +16,10 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
  *        [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=C:\ProgramData\SpaceLab\server]
  *        [--winsw=<WinSW-x64.exe>] [--no-service]
  *        --mongod=<mongod.exe> --tenant-id=… --code=… --name-ar=… --name-en=… --username=…
+ *        [--backup-username=…]
  *        [--lan] [--no-catalogue] [--mongo-port=…] [--api-port=…] [--gateway-port=…] [--no-firewall]
  *
- *   OFFLINE_OWNER_PASSWORD, OFFLINE_BACKUP_PASSPHRASE   as for setup.js
+ *   OFFLINE_OWNER_PASSWORD, OFFLINE_BACKUP_ADMIN_PASSWORD, OFFLINE_BACKUP_PASSPHRASE   as for setup.js
  *
  * 1. the bundle is verified and installed as the first version, `current`
  *    pointing at it (server/versions.js);
@@ -35,7 +36,7 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
 const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 /** What setup.js takes and install.js passes on as it is. */
-const SETUP_FLAGS = ['mongod', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
+const SETUP_FLAGS = ['mongod', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
 
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */
@@ -69,7 +70,7 @@ function run(/** @type {string} */ node, /** @type {string[]} */ args, /** @type
 async function install({ argv, log = console.log, trust }) {
   const values = flags(argv);
   // From the desktop app, which runs this elevated and so cannot hand it
-  // environment variables: the two secrets in a file only this user can read,
+  // environment variables: the secrets in a file only this user can read,
   // taken and deleted before anything else happens.
   const secretsFile = values.get('secrets-file');
   if (secretsFile && secretsFile !== 'true') {
@@ -80,6 +81,7 @@ async function install({ argv, log = console.log, trust }) {
       fs.rmSync(secretsFile, { force: true });
     }
     if (typeof secrets?.ownerPassword === 'string') process.env.OFFLINE_OWNER_PASSWORD = secrets.ownerPassword;
+    if (typeof secrets?.backupAdminPassword === 'string') process.env.OFFLINE_BACKUP_ADMIN_PASSWORD = secrets.backupAdminPassword;
     if (typeof secrets?.backupPassphrase === 'string') process.env.OFFLINE_BACKUP_PASSPHRASE = secrets.backupPassphrase;
   }
   const bundle = values.get('bundle');

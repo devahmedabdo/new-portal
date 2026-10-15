@@ -26,6 +26,8 @@ contextBridge.exposeInMainWorld('desktop', {
   installLog: () => ipcRenderer.invoke('server:install-log'),
   /** Removes the server program, keeping the data; asks first, then Windows asks for administrator rights. */
   removeServer: () => ipcRenderer.invoke('server:uninstall'),
+  /** The laboratory's administrators on this server PC: list, a temporary password, or another one. Windows asks for administrator rights. */
+  serverAccounts: (/** @type {'list' | 'reset' | 'add'} */ action, /** @type {string} */ username = '') => ipcRenderer.invoke('server:accounts', { action, username }),
   /** The laboratory as this PC reaches it: connected, unreachable, read-only… */
   connection: () => ipcRenderer.invoke('lab:connection'),
   onConnection: (/** @type {(connection: unknown) => void} */ listener) => {

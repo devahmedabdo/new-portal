@@ -95,10 +95,10 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
     for (const server of running) if (server.child.exitCode === null) await Promise.race([server.stop(), new Promise((r) => setTimeout(r, 30_000))]);
   });
   const API = 5299;
-  const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
+  const env = { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_ADMIN_PASSWORD: 'BackupPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' };
   const setupArgs = [
     `--data-dir=${dataDir}`, `--server-root=${SERVER_ROOT}`, `--mongod=${MONGOD}`, '--mongo-port=27217', `--api-port=${API}`,
-    '--tenant-id=6a3a23fb5248934a9c821efa', '--code=ServerTest', '--name-ar=اختبار', '--name-en=Server test', '--username=owner', '--no-catalogue',
+    '--tenant-id=6a3a23fb5248934a9c821efa', '--code=ServerTest', '--name-ar=اختبار', '--name-en=Server test', '--username=owner', '--backup-username=backup', '--no-catalogue',
   ];
 
   const runSetup = () =>
@@ -157,6 +157,21 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
     const s = readStatus(dataDir);
     return s?.mongo?.pid && s.mongo.pid !== mongoPid && s.mongo.running && (await getHealth(API))?.status === 200;
   });
+
+  // The way back in (B6): the backup administrator made at setup signs in, and
+  // accounts.js gives the owner a temporary password through the real, authenticated MongoDB.
+  const signIn = async (username, password) => {
+    const response = await fetch(`http://127.0.0.1:${API}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceCode: 'servertest', username, password }) });
+    return response.status;
+  };
+  assert.equal(await signIn('backup', 'BackupPass!2026'), 200, 'the backup administrator signs in');
+  const { accounts } = require('../server/accounts');
+  const admins = await accounts(['list-admins', `--data-dir=${dataDir}`]);
+  assert.deepEqual(admins.administrators.map((a) => [a.username, a.owner]), [['backup', false], ['owner', true]]);
+  const reset = await accounts(['reset-password', '--username=owner', `--data-dir=${dataDir}`]);
+  assert.equal(reset.temporary, true);
+  assert.notEqual(await signIn('owner', 'OwnerPass!2026'), 200, 'the old password stops working');
+  assert.equal(await signIn('owner', reset.password), 200, 'the temporary one works');
 
   // A backup, on request.
   const backup = await new Promise((resolve) => {

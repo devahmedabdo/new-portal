@@ -43,7 +43,9 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
    *Choose the installation media folder* (the media's root). It says the version and that it is
    signed — **stop if it says anything else**. Every file is checked again when you press
    Install, before anything runs; a refusal there means the media is damaged or altered.
-4. Paste the **setup key**; the owner chooses their **username and password**.
+4. Paste the **setup key**; the owner chooses their **username and password**, and a **backup
+   administrator** (another username, its own password) — required. Keep its details apart from
+   the owner's: it is the way in when the owner's password is lost.
 5. The owner chooses the **recovery passphrase** (at least 12 characters) and **writes it down,
    on paper, kept away from the PC**. Without it no backup can ever be opened; nobody — not the
    supplier, not the platform — can recover it.
@@ -182,6 +184,18 @@ new key and start again.
 | *The licence is not valid: the laboratory is read-only* | expired, or for another laboratory or server | the licence steps above |
 | *The last backup failed* | usually the disk is full | free space; the next night's backup retries |
 | A port in use (the app says so) | another program holds 4310 or 5000 | close it, or restart the PC |
+| No administrator can sign in | the passwords are lost; nobody outside the laboratory can reset them | the backup administrator; failing that, *Administrator accounts* below |
+
+**Administrator accounts** (the server PC, the service running): in the app's settings →
+*Administrator accounts*. Windows asks for administrator rights — holding them on the PC that
+holds the laboratory is the proof. *Temporary password* gives one account a new password, shown
+once, and signs it out everywhere; change it after signing in (Users → the account).
+*Add an administrator* makes a new one with a temporary password; *Show administrators* lists
+them. Each change is in the laboratory's audit log. From a console, elevated:
+
+```cmd
+"C:\Program Files\SpaceLab\Server\current\node\node.exe" "C:\Program Files\SpaceLab\Server\current\server\accounts.js" reset-password --username=owner
+```
 
 Services: `services.msc` → **Space Lab Server** (it starts by itself with Windows and restarts
 itself after a failure).
@@ -194,4 +208,4 @@ itself after a failure).
 | The update signing key | the machine that builds releases | as above |
 | The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
 | A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |
-| The owner's password | the laboratory | — online, the platform can reset it in the portal. **Offline it cannot**: the users live on the laboratory's own server, so create a second administrator there on the first day |
+| The owner's password | the laboratory | — online, the platform can reset it in the portal. **Offline it cannot**: the users live on the laboratory's own server — the backup administrator made at installation, then *Administrator accounts* on the server PC |

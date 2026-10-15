@@ -162,3 +162,85 @@ export function activationOf(tenant: TenantRow | null | undefined): 'live' | 'su
   if (!tenant) return null;
   return tenant.isActive ? 'live' : 'suspended';
 }
+
+// ── Offline licences (`apps/admin/src/modules/licences/FRONTEND.md`) ─────────────
+
+/** `offline-standalone`: one PC. `offline-host`: also serves the laboratory's other PCs. */
+export type LicenceEdition = 'offline-standalone' | 'offline-host';
+
+/** A licence issued from the portal (`GET /tenants/:id/licences`) — never with its file. */
+export interface OfflineLicence {
+  _id: ObjectId;
+  licenseId: string;
+  laboratoryId: ObjectId;
+  kid: string;
+  edition: LicenceEdition;
+  features: string[] | 'all';
+  limits: { maxDevices?: number; users?: number; branches?: number };
+  issuedAt: string;
+  /** null: no end. */
+  expiresAt: string | null;
+  graceDays: number;
+  /** The installation it is bound to: its key's fingerprint. */
+  installation: string;
+  requestedAt?: string;
+  issuedBy?: ObjectId;
+  note?: string;
+}
+
+/** Whether the admin API can sign; `problem` is the sentence to show when it cannot. */
+export interface LicenceSignerStatus {
+  configured: boolean;
+  kid: string | null;
+  trusted: boolean;
+  problem: string | null;
+}
+
+/** A suggestion from the customer's package — the operator decides. */
+export interface LicenceDefaults {
+  fromPackage: boolean;
+  features: string[] | 'all';
+  users?: number;
+  branches?: number;
+  /** `YYYY-MM-DD`. */
+  expires: string;
+}
+
+export interface LicencesOverview {
+  /** A reservation (`hosting: 'offline'`): only then can a licence be issued. */
+  offline: boolean;
+  signer: LicenceSignerStatus;
+  defaults: LicenceDefaults;
+  licences: OfflineLicence[];
+}
+
+/** The file a laboratory's server downloads (lab app → Licence → Download the activation request). */
+export interface ActivationRequestFile {
+  schema: 1;
+  laboratory: { id: string; code: string; name: string };
+  installation: string;
+  installationKey: string;
+  createdAt: string;
+  signature: string;
+}
+
+/** `POST /tenants/:id/licences`. */
+export interface IssueLicencePayload {
+  request: ActivationRequestFile;
+  edition: LicenceEdition;
+  /** The last day included, `YYYY-MM-DD`; null: no end. */
+  expires: string | null;
+  features: string[] | 'all';
+  maxDevices?: number;
+  users?: number;
+  branches?: number;
+  graceDays?: number;
+  note?: string;
+}
+
+/** The licence just issued: `file` is its text, to be saved as `fileName`. */
+export interface IssuedLicence {
+  licence: OfflineLicence;
+  file: string;
+  fileName: string;
+}

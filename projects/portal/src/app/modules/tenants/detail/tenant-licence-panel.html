@@ -1,0 +1,75 @@
+<ng-container *transloco="let t">
+  @if (visible() && overview(); as o) {
+    <section class="rounded-xl border border-edge bg-panel p-5">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-medium text-ink">{{ t('portal.tenants.licence.title') }}</h3>
+        @if (o.offline) {
+          <sa-btn *appHasPerm="PERM.licencesCreate" variant="primary" icon="plus" [disabled]="!!blocked()" (clicked)="issue()">
+            {{ t('portal.tenants.licence.issue') }}
+          </sa-btn>
+        }
+      </div>
+
+      <p class="mb-4 text-sm text-ink-secondary">{{ t('portal.tenants.licence.hint') }}</p>
+
+      @if (blocked(); as problem) {
+        <sa-alert color="warning" class="mb-4">
+          {{ t('portal.tenants.licence.unavailable') }}
+          <bdi class="mt-1 block text-xs">{{ problem }}</bdi>
+        </sa-alert>
+      } @else if (testKey()) {
+        <sa-alert color="primary" class="mb-4">{{ t('portal.tenants.licence.testKey', { kid: o.signer.kid }) }}</sa-alert>
+      }
+
+      @if (o.licences.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-edge text-start text-xs text-ink-secondary">
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.issuedAt') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.edition') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.expiresAt') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.devices') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.installation') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.note') }}</th>
+                <th class="py-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (licence of o.licences; track licence._id) {
+                <tr class="border-b border-edge last:border-0">
+                  <td class="py-2">{{ licence.issuedAt | date: 'mediumDate' }}</td>
+                  <td class="py-2">{{ t('portal.tenants.licence.editions.' + licence.edition) }}</td>
+                  <td class="py-2">
+                    @if (licence.expiresAt) {
+                      {{ licence.expiresAt | date: 'mediumDate' }}
+                      @if (ended(licence)) {
+                        <sa-badge color="neutral">{{ t('portal.tenants.licence.ended') }}</sa-badge>
+                      }
+                    } @else {
+                      {{ t('portal.tenants.licence.noEnd') }}
+                    }
+                  </td>
+                  <td class="py-2">
+                    @if (licence.edition === 'offline-host') {
+                      {{ licence.limits.maxDevices ?? t('portal.tenants.licence.noLimit') }}
+                    } @else {
+                      —
+                    }
+                  </td>
+                  <td class="py-2"><bdi class="font-mono text-xs">{{ short(licence.installation) }}</bdi></td>
+                  <td class="py-2 text-ink-secondary">{{ licence.note || '—' }}</td>
+                  <td class="py-2 text-end">
+                    <sa-btn icon="download" (clicked)="download(licence)">{{ t('portal.tenants.licence.download') }}</sa-btn>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-sm text-ink-secondary">{{ t('portal.tenants.licence.none') }}</p>
+      }
+    </section>
+  }
+</ng-container>

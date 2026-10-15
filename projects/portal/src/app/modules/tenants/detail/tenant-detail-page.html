@@ -179,6 +179,11 @@
         <app-tenant-migration-panel [tenantId]="tenantId" [hosting]="tenant.hosting" [code]="tenant.code" [name]="tenant.name"></app-tenant-migration-panel>
       </div>
 
+      <!-- Its licences, issued here from its server's activation request (the admin API signs). -->
+      <div class="lg:col-span-3">
+        <app-tenant-licence-panel [tenantId]="tenantId" [code]="tenant.code"></app-tenant-licence-panel>
+      </div>
+
       <div class="lg:col-span-3">
         <app-tenant-subscription-panel [tenantId]="tenantId"></app-tenant-subscription-panel>
       </div>

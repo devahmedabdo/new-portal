@@ -4,6 +4,9 @@ import { Observable } from 'rxjs';
 import { AdminResource } from '../../../core/services/admin-resource';
 import { ObjectId } from '../../../core/models/admin.models';
 import {
+  IssuedLicence,
+  IssueLicencePayload,
+  LicencesOverview,
   ProvisionResult,
   ProvisionTenantPayload,
   PurgeTenantDataPayload,
@@ -82,5 +85,20 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
   /** Abandons the open move: its key stops working at once. */
   cancelMigration(id: ObjectId): Observable<{ migration: TenantMigration | null }> {
     return this.api.delete<{ migration: TenantMigration | null }>(`${this.path}/${id}/migration`);
+  }
+
+  /** The licences issued to an offline laboratory, whether issuing is set up, and defaults from its package. */
+  licences(id: ObjectId): Observable<LicencesOverview> {
+    return this.api.get<LicencesOverview>(`${this.path}/${id}/licences`);
+  }
+
+  /** A licence for the installation that made `payload.request`. */
+  issueLicence(id: ObjectId, payload: IssueLicencePayload): Observable<IssuedLicence> {
+    return this.api.post<IssuedLicence>(`${this.path}/${id}/licences`, payload);
+  }
+
+  /** An issued licence's file, again. */
+  licenceFile(id: ObjectId, licenceId: ObjectId): Observable<{ file: string; fileName: string }> {
+    return this.api.get<{ file: string; fileName: string }>(`${this.path}/${id}/licences/${licenceId}/file`);
   }
 }

@@ -22,6 +22,12 @@ export const PERM = {
   /** Wiping a customer's data — separate from delete, which RESTORE undoes. */
   tenantsPurge: 'tenants:hard_delete',
 
+  // ----- offline licences -----------------------------------------------------
+  // Its own module: issuing GRANTS paid entitlements to a server the platform
+  // cannot reach again, so editing customers must not imply it.
+  licencesView: 'licences:view',
+  licencesCreate: 'licences:create',
+
   // ----- platform operators ---------------------------------------------------
   adminsView: 'admins:view',
   adminsCreate: 'admins:create',

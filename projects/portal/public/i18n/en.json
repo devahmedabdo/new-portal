@@ -593,6 +593,60 @@
         "copied": "Key copied",
         "setupKeyHint": "The server setup key: what this laboratory’s own server is set up with (its id, code and name — no secret). Paste it into the desktop app when installing the server.",
         "copySetupKey": "Copy the setup key"
+      },
+      "licence": {
+        "title": "Licences",
+        "hint": "A laboratory on its own server needs a licence from the platform. Its administrator downloads an activation request (Licence → Download the activation request) and sends it; issue the licence from it here, and give them the file to install (Licence → Install).",
+        "issue": "Issue a licence",
+        "unavailable": "Licences cannot be issued from this platform right now:",
+        "testKey": "Signed with the key \"{{kid}}\", which offline servers do not trust — this platform is for testing.",
+        "none": "No licence has been issued here for this laboratory yet.",
+        "columns": {
+          "issuedAt": "Issued",
+          "edition": "Edition",
+          "expiresAt": "Ends",
+          "devices": "PCs",
+          "installation": "Server",
+          "note": "Note"
+        },
+        "editions": {
+          "offline-standalone": "One PC",
+          "offline-host": "Server for the laboratory’s PCs"
+        },
+        "ended": "Ended",
+        "noEnd": "No end date",
+        "noLimit": "No limit",
+        "download": "Save",
+        "saved": "The licence file was saved.",
+        "issued": "Licence issued. Its file was saved — give it to the laboratory.",
+        "issueTitle": "Issue a licence",
+        "requestHint": "Choose the activation request file the laboratory sent, or paste its text.",
+        "chooseRequest": "Choose the activation request file…",
+        "requestPlaceholder": "The activation request’s text",
+        "requestInvalid": "This is not an activation request. Ask the laboratory for the file from Licence → Download the activation request.",
+        "requestOther": "This request was made by the server of “{{code}}”, not of this customer (“{{expected}}”).",
+        "fields": {
+          "request": "Activation request",
+          "laboratory": "Laboratory",
+          "installation": "Server",
+          "requestedAt": "Requested",
+          "edition": "Edition",
+          "maxDevices": "PCs it may serve",
+          "expires": "Last day",
+          "features": "Features",
+          "users": "Users",
+          "branches": "Branches",
+          "graceDays": "Grace days",
+          "note": "Note"
+        },
+        "noLimitHint": "Empty: no limit.",
+        "expiresHint": "The licence works through the end of this day.",
+        "noEndHint": "The licence will not end.",
+        "allFeatures": "Every feature",
+        "packageFeatures": "The customer’s package ({{n}} features)",
+        "graceHint": "Full use for this many days after the last day, with a warning.",
+        "noteHint": "Kept with the record here; not in the licence.",
+        "fromPackage": "Filled in from the customer’s package: its features, limits and end date."
       }
     },
     "admins": {

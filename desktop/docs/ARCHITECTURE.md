@@ -53,6 +53,7 @@ API (`/instrument-gateway/*`), which does all the interpreting.
 | D17 | The server updates side by side behind a `current` junction, from Ed25519-signed bundles, with a backup first and an automatic rollback when the new version is not healthy. Data is never part of an update. | Decided, built (Phase 7) |
 | D18 | The desktop app updates by its installer (offline media, or a download). Automatic shell updates wait for code signing (Q7): an auto-updater that cannot check the publisher would be the easiest way into every laboratory PC. | Decided |
 | D19 | MongoDB Community Server ships INSIDE the server bundle (`--mongodb`): `mongodb\bin\mongod.exe` with its licence files, its version in the signed manifest. The installer uses it through `current\`, so an update brings the next release — at most ONE release ahead of the data's featureCompatibilityVersion, which no update raises: `server/mongodb.js raise-fcv` does, deliberately, and after it a rollback to the older binary is refused. A signed bundle never carries an Enterprise build. `mongod.exe` imports the Visual C++ runtime, which Windows does not include: its installer travels in the bundle (from MongoDB's zip package) and runs, elevated, only where the bundle's `mongod` does not start without it — at install, and before an update switches. `--mongod` still names one installed apart, which updates then leave alone. | Decided 2026-10-15 (Q2 answered: embed), built |
+| D20 | Licences are issued from the PORTAL (Q3 answered): the admin API holds the licence private key as a mounted file (`LICENSE_SIGNING_KEY_FILE` + `LICENSE_SIGNING_KID`) and signs from the laboratory's activation request, refusing one not signed by its installation or made by another laboratory's server; records in `offline_licences`; its own permission (`licences:create`). One issuing rule (`licensePayloadFor`, `libs/common/src/license`) shared with the offline tool, which stays for when the platform holds no key. In production a key offline servers do not trust signs nothing. Trade-off accepted: whoever controls the admin API host can mint licences — bounded by the permission, the audit log, the record of every licence, and licence terms. | Decided 2026-10-15, built |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -256,14 +257,15 @@ the address is typed, which the requirements keep mandatory anyway).
 ## Licensing (Phase 5)
 
 An offline server's subscription is its **licence**. Nothing on a laboratory's PC can make one:
-the platform's Ed25519 private key lives only on the issuing machine (Q3, below), and the server
+the platform's Ed25519 private key is held by the admin API, which issues from the portal (D20),
+or by an issuing machine, and the server
 carries only public keys, by key id.
 
 | | |
 |---|---|
 | The licence (`apps/lab/src/offline/license/license-core.ts`) | `{ payload, signature }` — Ed25519 over canonical JSON (keys sorted, no spaces). The payload names the laboratory (the tenant `_id` reserved in the cloud, D13, and its code), the edition (`offline-standalone` / `offline-host`), features (`all` or a list), limits (`maxDevices`, `users`, `branches`), `notBefore`, `expiresAt` (or none), `graceDays`, the signing key's `kid` (rotation), and the **installation** it is bound to: the SHA-256 of the installation key's public half. |
 | The installation key | Ed25519, made by `setup.js` in the server's secrets (`secretsinstallation-key.pem`, administrators and the service only). Its fingerprint is what a licence is bound to, so a licence file copied to another PC is `other-installation`. |
-| Activation, by file | `GET /license/activation-request` returns the laboratory and the installation's public key, **signed by that key** — no patient data, no secret. The laboratory sends it; the supplier runs `tools/license/license-tool.ts issue`, which refuses a request not signed by the installation it names and appends every licence to `issued-licences.jsonl` beside the private key; the laboratory installs the `.slic` from the Licence page or `POST /license`. |
+| Activation, by file | `GET /license/activation-request` returns the laboratory and the installation's public key, **signed by that key** — no patient data, no secret. The laboratory sends it; the platform issues from it in the portal (D20; `/tenants/:id/licences`, recorded in `offline_licences`) — or an issuing machine runs `tools/license/license-tool.ts issue`, appending to `issued-licences.jsonl` — both refusing a request not signed by the installation it names; the laboratory installs the `.slic` from the Licence page or `POST /license`. |
 | Enforcement | `LicenseService` is the `ENTITLEMENT_SOURCE` that `SubscriptionService.resolve()` answers from first, so every guard that reads a subscription in the cloud reads the licence offline, unchanged. `valid` and `grace` are full use; **anything else is read-only, never a lockout**: sign-in, reading, printing and export keep working, and so does renewing (`@AllowReadOnly` on the licence routes). A narrower feature list closes those features exactly as a cloud plan does. |
 | The host's PCs | The supervisor reads `GET /license` before starting the gateway and at every health check; `maxDevices` caps pairing. An unusable licence, or the standalone edition, allows no pairing. Already-paired PCs keep reading. |
 | The clock | The furthest time the server has seen is kept in `offline_license_state` (moved forward at most once a minute, never back). A clock more than six hours behind it is `clock-rolled-back`: read-only until the date is corrected. |
@@ -464,10 +466,9 @@ the data (M2, `a994b2b`); no environment variable widens what an installed serve
   cloud runs `mongo:7` (`docker-compose.prod.yml`); a move online is a logical copy, so an
   offline 8.0 moving to a 7.0 cloud is not a problem for the data — but the cloud's 7.0 support
   ends 31 Aug 2027.
-- **Q3 — Licence private key.** Built with the safer default: only in an offline signing tool
-  (`tools/license/license-tool.ts`), activation by file. Online activation — the key as a
-  mounted secret in the admin API — can be added later beside it without changing the licence
-  format; say if you want it.
+- **Q3 — Licence private key.** Decided 2026-10-15: on the admin API, so the portal issues (D20).
+  The offline signing tool stays beside it, with the same rule. Activation is still by file: the
+  laboratory's server never calls the platform.
 - **Q4 — Tenant id.** Decided: D13.
 - **Q5 — Audit retention.** Decided 2026-10-15: nothing is deleted automatically until a period
   is approved. `AUDIT_LOG_RETENTION_DAYS` (unset or 0 = keep for ever) replaces the 90-day TTL in

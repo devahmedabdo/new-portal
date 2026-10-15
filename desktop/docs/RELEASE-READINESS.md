@@ -28,8 +28,8 @@ block a first release.
 | | Frontend `D:\Front-End\Front Apps` | Backend `D:\Back-End\space-sass` |
 |---|---|---|
 | Branch | `desktop-editions` | `desktop-editions` |
-| Base | `main` `3df7203` — untouched; `desktop-editions` = main + the commits `git log main..desktop-editions` lists | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + 10 commits |
-| Head | `746451c` (the last code and test change: `c7ce93f`) | `ea23fb4` |
+| Base | `main` `3df7203` — untouched; `desktop-editions` = main + the commits `git log main..desktop-editions` lists | `catalogue-template-and-imports` `5b864db` (there is no `main`) — + the commits `git log catalogue-template-and-imports..desktop-editions` lists |
+| Head | the commit that last changed this file | `91e3562` |
 | Working tree | clean apart from two files untracked before this work (`deleted-inventory.json`, `deleted-migrated.json`) | clean |
 | Pushed | **no** — neither branch has an upstream | **no** |
 
@@ -78,6 +78,7 @@ administrators-only folder first and running it from there.
 | M6 | Install and update speed: the live update test took ~14 min, almost all copying and hashing ~20,000 module files; the embedded MongoDB adds one large file. | A time target in acceptance; if missed, pack `node_modules` into one archive in the bundle. |
 | M7 | **The runtime installer has never run for real** (D-4): this PC has the Visual C++ runtime, so `vc_redist.x64.exe /install /quiet` was exercised with stand-ins only. MongoDB's zip `mongod.exe` carries no Authenticode signature (its integrity rests on the SHA-256 in MongoDB's index, then the bundle's signed manifest). | Case C3c on a snapshot without `vcruntime140.dll`. |
 | M8 | **B4 changes the cloud too**: every app sharing `@app/audit-log` (lab, ERP, WhatsApp gateway) now keeps audit entries for ever, so `audit_logs` grows without bound. | Choose the period (the decision below) and set `AUDIT_LOG_RETENTION_DAYS` per deployment — the same value offline and in the cloud, since a move online compares the collection. |
+| M10 | **Licences are issued from the portal (D20)**, so the licence key lives on the admin API host: whoever controls that host, or an operator holding `licences:create`, can mint licences for any offline laboratory, and none can be revoked once handed out. | Grant `licences:create` to few operators; review the `licences` audit entries; keep licence terms bounded (a year); keep the key a read-only mount. |
 | M9 | **MongoDB's licence.** The build ships Community Server's binary unmodified with its licence files (SSPL) and refuses Enterprise. Whether SSPL suits a commercial installer, or MongoDB's OEM terms are wanted, is a question for counsel, not the code. | A legal opinion before the general release. |
 
 ## Release keys — the procedure to approve (B2)
@@ -87,9 +88,9 @@ Nothing below has been done: no production key exists, and none will be made wit
 | Step | Licence key (`license-tool.ts keygen`) | Update key (`update-keygen.js`) |
 |---|---|---|
 | Generate | On an offline machine reserved for signing, never networked again. The tools refuse to overwrite a key; `update-keygen.js` refuses to write inside the repository. | Same machine or a second one. **Generate two update keys** (primary + standby), and put both public halves in `update-keys.js` from the first release: a server only trusts keys inside its installed version, so losing the only update key would leave every installed server unable to take another update. |
-| Store | The private PEM on two encrypted media (e.g. BitLocker-To-Go or hardware token), with two named custodians; passphrases in a sealed record held separately. | The same; the standby key in a different location from the primary. |
+| Store | **In use on the admin API host** (licences are issued from the portal, D20): mounted read-only for the admin API's process alone (`LICENSE_SIGNING_KEY_FILE`, `LICENSE_SIGNING_KID`) — never in an image, a repository or an environment variable. A backup on two encrypted media (e.g. BitLocker-To-Go or hardware token), with two named custodians; passphrases in a sealed record held separately. | The private PEM on two encrypted media, with two named custodians; the standby key in a different location from the primary. |
 | Publish | The public half into `license-keys.ts` (reviewed commit), released in a server bundle. | Into `update-keys.js`, released in the installer **and** a bundle. |
-| Log | `issued-licences.jsonl` beside the key: copy it off the machine after every issue. | The bundle versions signed, by kid. |
+| Log | Every licence issued from the portal is a record in `offline_licences` and an audit entry (module `licences`); one issued with the tool is appended to `issued-licences.jsonl` beside its key. | The bundle versions signed, by kid. |
 | Rotate | Add the new kid beside the old, issue with the new, remove the old once every licence it signed has expired. | Add the new kid in a release signed by the old; sign later releases with the new; remove the old once no installed server lacks the new. |
 | Recover / compromise | Lost: generate a new key, ship it in a bundle; existing licences run to their end dates. Stolen: remove its kid in the next bundle and reissue licences; **offline servers cannot be told before they update** — keep licence terms short (e.g. a year) to bound the exposure. | Lost primary: sign with the standby. Stolen: release a bundle signed by the standby that removes the stolen kid; servers not yet updated still trust it — the reason for the standby. |
 
@@ -99,7 +100,8 @@ Each line is an actual result of 2026-10-15, on the commits named; nothing here 
 
 | Area | Result |
 |---|---|
-| Backend jest (`ea23fb4`) | 73 suites, 780 tests passed |
+| Backend jest (`91e3562`) | 75 suites, 789 tests passed |
+| **Licences from the portal** (`offline-licence-portal.e2e.js`): a real admin API holding a throwaway key and a real offline server reserved through it — request, refusals (altered, another laboratory's, a past date, a cloud customer, an operator without `licences:create` → 403), issue, list, the file again, the audit entry, installed and valid on the server | **19/19** |
 | `offline-license.e2e.js` (`ea23fb4`, fresh database) | 18/18 |
 | `offline-migration.e2e.js` — a real move between two servers it starts (`ea23fb4`) | 37/37 |
 | `offline-accounts.e2e.js` — backup administrator, reset, sessions, audit, the multi-laboratory refusal | 16/16 |
@@ -114,7 +116,7 @@ Each line is an actual result of 2026-10-15, on the commits named; nothing here 
 | Builder: a signed bundle carrying MongoDB Enterprise | refused, nothing written |
 | Forced-signing build without a certificate | refused (exit 1) — from the review |
 | Lab app (vitest) · build, after M1 | 656 of 661 — the same 5 failures as before this work, with the same error (`NG0201: No provider for TRANSLOCO_TRANSPILER`, in specs older than it) · builds |
-| Portal (vitest) · build | 58/58 · builds — from the review, untouched since |
+| Portal (vitest) · build, with the licence panel and modal (rendered, and the payload they send) | 67/67 · builds |
 
 ## Assumptions — not tested anywhere yet
 

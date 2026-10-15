@@ -34,7 +34,7 @@ adapter on `SRV` that can be switched to **Public** (case E6).
    ```
 
 2. Put the two public keys in a **local, uncommitted** change to
-   `apps/lab/src/offline/license/license-keys.ts` and `desktop/server/update-keys.js`; build
+   `libs/common/src/license/license-keys.ts` and `desktop/server/update-keys.js`; build
    (`npx nest build lab`, `npx nest build admin`, `npx ng build lab`). Record `git rev-parse HEAD`
    and `git diff --stat` (which must show only those two files).
 3. Bundles, all signed with the staging update key, carrying **MongoDB Community Server** —
@@ -109,7 +109,9 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 |---|---|---|
 | D1 | Before any licence: sign in, open patients, try to add one | reading works; saving is refused (read-only); the tray says *the licence is not valid* |
 | D2 | Licence → *Download the activation request* | a JSON file naming the laboratory and the installation |
-| D3 | On the staging issuing machine: `license-tool.ts issue … --edition=offline-host --max-devices=2 --expires=<+30 days>`; install the `.slic` | *Licence installed*; state valid; adding a patient works |
+| D3 | Staging portal (its admin API given the staging licence key as `LICENSE_SIGNING_KEY_FILE` / `LICENSE_SIGNING_KID`), as an operator with *Offline licences — create*: the customer → *Licences* → *Issue a licence* → D2's file → *Server for the laboratory's PCs*, 2 PCs, last day +30 days → *Issue*; install the saved `.slic` | the panel lists it; *Licence installed*; state valid; adding a patient works |
+| D3a | *Issue a licence* with another laboratory's request file; then as an operator without *Offline licences — create* | *made by the server of “…”, not of this customer*; for the second, no *Issue a licence* button |
+| D3b | Stop the staging admin API, remove `LICENSE_SIGNING_KEY_FILE`, start it; open *Licences* | *Licences cannot be issued from this platform right now* with the reason; the button cannot be pressed |
 | D4 | Install a licence issued for **another installation** (from a second activation request, e.g. a fresh VM) | refused: *issued for another server* |
 | D5 | Edit one character of a valid `.slic` and install it | refused: altered or forged |
 | D6 | Set the clock back 2 days, restart the service, sign in | read-only, *this PC's clock is behind*; set it right → writable again within a minute |

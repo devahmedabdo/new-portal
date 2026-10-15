@@ -61,16 +61,22 @@ is saved):
 
 1. In the lab app: **Licence** → *Download the activation request* → send the file to the
    platform.
-2. On the **issuing machine** (the only place the licence private key exists):
+2. **Portal** → Customers → the laboratory → **Licences** → *Issue a licence* (needs the
+   *Offline licences — create* permission): choose the request file, then the terms — *One PC*
+   or *Server for the laboratory's PCs* (and how many PCs it may serve), the last day or *no end
+   date*, every feature or the customer's package, users, branches, grace days, a note. The
+   terms start from the customer's package. *Issue* saves `<code>-licence-<date>.slic`; the
+   portal refuses a request from another laboratory's server, or one altered after it was made.
+   Every licence issued stays listed there and can be saved again.
+3. Send the `.slic` back; in the lab app: **Licence** → *Install a licence file*.
 
-   ```cmd
-   cd D:\Back-End\space-sass
-   npx ts-node -r tsconfig-paths/register tools/license/license-tool.ts issue --private=D:\keys\licence.pem --kid=2026-1 --request=activation-request-alnoor.json --edition=offline-host --expires=2027-12-31 --max-devices=5 --out=alnoor.slic
-   ```
+If the portal says licences cannot be issued, the admin API holds no signing key (below, *Who
+keeps which secret*). The issuing machine's tool still works and follows the same rule:
 
-   `--edition=offline-standalone` for a one-PC laboratory (it then pairs no PCs). Every licence
-   issued is appended to `issued-licences.jsonl` beside the private key.
-3. Send `alnoor.slic` back; in the lab app: **Licence** → *Install a licence file*.
+```cmd
+cd D:\Back-End\space-sass
+npx ts-node -r tsconfig-paths/register tools/license/license-tool.ts issue --private=D:\keys\licence.pem --kid=2026-1 --request=activation-request-alnoor.json --edition=offline-host --expires=2027-12-31 --max-devices=5 --out=alnoor.slic
+```
 
 **The other PCs** (a laboratory with several):
 
@@ -225,7 +231,7 @@ itself after a failure).
 
 | Secret | Kept by | Never |
 |---|---|---|
-| The licence signing key | the issuing machine, offline, backed up | on a server, in a repository, in an e-mail |
+| The licence signing key | the admin API host, as a read-only mounted file (`LICENSE_SIGNING_KEY_FILE`, `LICENSE_SIGNING_KID`) so the portal can issue; a backup offline | in a repository, an image, an environment variable, an e-mail |
 | The update signing key | the machine that builds releases | as above |
 | The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
 | A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |

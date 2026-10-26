@@ -21,6 +21,67 @@
         <sa-alert color="primary" class="mb-4">{{ t('portal.tenants.licence.testKey', { kid: o.signer.kid }) }}</sa-alert>
       }
 
+      @if (o.offline) {
+        <!-- The activation ("serial") key: the laboratory types it while installing its server; the app activates online. -->
+        <div class="mb-4 grid gap-3 rounded-lg border border-edge bg-panel-secondary p-4" data-activation>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-medium text-ink">{{ t('portal.tenants.activation.title') }}</h4>
+            <div class="flex flex-wrap gap-2" *appHasPerm="PERM.licencesCreate">
+              <sa-btn [variant]="activation() ? 'edge' : 'primary'" icon="plus" [disabled]="!!blocked()" [loading]="keyBusy()" (clicked)="createKey()" data-create-key>
+                {{ t(activation() ? 'portal.tenants.activation.replace' : 'portal.tenants.activation.create') }}
+              </sa-btn>
+              @if (activation()?.activatedAt) {
+                <sa-btn icon="reload" [loading]="keyBusy()" (clicked)="resetKey()" data-reset-key>{{ t('portal.tenants.activation.reset') }}</sa-btn>
+              }
+              @if (activation()) {
+                <sa-btn icon="delete" color="error" [loading]="keyBusy()" (clicked)="revokeKey()" data-revoke-key>{{ t('portal.tenants.activation.revoke') }}</sa-btn>
+              }
+            </div>
+          </div>
+          <p class="text-sm text-ink-secondary">{{ t('portal.tenants.activation.hint') }}</p>
+
+          @if (newKey(); as k) {
+            <sa-alert color="warning">{{ t('portal.tenants.activation.keyOnce') }}</sa-alert>
+            <div class="flex flex-wrap items-center gap-2">
+              <bdi class="select-all rounded-lg border border-edge bg-panel px-3 py-2 font-mono text-base tracking-wider" dir="ltr" data-new-key>{{ k }}</bdi>
+              <sa-btn icon="check-mark" (clicked)="copyKey()">{{ t('portal.tenants.activation.copy') }}</sa-btn>
+            </div>
+          }
+
+          @if (activation(); as a) {
+            <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3" data-key-state>
+              <div>
+                <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.activation.fields.key') }}</dt>
+                <dd><bdi class="font-mono" dir="ltr">SLK-…{{ a.keyHint }}</bdi></dd>
+              </div>
+              <div>
+                <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.activation.fields.state') }}</dt>
+                <dd>
+                  @if (a.activatedAt) {
+                    <sa-badge color="success">{{ t('portal.tenants.activation.activated') }}</sa-badge>
+                    {{ a.activatedAt | date: 'medium' }}
+                    @if (a.installation) {
+                      — <bdi class="font-mono text-xs">{{ short(a.installation) }}</bdi>
+                    }
+                  } @else {
+                    <sa-badge color="warning">{{ t('portal.tenants.activation.waiting') }}</sa-badge>
+                  }
+                </dd>
+              </div>
+              <div>
+                <dt class="text-xs text-ink-secondary">{{ t('portal.tenants.activation.fields.terms') }}</dt>
+                <dd>
+                  {{ t('portal.tenants.licence.editions.' + a.terms.edition) }} —
+                  {{ a.terms.expires ? (a.terms.expires | date: 'mediumDate') : t('portal.tenants.licence.noEnd') }}
+                </dd>
+              </div>
+            </dl>
+          } @else if (!newKey()) {
+            <p class="text-sm text-ink-secondary" data-no-key>{{ t('portal.tenants.activation.none') }}</p>
+          }
+        </div>
+      }
+
       @if (o.licences.length) {
         <div class="overflow-x-auto">
           <table class="w-full text-sm">

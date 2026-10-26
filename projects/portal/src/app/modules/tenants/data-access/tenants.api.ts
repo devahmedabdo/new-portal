@@ -4,6 +4,9 @@ import { Observable } from 'rxjs';
 import { AdminResource } from '../../../core/services/admin-resource';
 import { ObjectId } from '../../../core/models/admin.models';
 import {
+  ActivationKeyState,
+  CreateActivationPayload,
+  CreatedActivation,
   IssuedLicence,
   IssueLicencePayload,
   LicencesOverview,
@@ -100,5 +103,25 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
   /** An issued licence's file, again. */
   licenceFile(id: ObjectId, licenceId: ObjectId): Observable<{ file: string; fileName: string }> {
     return this.api.get<{ file: string; fileName: string }>(`${this.path}/${id}/licences/${licenceId}/file`);
+  }
+
+  /** The laboratory's live activation key — never the key itself — or null. */
+  activation(id: ObjectId): Observable<{ activation: ActivationKeyState | null }> {
+    return this.api.get<{ activation: ActivationKeyState | null }>(`${this.path}/${id}/activation`);
+  }
+
+  /** A new activation key with these terms — returned this once; the last one is revoked. */
+  createActivation(id: ObjectId, payload: CreateActivationPayload): Observable<CreatedActivation> {
+    return this.api.post<CreatedActivation>(`${this.path}/${id}/activation`, payload);
+  }
+
+  /** The key may license one more installation: the server PC was replaced. */
+  resetActivation(id: ObjectId): Observable<{ activation: ActivationKeyState }> {
+    return this.api.post<{ activation: ActivationKeyState }>(`${this.path}/${id}/activation/reset`, {});
+  }
+
+  /** The key stops working. A licence it already issued runs to its end date. */
+  revokeActivation(id: ObjectId): Observable<{ activation: null }> {
+    return this.api.delete<{ activation: null }>(`${this.path}/${id}/activation`);
   }
 }

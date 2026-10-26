@@ -11,7 +11,8 @@ import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { TenantsApi } from '../data-access/tenants.api';
-import { LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
+import { ActivationKeyState, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
+import { ConfirmService, ModalService } from '@space/ui-modal';
 import { IssueLicenceData, IssueLicenceModal, parseActivationRequest } from './issue-licence-modal';
 import { TenantLicencePanel } from './tenant-licence-panel';
 
@@ -25,7 +26,7 @@ const ID = '0123456789abcdef01234567';
 const request = (id = ID, code = 'alnoor') =>
   JSON.stringify({ schema: 1, laboratory: { id, code, name: 'Al Noor' }, installation: 'abcdefghijklmnopqrstuvwxyz', installationKey: 'MCow', createdAt: '2026-10-15T09:00:00.000Z', signature: 'c2ln' });
 
-function configure(api: Partial<Record<keyof TenantsApi, unknown>>, dialog?: IssueLicenceData) {
+function configure(api: Partial<Record<keyof TenantsApi, unknown>>, dialog?: IssueLicenceData, extra: unknown[] = []) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -43,6 +44,7 @@ function configure(api: Partial<Record<keyof TenantsApi, unknown>>, dialog?: Iss
             { provide: DialogRef, useValue: { disableClose: false, backdropClick: new Subject(), keydownEvents: new Subject(), close: () => undefined, closed: EMPTY } },
           ]
         : []),
+      ...extra,
     ] as never[],
   });
 }
@@ -70,8 +72,8 @@ const LICENCE: OfflineLicence = {
   note: 'contract 41',
 };
 
-function panel(overview: LicencesOverview) {
-  configure({ licences: () => of(overview) });
+function panel(overview: LicencesOverview, activation: ActivationKeyState | null = null, extra: unknown[] = []) {
+  configure({ licences: () => of(overview), activation: () => of({ activation }) }, undefined, extra);
   const fixture = TestBed.createComponent(TenantLicencePanel);
   fixture.componentRef.setInput('tenantId', ID);
   fixture.componentRef.setInput('code', 'alnoor');
@@ -109,7 +111,8 @@ describe('an offline laboratory’s licences, in the portal', () => {
   });
 
   it('nothing at all without licences:view (the request is refused)', () => {
-    configure({ licences: () => ({ pipe: () => ({ subscribe: (o: { error: (e: unknown) => void }) => o.error({ status: 403 }) }) }) });
+    const refused = () => ({ pipe: () => ({ subscribe: (o: { error: (e: unknown) => void }) => o.error({ status: 403 }) }) });
+    configure({ licences: refused, activation: refused });
     const fixture = TestBed.createComponent(TenantLicencePanel);
     fixture.componentRef.setInput('tenantId', ID);
     fixture.detectChanges();
@@ -212,5 +215,93 @@ describe('issuing a licence from an activation request', () => {
     expect(parseActivationRequest(request())?.laboratory.code).toBe('alnoor');
     expect(parseActivationRequest('{"schema":1}')).toBeNull();
     expect(parseActivationRequest('')).toBeNull();
+  });
+});
+
+describe('the activation key (serial key), in the portal', () => {
+  const KEY: ActivationKeyState = {
+    _id: 'k1',
+    keyHint: 'ABCD',
+    terms: { edition: 'offline-host', expires: '2027-10-15', features: 'all', maxDevices: 2, graceDays: 14 },
+    createdAt: '2026-10-26T10:00:00.000Z',
+    activatedAt: '2026-10-26T12:00:00.000Z',
+    installation: 'fedcba9876543210',
+    licenceId: 'l1',
+    activations: 1,
+    resetAt: null,
+  };
+  const keyText = (fixture: { nativeElement: HTMLElement }) => (fixture.nativeElement.querySelector('[data-activation]') as HTMLElement | null)?.textContent ?? '';
+
+  it('a reservation with no key yet offers to create one', () => {
+    const fixture = panel(OVERVIEW);
+    expect(fixture.nativeElement.querySelector('[data-activation]')).not.toBeNull();
+    expect(keyText(fixture)).toContain('portal.tenants.activation.create');
+    expect(fixture.nativeElement.querySelector('[data-no-key]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-reset-key]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-revoke-key]')).toBeNull();
+  });
+
+  it('a key in use: by its last four only, activated, on which installation, its terms; reset and revoke', () => {
+    const fixture = panel(OVERVIEW, KEY);
+    expect(keyText(fixture)).toContain('SLK-…ABCD');
+    expect(keyText(fixture)).toContain('portal.tenants.activation.activated');
+    expect(keyText(fixture)).toContain('fedcba98…');
+    expect(keyText(fixture)).toContain('portal.tenants.licence.editions.offline-host');
+    expect(keyText(fixture)).toContain('portal.tenants.activation.replace');
+    expect(fixture.nativeElement.querySelector('[data-reset-key]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-revoke-key]')).not.toBeNull();
+  });
+
+  it('a key not used yet: no reset (there is nothing to reset)', () => {
+    const fixture = panel(OVERVIEW, { ...KEY, activatedAt: null, installation: null, licenceId: null, activations: 0 });
+    expect(keyText(fixture)).toContain('portal.tenants.activation.waiting');
+    expect(fixture.nativeElement.querySelector('[data-reset-key]')).toBeNull();
+  });
+
+  it('cannot make a key the platform could not sign for', () => {
+    const fixture = panel({ ...OVERVIEW, signer: { configured: false, kid: null, trusted: false, problem: 'not set up' } });
+    expect((fixture.nativeElement.querySelector('[data-create-key] button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('a key just made is shown this once, to copy — and replacing a live one asks first', async () => {
+    let asked = 0;
+    const made = { key: 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81', activation: { ...KEY, keyHint: '5CJ81'.slice(-4), activatedAt: null, installation: null, licenceId: null, activations: 0 } };
+    const fixture = panel(OVERVIEW, KEY, [
+      { provide: ModalService, useValue: { open: () => ({ closed: of(made) }) } },
+      { provide: ConfirmService, useValue: { ask: async () => (asked++, true) } },
+    ]);
+    await (fixture.componentInstance as unknown as { createKey(): Promise<void> }).createKey();
+    fixture.detectChanges();
+    expect(asked).toBe(1);
+    expect((fixture.nativeElement.querySelector('[data-new-key]') as HTMLElement).textContent?.trim()).toBe(made.key);
+    expect(keyText(fixture)).toContain('portal.tenants.activation.keyOnce');
+    expect(keyText(fixture)).toContain('portal.tenants.activation.waiting');
+  });
+});
+
+describe('making an activation key: the same terms, no request', () => {
+  const data: IssueLicenceData = { tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'activation' };
+  type Modal = { form: { valid: boolean; controls: Record<string, { setValue(v: unknown): void }> }; store: { save(): void } };
+
+  it('asks for no activation request, and is valid without one', () => {
+    configure({}, data);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+    expect(text(fixture)).toContain('portal.tenants.activation.createHint');
+    expect((fixture.componentInstance as unknown as Modal).form.valid).toBe(true);
+  });
+
+  it('sends the terms to the key, never a request', async () => {
+    const sent: unknown[] = [];
+    configure({ createActivation: (_id: string, payload: unknown) => (sent.push(payload), of({ key: 'SLK-…', activation: null })), issueLicence: () => { throw new Error('issued a licence'); } }, data);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const instance = fixture.componentInstance as unknown as Modal;
+    instance.form.controls['edition'].setValue('offline-host');
+    instance.form.controls['maxDevices'].setValue(3);
+    instance.store.save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([{ edition: 'offline-host', maxDevices: 3, expires: '2027-10-15', features: ['patients', 'visits'], users: 5, graceDays: 14 }]);
   });
 });

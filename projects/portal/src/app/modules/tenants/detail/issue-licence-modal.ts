@@ -11,12 +11,25 @@ import { Alert, Datepicker, Option, SaControl, Select, Selection } from '@space/
 
 import { ObjectId } from '../../../core/models/admin.models';
 import { TenantsApi } from '../data-access/tenants.api';
-import { ActivationRequestFile, IssueLicencePayload, IssuedLicence, LicenceDefaults, LicenceEdition } from '../data-access/tenants.models';
+import {
+  ActivationRequestFile,
+  CreateActivationPayload,
+  CreatedActivation,
+  IssueLicencePayload,
+  IssuedLicence,
+  LicenceDefaults,
+  LicenceEdition,
+} from '../data-access/tenants.models';
 
 export interface IssueLicenceData {
   tenantId: ObjectId;
   code: string;
   defaults: LicenceDefaults;
+  /**
+   * `activation`: the same terms for an activation key instead — no request:
+   * the laboratory's server sends its own, online, when it activates.
+   */
+  mode?: 'licence' | 'activation';
 }
 
 /** The activation request in `text`, or null when it is not one. Its signature is the server's to check. */
@@ -60,8 +73,11 @@ const count = (value: unknown) => (value === null || value === undefined || valu
   imports: [ReactiveFormsModule, TranslocoDirective, ModalShell, Form, FormSaveBar, SaControl, Select, Option, Datepicker, Selection, Alert, DatePipe],
   template: `
     <ng-container *transloco="let t">
-      <sa-modal-shell [title]="t('portal.tenants.licence.issueTitle')" size="lg" variant="top">
+      <sa-modal-shell [title]="t(activation ? 'portal.tenants.activation.createTitle' : 'portal.tenants.licence.issueTitle')" size="lg" variant="top">
         <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+          @if (activation) {
+            <p class="text-sm text-ink-secondary sm:col-span-2">{{ t('portal.tenants.activation.createHint') }}</p>
+          } @else {
           <div class="grid gap-2 sm:col-span-2">
             <p class="text-sm text-ink-secondary">{{ t('portal.tenants.licence.requestHint') }}</p>
             <label class="inline-flex w-fit cursor-pointer items-center gap-2 rounded-lg border border-edge px-3 py-2 text-sm text-ink hover:bg-panel-secondary">
@@ -94,6 +110,7 @@ const count = (value: unknown) => (value === null || value === undefined || valu
               }
             }
           </div>
+          }
 
           <sa-select formControlName="edition" [required]="true" [label]="t('portal.tenants.licence.fields.edition')">
             <sa-option value="offline-standalone" [label]="t('portal.tenants.licence.editions.offline-standalone')"></sa-option>
@@ -142,12 +159,13 @@ const count = (value: unknown) => (value === null || value === undefined || valu
     </ng-container>
   `,
   providers: [
-    provideFormStore<null, IssuedLicence>({
+    provideFormStore<null, IssuedLicence | CreatedActivation>({
       form: () => {
         const fb = inject(NonNullableFormBuilder);
-        const { tenantId, defaults } = inject<IssueLicenceData>(DIALOG_DATA);
+        const { tenantId, defaults, mode } = inject<IssueLicenceData>(DIALOG_DATA);
         return fb.group({
-          request: fb.control('', [Validators.required, requestFor(tenantId)]),
+          // An activation key asks for no request: the laboratory's server sends its own, online.
+          request: fb.control('', mode === 'activation' ? [] : [Validators.required, requestFor(tenantId)]),
           edition: fb.control<LicenceEdition>('offline-standalone', Validators.required),
           maxDevices: fb.control<number | null>(null, [Validators.min(1), Validators.max(1000)]),
           expires: fb.control<string>(defaults.expires, Validators.required),
@@ -161,11 +179,10 @@ const count = (value: unknown) => (value === null || value === undefined || valu
       },
       // Built in `submit`, which the store runs in an injection context (`toPayload` is not).
       submit: (value) => {
-        const { tenantId, defaults } = inject<IssueLicenceData>(DIALOG_DATA);
+        const { tenantId, defaults, mode } = inject<IssueLicenceData>(DIALOG_DATA);
         const v = value as Record<string, unknown>;
         const host = v['edition'] === 'offline-host';
-        const payload: IssueLicencePayload = {
-          request: parseActivationRequest(String(v['request'])) as ActivationRequestFile,
+        const terms: CreateActivationPayload = {
           edition: v['edition'] as LicenceEdition,
           expires: v['noEnd'] ? null : String(v['expires']).slice(0, 10),
           features: v['featureSource'] === 'package' && Array.isArray(defaults.features) ? defaults.features : 'all',
@@ -175,17 +192,21 @@ const count = (value: unknown) => (value === null || value === undefined || valu
           graceDays: count(v['graceDays']) ?? 14,
           ...(String(v['note'] ?? '').trim() ? { note: String(v['note']).trim() } : {}),
         };
-        return inject(TenantsApi).issueLicence(tenantId, payload);
+        const api = inject(TenantsApi);
+        if (mode === 'activation') return api.createActivation(tenantId, terms);
+        const payload: IssueLicencePayload = { request: parseActivationRequest(String(v['request'])) as ActivationRequestFile, ...terms };
+        return api.issueLicence(tenantId, payload);
       },
-      successToastKey: 'portal.tenants.licence.issued',
+      // No toast here: the panel says what was done — a licence saved, or a key to copy.
       embedded: true,
     }),
   ],
 })
 export class IssueLicenceModal {
-  protected readonly store = inject(FormStoreProvider) as FormStore<null, IssuedLicence>;
+  protected readonly store = inject(FormStoreProvider) as FormStore<null, IssuedLicence | CreatedActivation>;
   protected readonly form = this.store.form;
   protected readonly data = inject<IssueLicenceData>(DIALOG_DATA);
+  protected readonly activation = this.data.mode === 'activation';
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly value = toSignal(this.form.valueChanges.pipe(startWith(this.form.getRawValue())), { initialValue: this.form.getRawValue() });

@@ -647,6 +647,33 @@
         "graceHint": "Full use for this many days after the last day, with a warning.",
         "noteHint": "Kept with the record here; not in the licence.",
         "fromPackage": "Filled in from the customer’s package: its features, limits and end date."
+      },
+      "activation": {
+        "title": "Activation key (serial key)",
+        "hint": "For a laboratory installing its own server with internet: give it this key instead of the setup key and a licence file. The desktop app activates the server online with it — one server PC per key.",
+        "create": "Create an activation key",
+        "replace": "Replace the key",
+        "reset": "Reset — a new server PC",
+        "revoke": "Revoke",
+        "keyOnce": "Copy this key now and give it to the laboratory. It is shown only this once and cannot be shown again.",
+        "copy": "Copy the key",
+        "copied": "Activation key copied",
+        "fields": {
+          "key": "Key",
+          "state": "State",
+          "terms": "Licence it gives"
+        },
+        "activated": "Activated",
+        "waiting": "Not used yet",
+        "none": "No activation key yet.",
+        "createTitle": "Create an activation key",
+        "createHint": "The licence the key will give, chosen now: it is signed for the laboratory’s server when that server activates.",
+        "replaceTitle": "Replace the activation key?",
+        "replaceMessage": "The current key stops working at once. A licence it already gave keeps running to its end date.",
+        "resetTitle": "Reset the activation key?",
+        "resetMessage": "The same key may then activate one more server PC. The licence it already gave cannot be taken back: an offline server cannot be reached, so it runs to its end date.",
+        "revokeTitle": "Revoke the activation key?",
+        "revokeMessage": "The key stops working at once. A licence it already gave keeps running to its end date."
       }
     },
     "admins": {

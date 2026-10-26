@@ -3,13 +3,13 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, injec
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
-import { ModalService } from '@space/ui-modal';
+import { ConfirmService, ModalService } from '@space/ui-modal';
 import { Alert, Badge, Btn, ToastService } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/admin.models';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { TenantsApi } from '../data-access/tenants.api';
-import { IssuedLicence, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
+import { ActivationKeyState, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
 import { IssueLicenceData, IssueLicenceModal } from './issue-licence-modal';
 
 /** Saves `text` as a file named `fileName` — the licence the operator hands to the laboratory. */
@@ -29,6 +29,11 @@ export function saveTextFile(fileName: string, text: string): void {
  * reaches the laboratory: the operator hands the file over, and its server
  * verifies it with the keys built into it.
  *
+ * Or, instead, its ACTIVATION KEY (the "serial key"): the same terms, chosen
+ * now, and a key `SLK-…` shown this once — the laboratory types it while
+ * installing its server, and the desktop app activates it online. Reset lets
+ * it license one more installation (a server PC replaced); Revoke ends it.
+ *
  * Hidden without `licences:view` (the request answers 403) and for a customer
  * that never ran on its own server.
  */
@@ -45,11 +50,17 @@ export class TenantLicencePanel implements OnInit {
   protected readonly PERM = PERM;
   private readonly api = inject(TenantsApi);
   private readonly modals = inject(ModalService);
+  private readonly confirm = inject(ConfirmService);
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly overview = signal<LicencesOverview | null>(null);
+  /** The live activation key's state — never the key — or null. */
+  protected readonly activation = signal<ActivationKeyState | null>(null);
+  /** A key just made: shown this once, until the page is left. */
+  protected readonly newKey = signal<string | null>(null);
+  protected readonly keyBusy = signal(false);
   protected readonly visible = computed(() => {
     const o = this.overview();
     return !!o && (o.offline || o.licences.length > 0);
@@ -74,6 +85,13 @@ export class TenantLicencePanel implements OnInit {
         // 403 without licences:view: the panel stays hidden.
         error: () => this.overview.set(null),
       });
+    this.api
+      .activation(this.tenantId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ activation }) => this.activation.set(activation),
+        error: () => this.activation.set(null),
+      });
   }
 
   protected issue(): void {
@@ -88,8 +106,79 @@ export class TenantLicencePanel implements OnInit {
       const result = issued as IssuedLicence | undefined;
       if (!result?.file) return;
       saveTextFile(result.fileName, result.file);
+      this.toaster.show({ icon: 'circle-check', message: this.transloco.translate('portal.tenants.licence.issued'), type: 'success' });
       this.load();
     });
+  }
+
+  /**
+   * A new activation key on the terms chosen — shown this once. A live one is
+   * replaced, so it asks first: the old key stops working.
+   */
+  protected async createKey(): Promise<void> {
+    const overview = this.overview();
+    if (!overview) return;
+    if (this.activation()) {
+      const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.replaceTitle', messageKey: 'portal.tenants.activation.replaceMessage', color: 'warning' });
+      if (!ok) return;
+    }
+    const ref = this.modals.open(
+      IssueLicenceModal,
+      { data: { tenantId: this.tenantId(), code: this.code(), defaults: overview.defaults, mode: 'activation' } satisfies IssueLicenceData },
+      'top',
+    );
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((made) => {
+      const result = made as CreatedActivation | undefined;
+      if (!result?.key) return;
+      this.newKey.set(result.key);
+      this.activation.set(result.activation);
+    });
+  }
+
+  /** The key may license one more installation: the server PC was replaced. */
+  protected async resetKey(): Promise<void> {
+    const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.resetTitle', messageKey: 'portal.tenants.activation.resetMessage', color: 'warning' });
+    if (!ok) return;
+    this.keyBusy.set(true);
+    this.api
+      .resetActivation(this.tenantId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ activation }) => {
+          this.keyBusy.set(false);
+          this.activation.set(activation);
+        },
+        error: () => this.keyBusy.set(false),
+      });
+  }
+
+  /** The key stops working. A licence it already issued runs to its end date. */
+  protected async revokeKey(): Promise<void> {
+    const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.revokeTitle', messageKey: 'portal.tenants.activation.revokeMessage', color: 'error' });
+    if (!ok) return;
+    this.keyBusy.set(true);
+    this.api
+      .revokeActivation(this.tenantId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.keyBusy.set(false);
+          this.activation.set(null);
+          this.newKey.set(null);
+        },
+        error: () => this.keyBusy.set(false),
+      });
+  }
+
+  protected async copyKey(): Promise<void> {
+    const key = this.newKey();
+    if (!key) return;
+    try {
+      await navigator.clipboard.writeText(key);
+      this.toaster.show({ icon: 'circle-check', message: this.transloco.translate('portal.tenants.activation.copied'), type: 'success' });
+    } catch {
+      // No clipboard (an insecure LAN address): the key is selectable in the box.
+    }
   }
 
   protected download(licence: OfflineLicence): void {

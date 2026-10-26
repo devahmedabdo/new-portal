@@ -244,3 +244,32 @@ export interface IssuedLicence {
   file: string;
   fileName: string;
 }
+
+/** The terms of an activation key: a licence's, without the request — the laboratory's server sends that itself. */
+export type CreateActivationPayload = Omit<IssueLicencePayload, 'request'>;
+
+/**
+ * An offline laboratory's activation key — the "serial key" its desktop app
+ * activates the server with, online (`GET /tenants/:id/activation`). Never the
+ * key itself: only its last four characters. See the admin API's
+ * licences FRONTEND.md, *Activation keys*.
+ */
+export interface ActivationKeyState {
+  _id: ObjectId;
+  keyHint: string;
+  terms: CreateActivationPayload;
+  createdAt: string;
+  /** When it licensed an installation; null: not used yet, or reset since. */
+  activatedAt: string | null;
+  installation: string | null;
+  licenceId: ObjectId | null;
+  /** Installations it has licensed over its life. */
+  activations: number;
+  resetAt: string | null;
+}
+
+/** A key just made: `key` (`SLK-…`) is returned this once. */
+export interface CreatedActivation {
+  key: string;
+  activation: ActivationKeyState;
+}

@@ -14,6 +14,10 @@ import { Injectable, inject } from '@angular/core';
  * PC opens or where results go, the shell asks about in its own dialog; what
  * needs administrator rights, Windows asks for. So a call can come back
  * `cancelled` because a person said no — that is an answer, not an error.
+ *
+ * The settings window has a bridge of its own, `window.desktop` (`SetupBridge`
+ * below, D22): it is where the shell shows this app's bundled build for the
+ * setup screen, and the only place installing the laboratory server is.
  */
 
 /** What this PC is to the laboratory. `null`: a fresh install, not set up yet. */
@@ -147,11 +151,87 @@ export interface SpaceDesktop {
   openSettings(): Promise<unknown>;
 }
 
+/** What `serverInstallInfo` says: the server here or not, the media chosen, the MongoDB servers found. */
+export interface InstallInfo {
+  installed: boolean;
+  media: { version: string; folder: string; winsw: boolean; mongodb: string | null } | null;
+  mongods: { binary: string; version: string }[];
+}
+
+/** Choosing the installation media: its server's version, signed or not — or why it was refused. */
+export type MediaChoice =
+  | { ok: true; version: string; signed: boolean; winsw: boolean; mongodb: string | null }
+  | { ok: false; reason: string; detail?: string };
+
+/** What installing the server is given. The secrets reach the elevated installer in a file only this user can read. */
+export interface InstallInput {
+  setupKey: string;
+  username: string;
+  ownerPassword: string;
+  ownerPasswordAgain: string;
+  backupUsername: string;
+  backupPassword: string;
+  backupPasswordAgain: string;
+  passphrase: string;
+  passphraseAgain: string;
+  mongod: string;
+  lan: boolean;
+  catalogue: boolean;
+}
+
+/**
+ * The SETTINGS window's bridge — `window.desktop`, from the shell's
+ * `settings-preload.js` — which exists only in that window, where the shell
+ * shows this app's own bundled build at `space-lab://app/setup` (D22). It is
+ * the only place installing the laboratory server is offered: the first run,
+ * and whatever has to work before there is a laboratory page to open.
+ */
+export interface SetupBridge {
+  getSettings(): Promise<DesktopSettings>;
+  /** What this PC is and the language; what it is not sent, it keeps. */
+  saveSettings(input: { profile?: DesktopProfile | null; cloudUrl?: string; language?: 'ar' | 'en' }): Promise<
+    DesktopSettings & { saveProblems: DesktopProblem[]; deployment: 'unchanged' | 'changed' | 'cancelled' }
+  >;
+  status(): Promise<ConnectorStatus | null>;
+  onStatus(listener: (status: ConnectorStatus) => void): () => void;
+  serverStatus(): Promise<ServerStatus | null>;
+  serverInstallInfo(): Promise<InstallInfo>;
+  chooseMedia(): Promise<MediaChoice>;
+  installServer(input: InstallInput): Promise<
+    { ok: true; version: string; settings: DesktopSettings } | { ok: false; reason: string; message?: string; problems?: Record<string, string> }
+  >;
+  /** The installer's last lines, while it runs. */
+  installLog(): Promise<string[]>;
+  connection(): Promise<LabConnection | null>;
+  onConnection(listener: (connection: LabConnection | null) => void): () => void;
+  pair(url: string, code: string): Promise<DesktopOutcome & { settings?: DesktopSettings }>;
+  openLogs(): Promise<unknown>;
+  openLab(): Promise<unknown>;
+}
+
 declare global {
   interface Window {
     spaceDesktop?: SpaceDesktop;
+    desktop?: SetupBridge;
   }
 }
+
+/** The settings window's bridge, when this page is that window. */
+export function setupBridge(target: { desktop?: SetupBridge } | undefined = typeof window === 'undefined' ? undefined : window): SetupBridge | null {
+  const bridge = target?.desktop;
+  return bridge && typeof bridge.installServer === 'function' && typeof bridge.getSettings === 'function' ? bridge : null;
+}
+
+/** Whether this page is the shell's settings window, and its bridge. */
+@Injectable({ providedIn: 'root' })
+export class SetupService {
+  /** Null everywhere but the settings window. */
+  readonly bridge: SetupBridge | null = setupBridge();
+  readonly present = this.bridge !== null;
+}
+
+/** The setup screen exists in the settings window only. */
+export const setupGuard: CanMatchFn = () => inject(SetupService).present;
 
 /** The bridge this page was given, when it speaks the version this app knows. */
 export function desktopBridge(target: { spaceDesktop?: SpaceDesktop } | undefined = typeof window === 'undefined' ? undefined : window): SpaceDesktop | null {

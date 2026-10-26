@@ -5094,6 +5094,154 @@
         "startHidden": "Start minimised to the tray"
       }
     },
+    "setup": {
+      "title": "Setting up this PC",
+      "subtitle": "What this PC is to the laboratory, and installing its server",
+      "openLab": "Open the lab",
+      "openLogs": "Log folder",
+      "otherLanguage": "العربية",
+      "unreachable": "The app’s settings cannot be reached from this page.",
+      "notConfigured": "The connector is set up in the laboratory app: This PC → Analyser connector.",
+      "states": {
+        "online": "Connector connected",
+        "offline": "Connector: server unreachable",
+        "unauthorized": "Connector key refused",
+        "unpaid": "Analysers not in the plan",
+        "not-configured": "Not set up",
+        "starting": "Starting…",
+        "stopped": "Stopped"
+      },
+      "welcome": {
+        "title": "Welcome — how does this laboratory work?",
+        "hint": "Choose what this PC is to the laboratory. You can change it later in the settings.",
+        "online": "The laboratory works online",
+        "onlineHint": "The app opens the laboratory’s address on the internet.",
+        "server": "This PC is the laboratory’s server",
+        "serverHint": "The records are kept here, with no internet. It can also serve the laboratory’s other PCs on the network.",
+        "client": "Connect to the laboratory’s server",
+        "clientHint": "A PC in a laboratory that has a server on its own network."
+      },
+      "laboratory": "Laboratory",
+      "waiting": "Results waiting",
+      "waitingHint": "Analyser results kept on this PC until the server takes them",
+      "server": "Laboratory server",
+      "serverStates": {
+        "running": "Running",
+        "degraded": "Running, with a problem",
+        "starting": "Starting…",
+        "stopping": "Stopping…"
+      },
+      "serverMissing": "Not installed on this PC",
+      "elsewhere": "The analysers, the connector, the laboratory server and the paired PCs are in the laboratory app itself: This PC in its menu, or on its sign-in screen.",
+      "settings": "Settings",
+      "fields": {
+        "profile": "How it runs",
+        "cloudUrl": "Lab address",
+        "hostUrl": "Laboratory server address",
+        "serverUrl": "The connector’s server address"
+      },
+      "profiles": {
+        "online": "Online — opens the lab’s address",
+        "standalone": "Offline — a server on this PC",
+        "host": "Laboratory server for the network — this PC is the server",
+        "client": "Connected to the laboratory server on the network"
+      },
+      "profileHints": {
+        "online": "The window opens the lab’s address, on the internet or the local network.",
+        "standalone": "The window opens the lab build inside this app, talking to the server installed on this PC (http://127.0.0.1:5000).",
+        "host": "This PC runs the laboratory server and serves the lab’s other PCs on the network. PCs are paired from This PC in the laboratory app.",
+        "client": "The window opens the laboratory server on the network. Pair this PC with it once, with a code from the server’s administrator."
+      },
+      "cloudUrlHint": "The address staff open the lab at in a browser.",
+      "pairingCode": "Pairing code",
+      "pairingCodeHint": "A one-time code shown on the server under \"Pair a new PC\", valid ten minutes.",
+      "pair": "Pair this PC",
+      "pairing": "Pairing…",
+      "paired": "Paired with {{url}}",
+      "pairFailed": {
+        "wrong-code": "The code is wrong or has expired",
+        "no-code": "The server has no valid pairing code — ask for a new one",
+        "host-not-proved": "This address did not prove it is the laboratory server — nothing was saved",
+        "device-limit": "The server already has as many PCs as it may",
+        "too-many-attempts": "Too many attempts — wait a minute and try again",
+        "https-required": "The address must start with https://",
+        "cancelled": "Nothing was changed",
+        "unreachable": "Could not reach the server: {{why}}"
+      },
+      "save": "Save",
+      "saved": "Saved",
+      "deploymentCancelled": "How it runs was not changed.",
+      "recovery": {
+        "backup": "The settings file could not be read, so the last good copy was restored. Check the settings and save.",
+        "reset": "The settings file could not be read, so the app started as a fresh install. A copy of the damaged file is kept beside it in the app’s folder."
+      },
+      "problems": {
+        "required": "Required",
+        "invalid-url": "Not a valid address",
+        "unsupported-scheme": "The address must start with https://",
+        "https-required": "The address must start with https:// — an unencrypted connection is only allowed to this PC itself",
+        "credentials-in-url": "Do not put a user name or password in the address",
+        "profile-unavailable": "This way of running is not available in this version",
+        "unknown-profile": "Unknown way of running",
+        "invalid": "Invalid value"
+      },
+      "install": {
+        "title": "Install the laboratory server on this PC",
+        "hint": "From the installation media (a folder or a USB stick). Needs administrator rights — Windows will ask. MongoDB comes with the media; older media need MongoDB 8.0 installed on this PC.",
+        "chooseMedia": "Choose the installation media folder…",
+        "mediaReady": "Server version {{version}} — signed. Every file of it is checked before anything is installed.",
+        "mediaUnsigned": "Server version {{version}} — UNSIGNED (for testing only).",
+        "mediaMongo": "It carries MongoDB {{version}}: nothing to install first.",
+        "mediaNoWinsw": "The service program (SpaceLabServer-WinSW.exe) is missing from the media.",
+        "mediaFailed": {
+          "no-bundle": "There is no server in this folder.",
+          "refused": "The server on this media is refused ({{why}}): it may be damaged or altered."
+        },
+        "setupKey": "Laboratory setup key",
+        "setupKeyHint": "From your supplier: it names the laboratory (its code, name and id).",
+        "setupKeyLab": "Laboratory: {{name}} ({{code}})",
+        "ownerUsername": "The laboratory administrator’s username",
+        "ownerPassword": "Administrator’s password (at least 8)",
+        "ownerPasswordAgain": "Administrator’s password again",
+        "backupAdminHint": "A backup administrator: a second way in if the administrator’s password is lost. Keep its details apart from the administrator’s.",
+        "backupUsername": "Backup administrator’s username",
+        "backupPassword": "Backup administrator’s password (at least 8)",
+        "backupPasswordAgain": "Backup administrator’s password again",
+        "passphraseWarning": "The recovery passphrase opens the backups. Write it down and keep it safe: without it no backup can ever be restored, and nobody can recover it.",
+        "passphrase": "Recovery passphrase (at least 12)",
+        "passphraseAgain": "Recovery passphrase again",
+        "mongod": "MongoDB on this PC",
+        "mongodHint": "Version 8.0 is recommended.",
+        "mongodNone": "No MongoDB found — install it first",
+        "lan": "Serve the laboratory’s other PCs on the network",
+        "catalogue": "Start with the standard test catalogue",
+        "install": "Install",
+        "installing": "Installing… this can take several minutes.",
+        "installed": "Installed (version {{version}}).",
+        "failed": {
+          "installed": "The laboratory server is already installed on this PC.",
+          "no-media": "Choose the installation media folder first.",
+          "no-winsw": "The media is missing the service program (SpaceLabServer-WinSW.exe).",
+          "invalid": "Check the fields marked.",
+          "cancelled": "Not installed: administrator rights were refused.",
+          "refused": "Nothing was installed: the server’s files on the media do not match what was signed ({{why}}) — the media may be damaged or altered.",
+          "failed": "The installation failed: {{why}}"
+        },
+        "problems": {
+          "setupKey": "The setup key is not right",
+          "username": "Username: at least 3 letters, in English",
+          "ownerPassword": "The password is too short",
+          "ownerPasswordAgain": "The passwords do not match",
+          "backupUsername": "Backup username: at least 3 letters, in English, not the administrator’s",
+          "backupPassword": "The backup administrator’s password is too short",
+          "backupPasswordAgain": "The backup administrator’s passwords do not match",
+          "passphrase": "The passphrase is too short",
+          "passphraseAgain": "The passphrases do not match",
+          "mongod": "Choose MongoDB",
+          "other": "A field was refused"
+        }
+      }
+    },
     "buildVersion": {
       "mismatch": "This page is version {{page}}, and the laboratory server has been updated to {{server}}. Reload to use the matching screens.",
       "reload": "Reload"

@@ -3,7 +3,7 @@ import { permissionGuard } from '@space/core-permissions';
 import { pageHead } from '@space/ui';
 
 import { authGuard, guestGuard } from './core/auth/auth.guard';
-import { desktopGuard } from './core/desktop/desktop';
+import { desktopGuard, setupGuard } from './core/desktop/desktop';
 import { Blank } from './core/layout/blank/blank';
 import { Dashboard } from './core/layout/dashboard/dashboard';
 import { PERM } from './core/permissions/perm-keys';
@@ -61,6 +61,22 @@ export const routes: Routes = [
         canMatch: [desktopGuard],
         data: { ...pageHead({ crumbs: [{ labelKey: 'lis.thisPc.title', link: ['/auth/this-pc'] }] }), signedOut: true },
         loadComponent: () => import('./modules/this-pc/this-pc-page').then((m) => m.ThisPcPage),
+      },
+    ],
+  },
+  {
+    // Setting up this PC — in the desktop app's SETTINGS window only, which
+    // shows this app's own bundled build there (D22): the first run,
+    // installing the laboratory server, pairing. Before the shell, like
+    // `auth`, because `path: ''` would run its guard here too.
+    path: 'setup',
+    component: Blank,
+    canMatch: [setupGuard],
+    children: [
+      {
+        path: '',
+        data: pageHead({ crumbs: [{ labelKey: 'lis.setup.title', link: ['/setup'] }] }),
+        loadComponent: () => import('./modules/setup/setup-page').then((m) => m.SetupPage),
       },
     ],
   },

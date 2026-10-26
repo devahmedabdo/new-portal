@@ -1,0 +1,322 @@
+import { computed, provideZonelessChangeDetection, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Route } from '@angular/router';
+import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { LangService } from '@space/core-translate';
+import { provideSpaceUiTesting } from '@space/ui/testing';
+import { of } from 'rxjs';
+import { describe, expect, it } from 'vitest';
+
+import arBundle from '../../../../public/i18n/ar.json';
+import enBundle from '../../../../public/i18n/en.json';
+import { routes } from '../../app.routes';
+import { ConnectorStatus, DesktopSettings, InstallInfo, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
+import { InstallPanel, readSetupKey } from './install-panel';
+import { SetupPage } from './setup-page';
+import { SetupState } from './setup.state';
+
+class EchoLoader implements TranslocoLoader {
+  getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
+    return of({} as Translation);
+  }
+}
+
+const SETTINGS: DesktopSettings = {
+  profile: 'online',
+  cloudUrl: 'https://lab.example.com',
+  host: { url: '', paired: false },
+  serverUrl: '',
+  hasKey: false,
+  keyHint: '',
+  language: 'ar',
+  openAtLogin: false,
+  startHidden: false,
+  problems: [],
+  recovery: null,
+  suggestedServer: 'https://lab.example.com/api',
+};
+const FRESH: DesktopSettings = { ...SETTINGS, profile: null, cloudUrl: '' };
+const STATUS: ConnectorStatus = {
+  state: 'not-configured',
+  error: '',
+  connector: null,
+  serverUrl: '',
+  lastSyncAt: null,
+  queue: 4,
+  stats: { sent: 0, dropped: 0 },
+  instruments: [],
+  recent: [],
+};
+const NOT_INSTALLED: InstallInfo = { installed: false, media: null, mongods: [{ binary: 'C:\\MongoDB\\bin\\mongod.exe', version: '8.0.4' }] };
+
+/** A stand-in for the settings window's bridge, recording what the page asks it. */
+function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSettings = SETTINGS, install: InstallInfo = NOT_INSTALLED) {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const record =
+    <T>(name: string, answer: T) =>
+    (...args: unknown[]) => {
+      calls.push({ name, args });
+      return Promise.resolve(answer);
+    };
+  const bridge: SetupBridge = {
+    getSettings: record('getSettings', settings),
+    saveSettings: record('saveSettings', { ...settings, saveProblems: [], deployment: 'unchanged' as const }),
+    status: record('status', STATUS),
+    onStatus: () => () => undefined,
+    serverStatus: record('serverStatus', null),
+    serverInstallInfo: record('serverInstallInfo', install),
+    chooseMedia: record('chooseMedia', { ok: true as const, version: '1.4.0', signed: true, winsw: true, mongodb: '8.0.4' }),
+    installServer: record('installServer', { ok: true as const, version: '1.4.0', settings: { ...settings, profile: 'standalone' as const } }),
+    installLog: record('installLog', ['checking the bundle']),
+    connection: record('connection', { state: 'not-set-up', label: { ar: 'لم يُضبط بعد', en: 'Not set up' } }),
+    onConnection: () => () => undefined,
+    pair: record('pair', { ok: true, settings: { ...settings, profile: 'client' as const, host: { url: 'https://192.168.1.20:8443', paired: true } } }),
+    openLogs: record('openLogs', ''),
+    openLab: record('openLab', undefined),
+    ...overrides,
+  };
+  return { bridge, calls };
+}
+
+/** The shared testing stub reads `lang` only; this page also sets and toggles it. */
+function langStub() {
+  const lang = signal<'ar' | 'en'>('ar');
+  return {
+    lang,
+    rtl: computed(() => lang() === 'ar'),
+    dir: computed(() => (lang() === 'ar' ? 'rtl' : 'ltr')),
+    set: (value: 'ar' | 'en') => lang.set(value),
+    toggle: () => lang.set(lang() === 'ar' ? 'en' : 'ar'),
+  };
+}
+
+function configure(bridge: SetupBridge, extra: unknown[] = []) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      ...provideSpaceUiTesting(),
+      provideTransloco({ config: { availableLangs: ['ar', 'en'], defaultLang: 'ar', reRenderOnLangChange: false }, loader: EchoLoader }),
+      provideRouter([]),
+      { provide: LangService, useValue: langStub() },
+      { provide: SetupService, useValue: { bridge, present: true } },
+      ...extra,
+    ] as never[],
+  });
+}
+
+/** A setup key as the supplier makes one: UTF-8 JSON, base64url. */
+function setupKey(lab: object): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(lab));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function settle(fixture: { detectChanges(): void }) {
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+}
+
+async function renderPage(bridge: SetupBridge) {
+  configure(bridge);
+  const fixture = TestBed.createComponent(SetupPage);
+  fixture.detectChanges();
+  await settle(fixture);
+  return fixture;
+}
+
+const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
+type Page = {
+  form: { patchValue(v: object): void; controls: { code: { value: string } } };
+  choose(choice: 'online' | 'server' | 'client'): void;
+  save(): Promise<void>;
+  pair(): Promise<void>;
+  toggleLanguage(): void;
+};
+
+describe('Setting up this PC — the page', () => {
+  it('a fresh install asks first what this PC is, with three answers', async () => {
+    const { bridge } = fakeBridge({}, FRESH);
+    const fixture = await renderPage(bridge);
+    expect(fixture.nativeElement.querySelector('[data-welcome]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('[data-choice]').length).toBe(3);
+  });
+
+  it('choosing "this PC is the server" where none is installed offers to install it', async () => {
+    const { bridge } = fakeBridge({}, FRESH);
+    const fixture = await renderPage(bridge);
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
+    (fixture.componentInstance as unknown as Page).choose('server');
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeTruthy();
+  });
+
+  it('a PC set up already: no first-run question; the summary from the shell', async () => {
+    const { bridge } = fakeBridge();
+    const fixture = await renderPage(bridge);
+    expect(fixture.nativeElement.querySelector('[data-welcome]')).toBeNull();
+    expect(text(fixture)).toContain('لم يُضبط بعد');
+    expect(text(fixture)).toContain('lis.setup.states.not-configured');
+    expect(fixture.nativeElement.querySelector('[data-state-detail]')).toBeTruthy();
+  });
+
+  it('saves what this PC is, the address and the language — through the shell, which asks first', async () => {
+    const { bridge, calls } = fakeBridge();
+    const fixture = await renderPage(bridge);
+    const page = fixture.componentInstance as unknown as Page;
+    page.form.patchValue({ cloudUrl: 'https://other-lab.example.com' });
+    await page.save();
+    expect(calls.find((c) => c.name === 'saveSettings')?.args).toEqual([{ profile: 'online', cloudUrl: 'https://other-lab.example.com', language: 'ar' }]);
+  });
+
+  it('says so when the person declined the change in the shell’s dialog', async () => {
+    const { bridge } = fakeBridge({ saveSettings: () => Promise.resolve({ ...SETTINGS, saveProblems: [], deployment: 'cancelled' as const }) });
+    const fixture = await renderPage(bridge);
+    await (fixture.componentInstance as unknown as Page).save();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.setup.deploymentCancelled');
+  });
+
+  it('pairs with the laboratory server by address and code, then forgets the code', async () => {
+    const { bridge, calls } = fakeBridge();
+    const fixture = await renderPage(bridge);
+    const page = fixture.componentInstance as unknown as Page;
+    page.form.patchValue({ profile: 'client', hostUrl: 'https://192.168.1.20:8443', code: 'ABCD-EFGH-JKLM' });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-client]')).toBeTruthy();
+    await page.pair();
+    expect(calls.find((c) => c.name === 'pair')?.args).toEqual(['https://192.168.1.20:8443', 'ABCD-EFGH-JKLM']);
+    expect(page.form.controls.code.value).toBe('');
+  });
+
+  it('the language button saves the language and NOTHING else — never what this PC is', async () => {
+    const { bridge, calls } = fakeBridge();
+    const fixture = await renderPage(bridge);
+    (fixture.componentInstance as unknown as Page).toggleLanguage();
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'saveSettings')?.args).toEqual([{ language: 'en' }]);
+  });
+});
+
+describe('Setting up this PC — installing the server', () => {
+  async function renderPanel(bridge: SetupBridge) {
+    configure(bridge, [SetupState]);
+    await TestBed.inject(SetupState).load();
+    const fixture = TestBed.createComponent(InstallPanel);
+    fixture.detectChanges();
+    await settle(fixture);
+    return fixture;
+  }
+  type Panel = { form: { patchValue(v: object): void; controls: Record<string, { value: unknown; errors: unknown }> }; install(): Promise<void>; chooseMedia(): Promise<void> };
+
+  it('names the laboratory a setup key is for, as it is typed', async () => {
+    const key = setupKey({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } });
+    expect(readSetupKey(key)?.code).toBe('alnoor');
+    expect(readSetupKey('not a key')).toBeNull();
+    const fixture = await renderPanel(fakeBridge().bridge);
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: key });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-setup-key-lab]')).toBeTruthy();
+  });
+
+  it('asks which MongoDB until the media carries one', async () => {
+    const { bridge } = fakeBridge();
+    const fixture = await renderPanel(bridge);
+    expect(fixture.nativeElement.querySelector('[data-mongod]')).toBeTruthy();
+    bridge.serverInstallInfo = () => Promise.resolve({ ...NOT_INSTALLED, media: { version: '1.4.0', folder: 'E:\\', winsw: true, mongodb: '8.0.4' } });
+    await (fixture.componentInstance as unknown as Panel).chooseMedia();
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-mongod]')).toBeNull();
+    expect(text(fixture)).toContain('lis.setup.install.mediaReady');
+  });
+
+  it('marks the fields the installer refused, and says why', async () => {
+    const { bridge } = fakeBridge({
+      installServer: () => Promise.resolve({ ok: false as const, reason: 'invalid', problems: { ownerPasswordAgain: 'mismatch', passphrase: 'short' } }),
+    });
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    await panel.install();
+    fixture.detectChanges();
+    expect(panel.form.controls['ownerPasswordAgain'].errors).toEqual({ server: 'lis.setup.install.problems.ownerPasswordAgain' });
+    expect(panel.form.controls['passphrase'].errors).toEqual({ server: 'lis.setup.install.problems.passphrase' });
+    expect(text(fixture)).toContain('lis.setup.install.failed.invalid');
+  });
+
+  it('hands the installer what was typed, and keeps none of the secrets after', async () => {
+    const { bridge, calls } = fakeBridge();
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    panel.form.patchValue({ setupKey: 'k', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', backupPassword: 'BackupPass!1', backupPasswordAgain: 'BackupPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase' });
+    await panel.install();
+    const sent = calls.find((c) => c.name === 'installServer')?.args[0] as Record<string, unknown>;
+    expect(sent).toMatchObject({ username: 'owner', backupUsername: 'backup', ownerPassword: 'OwnerPass!1', passphrase: 'a long recovery phrase', mongod: 'C:\\MongoDB\\bin\\mongod.exe', lan: false, catalogue: true });
+    for (const name of ['ownerPassword', 'ownerPasswordAgain', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain']) {
+      expect(panel.form.controls[name].value, name).toBe('');
+    }
+  });
+});
+
+describe('only in the settings window', () => {
+  it('knows the settings bridge only when it is one', () => {
+    expect(setupBridge(undefined)).toBeNull();
+    expect(setupBridge({})).toBeNull();
+    expect(setupBridge({ desktop: { getSettings: () => Promise.resolve(SETTINGS) } as unknown as SetupBridge })).toBeNull();
+    const { bridge } = fakeBridge();
+    expect(setupBridge({ desktop: bridge })).toBe(bridge);
+  });
+
+  it('the route does not match anywhere else', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: SetupService, useValue: { bridge: null, present: false } }] });
+    expect(TestBed.runInInjectionContext(() => setupGuard({} as Route, []))).toBe(false);
+    const setup = routes.find((route) => route.path === 'setup');
+    expect(setup?.canMatch).toContain(setupGuard);
+  });
+});
+
+describe('Setting up this PC — its words', () => {
+  const sources = {
+    ...((import.meta as any).glob('./*.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
+    ...((import.meta as any).glob(['./*.ts', '!./*.spec.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
+  };
+  const literal = new Set<string>();
+  for (const source of Object.values(sources)) {
+    for (const match of source.matchAll(/['`](lis\.setup\.[A-Za-z0-9.-]+[A-Za-z0-9])['`]/g)) literal.add(match[1]);
+  }
+  const family = (prefix: string, names: string[]) => names.map((name) => `lis.setup.${prefix}.${name}`);
+  const built = [
+    ...family('states', ['online', 'offline', 'unauthorized', 'unpaid', 'not-configured', 'starting', 'stopped']),
+    ...family('welcome', ['online', 'onlineHint', 'server', 'serverHint', 'client', 'clientHint']),
+    ...family('serverStates', ['running', 'degraded', 'starting', 'stopping']),
+    ...family('fields', ['profile', 'cloudUrl', 'hostUrl', 'serverUrl']),
+    ...family('profiles', ['online', 'standalone', 'host', 'client']),
+    ...family('profileHints', ['online', 'standalone', 'host', 'client']),
+    ...family('pairFailed', ['wrong-code', 'no-code', 'host-not-proved', 'device-limit', 'too-many-attempts', 'https-required', 'cancelled', 'unreachable']),
+    ...family('recovery', ['backup', 'reset']),
+    ...family('problems', ['required', 'invalid-url', 'unsupported-scheme', 'https-required', 'credentials-in-url', 'profile-unavailable', 'unknown-profile', 'invalid']),
+    ...family('install', ['mediaReady', 'mediaUnsigned', 'mediaMongo', 'mediaNoWinsw']),
+    ...family('install.mediaFailed', ['no-bundle', 'refused']),
+    ...family('install.failed', ['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'failed']),
+    ...family('install.problems', ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'backupUsername', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain', 'mongod', 'other']),
+  ];
+  const at = (bundle: unknown, key: string) =>
+    key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), bundle);
+
+  it('reads its sources (or this check checks nothing)', () => {
+    expect(Object.keys(sources).length).toBeGreaterThanOrEqual(5);
+    expect(literal.size).toBeGreaterThan(30);
+  });
+
+  it('finds every key it names in both bundles', () => {
+    const missing: string[] = [];
+    for (const key of [...literal, ...built]) {
+      for (const [lang, bundle] of [['en', enBundle], ['ar', arBundle]] as const) {
+        const value = at(bundle, key);
+        if (typeof value !== 'string' || !value.trim()) missing.push(`${lang}: ${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

@@ -80,18 +80,20 @@ npx ts-node -r tsconfig-paths/register tools/license/license-tool.ts issue --pri
 
 **The other PCs** (a laboratory with several):
 
-1. On the server PC: Space Lab's settings → *Paired PCs* → **Pair a new PC** (Windows asks for
-   administrator rights) → a code, valid ten minutes, and the addresses to use.
+1. On the server PC: in the lab app, *This PC* → *Paired PCs* → **Pair a new PC** (Windows asks
+   for administrator rights) → the app's own window shows a code, valid ten minutes, and the
+   server's fingerprint; the addresses to use are on the same tab.
 2. On each PC: install the app → **Connect to the laboratory's server** → the address and the
    code → *Pair*. Each PC is shown in *Paired PCs*; *Remove* stops it at once.
 
-**Analysers:** in the lab app, *Analysers → Connectors → Add connector* → the key goes into the
-settings of the PC the analyser is cabled to (see the README, *Setting up a lab PC*).
+**Analysers:** in the lab app, *Analysers → Connectors → Add connector* → the key goes into
+*This PC → Analyser connector* on the PC the analyser is cabled to (see the README, *Setting up
+a lab PC*).
 
 ## Renewing a licence
 
-The same three licence steps, before the licence ends — the tray and the settings window warn
-from two weeks before. After the end date there are `graceDays` (14 by default) of full use, then
+The same three licence steps, before the licence ends — the tray and *This PC* warn from two
+weeks before. After the end date there are `graceDays` (14 by default) of full use, then
 the laboratory is read-only until a licence is installed. A licence is refused if it names
 another laboratory or another server; a server whose clock has been wound back is read-only
 until the date is corrected.
@@ -100,8 +102,8 @@ until the date is corrected.
 
 Every night at 02:30 the server backs itself up, encrypted, into
 `C:\ProgramData\SpaceLab\server\backups`, keeping 14. Copy that folder elsewhere regularly: a
-backup on the same disk does not survive the disk. The settings window shows the last backup;
-the tray warns when one fails.
+backup on the same disk does not survive the disk. *This PC → Laboratory server* shows the last
+backup; the tray warns when one fails.
 
 To bring a backup back (**as administrator**, with the owner and the recovery passphrase):
 
@@ -212,11 +214,12 @@ new key and start again.
 | A port in use (the app says so) | another program holds 4310 or 5000 | close it, or restart the PC |
 | No administrator can sign in | the passwords are lost; nobody outside the laboratory can reset them | the backup administrator; failing that, *Administrator accounts* below |
 
-**Administrator accounts** (the server PC, the service running): in the app's settings →
-*Administrator accounts*. Windows asks for administrator rights — holding them on the PC that
-holds the laboratory is the proof. *Temporary password* gives one account a new password, shown
-once; the old password stops at once and the account's open sessions end within 15 minutes
-(their next token renewal). Change it after signing in (Users → the account).
+**Administrator accounts** (the server PC, the service running): on the lab app's sign-in screen,
+**This PC** (no sign-in needed) → *Laboratory server* → *Administrator accounts*. Windows asks for
+administrator rights — holding them on the PC that holds the laboratory is the proof. *Temporary
+password* gives one account a new password, shown once in the app's own window (with *Copy*),
+never in the page; the old password stops at once and the account's open sessions end within 15
+minutes (their next token renewal). Change it after signing in (Users → the account).
 *Add an administrator* makes a new one with a temporary password; *Show administrators* lists
 them. Each change is in the laboratory's audit log. From a console, elevated:
 

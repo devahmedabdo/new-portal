@@ -120,7 +120,7 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 
 | # | Steps | Expected |
 |---|---|---|
-| E1 | `SRV`: settings → *Pair a new PC* (UAC) | a code and the addresses `https://<SRV-IP>:8443` |
+| E1 | `SRV`: *This PC* → *Paired PCs* → *Pair a new PC* (UAC) | the app's own window shows a code (with *Copy*); the tab shows the addresses `https://<SRV-IP>:8443` |
 | E2 | `CLI1` as `labuser`: *Connect to the laboratory's server* → address + code | paired; the lab opens through the server; signing in works |
 | E3 | `CLI2` the same | paired (2 of 2, the licence's limit) |
 | E4 | A third pairing code | refused: the licence allows 2 |
@@ -163,7 +163,7 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 | J4 | Sign in on `CLI1` during the move | works (read-only) — and is caught by J5 |
 | J5 | Verify → Switch (type the code) | *identical*; *moved online* |
 | J6 | Staging lab app: sign in with the laboratory's owner and password | the same patients, results and pictures |
-| J7 | `SRV` and `CLI1`: settings → *Open the online laboratory on this PC* | both open the online laboratory; analyser connectors point at the cloud API |
+| J7 | `SRV` and `CLI1`: *This PC* → *Open the online laboratory on this PC* | both open the online laboratory; analyser connectors point at the cloud API |
 | J8 | `SRV`'s offline lab | read-only, says where it went; nothing deleted (the database still holds every record) |
 | J9 | The used migration key, pasted again | refused |
 
@@ -199,11 +199,11 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 | # | Steps | Expected |
 |---|---|---|
 | N1 | Sign in as `backup`; Users → the owner → set a password; sign out | works: the backup administrator is a full administrator |
-| N2 | Settings → *Administrator accounts* → username `owner` → *Temporary password* → confirm → UAC | a dialog first; then a password like `k7mq-2xpa-v9dn` shown once; the old password is refused at once, the temporary one works; `owner`'s open session on `CLI1` is sent to sign in within 15 minutes (its next token renewal) |
-| N3 | *Show administrators*; *Add an administrator* `deputy` | the list marks `owner (owner)`; `deputy` gets a temporary password and signs in |
+| N2 | Sign-in screen → *This PC* → *Laboratory server* → *Administrator accounts* → username `owner` → *Temporary password* → confirm → UAC | a dialog first; then the app's own window (not the page) shows a password like `k7mq-2xpa-v9dn` once, with *Copy*; the page says only that it was shown; the old password is refused at once, the temporary one works; `owner`'s open session on `CLI1` is sent to sign in within 15 minutes (its next token renewal) |
+| N3 | *Show administrators*; *Add an administrator* `deputy` | the list marks `owner (owner)`; `deputy`'s temporary password is shown in the app's window, and it signs in |
 | N4 | Lab app → audit log, module Users | one entry per reset and per new administrator, *by the server PC's administrator* |
 | N5 | *(admin)* `setx /M SPACE_LAB_UPDATE_EXTRA_KEYS "{\"rogue-1\":\"<a public key>\"}"`; reboot; `update.js apply` with a bundle signed by `rogue-1` | refused (`unknown-key`): no environment variable adds a trusted key. Remove the variable after |
-| N6 | Settings → *Remove the server program from this PC* → confirm → UAC | `backups\before-uninstall\…` exists; `sc query SpaceLabServer` → 1060 (no such service); C8's rule gone; `C:\Program Files\SpaceLab\Server` gone; `C:\ProgramData\SpaceLab\server` intact; `CLI1` says the server cannot be reached |
+| N6 | *This PC* → *Laboratory server* → *Remove the server program* → confirm → UAC | `backups\before-uninstall\…` exists; `sc query SpaceLabServer` → 1060 (no such service); C8's rule gone; `C:\Program Files\SpaceLab\Server` gone; `C:\ProgramData\SpaceLab\server` intact; `CLI1` says the server cannot be reached |
 | N7 | Install again from the same media | the same laboratory, its patients, and the owner's password from before |
 
 ## Sign-off

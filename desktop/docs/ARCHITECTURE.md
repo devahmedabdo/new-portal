@@ -462,6 +462,55 @@ the data (M2, `a994b2b`); no environment variable widens what an installed serve
   (`server/accounts.js`, audited). Proved against the real API and an authenticated MongoDB; the
   UAC prompts and the settings panel on a clean PC are acceptance section N.
 
+## This PC in the lab app (D21)
+
+The settings window's panels moved into the lab app, as its *This PC* screens
+(`projects/lab/src/app/modules/this-pc`), reached through `window.spaceDesktop`:
+
+| What | Where now | Through |
+|---|---|---|
+| The connector: state, server, last contact, results waiting, sent; each analyser live; serial ports; activity; log folder | *This PC → Analyser connector* | `status`/`onStatus`, `ports`, `openLogs` |
+| The connector's server and key, and *Test* | the same tab | `saveConnector` (a different server asks first, in the shell's dialog), `test` |
+| The server's report: state, restarts, last backup, free disk | *This PC → Laboratory server* (standalone, host) | `serverStatus` |
+| Administrator accounts: list, temporary password, add | the same tab | `serverAccounts` — Windows asks; the password is shown in the shell's dialog |
+| Removing the server program | the same tab | `removeServer` — the shell asks, then Windows |
+| Paired PCs, a new pairing code, removing one | *This PC → Paired PCs* (host) | `serverStatus().gateway`, `hostAdmin` — the code is shown in the shell's dialog |
+| What this PC is: online at an address, a server, a client (pairing) | *This PC → Settings* | `changeDeployment` (D3's dialog), `pair` |
+| Start with Windows, start hidden | the same tab | `savePreferences` |
+| A move online, and following it here | above the tabs | `serverMoved`, `followMove` |
+
+**What the settings window keeps** — what has to work before, or without, a laboratory page:
+the first run, the deployment form (online address, pairing as a client), installing the
+laboratory server, the language, and a summary (the connector's state, results waiting, the
+server's state on a server PC). Its bridge lost everything else. Its form now saves only what it
+sends, so it cannot blank the connector or the start-up preferences the lab page set.
+
+**Reaching it:** the menu entry (`desktop: true`, shown only with the bridge), `/this-pc` signed
+in, `/auth/this-pc` from the sign-in screen's *This PC* — the way back in when nobody can sign
+in — and the tray's / menu's *This PC*, which takes the lab window there when the laboratory's
+page is showing and opens the settings window when it is not.
+
+### Proved
+
+- `security.test.js`: who the bridge answers (4 tests, proved sensitive).
+- Self-test in Electron: the lab page's bridge answers and has no install call; a temporary
+  password asked for from the lab page is shown by the shell and not handed back (proved
+  sensitive); a child window has no bridge; the lab window showing any other page is refused;
+  the settings window has only the setup left, and saving it keeps the key and start-up
+  preferences; **the bundled lab app draws `/auth/this-pc` from the main process's answers**,
+  and the tray's *This PC* takes the window there.
+- `this-pc.smoke.spec.ts`: each tab against a fake bridge — what is sent, what is drawn, a
+  password never drawn, the routes only behind `desktopGuard`, every key in both bundles.
+
+### Not proved
+
+- The elevated paths from the lab page (accounts, pairing codes, removal) on a real server PC:
+  UAC cannot be clicked by a test. The stand-in `accounts.js` proves the secret's route, not the
+  elevation. To be walked in the acceptance run (E1, N2, N3, N6).
+- The cloud lab page has no Content-Security-Policy yet (nginx's to send): until it has, D21's
+  trade-off — a script in the page can read the connector's state and raise the dialogs — rests
+  on Angular's own escaping alone.
+
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.

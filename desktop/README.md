@@ -61,9 +61,11 @@ npx electron . --self-test
 1. In the lab: **Analysers → Connectors → Add connector**. Copy the **key** and
    the **server address**. The key is shown only once; if it is lost, issue a
    new one.
-2. On the PC, open the app. Under **Connector and settings**, enter the lab
-   address, the server address and the key. Use **Test the connection**, then
-   **Save**.
+2. On the PC, open the app (the first run asks for the lab address). In the
+   lab app, open **This PC** (هذا الجهاز) — in the menu, or on the sign-in
+   screen — then **Analyser connector**: enter the key (and the server address
+   when it is not the lab's own), **Test the connection**, then **Save**. A
+   different server address asks first, in the app's own dialog.
 3. In the lab: add each analyser on the **Analysers** screen. Pick its model so
    the usual settings fill in, choose this connector, then fill in the code
    table (**Suggest from the model**).
@@ -72,9 +74,13 @@ npx electron . --self-test
    analyser's settings. Allow the app through **Windows Firewall** (private
    networks) when Windows asks; without that, nothing can connect.
 
-The settings window shows every analyser's line: `listening` means waiting for
-the analyser to connect, `connected` means the line is up. It also shows the
-queue, and every message received and what the server did with it.
+**This PC → Analyser connector** shows every analyser's line: `listening` means
+waiting for the analyser to connect, `connected` means the line is up. It also
+shows the queue, the serial ports this PC has, and every message received and
+what the server did with it. Those screens exist only in the desktop app (D21 in
+`docs/ARCHITECTURE.md`); the app's own settings window keeps the first run,
+installing the laboratory server, and pairing — what has to work before there
+is a laboratory to open.
 
 ## Supported protocols
 

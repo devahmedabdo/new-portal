@@ -23,11 +23,6 @@
 
     <main>
       <p id="state-detail" class="alert" hidden></p>
-      <div id="moved-notice" class="alert" hidden>
-        <p id="moved-text"></p>
-        <button type="button" id="follow-move" class="primary" data-t="followMove" hidden></button>
-        <p id="follow-result" class="muted"></p>
-      </div>
 
       <!-- The first run: what this PC is to the laboratory. -->
       <section class="panel" id="welcome" hidden>
@@ -82,6 +77,7 @@
         </form>
       </section>
 
+      <!-- A summary only: the rest of this PC lives in the lab app, under This PC (D21). -->
       <section class="cards">
         <!-- The laboratory as this PC reaches it (src/main/lab-connection.js). -->
         <div class="card">
@@ -89,104 +85,16 @@
           <div id="lab-connection" class="value">—</div>
         </div>
         <div class="card">
-          <div class="label" data-t="server"></div>
-          <bdi id="server" class="value mono">—</bdi>
-          <div id="connector-name" class="muted"></div>
-        </div>
-        <div class="card">
-          <div class="label" data-t="lastSync"></div>
-          <div id="last-sync" class="value">—</div>
-        </div>
-        <div class="card">
           <div class="label" data-t="waiting"></div>
           <div id="queue" class="value">0</div>
           <div class="muted" data-t="waitingHint"></div>
         </div>
-        <div class="card">
-          <div class="label" data-t="sent"></div>
-          <div id="sent" class="value">0</div>
-          <div id="dropped" class="muted"></div>
+        <div class="card" id="server-card" hidden>
+          <div class="label" data-t="server"></div>
+          <div id="server-state" class="value">—</div>
         </div>
       </section>
-
-      <section class="panel" id="server-panel" hidden>
-        <h2 data-t="serverTitle"></h2>
-        <p class="muted" data-t="serverHint"></p>
-        <section class="cards">
-          <div class="card">
-            <div class="label" data-t="state"></div>
-            <div id="server-state" class="value">—</div>
-            <div id="server-restarts" class="muted"></div>
-          </div>
-          <div class="card">
-            <div class="label" data-t="lastBackup"></div>
-            <div id="server-backup" class="value">—</div>
-            <div id="server-backup-detail" class="muted"></div>
-          </div>
-          <div class="card">
-            <div class="label" data-t="diskFree"></div>
-            <div id="server-disk" class="value">—</div>
-          </div>
-        </section>
-        <!-- The laboratory's administrator accounts, when nobody can sign in to manage them (server/accounts.js). -->
-        <h2 data-t="accountsTitle"></h2>
-        <p class="muted" data-t="accountsHint"></p>
-        <label class="field"><span data-t="accountUsername"></span><input id="account-username" type="text" dir="ltr" autocomplete="off" /></label>
-        <div class="row buttons">
-          <button type="button" id="reset-password" data-t="resetPassword"></button>
-          <button type="button" id="add-admin" class="quiet" data-t="addAdmin"></button>
-          <button type="button" id="list-admins" class="quiet" data-t="listAdmins"></button>
-        </div>
-        <p id="accounts-message" class="muted"></p>
-        <p id="accounts-password" class="mono" dir="ltr" hidden></p>
-        <ul id="accounts-list"></ul>
-        <!-- Removing the server program; the laboratory's data stays (server/uninstall.js). -->
-        <div class="row buttons">
-          <button type="button" id="remove-server" class="quiet" data-t="removeServer"></button>
-          <span id="remove-message" class="muted"></span>
-        </div>
-      </section>
-
-      <section class="panel" id="host-panel" hidden>
-        <h2 data-t="pairedTitle"></h2>
-        <p class="muted" data-t="pairedHint"></p>
-        <p id="host-addresses" class="mono" dir="ltr"></p>
-        <p id="host-fingerprint" class="muted"></p>
-        <div class="row buttons">
-          <button type="button" id="new-pairing" class="primary" data-t="newPairing"></button>
-          <span id="host-message" class="muted"></span>
-        </div>
-        <p id="pairing-code" class="value mono" dir="ltr" hidden></p>
-        <table>
-          <thead>
-            <tr>
-              <th data-t="deviceName"></th>
-              <th data-t="pairedAt"></th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="devices"></tbody>
-        </table>
-        <p id="no-devices" class="empty" data-t="noDevices" hidden></p>
-      </section>
-
-      <section class="panel">
-        <h2 data-t="analysers"></h2>
-        <p class="muted" data-t="analysersHint"></p>
-        <table>
-          <thead>
-            <tr>
-              <th data-t="name"></th>
-              <th data-t="line"></th>
-              <th data-t="protocol"></th>
-              <th data-t="state"></th>
-              <th data-t="lastMessage"></th>
-            </tr>
-          </thead>
-          <tbody id="instruments"></tbody>
-        </table>
-        <p id="no-instruments" class="empty" data-t="noAnalysers" hidden></p>
-      </section>
+      <p class="muted" data-t="elsewhere"></p>
 
       <section class="panel">
         <h2 data-t="settings"></h2>
@@ -224,44 +132,11 @@
             <small class="muted" data-t="appUrlHint"></small>
           </label>
 
-          <label class="field">
-            <span data-t="serverUrl"></span>
-            <div class="inline">
-              <input name="serverUrl" type="text" dir="ltr" placeholder="https://lab.example.com/api" />
-              <button type="button" id="suggest" class="quiet" data-t="suggest"></button>
-            </div>
-            <small class="muted" data-t="serverUrlHint"></small>
-          </label>
-
-          <label class="field">
-            <span data-t="key"></span>
-            <input name="connectorKey" type="password" dir="ltr" placeholder="lck_…" />
-            <small class="muted" id="key-hint"></small>
-          </label>
-
-          <div class="row">
-            <label class="choice"><input type="checkbox" name="openAtLogin" /> <span data-t="openAtLogin"></span></label>
-            <label class="choice"><input type="checkbox" name="startHidden" /> <span data-t="startHidden"></span></label>
-          </div>
-
           <div class="row buttons">
             <button type="submit" class="primary" data-t="save"></button>
-            <button type="button" id="test" data-t="test"></button>
             <span id="form-message" class="muted"></span>
           </div>
         </form>
-      </section>
-
-      <section class="panel">
-        <h2 data-t="ports"></h2>
-        <p class="muted" data-t="portsHint"></p>
-        <ul id="ports" class="ports"></ul>
-        <button type="button" id="refresh-ports" class="quiet" data-t="refresh"></button>
-      </section>
-
-      <section class="panel">
-        <h2 data-t="activity"></h2>
-        <ol id="log" class="log" dir="ltr"></ol>
       </section>
     </main>
 

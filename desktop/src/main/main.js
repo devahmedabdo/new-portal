@@ -423,6 +423,26 @@ function createMainWindow() {
 
 // ── the settings window ─────────────────────────────────────────────────────
 
+/**
+ * This PC: the lab page's screen while the laboratory's own page is showing
+ * (D21) — signed out, the lab app shows its sign-in, which leads there too.
+ * Otherwise (a fresh install, a laboratory that cannot be reached) the
+ * settings window, which is what can still be done then.
+ */
+function openThisPc() {
+  const origin = appOrigin();
+  if (!mainWindow || mainWindow.isDestroyed() || !origin || !labContents()) {
+    openSettings();
+    return;
+  }
+  void mainWindow.loadURL(`${origin}/this-pc`).catch(() => undefined);
+  // The self-test's windows stay hidden.
+  if (SELF_TEST) return;
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+/** The shell's own window: the first run, installing the server, and reaching a laboratory at all. */
 function openSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
@@ -435,7 +455,7 @@ function openSettings() {
     minWidth: 720,
     minHeight: 560,
     icon: ICON,
-    title: t('برنامج الربط والإعدادات', 'Connector and settings'),
+    title: t('إعداد هذا الكمبيوتر', 'Set up this PC'),
     autoHideMenuBar: true,
     webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }),
   });
@@ -470,7 +490,7 @@ function updateTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: t('فتح المعمل', 'Open the lab'), click: () => void openDashboard() },
-      { label: t('برنامج الربط والإعدادات', 'Connector and settings'), click: openSettings },
+      { label: t('هذا الجهاز', 'This PC'), click: openThisPc },
       { type: 'separator' },
       ...(lab ? [{ label: `${t('المعمل', 'Laboratory')}: ${lab}`, enabled: false }] : []),
       { label: `${t('الأجهزة', 'Analysers')}: ${t(words[0], words[1])}${waiting}`, enabled: false },
@@ -499,7 +519,8 @@ function createMenu() {
       {
         label: 'Space Lab',
         submenu: [
-          { label: t('برنامج الربط والإعدادات', 'Connector and settings'), accelerator: 'CmdOrCtrl+,', click: openSettings },
+          { label: t('هذا الجهاز', 'This PC'), accelerator: 'CmdOrCtrl+,', click: openThisPc },
+          { label: t('إعداد هذا الكمبيوتر', 'Set up this PC'), click: openSettings },
           { role: 'reload' },
           { role: 'forceReload' },
           { type: 'separator' },
@@ -586,10 +607,12 @@ const publicSettings = () => ({ ...store.public(), suggestedServer: apiFromAppUr
 answer('settings:get', () => publicSettings(), { lab: true });
 
 /**
- * Saves the settings window's form. Preferences and the connector are saved
- * as they come; the deployment (what this PC is, and which laboratory it
- * opens) changes only once the person has confirmed it in a dialog this
- * process shows — a window cannot answer that dialog for them.
+ * Saves the settings window's form: what this PC is, and the language. Only
+ * what the form sends is saved — the connector and how the app starts are set
+ * from the lab page now (D21), and a form that does not send them must not
+ * blank them. The deployment (what this PC is, and which laboratory it opens)
+ * changes only once the person has confirmed it in a dialog this process
+ * shows — a window cannot answer that dialog for them.
  *
  * Returns the settings as saved, the problems that stopped any part from
  * saving, and what became of a deployment change: `unchanged`, `changed` or
@@ -599,24 +622,23 @@ answer('settings:save', async (_event, input) => {
   const before = structuredClone(store.config);
   /** @type {import('./config/schema').Problem[]} */
   const problems = [];
-  const attempt = (/** @type {() => unknown} */ save) => {
-    try {
-      save();
-    } catch (error) {
-      if (!(error instanceof ConfigError)) throw error;
-      problems.push(...error.problems);
-    }
-  };
+  const attempt = (/** @type {() => unknown} */ save) => collect(problems, save);
 
   attempt(() =>
-    store.savePreferences({ language: input?.language === 'en' ? 'en' : 'ar', openAtLogin: !!input?.openAtLogin, startHidden: !!input?.startHidden }),
+    store.savePreferences({
+      language: input?.language === 'en' ? 'en' : 'ar',
+      ...(typeof input?.openAtLogin === 'boolean' ? { openAtLogin: input.openAtLogin } : {}),
+      ...(typeof input?.startHidden === 'boolean' ? { startHidden: input.startHidden } : {}),
+    }),
   );
   // A blank key field keeps the saved key: it is never sent to the window.
-  attempt(() => store.saveConnector({ serverUrl: String(input?.serverUrl ?? ''), key: typeof input?.connectorKey === 'string' ? input.connectorKey : '' }));
+  if (input?.serverUrl !== undefined || input?.connectorKey !== undefined) {
+    attempt(() => store.saveConnector({ serverUrl: String(input?.serverUrl ?? ''), key: typeof input?.connectorKey === 'string' ? input.connectorKey : '' }));
+  }
 
   const next = {
     profile: PROFILES.includes(input?.profile) ? input.profile : before.deployment.profile,
-    cloudUrl: normalizeUrl(input?.cloudUrl),
+    cloudUrl: input?.cloudUrl === undefined ? before.deployment.cloudUrl : normalizeUrl(input.cloudUrl),
   };
   /** @type {'unchanged' | 'changed' | 'cancelled'} */
   let deployment = 'unchanged';
@@ -1313,20 +1335,18 @@ async function selfTest() {
     const js = (/** @type {string} */ code) => win.webContents.executeJavaScript(code);
 
     const title = await js("document.querySelector('h1').textContent");
-    check('the settings page renders, in Arabic, right to left', title === 'برنامج الربط' && (await js('document.dir')) === 'rtl', title);
+    check('the settings page renders, in Arabic, right to left', title === 'إعداد هذا الكمبيوتر' && (await js('document.dir')) === 'rtl', title);
     check('it reaches the main process through its bridge only', (await js('typeof window.desktop.saveSettings')) === 'function' && (await js('typeof require')) === 'undefined');
+    check(
+      'it keeps only the setup: the connector, accounts and paired PCs are the lab page’s (D21)',
+      (await js("typeof window.desktop.serverAccounts === 'undefined' && typeof window.desktop.hostAdmin === 'undefined' && !document.querySelector('[name=connectorKey]')")) === true,
+    );
     check('a fresh install says it is not set up', (await js("document.querySelector('#state').textContent")) === 'لم يُضبط بعد');
     check('and asks first what this PC is to the laboratory', (await js("!document.querySelector('#welcome').hidden && document.querySelectorAll('[data-choice]').length === 3")) === true);
     const info = await js('window.desktop.serverInstallInfo()');
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
     check('installing the server needs the media chosen first — the page never names a program to run', noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed'), noMedia);
-    if (!serverInstalled()) {
-      const removal = await js('window.desktop.removeServer()');
-      check('removing a server that is not installed asks nothing and changes nothing', removal.ok === false && removal.reason === 'not-installed', removal);
-      const reset = await js("window.desktop.serverAccounts('reset', 'owner')");
-      check('resetting a password needs this PC to hold the server: nothing asked, nothing run', reset.ok === false && reset.reason === 'not-installed', reset);
-    }
     if (!serverInstalled()) {
       // Media altered after it was chosen (signature still good): refused before
       // anything on it runs. Never elevated here, whatever happens.
@@ -1396,14 +1416,26 @@ async function selfTest() {
     );
     check('the connector restarted on the new server', connector?.status().serverUrl === 'https://lab.example.com/api', connector?.status().serverUrl);
     await new Promise((resolve) => setTimeout(resolve, 400));
-    check('the page follows the connector live', (await js("document.querySelector('#server').textContent")) === 'https://lab.example.com/api');
+    const pill = await js("document.querySelector('#state').textContent");
+    check('the page follows the connector live', pill !== '' && pill !== 'لم يُضبط بعد', pill);
+
+    // The form no longer carries the connector or how the app starts (the lab
+    // page sets them, D21): saving it must leave them as they are.
+    store.savePreferences({ startHidden: true });
+    await js("window.desktop.saveSettings({ profile: 'online', cloudUrl: 'https://lab.example.com', language: 'ar' })");
+    check(
+      'saving the settings window keeps the connector’s key and how the app starts, which it does not send',
+      store.config.connector.key === 'lck_selftest_abcd' && store.config.preferences.startHidden === true,
+      { hasKey: !!store.config.connector.key, startHidden: store.config.preferences.startHidden },
+    );
+    store.savePreferences({ startHidden: false });
     // As after a person's own save: the page reads its settings again.
     win.webContents.reload();
     await new Promise((resolve) => setTimeout(resolve, 800));
     check('once set up, the first-run question is gone', (await js("document.querySelector('#welcome').hidden")) === true);
 
     await js("document.getElementById('language').click()");
-    check('it switches to English, left to right', (await js("document.querySelector('h1').textContent")) === 'Analyser connector' && (await js('document.dir')) === 'ltr');
+    check('it switches to English, left to right', (await js("document.querySelector('h1').textContent")) === 'Setting up this PC' && (await js('document.dir')) === 'ltr');
 
     store.changeDeployment({ profile: 'standalone' });
     await probeLab();
@@ -1469,10 +1501,20 @@ async function checkBoundary(url, check) {
   const windows = () => BrowserWindow.getAllWindows().length;
 
   const bridge = await inLab("typeof window.spaceDesktop?.settings === 'function' && window.spaceDesktop.version === 1 && typeof require === 'undefined'");
-  const answered = await inLab("window.spaceDesktop.settings().then((s) => ('profile' in s ? 'answered' : 'odd'), () => 'refused')");
+  const answered = await inLab("window.spaceDesktop ? window.spaceDesktop.settings().then((s) => ('profile' in s ? 'answered' : 'odd'), () => 'refused') : 'no bridge'");
   check('the laboratory’s own page gets its bridge to this PC, and it answers (D21)', bridge === true && answered === 'answered', { bridge, answered });
-  check('installing the server is not on the lab page’s bridge', (await inLab("'installServer' in window.spaceDesktop || 'chooseMedia' in window.spaceDesktop")) === false);
-  if (!PACKAGED) await checkSecretsStayInTheShell(inLab, check);
+  // What the bridge must and must not do — asked only of a bridge that is there (the check above already failed otherwise).
+  if (bridge === true) {
+    check('installing the server is not on the lab page’s bridge', (await inLab("'installServer' in window.spaceDesktop || 'chooseMedia' in window.spaceDesktop")) === false);
+    if (!serverInstalled()) {
+      const removal = await inLab('window.spaceDesktop.removeServer()');
+      check('removing a server that is not installed asks nothing and changes nothing', removal.ok === false && removal.reason === 'not-installed', removal);
+      const reset = await inLab("window.spaceDesktop.serverAccounts('reset', 'owner')");
+      check('resetting a password needs this PC to hold the server: nothing asked, nothing run', reset.ok === false && reset.reason === 'not-installed', reset);
+    }
+    if (!PACKAGED) await checkSecretsStayInTheShell(inLab, check);
+  }
+  await checkThisPcScreen(lab, url, check);
 
   await inLab("location.href = 'https://example.com/elsewhere'; 0");
   await settle();
@@ -1578,6 +1620,39 @@ async function checkSecretsStayInTheShell(inLab, check) {
     }
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
+}
+
+/**
+ * The whole chain, end to end: the lab app's own This PC screen (the bundled
+ * build — `npm run bundle:lab` after `ng build lab`), signed out, drawn from
+ * the main process's answers through the bridge; and "This PC" from the tray
+ * taking the lab window there.
+ *
+ * @param {BrowserWindow} lab the lab window, at the laboratory's origin
+ * @param {string} url the bundled build's address
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ */
+async function checkThisPcScreen(lab, url, check) {
+  const inLab = (/** @type {string} */ code) => lab.webContents.executeJavaScript(code);
+  const waitFor = async (/** @type {string} */ condition, ms = 20_000) => {
+    for (let waited = 0; waited < ms; waited += 250) {
+      if (await inLab(condition).catch(() => false)) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  };
+
+  await lab.loadURL(`${url}auth/this-pc`);
+  const drawn = await waitFor("!!document.querySelector('app-this-pc-page [data-connector-summary]')");
+  check('the lab app draws This PC through the bridge, signed out: the connector tab, from the main process’s answers (D21)', drawn, await inLab('location.pathname'));
+  if (drawn) {
+    const summary = await inLab("document.querySelector('[data-connector-summary]').textContent");
+    check('…showing the connector as it is in this process', summary.includes('https://lab.example.com/api') || summary.includes('127.0.0.1'), summary.slice(0, 160));
+  }
+
+  openThisPc();
+  const followed = await waitFor("location.pathname === '/this-pc' || location.pathname.startsWith('/auth/')");
+  check('"This PC" from the tray takes the lab window to it (signed out: to the sign-in, which leads there)', followed, await inLab('location.pathname'));
 }
 
 /**

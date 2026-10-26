@@ -1,7 +1,7 @@
 // @ts-check
 'use strict';
 
-const { isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('./url-policy');
+const { appOriginOf, isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('./url-policy');
 
 /**
  * The rules every window of this app lives by. The lab window runs a remote
@@ -105,18 +105,20 @@ function guardContents(contents, options) {
 
 /**
  * Whether an IPC message came from the settings page itself: the main frame
- * of the settings window, showing the settings page's own address. The bridge
- * is only ever loaded there — this makes sure that stays true even if
- * something else got a page into that window, or the preload into another one.
+ * of the settings window, showing one of the app's OWN pages — the lab build
+ * bundled with it, on `space-lab://app` (D22). Its origin, not one address:
+ * the page is the lab app, and its router changes the path. The bridge is only
+ * ever loaded there — this makes sure that stays true even if something else
+ * got a page into that window, or the preload into another one.
  *
- * @param {Electron.IpcMainInvokeEvent} event
- * @param {Electron.BrowserWindow | null} window the settings window
- * @param {string} pageUrl the settings page's address (`space-lab://app/…`)
+ * @param {Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>} event
+ * @param {Pick<Electron.BrowserWindow, 'isDestroyed' | 'webContents'> | null} window the settings window
+ * @param {string} pageOrigin the app's own pages' origin (`space-lab://app`)
  */
-function isFromPage(event, window, pageUrl) {
+function isFromPage(event, window, pageOrigin) {
   if (!window || window.isDestroyed()) return false;
   const frame = event.senderFrame;
-  return !!frame && event.sender === window.webContents && frame === window.webContents.mainFrame && frame.url === pageUrl;
+  return !!frame && event.sender === window.webContents && frame === window.webContents.mainFrame && appOriginOf(frame.url) === pageOrigin;
 }
 
 /**

@@ -78,7 +78,8 @@ npx electron . --self-test
 waiting for the analyser to connect, `connected` means the line is up. It also
 shows the queue, the serial ports this PC has, and every message received and
 what the server did with it. Those screens exist only in the desktop app (D21 in
-`docs/ARCHITECTURE.md`); the app's own settings window keeps the first run,
+`docs/ARCHITECTURE.md`); the app's own settings window — *Setting up this PC*,
+drawn by the lab build bundled with the app (D22) — keeps the first run,
 installing the laboratory server, and pairing — what has to work before there
 is a laboratory to open.
 

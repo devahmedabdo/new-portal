@@ -132,7 +132,7 @@ type Page = {
   choose(choice: 'online' | 'server' | 'client'): void;
   save(): Promise<void>;
   pair(): Promise<void>;
-  toggleLanguage(): void;
+  toggleLanguage(): Promise<void>;
 };
 
 describe('Setting up this PC — the page', () => {
@@ -190,12 +190,21 @@ describe('Setting up this PC — the page', () => {
     expect(page.form.controls.code.value).toBe('');
   });
 
-  it('the language button saves the language and NOTHING else — never what this PC is', async () => {
+  it('the language button saves the language FIRST and nothing else — the lab app then reloads to change it', async () => {
     const { bridge, calls } = fakeBridge();
     const fixture = await renderPage(bridge);
-    (fixture.componentInstance as unknown as Page).toggleLanguage();
-    await settle(fixture);
+    // The real LangService.set reloads the page: whatever comes after it never runs.
+    const lang = TestBed.inject(LangService) as unknown as { set(value: string): void; lang(): string };
+    const realSet = lang.set;
+    let savedBeforeSwitch = false;
+    lang.set = (value: string) => {
+      savedBeforeSwitch = calls.some((c) => c.name === 'saveSettings');
+      realSet(value);
+    };
+    await (fixture.componentInstance as unknown as Page).toggleLanguage();
     expect(calls.find((c) => c.name === 'saveSettings')?.args).toEqual([{ language: 'en' }]);
+    expect(savedBeforeSwitch).toBe(true);
+    expect(lang.lang()).toBe('en');
   });
 });
 

@@ -39,7 +39,11 @@ origin, and its ONE bridge — `window.spaceDesktop`, D21 — is answered only f
 frame and never returns a secret), or anything the offline server will run. The lab app's side of
 that bridge is `core/desktop/desktop.ts` (`DesktopService`, `desktopGuard`) and the *This PC* screens
 in `modules/this-pc` — connector, laboratory server, paired PCs, what this PC is — which exist only
-where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`.
+where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`. The
+shell's settings window is the lab app as well (D22): `modules/setup` at `/setup` (first run,
+installing the server, pairing), shown from the lab build BUNDLED with the desktop app on
+`space-lab://app/` and reached through that window's own bridge, `window.desktop` (`SetupService`,
+`setupGuard`). A change there ships with the desktop app: `ng build lab`, then `npm run bundle:lab`.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.

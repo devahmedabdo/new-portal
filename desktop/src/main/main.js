@@ -11,11 +11,11 @@ const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage,
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
 const { listSerialPorts } = require('../connector/link');
-const { STANDALONE_PORT, serveBuild } = require('./offline-server');
+const { CONTENT_TYPES, STANDALONE_PORT, serveBuild } = require('./offline-server');
 const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 const { guardContents, hardenSession, isFromLab, isFromPage, webPreferences } = require('./security/harden');
-const { originOf } = require('./security/url-policy');
+const { APP_ORIGIN, originOf } = require('./security/url-policy');
 const { dataUrl, unreachablePage } = require('./pages');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
@@ -40,10 +40,22 @@ const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol
  */
 
 const ICON = path.join(__dirname, 'icon.png');
-// The settings page is served from the app's own scheme, not file:// — see app-protocol.js.
-const RENDERER = path.join(__dirname, '..', 'renderer');
-const SETTINGS_URL = appPageUrl('settings.html');
+// The settings window shows the lab app's own `/setup`, from the build bundled with this app, on
+// the app's own scheme — see app-protocol.js (D22).
+const SETTINGS_URL = appPageUrl('setup');
 registerAppScheme();
+
+/**
+ * The lab build bundled WITH this app: the installer's `resources\lab`; in a
+ * developer's copy `app-bundle\lab` (npm run bundle:lab), else the workspace's
+ * last `ng build lab`. Null when this copy carries none.
+ */
+function bundledLabBuild() {
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, 'lab')]
+    : [path.join(__dirname, '..', '..', 'app-bundle', 'lab'), path.join(__dirname, '..', '..', '..', 'dist', 'lab', 'browser')];
+  return candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html'))) ?? null;
+}
 const SETTINGS_PRELOAD = path.join(__dirname, '..', 'preload', 'settings-preload.js');
 // The lab page's bridge (D21): answered only for the laboratory's own origin — see isFromLab().
 const LAB_PRELOAD = path.join(__dirname, '..', 'preload', 'lab-preload.js');
@@ -236,10 +248,7 @@ async function dashboardUrl() {
   // the one bundled in this app only when the server carries none.
   if (profile === 'standalone' || profile === 'host') {
     if (!offline) {
-      const bundled = app.isPackaged
-        ? [path.join(process.resourcesPath, 'lab')]
-        : [path.join(__dirname, '..', '..', 'app-bundle', 'lab'), path.join(__dirname, '..', '..', '..', 'dist', 'lab', 'browser')];
-      const candidates = [serverLabBuild(serverDataDir()), ...bundled].filter((dir) => typeof dir === 'string');
+      const candidates = [serverLabBuild(serverDataDir()), bundledLabBuild()].filter((dir) => typeof dir === 'string');
       const root = candidates.find((dir) => fs.existsSync(path.join(dir, 'index.html')));
       if (!root) return null;
       // Throws PORT_IN_USE rather than moving: see offline-server.js.
@@ -442,16 +451,32 @@ function openThisPc() {
   mainWindow.focus();
 }
 
-/** The shell's own window: the first run, installing the server, and reaching a laboratory at all. */
+/**
+ * The shell's own window: the first run, installing the server, and reaching
+ * a laboratory at all — the lab app's `/setup`, from the build bundled with
+ * this app (D22). A copy with no bundled build says so rather than opening a
+ * blank window.
+ */
 function openSettings() {
   if (settingsWindow && !settingsWindow.isDestroyed()) {
     settingsWindow.show();
     settingsWindow.focus();
     return;
   }
+  if (!bundledLabBuild()) {
+    void dialog.showMessageBox({
+      type: 'error',
+      title: 'Space Lab',
+      message: t('شاشات البرنامج غير موجودة في هذه النسخة.', 'This copy of the app is missing its screens.'),
+      detail: PACKAGED
+        ? t('أعد تثبيت Space Lab.', 'Install Space Lab again.')
+        : 'npx ng build lab, then npm run bundle:lab in desktop/.',
+    });
+    return;
+  }
   settingsWindow = new BrowserWindow({
-    width: 980,
-    height: 760,
+    width: 1100,
+    height: 820,
     minWidth: 720,
     minHeight: 560,
     icon: ICON,
@@ -459,8 +484,11 @@ function openSettings() {
     autoHideMenuBar: true,
     webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }),
   });
-  // The settings page is a local file and goes nowhere: no origin is its own.
-  guardContents(settingsWindow.webContents, { appOrigin: () => null, openExternal: (target) => openExternal(target), packaged: PACKAGED });
+  // The page's own <title> is the lab app's; the window keeps saying what it is.
+  settingsWindow.on('page-title-updated', (event) => event.preventDefault());
+  // The app's own pages and nowhere else — they may reload themselves (the lab
+  // app changes language by reloading); no laboratory's origin is this window's.
+  guardContents(settingsWindow.webContents, { appOrigin: () => APP_ORIGIN, openExternal: (target) => openExternal(target), packaged: PACKAGED });
   void settingsWindow.loadURL(SETTINGS_URL);
   settingsWindow.on('closed', () => {
     settingsWindow = null;
@@ -567,7 +595,7 @@ function createMenu() {
  */
 function answer(channel, listener, { lab = false } = {}) {
   ipcMain.handle(channel, (event, ...args) => {
-    const allowed = isFromPage(event, settingsWindow, SETTINGS_URL) || (lab && isFromLab(event, mainWindow, appOrigin()));
+    const allowed = isFromPage(event, settingsWindow, APP_ORIGIN) || (lab && isFromLab(event, mainWindow, appOrigin()));
     if (!allowed) throw new Error(`${channel} is not available to this page`);
     return listener(event, ...args);
   });
@@ -1305,7 +1333,7 @@ app.on('second-instance', () => void openDashboard());
 
 app.whenReady().then(async () => {
   store.load();
-  serveAppPages(RENDERER);
+  serveAppPages(bundledLabBuild, CONTENT_TYPES);
   // Permissions are granted to the laboratory's own origin only, as it is now.
   hardenSession(session.defaultSession, (origin) => origin !== null && origin === appOrigin());
   // A LAN client: the paired server's key, and this PC's credential for it.
@@ -1331,18 +1359,34 @@ async function selfTest() {
     const win = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED, preload: SETTINGS_PRELOAD }) });
     settingsWindow = win;
     await win.loadURL(SETTINGS_URL);
-    await new Promise((resolve) => setTimeout(resolve, 600));
     const js = (/** @type {string} */ code) => win.webContents.executeJavaScript(code);
+    /** Polls until `condition` holds in the page or `ms` pass: the lab app renders when its answers arrive. */
+    const waitIn = async (/** @type {string} */ condition, ms = 20_000) => {
+      for (let waited = 0; waited < ms; waited += 250) {
+        if (await js(condition).catch(() => false)) return true;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+      return false;
+    };
+    const stateText = "(document.querySelector('[data-connector-state]')?.textContent ?? '').trim()";
 
-    const title = await js("document.querySelector('h1').textContent");
+    const drawn = await waitIn("!!document.querySelector('app-setup-page [data-setup-title]')");
+    check('the settings window shows the lab app’s own setup screen, from the build bundled with the app (D22)', drawn && (await js('location.href')).startsWith(SETTINGS_URL), await js('location.href'));
+    const title = await js("document.querySelector('[data-setup-title]')?.textContent.trim()");
     check('the settings page renders, in Arabic, right to left', title === 'إعداد هذا الكمبيوتر' && (await js('document.dir')) === 'rtl', title);
     check('it reaches the main process through its bridge only', (await js('typeof window.desktop.saveSettings')) === 'function' && (await js('typeof require')) === 'undefined');
     check(
       'it keeps only the setup: the connector, accounts and paired PCs are the lab page’s (D21)',
-      (await js("typeof window.desktop.serverAccounts === 'undefined' && typeof window.desktop.hostAdmin === 'undefined' && !document.querySelector('[name=connectorKey]')")) === true,
+      (await js("typeof window.desktop.serverAccounts === 'undefined' && typeof window.desktop.hostAdmin === 'undefined'")) === true,
     );
-    check('a fresh install says it is not set up', (await js("document.querySelector('#state').textContent")) === 'لم يُضبط بعد');
-    check('and asks first what this PC is to the laboratory', (await js("!document.querySelector('#welcome').hidden && document.querySelectorAll('[data-choice]').length === 3")) === true);
+    const violated = await js(`new Promise((resolve) => {
+      document.addEventListener('securitypolicyviolation', (e) => resolve(e.violatedDirective), { once: true });
+      fetch('https://example.com/').catch(() => undefined);
+      setTimeout(() => resolve('no violation'), 3000);
+    })`);
+    check('…and connects to nothing but itself: its policy refuses the network', String(violated).startsWith('connect-src'), violated);
+    check('a fresh install says it is not set up', await waitIn(`${stateText} === 'لم يُضبط بعد'`), await js(stateText));
+    check('and asks first what this PC is to the laboratory', await waitIn("!!document.querySelector('[data-welcome]') && document.querySelectorAll('[data-choice]').length === 3"));
     const info = await js('window.desktop.serverInstallInfo()');
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
@@ -1415,9 +1459,8 @@ async function selfTest() {
       safeStorage.isEncryptionAvailable() ? !onDisk.includes('lck_selftest') : onDisk.includes('lck_selftest'),
     );
     check('the connector restarted on the new server', connector?.status().serverUrl === 'https://lab.example.com/api', connector?.status().serverUrl);
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const pill = await js("document.querySelector('#state').textContent");
-    check('the page follows the connector live', pill !== '' && pill !== 'لم يُضبط بعد', pill);
+    const followed = await waitIn(`${stateText} !== '' && ${stateText} !== 'لم يُضبط بعد'`, 5000);
+    check('the page follows the connector live', followed, await js(stateText));
 
     // The form no longer carries the connector or how the app starts (the lab
     // page sets them, D21): saving it must leave them as they are.
@@ -1431,18 +1474,21 @@ async function selfTest() {
     store.savePreferences({ startHidden: false });
     // As after a person's own save: the page reads its settings again.
     win.webContents.reload();
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    check('once set up, the first-run question is gone', (await js("document.querySelector('#welcome').hidden")) === true);
+    const again = await waitIn("!!document.querySelector('[data-settings]')");
+    check('once set up, the first-run question is gone', again && (await js("!document.querySelector('[data-welcome]')")) === true);
 
-    await js("document.getElementById('language').click()");
-    check('it switches to English, left to right', (await js("document.querySelector('h1').textContent")) === 'Setting up this PC' && (await js('document.dir')) === 'ltr');
+    await js("document.querySelector('[data-language] button').click()");
+    const english = await waitIn("document.querySelector('[data-setup-title]')?.textContent.trim() === 'Setting up this PC' && document.dir === 'ltr'");
+    check('it switches to English, left to right — and the tray and menus with it', english && store.config.preferences.language === 'en', {
+      title: await js("document.querySelector('[data-setup-title]')?.textContent.trim()"),
+      saved: store.config.preferences.language,
+    });
 
     store.changeDeployment({ profile: 'standalone' });
     await probeLab();
-    await new Promise((resolve) => setTimeout(resolve, 300));
     if (!serverInstalled()) {
-      const card = await js("document.querySelector('#lab-connection').textContent");
-      check('a server PC with no server installed says so, in the laboratory card', card === 'The laboratory server is not installed on this PC', card);
+      const said = await waitIn("(document.querySelector('[data-lab-connection]')?.textContent ?? '').includes('The laboratory server is not installed on this PC')", 5000);
+      check('a server PC with no server installed says so, in the laboratory card', said, await js("document.querySelector('[data-lab-connection]')?.textContent.trim()"));
     }
     const url = await dashboardUrl();
     if (url) {

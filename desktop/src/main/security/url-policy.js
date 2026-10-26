@@ -21,12 +21,14 @@ function originOf(url) {
 }
 
 /**
- * Whether `target` is a page of the laboratory the window belongs to.
+ * Whether `target` is a page of the origin the window belongs to: the
+ * laboratory's (http/https), or — for the settings window — the app's own
+ * pages (`space-lab://app`, D22). A window of one is never on the other.
  * @param {string} target
  * @param {string | null} appOrigin
  */
 function isAppUrl(target, appOrigin) {
-  return !!appOrigin && originOf(target) === appOrigin;
+  return !!appOrigin && (originOf(target) ?? appOriginOf(target)) === appOrigin;
 }
 
 /**
@@ -63,4 +65,24 @@ function mayOpenExternally(target) {
   }
 }
 
-module.exports = { originOf, isAppUrl, mayOpenInApp, mayOpenExternally };
+/** The app's own pages: the lab build bundled with it, on its own scheme (app-protocol.js, D22). */
+const APP_ORIGIN = 'space-lab://app';
+
+/**
+ * `space-lab://app` for any of the app's own pages, null for anything else.
+ * `URL.origin` is "null" for a scheme the URL standard does not know, so the
+ * scheme and host are compared themselves — exactly, like every origin here.
+ *
+ * @param {string} url
+ * @returns {string | null}
+ */
+function appOriginOf(url) {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'space-lab:' && parsed.host === 'app' ? APP_ORIGIN : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { originOf, isAppUrl, mayOpenInApp, mayOpenExternally, appOriginOf, APP_ORIGIN };

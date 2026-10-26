@@ -3,8 +3,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-const { isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('../src/main/security/url-policy');
-const { isFromLab } = require('../src/main/security/harden');
+const { APP_ORIGIN, appOriginOf, isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('../src/main/security/url-policy');
+const { isFromLab, isFromPage } = require('../src/main/security/harden');
 const { unreachablePage } = require('../src/main/pages');
 
 const LAB = 'https://lab.example.com';
@@ -97,6 +97,43 @@ test('another origin in the lab window — a look-alike, the shell’s own page 
     const origin = url.startsWith('http://127.0.0.1') ? 'http://127.0.0.1:4310' : LAB;
     assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(at)), /** @type {any} */ (at), origin), false, url);
   }
+});
+
+// ── who the settings window's bridge answers (D22) ──────────────────────────
+
+test('the app’s own pages are space-lab://app — on any route — and nothing that looks like it', () => {
+  assert.equal(appOriginOf('space-lab://app/setup'), APP_ORIGIN);
+  assert.equal(appOriginOf('space-lab://app/setup?tab_url=x'), APP_ORIGIN);
+  assert.equal(appOriginOf('space-lab://app/auth/login'), APP_ORIGIN);
+  for (const url of ['space-lab://app.evil/setup', 'space-lab://other/setup', 'space-lab-x://app/setup', 'https://app/setup', 'data:text/html,x', 'about:blank', 'not a url']) {
+    assert.equal(appOriginOf(url), null, url);
+  }
+});
+
+test('the settings window stays on the app’s own pages; the lab window never goes to them', () => {
+  assert.equal(isAppUrl('space-lab://app/setup', APP_ORIGIN), true);
+  assert.equal(isAppUrl('space-lab://app/setup?lang=en', APP_ORIGIN), true);
+  assert.equal(isAppUrl('space-lab://app.evil/setup', APP_ORIGIN), false);
+  assert.equal(isAppUrl('https://lab.example.com/', APP_ORIGIN), false);
+  assert.equal(isAppUrl('space-lab://app/setup', LAB), false);
+  assert.equal(mayOpenInApp('space-lab://app/setup', LAB), false);
+});
+
+test('the settings bridge answers the settings window’s main frame on the app’s own pages, nothing else', () => {
+  const settings = labWindow('space-lab://app/setup');
+  assert.equal(isFromPage(/** @type {any} */ (fromMainFrame(settings)), /** @type {any} */ (settings), APP_ORIGIN), true);
+  // The lab app routes within the page: still its own page.
+  const routed = labWindow('space-lab://app/setup?x=1');
+  assert.equal(isFromPage(/** @type {any} */ (fromMainFrame(routed)), /** @type {any} */ (routed), APP_ORIGIN), true);
+  // A frame inside it, another window, another page in the window, a look-alike: nothing.
+  assert.equal(isFromPage(/** @type {any} */ ({ sender: settings.webContents, senderFrame: { url: 'space-lab://app/setup' } }), /** @type {any} */ (settings), APP_ORIGIN), false);
+  const other = labWindow('space-lab://app/setup');
+  assert.equal(isFromPage(/** @type {any} */ (fromMainFrame(other)), /** @type {any} */ (settings), APP_ORIGIN), false);
+  for (const url of ['data:text/html,<p>x</p>', 'https://lab.example.com/', 'space-lab://app.evil/setup']) {
+    const at = labWindow(url);
+    assert.equal(isFromPage(/** @type {any} */ (fromMainFrame(at)), /** @type {any} */ (at), APP_ORIGIN), false, url);
+  }
+  assert.equal(isFromPage(/** @type {any} */ (fromMainFrame(settings)), null, APP_ORIGIN), false);
 });
 
 test('with no laboratory configured, or the window gone, the bridge answers nobody', () => {

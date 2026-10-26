@@ -141,10 +141,15 @@ export class SetupPage {
     }
   }
 
-  /** The window's language, and the tray's with it. */
-  protected toggleLanguage(): void {
-    this.lang.toggle();
-    void this.state.bridge.saveSettings({ language: this.lang.lang() === 'en' ? 'en' : 'ar' }).then((saved) => this.state.adopt(saved));
+  /**
+   * The window's language, and the tray's with it. Saved to the shell FIRST:
+   * the lab app changes language by reloading the page, and a save after it
+   * would never run.
+   */
+  protected async toggleLanguage(): Promise<void> {
+    const next = this.lang.lang() === 'ar' ? 'en' : 'ar';
+    this.state.adopt(await this.state.bridge.saveSettings({ language: next }));
+    this.lang.set(next);
   }
 
   protected openLab(): void {

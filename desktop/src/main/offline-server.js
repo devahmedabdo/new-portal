@@ -109,4 +109,4 @@ function serveBuild(root, { port = STANDALONE_PORT, apiOrigin }) {
   });
 }
 
-module.exports = { serveBuild, contentSecurityPolicy, inlineHashes, STANDALONE_PORT };
+module.exports = { serveBuild, contentSecurityPolicy, inlineHashes, STANDALONE_PORT, CONTENT_TYPES: TYPES };

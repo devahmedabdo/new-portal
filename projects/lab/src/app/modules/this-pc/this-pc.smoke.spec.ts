@@ -1,0 +1,380 @@
+import { provideZonelessChangeDetection, Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Route } from '@angular/router';
+import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { provideSpaceUiTesting } from '@space/ui/testing';
+import { of } from 'rxjs';
+import { describe, expect, it } from 'vitest';
+
+import arBundle from '../../../../public/i18n/ar.json';
+import enBundle from '../../../../public/i18n/en.json';
+import { routes } from '../../app.routes';
+import { ConnectorStatus, DesktopService, DesktopSettings, ServerStatus, SpaceDesktop, desktopBridge, desktopGuard } from '../../core/desktop/desktop';
+import { ConnectorTab } from './connector-tab';
+import { NetworkTab } from './network-tab';
+import { ServerTab } from './server-tab';
+import { SettingsTab } from './settings-tab';
+import { ThisPcPage } from './this-pc-page';
+import { ThisPcState } from './this-pc.state';
+
+class EchoLoader implements TranslocoLoader {
+  getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
+    return of({} as Translation);
+  }
+}
+
+const SETTINGS: DesktopSettings = {
+  profile: 'online',
+  cloudUrl: 'https://lab.example.com',
+  host: { url: '', paired: false },
+  serverUrl: '',
+  hasKey: true,
+  keyHint: 'abcd',
+  language: 'ar',
+  openAtLogin: true,
+  startHidden: false,
+  problems: [],
+  recovery: null,
+  suggestedServer: 'https://lab.example.com/api',
+};
+
+const STATUS: ConnectorStatus = {
+  state: 'online',
+  error: '',
+  connector: { name: 'Reception PC' },
+  serverUrl: 'https://lab.example.com/api',
+  lastSyncAt: '2026-10-26T08:00:00Z',
+  queue: 3,
+  stats: { sent: 41, dropped: 1 },
+  instruments: [
+    { id: 'a1', name: 'Mindray BC-30', protocol: 'hl7', transport: 'tcp', line: '192.168.1.40:5100', state: 'connected', error: '', lastMessageAt: '2026-10-26T07:59:00Z' },
+    { id: 'a2', name: 'Cobas c111', protocol: 'astm', transport: 'serial', line: 'COM3 @ 9600', state: 'error', error: 'COM3: access denied', lastMessageAt: null },
+  ],
+  recent: [{ at: '2026-10-26T08:00:00.000Z', line: 'connected to the server', level: 'info' }],
+};
+
+const SERVER: ServerStatus = {
+  state: 'running',
+  api: { restarts: 1 },
+  backup: { last: { at: '2026-10-26T01:00:00Z', ok: true } },
+  disk: { freeBytes: 12 * 1024 ** 3, low: false },
+  gateway: { addresses: ['192.168.1.20'], fingerprint: 'AB:CD', devices: [{ id: '6a3a23fb5248934a9c821ef8', name: 'LAB-PC-2', pairedAt: '2026-10-20T10:00:00Z' }] },
+};
+
+/** A stand-in for the shell's bridge, recording what the page asks it. */
+function fakeBridge(overrides: Partial<SpaceDesktop> = {}, settings: DesktopSettings = SETTINGS) {
+  const calls: { name: string; args: unknown[] }[] = [];
+  const record =
+    <T>(name: string, answer: T) =>
+    (...args: unknown[]) => {
+      calls.push({ name, args });
+      return Promise.resolve(answer);
+    };
+  const bridge: SpaceDesktop = {
+    version: 1,
+    settings: record('settings', settings),
+    saveConnector: record('saveConnector', { ...settings, saveProblems: [], saved: 'saved' as const }),
+    savePreferences: record('savePreferences', { ...settings, saveProblems: [] }),
+    changeDeployment: record('changeDeployment', { ok: true, settings }),
+    status: record('status', STATUS),
+    onStatus: () => () => undefined,
+    test: record('test', { ok: true, status: 200, connector: 'Reception PC', instruments: 2 }),
+    ports: record('ports', [{ path: 'COM3', name: 'USB Serial' }]),
+    connection: record('connection', { state: 'connected', label: { ar: 'متصل بالمعمل', en: 'Connected to the laboratory' } }),
+    onConnection: () => () => undefined,
+    serverStatus: record('serverStatus', SERVER),
+    serverMoved: record('serverMoved', null),
+    followMove: record('followMove', { ok: true }),
+    removeServer: record('removeServer', { ok: false, reason: 'cancelled' }),
+    serverAccounts: record('serverAccounts', { ok: true, username: 'owner', sessionsEnded: 2, shown: 'dialog' as const }),
+    pair: record('pair', { ok: true, settings: { ...settings, profile: 'client' as const, host: { url: 'https://192.168.1.20:8443', paired: true } } }),
+    hostAdmin: record('hostAdmin', { ok: true, shown: 'dialog' as const }),
+    openLogs: record('openLogs', ''),
+    openSettings: record('openSettings', undefined),
+    ...overrides,
+  };
+  return { bridge, calls };
+}
+
+function configure(bridge: SpaceDesktop, extra: unknown[] = []) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      provideZonelessChangeDetection(),
+      ...provideSpaceUiTesting(),
+      provideTransloco({ config: { availableLangs: ['ar', 'en'], defaultLang: 'ar', reRenderOnLangChange: false }, loader: EchoLoader }),
+      provideRouter([]),
+      { provide: DesktopService, useValue: { bridge, present: true } },
+      ...extra,
+    ] as never[],
+  });
+}
+
+/** Lets the bridge's promises settle, then draws. */
+async function settle(fixture: { detectChanges(): void }) {
+  for (let i = 0; i < 3; i++) {
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+}
+
+async function renderPage(bridge: SpaceDesktop) {
+  configure(bridge);
+  const fixture = TestBed.createComponent(ThisPcPage);
+  fixture.detectChanges();
+  await settle(fixture);
+  return fixture;
+}
+
+/** One tab, with the page's state provided as the page provides it. */
+async function renderTab<T>(tab: Type<T>, bridge: SpaceDesktop) {
+  configure(bridge, [ThisPcState]);
+  const state = TestBed.inject(ThisPcState);
+  await state.load();
+  const fixture = TestBed.createComponent(tab);
+  fixture.detectChanges();
+  await settle(fixture);
+  return { fixture, state };
+}
+
+const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
+
+describe('This PC — the page', () => {
+  it('on an online PC: the connector and the settings, no server or network tab', async () => {
+    const { bridge } = fakeBridge();
+    const fixture = await renderPage(bridge);
+    expect(text(fixture)).toContain('lis.thisPc.tabs.connector');
+    expect(text(fixture)).toContain('lis.thisPc.tabs.settings');
+    expect(text(fixture)).not.toContain('lis.thisPc.tabs.server');
+    expect(text(fixture)).not.toContain('lis.thisPc.tabs.network');
+    // The laboratory as this PC reaches it, in the page's language.
+    expect(text(fixture)).toContain('متصل بالمعمل');
+  });
+
+  it('on a LAN host: the server and the paired PCs too', async () => {
+    const { bridge } = fakeBridge({}, { ...SETTINGS, profile: 'host' });
+    const fixture = await renderPage(bridge);
+    expect(text(fixture)).toContain('lis.thisPc.tabs.server');
+    expect(text(fixture)).toContain('lis.thisPc.tabs.network');
+  });
+
+  it('says so when the shell will not answer, rather than drawing empty tabs', async () => {
+    const { bridge } = fakeBridge({ settings: () => Promise.reject(new Error('settings:get is not available to this page')) });
+    const fixture = await renderPage(bridge);
+    expect(text(fixture)).toContain('lis.thisPc.unreachable');
+    expect(text(fixture)).not.toContain('lis.thisPc.tabs.connector');
+  });
+
+  it('a laboratory that moved online: says where, and offers to follow it here', async () => {
+    const { bridge, calls } = fakeBridge({}, { ...SETTINGS, profile: 'standalone' });
+    bridge.serverMoved = () => Promise.resolve({ stage: 'completed', movedTo: 'https://lab.example.com' });
+    const fixture = await renderPage(bridge);
+    expect(text(fixture)).toContain('lis.thisPc.moved');
+    expect(text(fixture)).toContain('lis.thisPc.followMove');
+    expect(calls.some((c) => c.name === 'serverStatus')).toBe(true);
+  });
+});
+
+describe('This PC — the connector tab', () => {
+  it('shows each analyser live, its line as text, and its error', async () => {
+    const { bridge } = fakeBridge();
+    const { fixture } = await renderTab(ConnectorTab, bridge);
+    const rows = fixture.nativeElement.querySelectorAll('[data-analyser]');
+    expect(rows.length).toBe(2);
+    expect(text(fixture)).toContain('Mindray BC-30');
+    expect(text(fixture)).toContain('COM3 @ 9600');
+    expect(text(fixture)).toContain('COM3: access denied');
+    expect(text(fixture)).toContain('HL7 · TCP');
+    expect(text(fixture)).toContain('ASTM · RS-232');
+    // The serial ports this PC has.
+    expect(text(fixture)).toContain('USB Serial');
+  });
+
+  it('saves the server and key it was given — and clears the key field after', async () => {
+    const { bridge, calls } = fakeBridge();
+    const { fixture } = await renderTab(ConnectorTab, bridge);
+    const tab = fixture.componentInstance as unknown as { serverUrl: { setValue(v: string): void }; key: { setValue(v: string): void; value: string }; save(): Promise<void> };
+    tab.serverUrl.setValue('https://other.example.com/api');
+    tab.key.setValue('lck_new_key_wxyz');
+    await tab.save();
+    expect(calls.find((c) => c.name === 'saveConnector')?.args).toEqual([{ serverUrl: 'https://other.example.com/api', key: 'lck_new_key_wxyz' }]);
+    expect(tab.key.value).toBe('');
+  });
+
+  it('says nothing was saved when the person declined the new server in the shell’s dialog', async () => {
+    const { bridge } = fakeBridge({ saveConnector: () => Promise.resolve({ ...SETTINGS, saveProblems: [], saved: 'cancelled' as const }) });
+    const { fixture } = await renderTab(ConnectorTab, bridge);
+    await (fixture.componentInstance as unknown as { save(): Promise<void> }).save();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.thisPc.connector.serverUnchanged');
+  });
+});
+
+describe('This PC — the server tab', () => {
+  it('shows the server’s own report', async () => {
+    const { bridge } = fakeBridge({}, { ...SETTINGS, profile: 'standalone' });
+    const { fixture } = await renderTab(ServerTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-server-summary]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.server.states.running');
+    expect(text(fixture)).toContain('12.0 GB');
+  });
+
+  it('never draws a temporary password, even if one were handed back', async () => {
+    const { bridge } = fakeBridge(
+      // A shell that broke its promise: the page must still show only its own words.
+      { serverAccounts: () => Promise.resolve({ ok: true, username: 'owner', sessionsEnded: 2, password: 'Temp-Secret-4931' } as never) },
+      { ...SETTINGS, profile: 'standalone' },
+    );
+    const { fixture } = await renderTab(ServerTab, bridge);
+    const tab = fixture.componentInstance as unknown as { username: { setValue(v: string): void }; accounts(a: 'reset'): Promise<void> };
+    tab.username.setValue('owner');
+    await tab.accounts('reset');
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.thisPc.server.passwordReset');
+    expect(text(fixture)).not.toContain('Temp-Secret-4931');
+  });
+
+  it('a "no" to Windows or to the shell’s question is not an error', async () => {
+    const { bridge } = fakeBridge({ serverAccounts: () => Promise.resolve({ ok: false, reason: 'cancelled' }) }, { ...SETTINGS, profile: 'standalone' });
+    const { fixture } = await renderTab(ServerTab, bridge);
+    await (fixture.componentInstance as unknown as { accounts(a: 'reset'): Promise<void> }).accounts('reset');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-accounts-message]')).toBeNull();
+  });
+});
+
+describe('This PC — the network tab', () => {
+  it('lists the paired PCs, and a new code is the shell’s to show', async () => {
+    const { bridge, calls } = fakeBridge({}, { ...SETTINGS, profile: 'host' });
+    const { fixture } = await renderTab(NetworkTab, bridge);
+    expect(fixture.nativeElement.querySelectorAll('[data-device]').length).toBe(1);
+    expect(text(fixture)).toContain('LAB-PC-2');
+    await (fixture.componentInstance as unknown as { pairNew(): Promise<void> }).pairNew();
+    fixture.detectChanges();
+    expect(calls.find((c) => c.name === 'hostAdmin')?.args).toEqual(['pair']);
+    expect(text(fixture)).toContain('lis.thisPc.network.codeShown');
+  });
+});
+
+describe('This PC — the settings tab', () => {
+  it('online: changes the deployment through the shell, which asks first', async () => {
+    const { bridge, calls } = fakeBridge();
+    const { fixture } = await renderTab(SettingsTab, bridge);
+    const tab = fixture.componentInstance as unknown as { form: { patchValue(v: object): void }; save(): Promise<void> };
+    tab.form.patchValue({ cloudUrl: 'https://other-lab.example.com' });
+    await tab.save();
+    expect(calls.find((c) => c.name === 'changeDeployment')?.args).toEqual([{ profile: 'online', cloudUrl: 'https://other-lab.example.com' }]);
+  });
+
+  it('a PC of a server on the network: pairs with the address and code, then forgets the code', async () => {
+    const { bridge, calls } = fakeBridge();
+    const { fixture } = await renderTab(SettingsTab, bridge);
+    const tab = fixture.componentInstance as unknown as { form: { patchValue(v: object): void; controls: { code: { value: string } } }; save(): Promise<void> };
+    tab.form.patchValue({ profile: 'client', hostUrl: 'https://192.168.1.20:8443', code: 'ABCD-EFGH-JKLM' });
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.thisPc.settings.pairingCode');
+    await tab.save();
+    expect(calls.find((c) => c.name === 'pair')?.args).toEqual(['https://192.168.1.20:8443', 'ABCD-EFGH-JKLM']);
+    expect(tab.form.controls.code.value).toBe('');
+  });
+
+  it('a server where none is installed: says the settings window opened to install it', async () => {
+    const { bridge } = fakeBridge({ changeDeployment: () => Promise.resolve({ ok: false, reason: 'not-installed' }) });
+    const { fixture } = await renderTab(SettingsTab, bridge);
+    const tab = fixture.componentInstance as unknown as { form: { patchValue(v: object): void }; save(): Promise<void> };
+    tab.form.patchValue({ profile: 'standalone' });
+    await tab.save();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.thisPc.settings.notInstalled');
+  });
+
+  it('a preference is saved as it is switched', async () => {
+    const { bridge, calls } = fakeBridge();
+    const { fixture } = await renderTab(SettingsTab, bridge);
+    (fixture.componentInstance as unknown as { startHidden: { setValue(v: boolean): void } }).startHidden.setValue(true);
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'savePreferences')?.args).toEqual([{ openAtLogin: true, startHidden: true }]);
+  });
+});
+
+describe('only in the desktop app', () => {
+  it('knows the bridge only when it is one this app speaks', () => {
+    expect(desktopBridge(undefined)).toBeNull();
+    expect(desktopBridge({})).toBeNull();
+    expect(desktopBridge({ spaceDesktop: { version: 2 } as SpaceDesktop })).toBeNull();
+    const { bridge } = fakeBridge();
+    expect(desktopBridge({ spaceDesktop: bridge })).toBe(bridge);
+  });
+
+  it('the route does not match in a browser', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [{ provide: DesktopService, useValue: { bridge: null, present: false } }] });
+    expect(TestBed.runInInjectionContext(() => desktopGuard({} as Route, []))).toBe(false);
+  });
+
+  it('both /this-pc routes are behind the desktop guard', () => {
+    const found: Route[] = [];
+    const walk = (list: Route[]) => {
+      for (const route of list) {
+        if (route.path === 'this-pc') found.push(route);
+        if (route.children) walk(route.children);
+      }
+    };
+    walk(routes);
+    expect(found).toHaveLength(2);
+    for (const route of found) expect(route.canMatch).toContain(desktopGuard);
+  });
+});
+
+/**
+ * Every `lis.thisPc.*` key this page names exists, as a string, in both
+ * bundles — a missing one is printed as its own name, silently. The keys
+ * built from a value (a state, a reason) are listed here in full.
+ */
+describe('This PC — its words', () => {
+  const sources = {
+    ...((import.meta as any).glob('./*.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
+    ...((import.meta as any).glob(['./*.ts', '!./*.spec.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
+  };
+  const literal = new Set<string>();
+  for (const text of Object.values(sources)) {
+    for (const match of text.matchAll(/['`](lis\.thisPc\.[A-Za-z0-9.-]+[A-Za-z0-9])['`]/g)) literal.add(match[1]);
+  }
+  const family = (prefix: string, names: string[]) => names.map((name) => `lis.thisPc.${prefix}.${name}`);
+  const built = [
+    ...family('tabs', ['connector', 'server', 'network', 'settings']),
+    ...family('recovery', ['backup', 'reset']),
+    ...family('fields', ['profile', 'cloudUrl', 'hostUrl', 'serverUrl']),
+    ...family('problems', ['required', 'invalid-url', 'unsupported-scheme', 'https-required', 'credentials-in-url', 'profile-unavailable', 'unknown-profile', 'invalid']),
+    ...family('connector.states', ['online', 'offline', 'unauthorized', 'unpaid', 'not-configured', 'starting', 'stopped']),
+    ...family('connector.lineStates', ['unknown', 'connected', 'listening', 'disconnected', 'error']),
+    ...family('connector', ['testOk', 'testMissing', 'testUnauthorized', 'testUnpaid', 'testFailed']),
+    ...family('server.states', ['running', 'degraded', 'starting', 'stopping']),
+    ...family('server.accountsFailed', ['not-installed', 'bad-username', 'needs-update', 'failed']),
+    ...family('server', ['adminAdded', 'passwordReset']),
+    ...family('network.failed', ['cancelled', 'no-server', 'failed']),
+    ...family('settings.profiles', ['online', 'standalone', 'host', 'client']),
+    ...family('settings.profileHints', ['online', 'standalone', 'host', 'client']),
+    ...family('settings.pairFailed', ['wrong-code', 'no-code', 'host-not-proved', 'device-limit', 'too-many-attempts', 'https-required', 'cancelled', 'unreachable']),
+  ];
+
+  const at = (bundle: unknown, key: string) =>
+    key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), bundle);
+
+  it('reads its sources (or this check checks nothing)', () => {
+    expect(Object.keys(sources).length).toBeGreaterThanOrEqual(10);
+    expect(literal.size).toBeGreaterThan(40);
+  });
+
+  it('finds every key it names in both bundles', () => {
+    const missing: string[] = [];
+    // A prefix a template completes with a value (`'lis.thisPc.connector.states.' + state`) is checked by its family above.
+    for (const key of [...literal].filter((key) => !key.endsWith('.')).concat(built)) {
+      for (const [lang, bundle] of [['en', enBundle], ['ar', arBundle]] as const) {
+        const value = at(bundle, key);
+        if (typeof value !== 'string' || !value.trim()) missing.push(`${lang}: ${key}`);
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+});

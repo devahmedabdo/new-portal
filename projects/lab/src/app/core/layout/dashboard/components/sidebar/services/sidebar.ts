@@ -13,6 +13,7 @@ import { DEFAULT_SIDEBAR } from './sidebar.config';
 import { SidebarConfigService } from './sidebar-config.service';
 import { AuthService } from 'projects/lab/src/app/core/auth/auth.service';
 import { FeaturesService } from 'projects/lab/src/app/core/system/features.service';
+import { DesktopService } from 'projects/lab/src/app/core/desktop/desktop';
 
 @Injectable({
   providedIn: 'root',
@@ -26,6 +27,8 @@ export class SidebarServices {
   private readonly auth = inject(AuthService);
   /** The plan's features. `has()` reads a signal, so the menu redraws when `/init` answers. */
   private readonly features = inject(FeaturesService);
+  /** Whether this page is the desktop app's lab window. */
+  private readonly desktop = inject(DesktopService);
   private readonly customConfig = inject(SidebarConfigService); // بيرجع CustomSidebarSection[] | null
   sidebar = computed(() => {
     if (!this.customConfig.isLoaded()) {
@@ -118,6 +121,7 @@ export class SidebarServices {
         // Before the submenu: a feature on a parent hides everything under it.
         if (!this.hasFeature(item.feature)) return null;
         if (item.deployment && this.features.init()?.deployment !== item.deployment) return null;
+        if (item.desktop && !this.desktop.present) return null;
 
         if (item.submenu?.length) {
           const submenu = this.resolveItems(item.submenu);

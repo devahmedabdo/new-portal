@@ -1,0 +1,64 @@
+<ng-container *transloco="let t">
+  <div [class]="signedOut ? 'grid gap-4 p-4 md:p-8' : 'grid gap-4'">
+    @if (signedOut) {
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold">{{ t('lis.thisPc.title') }}</h1>
+          <p class="text-ink-secondary">{{ t('lis.thisPc.subtitle') }}</p>
+        </div>
+        <sa-btn icon="login" (clicked)="backToSignIn()">{{ t('lis.thisPc.backToSignIn') }}</sa-btn>
+      </div>
+    }
+
+    @if (state.unreachable()) {
+      <sa-alert color="error">{{ t('lis.thisPc.unreachable') }}</sa-alert>
+    }
+
+    @if (connectionLabel()) {
+      <sa-alert [color]="connectionTrouble() ? 'warning' : 'neutral'" icon="network">
+        <strong>{{ t('lis.thisPc.laboratory') }}:</strong> {{ connectionLabel() }}
+      </sa-alert>
+    }
+
+    @if (state.moved(); as moved) {
+      <sa-alert color="warning">
+        <div class="grid gap-2">
+          <span>{{ movedCompleted() ? t('lis.thisPc.moved', { url: moved.movedTo }) : t('lis.thisPc.moving') }}</span>
+          @if (movedCompleted()) {
+            <div>
+              <sa-btn variant="primary" icon="cloud-upload" [loading]="following()" (clicked)="followMove()">{{ t('lis.thisPc.followMove') }}</sa-btn>
+            </div>
+          }
+          @if (followFailed()) {
+            <span>{{ t('lis.thisPc.followFailed', { why: followFailed() }) }}</span>
+          }
+        </div>
+      </sa-alert>
+    }
+
+    @for (notice of notices(); track $index) {
+      <sa-alert color="warning">{{ notice }}</sa-alert>
+    }
+
+    @if (state.settings()) {
+      <sa-tabs [render_if_active]="true" scroll_class="bg-panel-secondary">
+        <tab [label]="t('lis.thisPc.tabs.connector')" url="connector" [badge]="state.status()?.queue || ''">
+          <ng-template tabContent><app-this-pc-connector /></ng-template>
+        </tab>
+        @if (state.isServer()) {
+          <tab [label]="t('lis.thisPc.tabs.server')" url="server">
+            <ng-template tabContent><app-this-pc-server /></ng-template>
+          </tab>
+        }
+        @if (state.isHost()) {
+          <tab [label]="t('lis.thisPc.tabs.network')" url="network">
+            <ng-template tabContent><app-this-pc-network /></ng-template>
+          </tab>
+        }
+        <tab [label]="t('lis.thisPc.tabs.settings')" url="settings">
+          <ng-template tabContent><app-this-pc-settings /></ng-template>
+        </tab>
+      </sa-tabs>
+    }
+  </div>
+</ng-container>

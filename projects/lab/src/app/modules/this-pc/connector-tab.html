@@ -1,0 +1,106 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" data-connector-summary>
+      <sa-kpi icon="link" [color]="stateTone()" [label]="t('lis.thisPc.connector.state')"
+        [value]="t('lis.thisPc.connector.states.' + (status()?.state ?? 'stopped'))" [hint]="stateDetail()"></sa-kpi>
+      <sa-kpi icon="network" [label]="t('lis.thisPc.connector.server')" [value]="status()?.serverUrl || '—'"
+        [hint]="status()?.connector?.name ?? ''"></sa-kpi>
+      <sa-kpi icon="clock" [label]="t('lis.thisPc.connector.lastSync')"
+        [value]="status()?.lastSyncAt ? (status()!.lastSyncAt | date: 'short') : t('lis.thisPc.never')"></sa-kpi>
+      <sa-kpi icon="hour-glass" [color]="status()?.queue ? 'warning' : 'neutral'" [label]="t('lis.thisPc.connector.waiting')"
+        [value]="status()?.queue ?? 0" [hint]="t('lis.thisPc.connector.waitingHint')"></sa-kpi>
+      <sa-kpi icon="double-check" [label]="t('lis.thisPc.connector.sent')" [value]="status()?.stats?.sent ?? 0"
+        [hint]="status()?.stats?.dropped ? t('lis.thisPc.connector.dropped', { n: status()!.stats.dropped }) : ''"></sa-kpi>
+    </div>
+
+    <sa-card [title]="t('lis.thisPc.connector.analysers')" [description]="t('lis.thisPc.connector.analysersHint')">
+      @if (status()?.instruments?.length) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[40rem] text-sm">
+            <thead class="text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.connector.name') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.connector.line') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.connector.protocol') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.connector.lineState') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.connector.lastMessage') }}</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-edge">
+              @for (line of status()!.instruments; track line.id) {
+                <tr data-analyser>
+                  <td class="px-3 py-2">{{ line.name }}</td>
+                  <td class="px-3 py-2"><bdi class="font-mono text-xs" dir="ltr">{{ line.line }}</bdi></td>
+                  <td class="px-3 py-2">{{ line.protocol.toUpperCase() }} · {{ line.transport === 'serial' ? 'RS-232' : 'TCP' }}</td>
+                  <td class="px-3 py-2">
+                    <sa-badge [color]="lineTone(line.state)">{{ t('lis.thisPc.connector.lineStates.' + line.state) }}</sa-badge>
+                    @if (line.error) {
+                      <div class="text-error-600 dark:text-error-400 text-xs">{{ line.error }}</div>
+                    }
+                  </td>
+                  <td class="px-3 py-2">{{ line.lastMessageAt ? (line.lastMessageAt | date: 'short') : t('lis.thisPc.never') }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-ink-secondary" data-no-analysers>{{ t('lis.thisPc.connector.noAnalysers') }}</p>
+      }
+    </sa-card>
+
+    <sa-card [title]="t('lis.thisPc.connector.settings')">
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="grid gap-2">
+          <sa-control [formControl]="serverUrl" [label]="t('lis.thisPc.connector.serverUrl')"
+            [placeholder]="state.settings()?.suggestedServer || 'https://lab.example.com/api'"
+            [hint]="t('lis.thisPc.connector.serverUrlHint')"></sa-control>
+          <div>
+            <sa-btn icon="reload" variant="link" (clicked)="suggest()">{{ t('lis.thisPc.connector.suggest') }}</sa-btn>
+          </div>
+        </div>
+        <sa-control type="password" [formControl]="key" [label]="t('lis.thisPc.connector.key')" placeholder="lck_…"
+          [hint]="keyHint()"></sa-control>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <sa-btn variant="primary" icon="save" [loading]="saving()" (clicked)="save()">{{ t('lis.thisPc.save') }}</sa-btn>
+        <sa-btn icon="link" [loading]="testing()" (clicked)="test()">{{ t('lis.thisPc.connector.test') }}</sa-btn>
+        @if (message()) {
+          <span class="text-ink-secondary text-sm" data-connector-message>{{ message() }}</span>
+        }
+      </div>
+    </sa-card>
+
+    <div class="grid gap-4 lg:grid-cols-2">
+      <sa-card [title]="t('lis.thisPc.connector.ports')" [description]="t('lis.thisPc.connector.portsHint')">
+        @if (ports(); as list) {
+          @if (list.length) {
+            <ul class="grid gap-1">
+              @for (port of list; track port.path) {
+                <li><bdi class="font-mono" dir="ltr">{{ port.path }}</bdi>@if (port.name) { — {{ port.name }} }</li>
+              }
+            </ul>
+          } @else {
+            <p class="text-ink-secondary">{{ t('lis.thisPc.connector.noPorts') }}</p>
+          }
+        }
+        <div class="mt-3">
+          <sa-btn icon="reload" (clicked)="loadPorts()">{{ t('lis.thisPc.refresh') }}</sa-btn>
+        </div>
+      </sa-card>
+
+      <sa-card [title]="t('lis.thisPc.connector.activity')">
+        <ol class="grid max-h-80 gap-1 overflow-y-auto font-mono text-xs" dir="ltr">
+          @for (entry of recent(); track $index) {
+            <li [class.text-warning-600]="entry.level === 'warn'" [class.text-error-600]="entry.level === 'error'">
+              {{ entry.at.slice(11, 19) }}  {{ entry.line }}
+            </li>
+          }
+        </ol>
+        <div class="mt-3">
+          <sa-btn icon="logs" (clicked)="openLogs()">{{ t('lis.thisPc.connector.openLogs') }}</sa-btn>
+        </div>
+      </sa-card>
+    </div>
+  </div>
+</ng-container>

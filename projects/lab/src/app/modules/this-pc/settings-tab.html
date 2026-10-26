@@ -1,0 +1,61 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <sa-card [title]="t('lis.thisPc.settings.title')" [description]="t('lis.thisPc.settings.hint')">
+      <form [formGroup]="form" class="grid gap-4" (ngSubmit)="save()">
+        <div class="grid gap-2">
+          <!-- One control, four boxes: the error prints once, under the last. -->
+          <sa-selection type="radio" formControlName="profile" [radio]="'online'" [show_error]="false">{{ t('lis.thisPc.settings.profiles.online') }}</sa-selection>
+          <sa-selection type="radio" formControlName="profile" [radio]="'standalone'" [show_error]="false">{{ t('lis.thisPc.settings.profiles.standalone') }}</sa-selection>
+          <sa-selection type="radio" formControlName="profile" [radio]="'host'" [show_error]="false">{{ t('lis.thisPc.settings.profiles.host') }}</sa-selection>
+          <sa-selection type="radio" formControlName="profile" [radio]="'client'">{{ t('lis.thisPc.settings.profiles.client') }}</sa-selection>
+        </div>
+        <p class="text-ink-secondary text-sm" data-profile-hint>{{ t('lis.thisPc.settings.profileHints.' + chosen()) }}</p>
+
+        @switch (chosen()) {
+          @case ('online') {
+            <sa-control formControlName="cloudUrl" [label]="t('lis.thisPc.fields.cloudUrl')" placeholder="https://lab.example.com"
+              [hint]="t('lis.thisPc.settings.cloudUrlHint')"></sa-control>
+          }
+          @case ('client') {
+            <div class="grid gap-4 md:grid-cols-2">
+              <sa-control formControlName="hostUrl" [label]="t('lis.thisPc.fields.hostUrl')" placeholder="https://192.168.1.20:8443"></sa-control>
+              <sa-control formControlName="code" [label]="t('lis.thisPc.settings.pairingCode')" placeholder="XXXX-XXXX-XXXX"
+                [hint]="t('lis.thisPc.settings.pairingCodeHint')"></sa-control>
+            </div>
+            @if (state.settings()?.host?.paired) {
+              <p class="text-ink-secondary text-sm">{{ t('lis.thisPc.settings.paired', { url: state.settings()!.host.url }) }}</p>
+            }
+          }
+          @default {
+            @if (!state.isServer()) {
+              <sa-alert color="neutral">
+                <div class="grid gap-2">
+                  <span>{{ t('lis.thisPc.settings.installHint') }}</span>
+                  <div>
+                    <sa-btn icon="storage" (clicked)="installServer()">{{ t('lis.thisPc.settings.install') }}</sa-btn>
+                  </div>
+                </div>
+              </sa-alert>
+            }
+          }
+        }
+
+        <div class="flex flex-wrap items-center gap-3">
+          <sa-btn type="submit" variant="primary" icon="save" [loading]="saving()">
+            {{ chosen() === 'client' ? t('lis.thisPc.settings.pair') : t('lis.thisPc.save') }}
+          </sa-btn>
+          @if (message()) {
+            <span class="text-sm" data-settings-message>{{ message() }}</span>
+          }
+        </div>
+      </form>
+    </sa-card>
+
+    <sa-card [title]="t('lis.thisPc.settings.startTitle')">
+      <div class="grid gap-3">
+        <sa-selection [formControl]="openAtLogin" type="switch">{{ t('lis.thisPc.settings.openAtLogin') }}</sa-selection>
+        <sa-selection [formControl]="startHidden" type="switch">{{ t('lis.thisPc.settings.startHidden') }}</sa-selection>
+      </div>
+    </sa-card>
+  </div>
+</ng-container>

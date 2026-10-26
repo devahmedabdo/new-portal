@@ -27,6 +27,11 @@ export interface SidebarLink {
    * `/init` says which.
    */
   deployment?: 'offline';
+  /**
+   * Shown in the desktop app only — where its bridge to this PC exists (D21):
+   * the This PC screens. Never in a browser.
+   */
+  desktop?: true;
   submenu?: SidebarLink[];
 }
 

@@ -1,0 +1,53 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    <sa-card [title]="t('lis.thisPc.server.title')" [description]="t('lis.thisPc.server.hint')">
+      @if (server(); as s) {
+        <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-server-summary>
+          <sa-kpi icon="storage" [color]="s.state === 'running' ? 'success' : 'warning'" [label]="t('lis.thisPc.server.state')"
+            [value]="t('lis.thisPc.server.states.' + s.state)"
+            [hint]="restarts() ? t('lis.thisPc.server.restarts', { n: restarts() }) : ''"></sa-kpi>
+          <sa-kpi icon="history" [color]="lastBackup() && !lastBackup()!.ok ? 'error' : 'neutral'" [label]="t('lis.thisPc.server.lastBackup')"
+            [value]="lastBackup() ? (lastBackup()!.at | date: 'short') : t('lis.thisPc.never')"
+            [hint]="lastBackup() && !lastBackup()!.ok ? t('lis.thisPc.server.backupFailed', { why: lastBackup()!.error ?? '' }) : ''"></sa-kpi>
+          <sa-kpi icon="folder-closed" [color]="s.disk?.low ? 'warning' : 'neutral'" [label]="t('lis.thisPc.server.diskFree')" [value]="diskFree()"
+            [hint]="s.disk?.low ? t('lis.thisPc.server.diskLow') : ''"></sa-kpi>
+        </div>
+      } @else {
+        <sa-alert color="warning">{{ t('lis.thisPc.server.missing') }}</sa-alert>
+      }
+    </sa-card>
+
+    <sa-card [title]="t('lis.thisPc.server.accountsTitle')" [description]="t('lis.thisPc.server.accountsHint')">
+      <div class="grid gap-3 md:max-w-md">
+        <sa-control [formControl]="username" [label]="t('lis.thisPc.server.username')"></sa-control>
+        <div class="flex flex-wrap gap-2">
+          <sa-btn icon="lock-password" [loading]="working()" (clicked)="accounts('reset')">{{ t('lis.thisPc.server.resetPassword') }}</sa-btn>
+          <sa-btn icon="user-add" [loading]="working()" (clicked)="accounts('add')">{{ t('lis.thisPc.server.addAdmin') }}</sa-btn>
+          <sa-btn icon="users" [loading]="working()" (clicked)="accounts('list')">{{ t('lis.thisPc.server.listAdmins') }}</sa-btn>
+        </div>
+        @if (accountsMessage()) {
+          <p class="text-sm" data-accounts-message>{{ accountsMessage() }}</p>
+        }
+        @if (administrators(); as list) {
+          <ul class="grid gap-1" data-administrators>
+            @for (admin of list; track admin.username) {
+              <li>
+                <bdi>{{ admin.username }}</bdi>@if (admin.owner) { ({{ t('lis.thisPc.server.owner') }}) }
+                — {{ t('lis.thisPc.server.lastSignedIn') }}: {{ admin.lastLoginAt ? (admin.lastLoginAt | date: 'short') : t('lis.thisPc.never') }}
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </sa-card>
+
+    <sa-card [title]="t('lis.thisPc.server.removeTitle')" [description]="t('lis.thisPc.server.removeHint')">
+      <div class="flex flex-wrap items-center gap-3">
+        <sa-btn icon="delete" color="error" [loading]="removing()" (clicked)="remove()">{{ t('lis.thisPc.server.remove') }}</sa-btn>
+        @if (removeMessage()) {
+          <span class="text-sm" data-remove-message>{{ removeMessage() }}</span>
+        }
+      </div>
+    </sa-card>
+  </div>
+</ng-container>

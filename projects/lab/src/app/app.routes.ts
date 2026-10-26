@@ -3,6 +3,7 @@ import { permissionGuard } from '@space/core-permissions';
 import { pageHead } from '@space/ui';
 
 import { authGuard, guestGuard } from './core/auth/auth.guard';
+import { desktopGuard } from './core/desktop/desktop';
 import { Blank } from './core/layout/blank/blank';
 import { Dashboard } from './core/layout/dashboard/dashboard';
 import { PERM } from './core/permissions/perm-keys';
@@ -50,7 +51,18 @@ export const routes: Routes = [
     path: 'auth',
     component: Blank,
     canMatch: [guestGuard],
-    children: [{ path: 'login', component: Login }],
+    children: [
+      { path: 'login', component: Login },
+      {
+        // The same screen, signed out, from the login screen's "This PC": the
+        // way back in when nobody can sign in (a temporary administrator
+        // password), and the connector before anyone has. Desktop app only.
+        path: 'this-pc',
+        canMatch: [desktopGuard],
+        data: { ...pageHead({ crumbs: [{ labelKey: 'lis.thisPc.title', link: ['/auth/this-pc'] }] }), signedOut: true },
+        loadComponent: () => import('./modules/this-pc/this-pc-page').then((m) => m.ThisPcPage),
+      },
+    ],
   },
   {
     path: '',
@@ -562,6 +574,16 @@ export const routes: Routes = [
         canMatch: [permissionGuard(PERM.labProfileUpdate)],
         data: pageHead({ crumbs: [{ labelKey: 'lis.moveOnline.title', link: ['/move-online'] }] }),
         loadComponent: () => import('./modules/move-online/move-online-page').then((m) => m.MoveOnlinePage),
+      },
+      {
+        // This PC in the desktop app: its analyser connector, the laboratory
+        // server on it, the PCs paired with it, what it is. Only where the
+        // desktop app's bridge exists (D21) — never in a browser. No permission:
+        // like the settings window it replaces, it is for whoever is at this PC.
+        path: 'this-pc',
+        canMatch: [desktopGuard],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.thisPc.title', link: ['/this-pc'] }] }),
+        loadComponent: () => import('./modules/this-pc/this-pc-page').then((m) => m.ThisPcPage),
       },
       {
         // Every send, newest first.

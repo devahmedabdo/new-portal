@@ -28,6 +28,10 @@
             <sa-btn [loading]="loading()" type="submit" class="w-full" classes="w-full primary">{{"Login"|localized:"تسجيل الدخول"}}</sa-btn>
             <hr class="bg-panel-active">
             <sa-btn class="w-full" type="button" (clicked)="lang_s.toggle()" classes="w-full link">{{"العربية"|localized:"English"}}</sa-btn>
+            <!-- The desktop app only: this PC's connector and server, before anyone signs in. -->
+            @if (desktop) {
+               <sa-btn class="w-full" type="button" icon="pc" (clicked)="router.navigate(['/auth/this-pc'])" classes="w-full link">{{'This PC'|localized:'هذا الجهاز'}}</sa-btn>
+            }
          </form>
       </div>
    </div>

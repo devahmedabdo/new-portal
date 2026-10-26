@@ -323,6 +323,15 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         deployment: 'offline',
       },
       {
+        // This PC in the desktop app: its analyser connector, its laboratory
+        // server, the PCs paired with it, what it is. Never in a browser.
+        id: '/this-pc',
+        name: { ar: 'هذا الجهاز', en: 'This PC' },
+        link: '/this-pc',
+        icon: 'pc',
+        desktop: true,
+      },
+      {
         // The lab's own number: linking it, the wording, and every send.
         // Two gates: the PLAN must include WhatsApp, and the role must see it.
         id: 'sidebar.whatsapp',

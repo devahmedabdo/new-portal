@@ -1,0 +1,55 @@
+<ng-container *transloco="let t">
+  <sa-card [title]="t('lis.thisPc.network.title')" [description]="t('lis.thisPc.network.hint')">
+    <div class="grid gap-4">
+      @if (gateway(); as g) {
+        <div class="grid gap-1 text-sm">
+          @if (g.addresses?.length) {
+            <div>
+              {{ t('lis.thisPc.network.addresses') }}:
+              @for (address of g.addresses; track address) {
+                <bdi class="font-mono me-3" dir="ltr">{{ address }}</bdi>
+              }
+            </div>
+          }
+          @if (g.fingerprint) {
+            <div>{{ t('lis.thisPc.network.fingerprint') }}: <bdi class="font-mono text-xs" dir="ltr">{{ g.fingerprint }}</bdi></div>
+          }
+        </div>
+      }
+
+      @if (devices().length) {
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[30rem] text-sm">
+            <thead class="text-xs text-ink-secondary">
+              <tr>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.network.device') }}</th>
+                <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.network.pairedAt') }}</th>
+                <th class="px-3 py-2"></th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-edge">
+              @for (device of devices(); track device.id) {
+                <tr data-device>
+                  <td class="px-3 py-2">{{ device.name }}</td>
+                  <td class="px-3 py-2">{{ device.pairedAt | date: 'short' }}</td>
+                  <td class="px-3 py-2 text-end">
+                    <sa-btn icon="unlink" color="error" [loading]="working()" (clicked)="remove(device.id)">{{ t('lis.thisPc.network.remove') }}</sa-btn>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="text-ink-secondary" data-no-devices>{{ t('lis.thisPc.network.noDevices') }}</p>
+      }
+
+      <div class="flex flex-wrap items-center gap-3">
+        <sa-btn variant="primary" icon="plus" [loading]="working()" (clicked)="pairNew()">{{ t('lis.thisPc.network.pairNew') }}</sa-btn>
+        @if (message()) {
+          <span class="text-sm" data-network-message>{{ message() }}</span>
+        }
+      </div>
+    </div>
+  </sa-card>
+</ng-container>

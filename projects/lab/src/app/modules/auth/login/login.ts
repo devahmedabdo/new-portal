@@ -12,6 +12,7 @@ import {
 import { applyServerErrors } from '@space/ui-form';
 import { Btn } from '@space/ui';
 import { AuthService } from '../../../core/auth/auth.service';
+import { DesktopService } from '../../../core/desktop/desktop';
 import { Logo } from '../../../core/layout/components/logo/logo';
 import {
   FormGroup,
@@ -45,6 +46,8 @@ export class Login {
   lang_s = inject(LangService);
   private destroyRef = inject(DestroyRef);
   auth_s = inject(AuthService);
+  /** In the desktop app's window: the way to This PC without signing in. */
+  protected readonly desktop = inject(DesktopService).present;
 
   // loading = signal(false);
   constructor() {

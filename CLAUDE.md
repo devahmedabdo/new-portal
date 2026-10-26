@@ -36,7 +36,10 @@ questions and phase plan are in `desktop/docs/ARCHITECTURE.md` (installing, lice
 restoring and moving a laboratory, step by step: `desktop/docs/OPERATIONS.md`); read it before changing the
 shell's configuration, its security boundary (the lab window may show only its laboratory's
 origin, and its ONE bridge — `window.spaceDesktop`, D21 — is answered only for that origin's main
-frame and never returns a secret), or anything the offline server will run.
+frame and never returns a secret), or anything the offline server will run. The lab app's side of
+that bridge is `core/desktop/desktop.ts` (`DesktopService`, `desktopGuard`) and the *This PC* screens
+in `modules/this-pc` — connector, laboratory server, paired PCs, what this PC is — which exist only
+where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.

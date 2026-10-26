@@ -13,7 +13,10 @@ commit with its tests, and two more defects found while re-verifying them are fi
 MongoDB Community 7.0 and 8.0 have now run in signed bundles through a real upgrade. What is left
 is not code:
 
-- **No release keys exist (B2)** — every licence and every update bundle is refused until they do.
+- **Release keys (B2): generated 2026-10-26, not yet in service** — the licence key `2026-1` on the
+  platform host (waiting for the admin API to be redeployed with its public half), the update keys
+  `2026-1` + standby `2026-2` (waiting to be moved onto encrypted media); no installer or bundle
+  carrying them has been built yet. Until then every licence and update bundle is still refused.
 - **Nothing has run on a clean machine (B5)** — the Windows service, UAC, the firewall rule, and
   now MongoDB Community 8.0 inside the bundle and the administrator-recovery panel.
 - **Installers are unsigned (B1, deferred by the owner)** — SmartScreen warns on every PC, and
@@ -66,7 +69,7 @@ administrators-only folder first and running it from there.
 | # | Severity | Blocker | Needs |
 |---|---|---|---|
 | B1 | **Blocker for a general release** (deferred) | Installers unsigned: SmartScreen warns; no self-update (D18). | A certificate (OV/EV or Azure Trusted Signing) and its custodian — or an explicit decision to ship a pilot unsigned. |
-| B2 | **Blocker** | Release keys not generated: `LICENSE_PUBLIC_KEYS = {}`, `UPDATE_PUBLIC_KEYS = {}` — everything is refused (fail closed, by design). | Approval to run the key ceremony below, and named custodians. |
+| B2 | **Blocker — in progress** | Approved by the owner 2026-10-26: the licence key on the platform host (online activation signs there), the update keys on encrypted media. Generated: licence `2026-1` (`/etc/space-lab/keys`, root-only, LoadCredential drop-in for `space-admin`; public half in `license-keys.ts`, backend `6d8a000`); update `2026-1` and standby `2026-2` (public halves in `update-keys.js`). Left: redeploy the admin API; move the update keys to two encrypted media and delete them from the PC; an encrypted offline backup of the licence key; named custodians. | The three steps on the left. |
 | B5 | **Blocker** | Clean-machine acceptance never run. | [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md), sections A–N, on clean VMs. |
 
 ## Risks — not blocking a first release
@@ -83,7 +86,8 @@ administrators-only folder first and running it from there.
 
 ## Release keys — the procedure to approve (B2)
 
-Nothing below has been done: no production key exists, and none will be made without approval.
+Approved and run on 2026-10-26 as the B2 row says, with one change the owner chose: the licence key
+was generated on the platform host, where it signs, rather than on a separate issuing machine.
 
 | Step | Licence key (`license-tool.ts keygen`) | Update key (`update-keygen.js`) |
 |---|---|---|

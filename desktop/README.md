@@ -231,8 +231,10 @@ otherwise it goes back by itself and says so.
 
 ## The security boundary
 
-- **The lab window has no preload** — no bridge to this process at all — and may only show its
-  laboratory's origin, compared exactly (`src/main/security/url-policy.js`). A link elsewhere
+- **The lab window may only show its laboratory's origin**, compared exactly
+  (`src/main/security/url-policy.js`). Its one bridge to this process (`window.spaceDesktop`,
+  D21 in `docs/ARCHITECTURE.md`) is what the lab app's *This PC* screens use; the main process
+  answers it only for the lab window's main frame at that origin, and never returns a secret. A link elsewhere
   goes to the browser; only `https`, `http`, `mailto` and `tel` are ever handed to Windows, so
   `file:`, `smb:` and `ms-…:` addresses go nowhere. A window it opens is held to the same rules.
 - **Permissions:** clipboard-write and full screen, for the laboratory's origin only. No camera,

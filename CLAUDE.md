@@ -34,8 +34,9 @@ and the lab backend's `apps/lab/src/modules/instruments/FRONTEND.md` before touc
 The desktop editions — online, standalone, LAN host and client — with their decisions, open
 questions and phase plan are in `desktop/docs/ARCHITECTURE.md` (installing, licensing, updating,
 restoring and moving a laboratory, step by step: `desktop/docs/OPERATIONS.md`); read it before changing the
-shell's configuration, its security boundary (the lab window has NO preload and may show only its
-laboratory's origin), or anything the offline server will run.
+shell's configuration, its security boundary (the lab window may show only its laboratory's
+origin, and its ONE bridge — `window.spaceDesktop`, D21 — is answered only for that origin's main
+frame and never returns a secret), or anything the offline server will run.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.

@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron');
 
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
@@ -14,7 +14,7 @@ const { listSerialPorts } = require('../connector/link');
 const { STANDALONE_PORT, serveBuild } = require('./offline-server');
 const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
-const { guardContents, hardenSession, isFromPage, webPreferences } = require('./security/harden');
+const { guardContents, hardenSession, isFromLab, isFromPage, webPreferences } = require('./security/harden');
 const { originOf } = require('./security/url-policy');
 const { dataUrl, unreachablePage } = require('./pages');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
@@ -45,6 +45,8 @@ const RENDERER = path.join(__dirname, '..', 'renderer');
 const SETTINGS_URL = appPageUrl('settings.html');
 registerAppScheme();
 const SETTINGS_PRELOAD = path.join(__dirname, '..', 'preload', 'settings-preload.js');
+// The lab page's bridge (D21): answered only for the laboratory's own origin — see isFromLab().
+const LAB_PRELOAD = path.join(__dirname, '..', 'preload', 'lab-preload.js');
 
 /** `electron . --self-test`: checks the shell with hidden windows and throwaway settings, then exits. */
 const SELF_TEST = process.argv.includes('--self-test');
@@ -123,16 +125,38 @@ function startConnector() {
   connector.start();
 }
 
-/** The settings window follows the connector live — a few times a second at most. */
+/** The settings window and the lab page follow the connector live — a few times a second at most. */
 let statusTimer = /** @type {NodeJS.Timeout | null} */ (null);
 function pushStatus() {
   if (statusTimer) return;
   statusTimer = setTimeout(() => {
     statusTimer = null;
     const status = connector?.status();
-    if (settingsWindow && !settingsWindow.isDestroyed() && status) settingsWindow.webContents.send('connector:status', status);
+    if (status) tell('connector:status', status);
     updateTray();
   }, 250);
+}
+
+/**
+ * The lab window's contents while it shows the laboratory's own page (D21) —
+ * the one page besides the settings window that is told anything. Not while
+ * it shows the shell's "cannot reach" page, or anything else.
+ */
+function labContents() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  const origin = appOrigin();
+  return origin && originOf(mainWindow.webContents.getURL()) === origin ? mainWindow.webContents : null;
+}
+
+/**
+ * Sends to the settings page and the laboratory's page, whichever are open.
+ *
+ * @param {string} channel
+ * @param {unknown} value
+ */
+function tell(channel, value) {
+  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send(channel, value);
+  labContents()?.send(channel, value);
 }
 
 // ── the laboratory, as this PC sees it ──────────────────────────────────────
@@ -188,11 +212,11 @@ async function probeLab() {
     tray?.displayBalloon?.({ title: 'Space Lab', content: say(notice.kind, language), iconType: notice.level === 'error' ? 'error' : notice.level === 'warning' ? 'warning' : 'info' });
   }
   labConnection = next;
-  if (settingsWindow && !settingsWindow.isDestroyed()) settingsWindow.webContents.send('lab:connection', connectionView());
+  tell('lab:connection', connectionView());
   updateTray();
 }
 
-/** The connection as the settings window shows it, in both languages. */
+/** The connection as the settings window and the lab page show it, in both languages. */
 function connectionView() {
   return labConnection ? { ...labConnection, label: { ar: describeConnection(labConnection, 'ar'), en: describeConnection(labConnection, 'en') } } : null;
 }
@@ -357,8 +381,9 @@ function createMainWindow() {
       title: 'Space Lab',
       show: false,
       autoHideMenuBar: true,
-      // No preload: the lab's page gets no bridge to this process at all.
-      webPreferences: webPreferences({ packaged: PACKAGED }),
+      // The lab page's bridge to this PC (D21). The main process answers it for
+      // the laboratory's own origin only; windows the page opens get none.
+      webPreferences: webPreferences({ packaged: PACKAGED, preload: LAB_PRELOAD }),
     });
     // The origin is read at each navigation, not now: switching profiles
     // reloads this same window.
@@ -505,25 +530,60 @@ function createMenu() {
   );
 }
 
-// ── what the settings window may ask ────────────────────────────────────────
+// ── what the settings window and the lab page may ask ───────────────────────
 
 /**
- * Registers an answer for the settings page, and for nothing else: a message
- * from any other frame, window or page is refused before it is read.
+ * Registers an answer for the settings page — and, with `lab`, for the
+ * laboratory's own page in the lab window too (D21). A message from any other
+ * frame, window or page is refused before it is read.
+ *
+ * Installing the server is never answered to the lab page: it happens before
+ * there is a laboratory page to ask.
  *
  * @param {string} channel
  * @param {(event: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown} listener
+ * @param {{ lab?: boolean }} [options]
  */
-function answer(channel, listener) {
+function answer(channel, listener, { lab = false } = {}) {
   ipcMain.handle(channel, (event, ...args) => {
-    if (!isFromPage(event, settingsWindow, SETTINGS_URL)) throw new Error(`${channel} is not available to this page`);
+    const allowed = isFromPage(event, settingsWindow, SETTINGS_URL) || (lab && isFromLab(event, mainWindow, appOrigin()));
+    if (!allowed) throw new Error(`${channel} is not available to this page`);
     return listener(event, ...args);
   });
 }
 
+/** Whether an answered message came from the lab page rather than the settings page. */
+const fromLab = (/** @type {Electron.IpcMainInvokeEvent} */ event) => !!mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents;
+
+/** The window that asked: a dialog belongs to it. */
+const ownerOf = (/** @type {Electron.IpcMainInvokeEvent} */ event) => BrowserWindow.fromWebContents(event.sender) ?? null;
+
+/**
+ * Shows a secret the lab page asked for — a temporary password, a pairing
+ * code — in this process's own dialog instead of handing it to the page: a
+ * script in the page, the laboratory's or anybody's, never holds it. "Copy"
+ * puts it on the clipboard for the person to paste where it belongs.
+ * Replaced in the self-test, which cannot click.
+ */
+let showSecret = async (/** @type {BrowserWindow | null} */ owner, /** @type {{ message: string, secret: string, detail: string }} */ { message, secret, detail }) => {
+  /** @type {Electron.MessageBoxOptions} */
+  const options = {
+    type: 'info',
+    title: 'Space Lab',
+    buttons: [t('نسخ وإغلاق', 'Copy and close'), t('إغلاق', 'Close')],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+    message,
+    detail: `${secret}\n\n${detail}`,
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+  if (response === 0) clipboard.writeText(secret);
+};
+
 const publicSettings = () => ({ ...store.public(), suggestedServer: apiFromAppUrl(store.config.deployment.cloudUrl) });
 
-answer('settings:get', () => publicSettings());
+answer('settings:get', () => publicSettings(), { lab: true });
 
 /**
  * Saves the settings window's form. Preferences and the connector are saved
@@ -573,6 +633,20 @@ answer('settings:save', async (_event, input) => {
     }
   }
 
+  await afterSave(before, deployment);
+  return { ...publicSettings(), saveProblems: problems, deployment };
+});
+
+/**
+ * What follows a save, from either page: the login item; the connector
+ * restarted when its server or key — or the deployment it follows — changed;
+ * after a change of deployment, the device cookie, the local build and the
+ * window; the menus in a new language.
+ *
+ * @param {import('./config/schema').Config} before the configuration before the save
+ * @param {'unchanged' | 'changed' | 'cancelled'} deployment
+ */
+async function afterSave(before, deployment) {
   const after = store.config;
   app.setLoginItemSettings({ openAtLogin: after.preferences.openAtLogin, args: after.preferences.startHidden ? ['--hidden'] : [] });
   if (
@@ -598,8 +672,127 @@ answer('settings:save', async (_event, input) => {
     createMenu();
     updateTray();
   }
-  return { ...publicSettings(), saveProblems: problems, deployment };
-});
+}
+
+/**
+ * Runs a store write and collects what the configuration refused, rather
+ * than throwing it at the page.
+ *
+ * @param {import('./config/schema').Problem[]} problems
+ * @param {() => unknown} save
+ */
+function collect(problems, save) {
+  try {
+    save();
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    problems.push(...error.problems);
+  }
+}
+
+/**
+ * The connector's server and key, from the lab page's connector screen. A
+ * blank key keeps the saved one (no page ever sees it). A different server is
+ * where the analysers' results will go from now on, so — like a change of
+ * what the window opens — the person confirms it in this process's own dialog
+ * first: a script in a page cannot send the results elsewhere on its own.
+ */
+answer(
+  'connector:save',
+  async (event, input) => {
+    const before = structuredClone(store.config);
+    const serverUrl = normalizeUrl(input?.serverUrl);
+    if (serverUrl !== before.connector.serverUrl && !(await confirmResultsServer(before.connector.serverUrl, serverUrl, ownerOf(event)))) {
+      return { ...publicSettings(), saveProblems: [], saved: 'cancelled' };
+    }
+    /** @type {import('./config/schema').Problem[]} */
+    const problems = [];
+    collect(problems, () => store.saveConnector({ serverUrl, key: typeof input?.key === 'string' ? input.key : '' }));
+    await afterSave(before, 'unchanged');
+    return { ...publicSettings(), saveProblems: problems, saved: problems.length ? 'refused' : 'saved' };
+  },
+  { lab: true },
+);
+
+/** Starting with Windows, starting hidden, and the language of the tray and menus — from the lab page. */
+answer(
+  'preferences:save',
+  async (_event, input) => {
+    const before = structuredClone(store.config);
+    /** @type {Record<string, unknown>} */
+    const changes = {};
+    if (typeof input?.openAtLogin === 'boolean') changes.openAtLogin = input.openAtLogin;
+    if (typeof input?.startHidden === 'boolean') changes.startHidden = input.startHidden;
+    if (input?.language === 'ar' || input?.language === 'en') changes.language = input.language;
+    /** @type {import('./config/schema').Problem[]} */
+    const problems = [];
+    collect(problems, () => store.savePreferences(changes));
+    await afterSave(before, 'unchanged');
+    return { ...publicSettings(), saveProblems: problems };
+  },
+  { lab: true },
+);
+
+/**
+ * What this PC is, from the lab page: the laboratory online at an address, or
+ * this PC its server (on its own, or for the laboratory's network). Asks first
+ * in this process's own dialog, as every change of what the window opens does
+ * (D3). Becoming a client is `host:pair`, which proves the server first. Becoming
+ * a server where none is installed opens the settings window's installation
+ * instead: until it is installed there is nothing for the window to open.
+ */
+answer(
+  'deployment:change',
+  async (event, input) => {
+    const before = structuredClone(store.config);
+    const profile = /** @type {'online' | 'standalone' | 'host' | null} */ (['online', 'standalone', 'host'].includes(input?.profile) ? input.profile : null);
+    if (!profile) return { ok: false, reason: 'bad-profile' };
+    if (profile !== 'online' && !serverInstalled()) {
+      openSettings();
+      return { ok: false, reason: 'not-installed' };
+    }
+    const next = { ...before.deployment, profile, cloudUrl: profile === 'online' ? normalizeUrl(input?.cloudUrl) : before.deployment.cloudUrl };
+    if (next.profile === before.deployment.profile && next.cloudUrl === before.deployment.cloudUrl) return { ok: true, deployment: 'unchanged', settings: publicSettings() };
+    if (!(await confirmDeploymentChange(before.deployment, next, ownerOf(event)))) return { ok: false, reason: 'cancelled' };
+    /** @type {import('./config/schema').Problem[]} */
+    const problems = [];
+    collect(problems, () => store.changeDeployment({ profile: next.profile, cloudUrl: next.cloudUrl }));
+    if (problems.length) return { ok: false, reason: 'invalid', problems };
+    await afterSave(before, 'changed');
+    return { ok: true, deployment: 'changed', settings: publicSettings() };
+  },
+  { lab: true },
+);
+
+/**
+ * Asks before the analysers' results go to another server. Replaced in the
+ * self-test, which cannot click.
+ *
+ * @param {string} from the connector's server as saved ('' = worked out from the laboratory)
+ * @param {string} to the one asked for
+ * @param {BrowserWindow | null} owner
+ */
+let confirmResultsServer = async (from, to, owner) => {
+  const name = (/** @type {string} */ url) => url || `${t('من عنوان المعمل', 'From the laboratory’s address')} (${connectorServer() || '—'})`;
+  /** @type {Electron.MessageBoxOptions} */
+  const options = {
+    type: 'warning',
+    title: 'Space Lab',
+    buttons: [t('تغيير', 'Change'), t('إلغاء', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    message: t('إرسال نتائج الأجهزة إلى سيرفر آخر؟', 'Send the analysers’ results to another server?'),
+    detail: [
+      `${t('من', 'From')}: ${name(from)}`,
+      `${t('إلى', 'To')}: ${to || t('من عنوان المعمل', 'From the laboratory’s address')}`,
+      '',
+      t('كل نتيجة تصل من الأجهزة بعد الآن تُرسل إلى هذا العنوان.', 'Every result the analysers send from now on goes to this address.'),
+    ].join('\n'),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+  return response === 0;
+};
 
 /**
  * Asks before this PC starts showing a different laboratory's data. The
@@ -608,8 +801,9 @@ answer('settings:save', async (_event, input) => {
  *
  * @param {import('./config/schema').Deployment} from
  * @param {import('./config/schema').Deployment} to
+ * @param {BrowserWindow | null} [asker] the window that asked; the settings window when not said
  */
-let confirmDeploymentChange = async (from, to) => {
+let confirmDeploymentChange = async (from, to, asker) => {
   const describe = (/** @type {import('./config/schema').Deployment} */ d) =>
     d.profile === 'online'
       ? `${t('أونلاين', 'Online')} — ${d.cloudUrl}`
@@ -639,12 +833,12 @@ let confirmDeploymentChange = async (from, to) => {
       ),
     ].join('\n'),
   };
-  const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+  const owner = asker ?? (settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null);
   const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
   return response === 0;
 };
 
-answer('connector:status', () => connector?.status() ?? null);
+answer('connector:status', () => connector?.status() ?? null, { lab: true });
 
 /** Tries a server address and key without saving them. */
 answer('connector:test', async (_event, input) => {
@@ -660,9 +854,9 @@ answer('connector:test', async (_event, input) => {
   } catch (error) {
     return { ok: false, status: 0, message: /** @type {Error} */ (error).message };
   }
-});
+}, { lab: true });
 
-answer('connector:ports', () => listSerialPorts());
+answer('connector:ports', () => listSerialPorts(), { lab: true });
 
 /**
  * The laboratory server's own report on itself (server/supervisor.js writes
@@ -675,7 +869,7 @@ answer('server:status', () => {
   } catch {
     return null;
   }
-});
+}, { lab: true });
 
 /**
  * Whether the laboratory this PC shows is moving online or has moved, and
@@ -704,10 +898,10 @@ async function movedSummary() {
   return null;
 }
 
-answer('server:moved', () => movedSummary());
+answer('server:moved', () => movedSummary(), { lab: true });
 
-/** The laboratory as this PC sees it (lab-connection.js), for the settings window. */
-answer('lab:connection', () => connectionView());
+/** The laboratory as this PC sees it (lab-connection.js), for the settings window and the lab page. */
+answer('lab:connection', () => connectionView(), { lab: true });
 
 // ── setting this PC up as the laboratory's server ───────────────────────────
 
@@ -846,12 +1040,12 @@ answer('server:install', async (_event, input) => {
  * laboratory). Asks first, like any change of what the window opens; the
  * offline server is left as it is, read-only.
  */
-answer('deployment:follow-move', async () => {
+answer('deployment:follow-move', async (event) => {
   const moved = await movedSummary();
   if (moved?.stage !== 'completed' || !moved.movedTo) return { ok: false, reason: 'not-moved' };
   const before = structuredClone(store.config.deployment);
   const next = { ...before, profile: /** @type {const} */ ('online'), cloudUrl: normalizeUrl(moved.movedTo) };
-  if (!(await confirmDeploymentChange(before, next))) return { ok: false, reason: 'cancelled' };
+  if (!(await confirmDeploymentChange(before, next, ownerOf(event)))) return { ok: false, reason: 'cancelled' };
   try {
     store.changeDeployment({ profile: 'online', cloudUrl: next.cloudUrl });
     if (moved.api && store.config.connector.key) store.saveConnector({ serverUrl: normalizeUrl(moved.api), key: '' });
@@ -868,7 +1062,7 @@ answer('deployment:follow-move', async () => {
     if (url) await mainWindow.loadURL(url).catch(() => undefined);
   }
   return { ok: true, settings: publicSettings() };
-});
+}, { lab: true });
 
 /** Where the laboratory server on this PC keeps its data (`SPACE_LAB_SERVER_DATA` in tests). */
 function serverDataDir() {
@@ -880,13 +1074,13 @@ function serverDataDir() {
  * Asks first — before the code is used — when this PC already shows a
  * laboratory, since afterwards it shows that server's. See server/pairing.js.
  */
-answer('host:pair', async (_event, input) => {
+answer('host:pair', async (event, input) => {
   const url = normalizeUrl(input?.url);
   const code = String(input?.code ?? '');
   if (!/^https:\/\//.test(url)) return { ok: false, reason: 'https-required' };
   const before = structuredClone(store.config.deployment);
   const target = { ...before, profile: /** @type {const} */ ('client'), host: { ...before.host, url } };
-  if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
+  if (before.profile !== null && !(await confirmDeploymentChange(before, target, ownerOf(event)))) return { ok: false, reason: 'cancelled' };
 
   let paired;
   try {
@@ -909,7 +1103,7 @@ answer('host:pair', async (_event, input) => {
     if (next) await mainWindow.loadURL(next).catch(() => undefined);
   }
   return { ok: true, settings: publicSettings() };
-});
+}, { lab: true });
 
 /**
  * Runs `file args` with administrator rights — Windows asks the person at the
@@ -933,19 +1127,34 @@ function runElevated(file, args) {
 }
 
 /**
- * The LAN host's administration from its own settings window: a pairing code
- * for a new PC, or a PC removed. Needs administrator rights (server/admin.js).
+ * What an elevated script wrote to `out`, which is deleted as it is read: its
+ * result, or why there is none — 1223 is "the person said no" to Windows.
+ *
+ * @param {string} out
+ * @param {number} code the script's exit code
+ * @returns {{ ok: boolean, reason?: string, message?: string, [key: string]: unknown }}
  */
+function readOut(out, code) {
+  try {
+    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
+    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+}
+
 /**
  * Removes the laboratory server's program from this PC and keeps its data
  * (server/uninstall.js): asks in a main-process dialog first, then runs it
  * elevated from the installed version itself.
  */
-answer('server:uninstall', async () => {
+answer('server:uninstall', async (event) => {
   if (!serverInstalled()) return { ok: false, reason: 'not-installed' };
   const dataDir = serverDataDir();
   const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
-  const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+  const owner = ownerOf(event);
   /** @type {Electron.MessageBoxOptions} */
   const question = {
     type: 'warning',
@@ -964,15 +1173,8 @@ answer('server:uninstall', async () => {
   if (response !== 0) return { ok: false, reason: 'cancelled' };
   const out = path.join(app.getPath('temp'), `space-lab-uninstall-${randomUUID()}.json`);
   const code = await runElevated(config.node, [path.join(config.programDir, 'uninstall.js'), `--data-dir=${dataDir}`, `--out=${out}`]);
-  try {
-    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
-    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
-  } catch {
-    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
-  } finally {
-    fs.rmSync(out, { force: true });
-  }
-});
+  return readOut(out, code);
+}, { lab: true });
 
 /**
  * The laboratory's administrator accounts, from the server PC
@@ -980,10 +1182,11 @@ answer('server:uninstall', async () => {
  * account, or another administrator — the way back in when nobody can sign in
  * to manage users. A reset asks first, in a main-process dialog: it ends that
  * person's sessions everywhere (refresh tokens revoked; an access token already
- * issued lives out its 15 minutes). The temporary password comes back to the page to be
- * shown once; nothing keeps it.
+ * issued lives out its 15 minutes). The temporary password is shown once and
+ * kept nowhere: to the settings page, which shows it; never to the lab page —
+ * this process shows it there instead (D21).
  */
-answer('server:accounts', async (_event, input) => {
+answer('server:accounts', async (event, input) => {
   if (!serverInstalled()) return { ok: false, reason: 'not-installed' };
   const action = /** @type {Record<string, string>} */ ({ list: 'list-admins', reset: 'reset-password', add: 'add-admin' })[String(input?.action)];
   if (!action) return { ok: false, reason: 'bad-action' };
@@ -995,7 +1198,7 @@ answer('server:accounts', async (_event, input) => {
   const script = path.join(config.programDir, 'accounts.js');
   if (!fs.existsSync(script)) return { ok: false, reason: 'needs-update' };
   if (action === 'reset-password') {
-    const owner = settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null;
+    const owner = ownerOf(event);
     /** @type {Electron.MessageBoxOptions} */
     const question = {
       type: 'warning',
@@ -1024,17 +1227,26 @@ answer('server:accounts', async (_event, input) => {
     ...(action === 'add-admin' && name && !/["\p{Cc}]/u.test(name) ? [`--name=${name}`] : []),
   ];
   const code = await runElevated(config.node, args);
-  try {
-    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
-    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
-  } catch {
-    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
-  } finally {
-    fs.rmSync(out, { force: true });
-  }
-});
+  const result = readOut(out, code);
+  if (!result.ok || typeof result.password !== 'string' || !fromLab(event)) return result;
+  const { password, ...told } = result;
+  await showSecret(ownerOf(event), {
+    message:
+      action === 'add-admin'
+        ? t(`أُضيف «${username}» مديرًا. كلمة المرور المؤقتة:`, `“${username}” was added as an administrator. The temporary password:`)
+        : t(`كلمة المرور المؤقتة لـ «${username}»:`, `The temporary password for “${username}”:`),
+    secret: password,
+    detail: t('تظهر هذه المرة فقط. بعد الدخول بها تُغيَّر من شاشة المستخدمين.', 'Shown this once. After signing in with it, change it from the Users screen.'),
+  });
+  return { ...told, shown: 'dialog' };
+}, { lab: true });
 
-answer('host:admin', async (_event, input) => {
+/**
+ * The LAN host's administration: a pairing code for a new PC, or a PC
+ * removed. Needs administrator rights (server/admin.js). A code asked for by
+ * the lab page is shown by this process, not handed to the page (D21).
+ */
+answer('host:admin', async (event, input) => {
   if (store.config.deployment.profile !== 'host') return { ok: false, reason: 'not-host' };
   const action = input?.action === 'revoke' ? 'revoke' : 'pair';
   const deviceId = String(input?.deviceId ?? '');
@@ -1049,17 +1261,21 @@ answer('host:admin', async (_event, input) => {
   const out = path.join(app.getPath('temp'), `space-lab-admin-${randomUUID()}.json`);
   const args = [path.join(server.programDir, 'admin.js'), action, `--data-dir=${dataDir}`, `--out=${out}`, ...(action === 'revoke' ? [`--device=${deviceId}`] : [])];
   const code = await runElevated(server.node, args);
-  try {
-    const result = JSON.parse(fs.readFileSync(out, 'utf8'));
-    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
-  } catch {
-    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
-  } finally {
-    fs.rmSync(out, { force: true });
-  }
-});
-answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')));
+  const result = readOut(out, code);
+  if (!result.ok || typeof result.code !== 'string' || !fromLab(event)) return result;
+  const { code: pairingCode, ...told } = result;
+  await showSecret(ownerOf(event), {
+    message: t('أدخل هذا الرمز على الجهاز الجديد خلال عشر دقائق:', 'Enter this code on the new PC within ten minutes:'),
+    secret: pairingCode,
+    detail: typeof result.fingerprint === 'string' ? `${t('بصمة السيرفر', 'Server fingerprint')}: ${result.fingerprint}` : '',
+  });
+  return { ...told, shown: 'dialog' };
+}, { lab: true });
+
+answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')), { lab: true });
 answer('app:open-lab', () => openDashboard());
+/** The settings window — from the lab page, for what only it does: installing the server here. */
+answer('app:open-settings', () => openSettings(), { lab: true });
 
 // ── the app ─────────────────────────────────────────────────────────────────
 
@@ -1244,11 +1460,19 @@ async function checkBoundary(url, check) {
   openExternal = async (target) => void external.push(target);
   const settle = () => new Promise((resolve) => setTimeout(resolve, 500));
 
-  const lab = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED }) });
+  const lab = new BrowserWindow({ show: false, webPreferences: webPreferences({ packaged: PACKAGED, preload: LAB_PRELOAD }) });
   guardContents(lab.webContents, { appOrigin, openExternal: (target) => openExternal(target), packaged: PACKAGED });
+  // It stands in for the lab window: the bridge answers the lab window only.
+  mainWindow = lab;
   await lab.loadURL(url);
   const inLab = (/** @type {string} */ code) => lab.webContents.executeJavaScript(code);
   const windows = () => BrowserWindow.getAllWindows().length;
+
+  const bridge = await inLab("typeof window.spaceDesktop?.settings === 'function' && window.spaceDesktop.version === 1 && typeof require === 'undefined'");
+  const answered = await inLab("window.spaceDesktop.settings().then((s) => ('profile' in s ? 'answered' : 'odd'), () => 'refused')");
+  check('the laboratory’s own page gets its bridge to this PC, and it answers (D21)', bridge === true && answered === 'answered', { bridge, answered });
+  check('installing the server is not on the lab page’s bridge', (await inLab("'installServer' in window.spaceDesktop || 'chooseMedia' in window.spaceDesktop")) === false);
+  if (!PACKAGED) await checkSecretsStayInTheShell(inLab, check);
 
   await inLab("location.href = 'https://example.com/elsewhere'; 0");
   await settle();
@@ -1287,6 +1511,7 @@ async function checkBoundary(url, check) {
   check('the lab’s own pages do open in the app', child === 'true' && childLoaded, { child, at: childWindow?.webContents.getURL() });
   if (childWindow) {
     const opened = /** @type {BrowserWindow} */ (childWindow);
+    check('a window the lab opens gets no bridge', (await opened.webContents.executeJavaScript('typeof window.spaceDesktop')) === 'undefined');
     await opened.webContents.executeJavaScript("location.href = 'https://example.com/from-child'; 0");
     await waitFor(() => external.includes('https://example.com/from-child'));
     check('a window the lab opens is held to the same rules', opened.webContents.getURL().startsWith(url) && external.includes('https://example.com/from-child'), external);
@@ -1303,7 +1528,56 @@ async function checkBoundary(url, check) {
     await settle();
     check('the installed app opens no DevTools', !lab.webContents.isDevToolsOpened());
   }
+
+  // The same window and preload showing anything but the laboratory — here the
+  // shell's own "cannot reach" page — gets no answers at all.
+  await lab.loadURL(dataUrl('<!doctype html><p>cannot reach the laboratory</p>'));
+  const offOrigin = await inLab("window.spaceDesktop ? window.spaceDesktop.settings().then(() => 'answered', () => 'refused') : 'no bridge'");
+  check('the lab window showing any other page gets no answers from the bridge', offOrigin === 'refused' || offOrigin === 'no bridge', offOrigin);
+  mainWindow = null;
   lab.destroy();
+}
+
+/**
+ * A temporary password the LAB page asks for is shown by this process and
+ * never handed to the page (D21) — tried against a stand-in server folder
+ * whose accounts.js answers like the real one, run with no elevation.
+ * A developer's run only: it needs `node` on the PATH.
+ *
+ * @param {(code: string) => Promise<any>} inLab
+ * @param {(label: string, ok: boolean, detail?: unknown) => void} check
+ */
+async function checkSecretsStayInTheShell(inLab, check) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-self-test-server-'));
+  const programDir = path.join(dataDir, 'program');
+  fs.mkdirSync(programDir);
+  fs.writeFileSync(
+    path.join(programDir, 'accounts.js'),
+    "const out = process.argv.find((a) => a.startsWith('--out=')).slice(6);\nrequire('fs').writeFileSync(out, JSON.stringify({ username: 'second', password: 'Temp-Secret-4931', temporary: true }));\n",
+  );
+  fs.writeFileSync(path.join(dataDir, 'server.json'), JSON.stringify({ serverRoot: programDir, programDir, node: 'node' }));
+  const saved = { data: process.env.SPACE_LAB_SERVER_DATA, elevation: process.env.SPACE_LAB_ADMIN_NO_ELEVATION };
+  process.env.SPACE_LAB_SERVER_DATA = dataDir;
+  process.env.SPACE_LAB_ADMIN_NO_ELEVATION = '1';
+  const realShowSecret = showSecret;
+  /** @type {string[]} */
+  const shown = [];
+  showSecret = async (_owner, what) => void shown.push(what.secret);
+  try {
+    const told = await inLab("window.spaceDesktop.serverAccounts('add', 'second')");
+    check(
+      'a temporary password the lab page asks for is shown by the shell, never handed to the page',
+      told?.ok === true && told.shown === 'dialog' && told.username === 'second' && !JSON.stringify(told).includes('Temp-Secret-4931') && shown.includes('Temp-Secret-4931'),
+      { told, shown },
+    );
+  } finally {
+    showSecret = realShowSecret;
+    for (const [name, value] of /** @type {const} */ ([['SPACE_LAB_SERVER_DATA', saved.data], ['SPACE_LAB_ADMIN_NO_ELEVATION', saved.elevation]])) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 }
 
 /**

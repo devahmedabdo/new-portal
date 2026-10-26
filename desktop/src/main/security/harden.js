@@ -5,8 +5,9 @@ const { isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('./url-p
 
 /**
  * The rules every window of this app lives by. The lab window runs a remote
- * page (the cloud) or a local build, with no preload and no Node — these rules
- * are what keeps it from wandering, opening programs, or asking for hardware.
+ * page (the cloud) or a local build, with no Node and one narrow bridge that
+ * answers only the laboratory's own origin (D21) — these rules are what keeps
+ * it from wandering, opening programs, or asking for hardware.
  */
 
 /**
@@ -118,4 +119,21 @@ function isFromPage(event, window, pageUrl) {
   return !!frame && event.sender === window.webContents && frame === window.webContents.mainFrame && frame.url === pageUrl;
 }
 
-module.exports = { ALLOWED_PERMISSIONS, webPreferences, hardenSession, guardContents, isFromPage };
+/**
+ * Whether an IPC message came from the laboratory's own page (D21): the main
+ * frame of the lab window, at exactly the laboratory's origin as it is now.
+ * A frame inside the page, a window the page opened, the shell's own
+ * "cannot reach" page, and any other origin — a look-alike included — get
+ * nothing, whatever the preload put into them.
+ *
+ * @param {Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>} event
+ * @param {Pick<Electron.BrowserWindow, 'isDestroyed' | 'webContents'> | null} window the lab window
+ * @param {string | null} origin the laboratory's origin (`appOrigin()`)
+ */
+function isFromLab(event, window, origin) {
+  if (!window || window.isDestroyed() || !origin) return false;
+  const frame = event.senderFrame;
+  return !!frame && event.sender === window.webContents && frame === window.webContents.mainFrame && originOf(frame.url) === origin;
+}
+
+module.exports = { ALLOWED_PERMISSIONS, webPreferences, hardenSession, guardContents, isFromPage, isFromLab };

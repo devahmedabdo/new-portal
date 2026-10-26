@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
 const { isAppUrl, mayOpenExternally, mayOpenInApp, originOf } = require('../src/main/security/url-policy');
+const { isFromLab } = require('../src/main/security/harden');
 const { unreachablePage } = require('../src/main/pages');
 
 const LAB = 'https://lab.example.com';
@@ -56,6 +57,54 @@ test('originOf reads only http(s) origins', () => {
   assert.equal(originOf('https://lab.example.com/x?y'), LAB);
   assert.equal(originOf('file:///C:/x'), null);
   assert.equal(originOf('blob:https://lab.example.com/x'), null);
+});
+
+// ── who the lab page's bridge answers (D21) ─────────────────────────────────
+
+/** A window as isFromLab sees one: its contents, its main frame, at `url`. */
+const labWindow = (/** @type {string} */ url, destroyed = false) => {
+  const webContents = { mainFrame: { url } };
+  return { webContents, isDestroyed: () => destroyed };
+};
+const fromMainFrame = (/** @type {ReturnType<typeof labWindow>} */ window) => ({ sender: window.webContents, senderFrame: window.webContents.mainFrame });
+
+test('the bridge answers the laboratory’s own page: the lab window’s main frame, at exactly its origin', () => {
+  const lab = labWindow('https://lab.example.com/this-pc?tab_url=connector');
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(lab)), /** @type {any} */ (lab), LAB), true);
+  const local = labWindow('http://127.0.0.1:4310/this-pc');
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(local)), /** @type {any} */ (local), 'http://127.0.0.1:4310'), true);
+});
+
+test('a frame inside the page, or a window the page opened, gets nothing', () => {
+  const lab = labWindow('https://lab.example.com/');
+  const frame = { url: 'https://lab.example.com/embedded' };
+  assert.equal(isFromLab(/** @type {any} */ ({ sender: lab.webContents, senderFrame: frame }), /** @type {any} */ (lab), LAB), false);
+  const child = labWindow('https://lab.example.com/print');
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(child)), /** @type {any} */ (lab), LAB), false);
+  assert.equal(isFromLab(/** @type {any} */ ({ sender: lab.webContents, senderFrame: null }), /** @type {any} */ (lab), LAB), false);
+});
+
+test('another origin in the lab window — a look-alike, the shell’s own page — gets nothing', () => {
+  for (const url of [
+    'https://lab.example.com.evil.test/',
+    'https://lab.example.com:8443/',
+    'http://lab.example.com/',
+    'http://127.0.0.1:43100/',
+    'data:text/html,<p>cannot reach the laboratory</p>',
+    'about:blank',
+  ]) {
+    const at = labWindow(url);
+    const origin = url.startsWith('http://127.0.0.1') ? 'http://127.0.0.1:4310' : LAB;
+    assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(at)), /** @type {any} */ (at), origin), false, url);
+  }
+});
+
+test('with no laboratory configured, or the window gone, the bridge answers nobody', () => {
+  const lab = labWindow('https://lab.example.com/');
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(lab)), /** @type {any} */ (lab), null), false);
+  const closed = labWindow('https://lab.example.com/', true);
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(closed)), /** @type {any} */ (closed), LAB), false);
+  assert.equal(isFromLab(/** @type {any} */ (fromMainFrame(lab)), null, LAB), false);
 });
 
 // ── the page the main process writes ───────────────────────────────────────

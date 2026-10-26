@@ -1,41 +1,41 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Card, SaControl, Selection } from '@space/ui';
+import { debounceTime, distinctUntilChanged, from, map, of, switchMap } from 'rxjs';
 
-import { InstallInput } from '../../core/desktop/desktop';
+import { ActivationOutcome, Identified, InstallInput } from '../../core/desktop/desktop';
 import { SetupState } from './setup.state';
 
 const LOG_POLL_MS = 1500;
+/** How long typing pauses before the key is looked up — online, for an activation key. */
+const IDENTIFY_AFTER_MS = 600;
 
 /** The fields the installer refuses by name, as `lis.setup.install.problems.*` words them. */
 const PROBLEM_FIELDS = ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'backupUsername', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain', 'mongod'] as const;
 /** Why an installation did not happen, as `lis.setup.install.failed.*` words them; anything else is "failed: why". */
 const FAILURES = new Set(['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused']);
-
-/** The laboratory a setup key names — read as it is typed, only to show it. */
-export function readSetupKey(text: string): { code: string; name?: { ar?: string; en?: string } } | null {
-  try {
-    const base64 = text.trim().replace(/-/g, '+').replace(/_/g, '/');
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const lab = JSON.parse(new TextDecoder().decode(bytes));
-    return lab && typeof lab.code === 'string' ? lab : null;
-  } catch {
-    return null;
-  }
-}
+/** Why a key names no laboratory, as `lis.setup.install.keyFailed.*` words them. */
+const KEY_REFUSALS = new Set(['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']);
+/** Why online activation did not finish, as `lis.setup.install.activationReasons.*` words them. */
+const ACTIVATION_REASONS = new Set(['unreachable', 'used', 'revoked', 'unknown', 'not-answering']);
 
 /**
- * Installing the laboratory server on this PC, from the installation media:
- * the media checked as it is chosen (its signature — every file again before
- * anything runs), the setup key from the supplier, the laboratory's owner and a
- * backup administrator, the recovery passphrase that opens the backups, and —
- * only when the media carries none — the MongoDB to use. Windows asks for
+ * Installing the laboratory server on this PC. The server is the one the app
+ * carries (`media.bundled`), or the installation media chosen — checked as it
+ * is chosen (its signature) and every file again before anything runs.
+ *
+ * One field names the laboratory: the ACTIVATION key from the supplier
+ * (`SLK-…`, looked up online as it is typed — and the server licensed online
+ * once installed), or a setup key, for a laboratory with no internet (its
+ * licence then installed by hand). Then the laboratory's owner and a backup
+ * administrator, the recovery passphrase that opens the backups, and — only
+ * when the media carries none — the MongoDB to use. Windows asks for
  * administrator rights; the installer's own lines show while it runs.
  *
- * The passwords and the passphrase leave the form only for the installer, and
- * are cleared once it has them.
+ * The passwords and the passphrase leave the form only for the installer (and,
+ * for online activation, this PC's own server), and are cleared after.
  */
 @Component({
   selector: 'app-setup-install',
@@ -70,14 +70,21 @@ export class InstallPanel {
   protected readonly message = signal('');
   protected readonly log = signal<string[]>([]);
 
-  private readonly setupKeyText = toSignal(this.form.controls.setupKey.valueChanges, { initialValue: '' });
-  /** "Laboratory: Al-Noor (alnoor)", as the key is typed. */
-  protected readonly setupKeyLab = computed(() => {
-    const lab = readSetupKey(this.setupKeyText());
-    if (!lab) return '';
+  /** Which laboratory the key typed is for — null while there is nothing to look up. */
+  protected readonly identified = signal<Identified | null>(null);
+  protected readonly identifying = signal(false);
+  /** "Laboratory: Al-Noor (alnoor) — server for the laboratory's network", or why the key names none. */
+  protected readonly keyLine = computed(() => {
+    const found = this.identified();
+    if (!found) return '';
+    const words = (key: string, values?: Record<string, unknown>) => this.transloco.translate(`lis.setup.install.${key}`, values);
+    if (!found.ok) return words(`keyFailed.${KEY_REFUSALS.has(found.reason) ? found.reason : 'invalid'}`);
+    const lab = found.laboratory;
     const name = (this.transloco.getActiveLang() === 'en' ? lab.name?.en : lab.name?.ar) || lab.code;
-    return this.transloco.translate('lis.setup.install.setupKeyLab', { name, code: lab.code });
+    const line = words('setupKeyLab', { name, code: lab.code });
+    return found.edition ? `${line} — ${words(`editions.${found.edition}`)}` : line;
   });
+
   protected readonly media = computed(() => this.state.installInfo()?.media ?? null);
   /** Media that carries MongoDB asks nothing about it. */
   protected readonly askMongod = computed(() => !this.media()?.mongodb);
@@ -90,6 +97,24 @@ export class InstallPanel {
       const first = this.mongods()[0]?.binary;
       if (first && !this.form.controls.mongod.value) this.form.controls.mongod.setValue(first);
     });
+    // The key, looked up as it is typed — after a pause, and only the latest.
+    this.form.controls.setupKey.valueChanges
+      .pipe(
+        map((text) => text.trim()),
+        debounceTime(IDENTIFY_AFTER_MS),
+        distinctUntilChanged(),
+        switchMap((text) => {
+          this.identifying.set(!!text);
+          return text ? from(this.state.bridge.identify(text)) : of(null);
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((found) => {
+        this.identifying.set(false);
+        this.identified.set(found);
+        // The licence says which edition: a server for the network serves it.
+        if (found?.ok && found.edition) this.form.controls.lan.setValue(found.edition === 'offline-host');
+      });
   }
 
   protected async chooseMedia(): Promise<void> {
@@ -119,7 +144,8 @@ export class InstallPanel {
       if (result.ok) {
         // The installer has them; nothing here keeps them.
         this.form.patchValue({ ownerPassword: '', ownerPasswordAgain: '', backupPassword: '', backupPasswordAgain: '', passphrase: '', passphraseAgain: '' });
-        this.message.set(this.transloco.translate('lis.setup.install.installed', { version: result.version }));
+        const installed = this.transloco.translate('lis.setup.install.installed', { version: result.version });
+        this.message.set(result.activation ? `${installed} ${this.activationWords(result.activation)}` : installed);
         this.state.adopt(result.settings);
         await this.state.refreshInstallInfo();
         await this.state.pollServer();
@@ -135,6 +161,13 @@ export class InstallPanel {
           this.form.controls[field].markAsTouched();
         }
       }
+      if (result.reason === 'key') {
+        const why = this.transloco.translate(`lis.setup.install.keyFailed.${KEY_REFUSALS.has(result.keyReason ?? '') ? result.keyReason : 'invalid'}`);
+        this.form.controls.setupKey.setErrors({ server: why });
+        this.form.controls.setupKey.markAsTouched();
+        this.message.set(why);
+        return;
+      }
       const reason = FAILURES.has(result.reason) ? result.reason : 'failed';
       const why = this.transloco.translate(`lis.setup.install.failed.${reason}`, { why: result.message ?? result.reason });
       this.message.set([why, ...words].filter(Boolean).join(' · '));
@@ -142,5 +175,14 @@ export class InstallPanel {
       clearInterval(timer);
       this.installing.set(false);
     }
+  }
+
+  /** Online activation's outcome, in words: licensed — or why not, and the way by hand. */
+  private activationWords(outcome: ActivationOutcome): string {
+    if (outcome.ok) return this.transloco.translate('lis.setup.install.activated');
+    const reason = ACTIVATION_REASONS.has(outcome.reason) ? outcome.reason : 'other';
+    return this.transloco.translate('lis.setup.install.activationFailed', {
+      why: this.transloco.translate(`lis.setup.install.activationReasons.${reason}`, { why: outcome.message ?? outcome.reason }),
+    });
   }
 }

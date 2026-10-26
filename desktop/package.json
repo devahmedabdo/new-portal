@@ -10,12 +10,13 @@
     "test": "node --test \"test/**/*.test.js\"",
     "simulate": "node tools/simulate.js",
     "bundle:lab": "node tools/bundle-lab.js",
-    "dist": "npm run bundle:lab && electron-builder --win",
-    "dist:dir": "npm run bundle:lab && electron-builder --win --dir",
+    "dist": "npm run bundle:lab && node tools/bundle-server.js --report && electron-builder --win",
+    "dist:dir": "npm run bundle:lab && node tools/bundle-server.js --report && electron-builder --win --dir",
     "fuses": "node tools/check-fuses.js",
-    "dist:release": "npm run bundle:lab && electron-builder --win --config.forceCodeSigning=true",
+    "dist:release": "npm run bundle:lab && node tools/bundle-server.js --report && electron-builder --win --config.forceCodeSigning=true",
     "server:bundle": "node tools/build-server-bundle.js",
-    "media": "node tools/build-media.js"
+    "media": "node tools/build-media.js",
+    "bundle:server": "node tools/bundle-server.js"
   },
   "dependencies": {
     "iconv-lite": "^0.6.3",
@@ -48,6 +49,13 @@
         "filter": [
           "**/*",
           "!**/*.map"
+        ]
+      },
+      {
+        "from": "app-bundle/server-media",
+        "to": "server-media",
+        "filter": [
+          "**/*"
         ]
       }
     ],

@@ -25,6 +25,7 @@ const { connectionState, describe: describeConnection, notices: connectionNotice
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
+const { activateInstalled, identify: identifyActivation, isActivationKey, platformApi } = require('./activation');
 
 /**
  * The laboratory's desktop app.
@@ -955,8 +956,8 @@ answer('lab:connection', () => connectionView(), { lab: true });
 
 // ── setting this PC up as the laboratory's server ───────────────────────────
 
-/** The media chosen in the dialog — kept here: the page never names a path to run. */
-/** @type {{ bundle: string, winsw: string | null, version: string, mongodb?: string | null } | null} */
+/** The media chosen in the dialog, or the one the installer carries — kept here: the page never names a path to run. */
+/** @type {{ bundle: string, winsw: string | null, version: string, mongodb?: string | null, bundled?: boolean } | null} */
 let chosenMedia = null;
 /** @type {string | null} */
 let installLog = null;
@@ -983,11 +984,56 @@ const serverInstalled = () => {
   }
 };
 
-answer('server:install-info', () => ({
-  installed: serverInstalled(),
-  media: chosenMedia ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw, mongodb: chosenMedia.mongodb ?? null } : null,
-  mongods: installedMongods(),
-}));
+/**
+ * The server media the installer carries (`resources\server-media`; in a
+ * developer's copy `app-bundle\server-media`, from `npm run bundle:server`):
+ * the signed server bundle and its service program, so a laboratory that
+ * downloaded the app has nothing else to fetch. Null when this copy has none.
+ */
+function bundledServerMedia() {
+  const dir = app.isPackaged ? path.join(process.resourcesPath, 'server-media') : path.join(__dirname, '..', '..', 'app-bundle', 'server-media');
+  return fs.existsSync(dir) ? findBundle(dir) : null;
+}
+
+/**
+ * Uses the server the installer carries, when nothing else was chosen — its
+ * signature checked now, every file again when installing, exactly as for
+ * media from a USB stick. One this copy does not trust is left unused: the
+ * person may still choose media.
+ */
+async function useBundledMedia() {
+  if (chosenMedia) return;
+  const found = bundledServerMedia();
+  if (!found) return;
+  const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
+  if (!checked.ok) return;
+  chosenMedia = { ...found, version: checked.manifest.version, mongodb: typeof checked.manifest.mongodb === 'string' ? checked.manifest.mongodb : null, bundled: true };
+}
+
+answer('server:install-info', async () => {
+  await useBundledMedia();
+  return {
+    installed: serverInstalled(),
+    media: chosenMedia
+      ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw, mongodb: chosenMedia.mongodb ?? null, bundled: !!chosenMedia.bundled }
+      : null,
+    mongods: installedMongods(),
+  };
+});
+
+/**
+ * Which laboratory the key typed is for: an ACTIVATION key (`SLK-…`) asks the
+ * platform, online; a setup key names it itself. What the setup screen shows
+ * before anything is installed.
+ */
+answer('server:identify', async (_event, input) => {
+  const text = String(input?.key ?? '').trim();
+  if (isActivationKey(text)) {
+    return identifyActivation({ key: text, fetchImpl: (url, init) => net.fetch(url, init), platform: platformApi({ packaged: PACKAGED }) });
+  }
+  const lab = decodeSetupKey(text);
+  return lab ? { ok: true, laboratory: { id: lab.id, code: lab.code, name: lab.name }, setupKey: text, offline: true } : { ok: false, reason: 'invalid' };
+});
 
 /** Asks for the installation media's folder and checks the bundle on it before anything else. */
 answer('server:choose-media', async () => {
@@ -1019,12 +1065,33 @@ answer('server:install-log', () => {
  * asks), then makes this PC the server: standalone, or the host of the
  * laboratory's network. The secrets reach the elevated installer in a file
  * only this user can read, which it deletes as it reads it.
+ *
+ * Given an ACTIVATION key instead of a setup key, the laboratory is learnt
+ * from the platform first, and once the server is up it is licensed online
+ * (activation.js) — the owner's password, still in hand, signs in to THIS
+ * PC's server only. No internet then is not a failed installation: the
+ * answer says so, and the licence can be installed by hand.
  */
-answer('server:install', async (_event, input) => {
+answer('server:install', async (_event, given) => {
   if (serverInstalled()) return { ok: false, reason: 'installed' };
+  await useBundledMedia();
   if (!chosenMedia) return { ok: false, reason: 'no-media' };
   if (!chosenMedia.winsw) return { ok: false, reason: 'no-winsw' };
-  const problems = installProblems(input ?? {}, { bundledMongo: !!chosenMedia.mongodb });
+  const input = { ...(given ?? {}) };
+  const platform = platformApi({ packaged: PACKAGED });
+  const fetchImpl = /** @type {import('./activation').Fetch} */ ((url, init) => net.fetch(url, init));
+  /** @type {string | null} */
+  let activationKey = null;
+  if (isActivationKey(String(input.setupKey ?? ''))) {
+    const known = await identifyActivation({ key: String(input.setupKey).trim(), fetchImpl, platform });
+    if (!known.ok) {
+      const refused = /** @type {{ reason: string, message?: string }} */ (known);
+      return { ok: false, reason: 'key', keyReason: refused.reason, message: refused.message };
+    }
+    activationKey = String(input.setupKey).trim();
+    input.setupKey = /** @type {{ setupKey: string }} */ (known).setupKey;
+  }
+  const problems = installProblems(input, { bundledMongo: !!chosenMedia.mongodb });
   if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
   const lab = /** @type {NonNullable<ReturnType<typeof decodeSetupKey>>} */ (decodeSetupKey(input.setupKey));
   const lan = !!input.lan;
@@ -1080,8 +1147,21 @@ answer('server:install', async (_event, input) => {
   }
   await syncDeviceCookie();
   startConnector();
+  /** @type {Awaited<ReturnType<typeof activateInstalled>> | null} */
+  let activation = null;
+  if (activationKey) {
+    activation = await activateInstalled({
+      key: activationKey,
+      laboratory: lab,
+      username: String(input.username).trim().toLowerCase(),
+      password: String(input.ownerPassword),
+      localApi: LOCAL_API,
+      platform,
+      fetchImpl,
+    });
+  }
   await openDashboard();
-  return { ok: true, version: result.version, settings: publicSettings() };
+  return { ok: true, version: result.version, settings: publicSettings(), ...(activation ? { activation } : {}) };
 });
 
 /**
@@ -1390,7 +1470,24 @@ async function selfTest() {
     const info = await js('window.desktop.serverInstallInfo()');
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
-    check('installing the server needs the media chosen first — the page never names a program to run', noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed'), noMedia);
+    check(
+      'installing the server needs media — the one the app carries, or one chosen; the page never names a program to run',
+      noMedia.ok === false && (noMedia.reason === 'no-media' || noMedia.reason === 'installed' || (bundledServerMedia() !== null && noMedia.reason === 'invalid')),
+      noMedia,
+    );
+    const setupKeyText = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'selftest', name: { ar: 'اختبار', en: 'Self test' } })).toString('base64url');
+    const named = await js(`window.desktop.identify(${JSON.stringify(setupKeyText)})`);
+    check('a setup key names its laboratory with no network at all', named.ok === true && named.offline === true && named.laboratory?.code === 'selftest', named);
+    if (!PACKAGED) {
+      // A developer's copy may point at another platform: here, one that is not there.
+      const before = process.env.SPACE_LAB_PLATFORM_API;
+      process.env.SPACE_LAB_PLATFORM_API = 'http://127.0.0.1:9';
+      const unreachable = await js("window.desktop.identify('SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81')");
+      if (before === undefined) delete process.env.SPACE_LAB_PLATFORM_API;
+      else process.env.SPACE_LAB_PLATFORM_API = before;
+      check('an activation key is looked up online — with no platform to reach, it says so', unreachable.ok === false && unreachable.reason === 'unreachable', unreachable);
+    }
+    check('nonsense is neither key', (await js("window.desktop.identify('hello')"))?.reason === 'invalid');
     if (!serverInstalled()) {
       // Media altered after it was chosen (signature still good): refused before
       // anything on it runs. Never elevated here, whatever happens.

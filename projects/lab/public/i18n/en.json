@@ -5197,9 +5197,33 @@
           "no-bundle": "There is no server in this folder.",
           "refused": "The server on this media is refused ({{why}}): it may be damaged or altered."
         },
-        "setupKey": "Laboratory setup key",
-        "setupKeyHint": "From your supplier: it names the laboratory (its code, name and id).",
         "setupKeyLab": "Laboratory: {{name}} ({{code}})",
+        "key": "Activation key (from your supplier)",
+        "keyHint": "SLK-… — the laboratory is looked up online, and its server licensed online once installed. With no internet here: the setup key instead, and the licence installed by hand later.",
+        "identifying": "Looking the key up…",
+        "bundled": "The laboratory server comes with this app: version {{version}}, signed. Every file of it is checked before anything is installed.",
+        "editions": {
+          "offline-standalone": "one PC",
+          "offline-host": "server for the laboratory’s network"
+        },
+        "keyFailed": {
+          "unknown": "This key is not known — check it, or ask your supplier.",
+          "revoked": "This key was cancelled — ask your supplier for the new one.",
+          "used": "This key has already activated another server — ask your supplier to reset it if the server PC was replaced.",
+          "moved": "This laboratory no longer runs on its own server.",
+          "unreachable": "The key could not be checked: no connection to the internet. Connect, or use the setup key.",
+          "invalid": "This is neither an activation key nor a setup key."
+        },
+        "activated": "It was activated online: the laboratory is licensed.",
+        "activationFailed": "But online activation did not finish ({{why}}): the laboratory is read-only until its licence is installed — in the lab app, Licence.",
+        "activationReasons": {
+          "unreachable": "no connection to the platform",
+          "used": "the key had already activated another server",
+          "revoked": "the key was cancelled",
+          "unknown": "the key is not known",
+          "not-answering": "the new server did not answer in time",
+          "other": "{{why}}"
+        },
         "ownerUsername": "The laboratory administrator’s username",
         "ownerPassword": "Administrator’s password (at least 8)",
         "ownerPasswordAgain": "Administrator’s password again",

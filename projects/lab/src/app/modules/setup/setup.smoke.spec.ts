@@ -11,7 +11,7 @@ import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
 import { routes } from '../../app.routes';
 import { ConnectorStatus, DesktopSettings, InstallInfo, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
-import { InstallPanel, readSetupKey } from './install-panel';
+import { InstallPanel } from './install-panel';
 import { SetupPage } from './setup-page';
 import { SetupState } from './setup.state';
 
@@ -73,6 +73,7 @@ function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSetti
     pair: record('pair', { ok: true, settings: { ...settings, profile: 'client' as const, host: { url: 'https://192.168.1.20:8443', paired: true } } }),
     openLogs: record('openLogs', ''),
     openLab: record('openLab', undefined),
+    identify: record('identify', { ok: true as const, laboratory: { id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } }, setupKey: 'eyJ2', edition: 'offline-host' as const, expires: '2027-10-15' }),
     ...overrides,
   };
   return { bridge, calls };
@@ -105,11 +106,6 @@ function configure(bridge: SetupBridge, extra: unknown[] = []) {
   });
 }
 
-/** A setup key as the supplier makes one: UTF-8 JSON, base64url. */
-function setupKey(lab: object): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(lab));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 async function settle(fixture: { detectChanges(): void }) {
   for (let i = 0; i < 3; i++) {
@@ -218,15 +214,62 @@ describe('Setting up this PC — installing the server', () => {
     return fixture;
   }
   type Panel = { form: { patchValue(v: object): void; controls: Record<string, { value: unknown; errors: unknown }> }; install(): Promise<void>; chooseMedia(): Promise<void> };
-
-  it('names the laboratory a setup key is for, as it is typed', async () => {
-    const key = setupKey({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } });
-    expect(readSetupKey(key)?.code).toBe('alnoor');
-    expect(readSetupKey('not a key')).toBeNull();
-    const fixture = await renderPanel(fakeBridge().bridge);
-    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: key });
+  /** Past the pause after which a typed key is looked up. */
+  const afterTyping = async (fixture: { detectChanges(): void }) => {
+    await new Promise((resolve) => setTimeout(resolve, 700));
     await settle(fixture);
-    expect(fixture.nativeElement.querySelector('[data-setup-key-lab]')).toBeTruthy();
+  };
+
+  it('looks the key up as it is typed — once, after a pause — names the laboratory, and serves the network for a host licence', async () => {
+    const { bridge, calls } = fakeBridge();
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    panel.form.patchValue({ setupKey: 'SLK-7KQ2M' });
+    panel.form.patchValue({ setupKey: 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81' });
+    await afterTyping(fixture);
+    expect(calls.filter((c) => c.name === 'identify').map((c) => c.args[0])).toEqual(['SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81']);
+    expect(text(fixture)).toContain('lis.setup.install.setupKeyLab');
+    expect(text(fixture)).toContain('lis.setup.install.editions.offline-host');
+    expect(panel.form.controls['lan'].value).toBe(true);
+  });
+
+  it('says why a key names no laboratory', async () => {
+    const { bridge } = fakeBridge({ identify: () => Promise.resolve({ ok: false as const, reason: 'used' }) });
+    const fixture = await renderPanel(bridge);
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81' });
+    await afterTyping(fixture);
+    expect(text(fixture)).toContain('lis.setup.install.keyFailed.used');
+  });
+
+  it('the server the app carries: nothing to choose', async () => {
+    const fixture = await renderPanel(fakeBridge({}, SETTINGS, { ...NOT_INSTALLED, media: { version: '1.4.0', folder: 'x', winsw: true, mongodb: '8.0.4', bundled: true } }).bridge);
+    expect(fixture.nativeElement.querySelector('[data-bundled]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-choose-media]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-mongod]')).toBeNull();
+  });
+
+  it('installed and activated online — or installed, and why activation did not finish', async () => {
+    const done = fakeBridge({ installServer: () => Promise.resolve({ ok: true as const, version: '1.4.0', settings: SETTINGS, activation: { ok: true as const } }) });
+    const fixture = await renderPanel(done.bridge);
+    await (fixture.componentInstance as unknown as Panel).install();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.setup.install.activated');
+
+    const offline = fakeBridge({ installServer: () => Promise.resolve({ ok: true as const, version: '1.4.0', settings: SETTINGS, activation: { ok: false as const, step: 'activate' as const, reason: 'unreachable' } }) });
+    const second = await renderPanel(offline.bridge);
+    await (second.componentInstance as unknown as Panel).install();
+    second.detectChanges();
+    expect(text(second)).toContain('lis.setup.install.activationFailed');
+    expect(text(second)).not.toContain('lis.setup.install.activated');
+  });
+
+  it('a key the platform refused at install: on the key field, in words', async () => {
+    const { bridge } = fakeBridge({ installServer: () => Promise.resolve({ ok: false as const, reason: 'key', keyReason: 'revoked' }) });
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    await panel.install();
+    fixture.detectChanges();
+    expect(panel.form.controls['setupKey'].errors).toEqual({ server: 'lis.setup.install.keyFailed.revoked' });
   });
 
   it('asks which MongoDB until the media carries one', async () => {
@@ -309,6 +352,9 @@ describe('Setting up this PC — its words', () => {
     ...family('install.mediaFailed', ['no-bundle', 'refused']),
     ...family('install.failed', ['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'failed']),
     ...family('install.problems', ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'backupUsername', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain', 'mongod', 'other']),
+    ...family('install.editions', ['offline-standalone', 'offline-host']),
+    ...family('install.keyFailed', ['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']),
+    ...family('install.activationReasons', ['unreachable', 'used', 'revoked', 'unknown', 'not-answering', 'other']),
   ];
   const at = (bundle: unknown, key: string) =>
     key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), bundle);

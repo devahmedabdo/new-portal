@@ -194,15 +194,24 @@ The laboratory server ships as a **bundle** — one version of everything it run
 signed with the release key (`server/bundle.js`; `docs/ARCHITECTURE.md`, Phase 7):
 
 ```cmd
-REM once, on the machine that builds releases — the private key stays OFF this repository
-node tools\update-keygen.js --out-private=D:\keys\space-lab-update.pem --kid=2026-1
-REM   → put the printed public key in server\update-keys.js
+REM the update keys exist (2026-1, standby 2026-2: server\update-keys.js); their private halves
+REM live on encrypted media — E: below — plugged in only for this
 
 REM each release: both repositories built first (npx nest build lab; npx ng build lab)
-npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=D:\keys\space-lab-update.pem --kid=2026-1 --mongodb="C:\Program Files\MongoDB\Server\8.0"
+npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=E:\space-lab-update-2026-1.pem --kid=2026-1 --mongodb=D:\mongodb-win32-x86_64-windows-8.0.x
+npm run bundle:server -- --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe
 npm run dist:release
 npm run media -- --installer="release\Space Lab Setup 1.0.0.exe" --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe --out=D:\release\media-1.4.0
 ```
+
+**One download for a laboratory with internet.** `npm run bundle:server` puts the signed server
+bundle and WinSW INSIDE the next installer (`app-bundle\server-media` → `resources\server-media`),
+after checking every file against the keys this app trusts. That installer is all an offline
+laboratory needs when its server PC can reach the internet while it is installed: the setup
+screen uses the server it carries (nothing to choose) and takes the **activation key** from the
+portal — the laboratory is looked up and the server licensed online (D23 in
+`docs/ARCHITECTURE.md`; `docs/OPERATIONS.md`). Every `npm run dist*` says whether the installer will
+carry a server; `npm run bundle:server -- --none` builds one without.
 
 The media folder is what a laboratory without internet receives: the desktop installer (every
 PC), the server bundle (the server PC), WinSW (the service wrapper, from github.com/winsw/winsw),

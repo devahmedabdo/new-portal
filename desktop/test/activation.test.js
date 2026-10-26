@@ -1,0 +1,112 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+
+const { PLATFORM_API, activateInstalled, identify, isActivationKey, platformApi } = require('../src/main/activation');
+
+const PLATFORM = 'https://platform.test/api';
+const LOCAL = 'http://127.0.0.1:5000';
+const KEY = 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81';
+
+/** A fetch that answers by "METHOD url", and records what it was asked. */
+function fakeFetch(/** @type {Record<string, (body: any, init: any) => { status: number, json?: unknown } | Error>} */ routes) {
+  /** @type {{ method: string, url: string, body: any, auth: string | undefined }[]} */
+  const calls = [];
+  const fetchImpl = async (/** @type {string} */ url, /** @type {any} */ init = {}) => {
+    const method = init.method ?? 'GET';
+    const body = init.body ? JSON.parse(init.body) : undefined;
+    calls.push({ method, url, body, auth: init.headers?.authorization });
+    const route = routes[`${method} ${url}`];
+    if (!route) return new Response('{}', { status: 404 });
+    const answer = route(body, init);
+    if (answer instanceof Error) throw answer;
+    return new Response(JSON.stringify(answer.json ?? {}), { status: answer.status });
+  };
+  return { fetchImpl: /** @type {any} */ (fetchImpl), calls };
+}
+
+test('the installed app always talks to the platform; a developer’s copy may be pointed elsewhere', () => {
+  assert.equal(platformApi({ packaged: true, env: { SPACE_LAB_PLATFORM_API: 'http://evil.test/api' } }), PLATFORM_API);
+  assert.equal(platformApi({ packaged: false, env: { SPACE_LAB_PLATFORM_API: 'http://127.0.0.1:5001/' } }), 'http://127.0.0.1:5001');
+  assert.equal(platformApi({ packaged: false, env: {} }), PLATFORM_API);
+});
+
+test('an activation key is told from a setup key, however it was typed', () => {
+  assert.equal(isActivationKey(KEY), true);
+  assert.equal(isActivationKey(' slk 7kq2m x9d4f b3htv 0rwyn 5cj81 '), true);
+  assert.equal(isActivationKey('7KQ2MX9D4FB3HTVORWYN5CJ8L'), true);
+  const setupKey = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } })).toString('base64url');
+  assert.equal(isActivationKey(setupKey), false);
+  assert.equal(isActivationKey(''), false);
+  assert.equal(isActivationKey('SLK-7KQ2M-X9D4F'), false);
+});
+
+test('identify: the laboratory and its setup key — or the platform’s reason, by name', async () => {
+  const laboratory = { id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } };
+  const ok = fakeFetch({ [`POST ${PLATFORM}/activation/identify`]: () => ({ status: 200, json: { laboratory, setupKey: 'eyJ2Ijox', edition: 'offline-host', expires: '2027-10-15' } }) });
+  assert.deepEqual(await identify({ key: KEY, fetchImpl: ok.fetchImpl, platform: PLATFORM }), { ok: true, laboratory, setupKey: 'eyJ2Ijox', edition: 'offline-host', expires: '2027-10-15' });
+  assert.deepEqual(ok.calls[0].body, { key: KEY });
+
+  for (const [status, reason] of /** @type {const} */ ([[404, 'unknown'], [410, 'revoked'], [409, 'used']])) {
+    const refused = fakeFetch({ [`POST ${PLATFORM}/activation/identify`]: () => ({ status, json: { message: 'no', errors: { key: reason } } }) });
+    const result = await identify({ key: KEY, fetchImpl: refused.fetchImpl, platform: PLATFORM });
+    assert.equal(result.ok === false && result.reason, reason);
+  }
+  const offline = fakeFetch({ [`POST ${PLATFORM}/activation/identify`]: () => new TypeError('fetch failed') });
+  const result = await identify({ key: KEY, fetchImpl: offline.fetchImpl, platform: PLATFORM });
+  assert.equal(result.ok === false && result.reason, 'unreachable');
+});
+
+/** The routes of a server that came up, and a platform that licenses it. */
+function happyRoutes() {
+  const request = { schema: 1, laboratory: { id: 'x', code: 'alnoor', name: 'Al-Noor' }, installation: 'inst-1', installationKey: 'k', createdAt: '2026-10-26T00:00:00Z', signature: 's' };
+  return {
+    request,
+    routes: {
+      [`GET ${LOCAL}/health`]: () => ({ status: 200, json: { ok: true } }),
+      [`POST ${LOCAL}/auth/login`]: () => ({ status: 200, json: { access_token: 'tok' } }),
+      [`GET ${LOCAL}/license/activation-request`]: () => ({ status: 200, json: request }),
+      [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 200, json: { file: '{"payload":{}}', fileName: 'alnoor.slic' } }),
+      [`POST ${LOCAL}/license`]: () => ({ status: 201, json: { state: 'valid' } }),
+    },
+  };
+}
+const activate = (/** @type {any} */ fetchImpl, extra = {}) =>
+  activateInstalled({ key: KEY, laboratory: { code: 'alnoor' }, username: 'owner', password: 'OwnerPass!1', localApi: LOCAL, platform: PLATFORM, fetchImpl, waitMs: 4000, sleep: async () => undefined, ...extra });
+
+test('activate: signs in as the owner, sends the server’s OWN request with the key, installs what comes back', async () => {
+  const { routes, request } = happyRoutes();
+  const { fetchImpl, calls } = fakeFetch(routes);
+  assert.deepEqual(await activate(fetchImpl), { ok: true });
+  const login = calls.find((c) => c.url.endsWith('/auth/login'));
+  assert.deepEqual(login?.body, { serviceCode: 'alnoor', username: 'owner', password: 'OwnerPass!1' });
+  assert.equal(calls.find((c) => c.url.endsWith('/license/activation-request'))?.auth, 'Bearer tok');
+  assert.deepEqual(calls.find((c) => c.url.endsWith('/activation/activate'))?.body, { key: KEY, request });
+  const install = calls.find((c) => c.method === 'POST' && c.url === `${LOCAL}/license`);
+  assert.deepEqual(install?.body, { license: '{"payload":{}}' });
+  assert.equal(install?.auth, 'Bearer tok');
+  // The owner's password goes to this PC's server only, never to the platform.
+  assert.ok(calls.filter((c) => c.url.startsWith(PLATFORM)).every((c) => !JSON.stringify(c.body).includes('OwnerPass!1')));
+});
+
+test('activate: waits for the new server to answer; one that never does is said so', async () => {
+  const { routes } = happyRoutes();
+  let polls = 0;
+  const slow = fakeFetch({ ...routes, [`GET ${LOCAL}/health`]: () => (++polls < 3 ? new TypeError('ECONNREFUSED') : { status: 200 }) });
+  assert.deepEqual(await activate(slow.fetchImpl), { ok: true });
+  assert.equal(polls, 3);
+  const never = fakeFetch({ ...routes, [`GET ${LOCAL}/health`]: () => new TypeError('ECONNREFUSED') });
+  assert.deepEqual(await activate(never.fetchImpl), { ok: false, step: 'server', reason: 'not-answering' });
+});
+
+test('activate: says which step failed, and why — the platform’s reason by name', async () => {
+  const { routes } = happyRoutes();
+  const used = fakeFetch({ ...routes, [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 409, json: { message: 'used', errors: { key: 'used' } } }) });
+  assert.deepEqual(await activate(used.fetchImpl), { ok: false, step: 'activate', reason: 'used', message: 'used' });
+  const offline = fakeFetch({ ...routes, [`POST ${PLATFORM}/activation/activate`]: () => new TypeError('getaddrinfo ENOTFOUND') });
+  const unreachable = await activate(offline.fetchImpl);
+  assert.equal(unreachable.ok === false && unreachable.step + ':' + unreachable.reason, 'activate:unreachable');
+  const badLogin = fakeFetch({ ...routes, [`POST ${LOCAL}/auth/login`]: () => ({ status: 401, json: {} }) });
+  assert.deepEqual(await activate(badLogin.fetchImpl), { ok: false, step: 'sign-in', reason: 'http-401' });
+});

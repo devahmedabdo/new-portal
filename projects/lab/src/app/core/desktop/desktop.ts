@@ -154,9 +154,22 @@ export interface SpaceDesktop {
 /** What `serverInstallInfo` says: the server here or not, the media chosen, the MongoDB servers found. */
 export interface InstallInfo {
   installed: boolean;
-  media: { version: string; folder: string; winsw: boolean; mongodb: string | null } | null;
+  /** `bundled`: the server the installer carries — nothing to choose. */
+  media: { version: string; folder: string; winsw: boolean; mongodb: string | null; bundled?: boolean } | null;
   mongods: { binary: string; version: string }[];
 }
+
+/**
+ * Which laboratory a key is for. An activation key (`SLK-…`) is answered by
+ * the platform, online — with the licence's edition and end date; a setup key
+ * names its laboratory itself (`offline`).
+ */
+export type Identified =
+  | { ok: true; laboratory: { id: string; code: string; name: { ar?: string; en?: string } }; setupKey: string; edition?: 'offline-standalone' | 'offline-host'; expires?: string | null; offline?: true }
+  | { ok: false; reason: 'unknown' | 'revoked' | 'used' | 'moved' | 'unreachable' | 'invalid' | string; message?: string };
+
+/** How online activation went, after the server was installed with an activation key. */
+export type ActivationOutcome = { ok: true } | { ok: false; step: 'server' | 'sign-in' | 'request' | 'activate' | 'install'; reason: string; message?: string };
 
 /** Choosing the installation media: its server's version, signed or not — or why it was refused. */
 export type MediaChoice =
@@ -197,9 +210,12 @@ export interface SetupBridge {
   serverStatus(): Promise<ServerStatus | null>;
   serverInstallInfo(): Promise<InstallInfo>;
   chooseMedia(): Promise<MediaChoice>;
+  /** With an activation key in `setupKey`, the laboratory is learnt online first and licensed online after (`activation`). */
   installServer(input: InstallInput): Promise<
-    { ok: true; version: string; settings: DesktopSettings } | { ok: false; reason: string; message?: string; problems?: Record<string, string> }
+    | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome }
+    | { ok: false; reason: string; keyReason?: string; message?: string; problems?: Record<string, string> }
   >;
+  identify(key: string): Promise<Identified>;
   /** The installer's last lines, while it runs. */
   installLog(): Promise<string[]>;
   connection(): Promise<LabConnection | null>;

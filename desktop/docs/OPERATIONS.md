@@ -23,7 +23,39 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
 2. On each PC: install `Space Lab Setup x.y.z.exe` → *The laboratory works online* → the
    laboratory's address.
 
-## An offline laboratory — first installation
+## An offline laboratory — first installation, with an activation key
+
+For a laboratory whose server PC can reach the internet **while it is being installed** (it may
+work offline for ever after). One download, one key, no USB stick and no licence file.
+
+**The platform:**
+
+1. **Portal** → Customers → *Reserve for an offline server*: the code and the name.
+2. On the customer's page, *Licences* → **Create an activation key**: the licence it will give —
+   *One PC* or *Server for the laboratory's PCs* (and how many), the last day, features, users,
+   branches. The key (`SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX`) is shown **once**: copy it and send it to
+   the laboratory with the link to `Space Lab Setup x.y.z.exe` (an installer that carries the
+   server — see the README, *Releasing*).
+
+**The laboratory, on its server PC:**
+
+1. Run `Space Lab Setup x.y.z.exe`. The app opens on *How does this laboratory work?* → **This PC
+   is the laboratory's server**. It says the server comes with the app, signed.
+2. Paste the **activation key**. The laboratory's name appears under it (looked up online); a key
+   that is wrong, cancelled or already used says so.
+3. The owner's username and password, a **backup administrator**, the **recovery passphrase**
+   (written on paper, kept away from the PC) — as below.
+4. **Install** → Windows asks for administrator rights → a few minutes. The server is installed
+   and **licensed online** by itself; the laboratory opens.
+
+If the internet drops between the two steps, the server is installed but read-only: install the
+licence by hand (*Licence* below), or the portal operator issues one from the activation request.
+
+A key licenses **one** server PC. A replaced PC: the operator presses **Reset** on the key, and
+it activates once more. **Revoke** stops a key at once; a licence it already gave runs to its
+end date (an offline server cannot be reached to take it back).
+
+## An offline laboratory — first installation, with no internet
 
 **Before the visit (the platform):**
 

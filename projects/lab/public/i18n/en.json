@@ -5112,12 +5112,10 @@
         "stopped": "Stopped"
       },
       "welcome": {
-        "title": "Welcome — how does this laboratory work?",
-        "hint": "Choose what this PC is to the laboratory. You can change it later in the settings.",
+        "title": "Not the laboratory’s server?",
+        "hint": "This PC can also open a laboratory that works online, or connect to the laboratory’s server on the network.",
         "online": "The laboratory works online",
         "onlineHint": "The app opens the laboratory’s address on the internet.",
-        "server": "This PC is the laboratory’s server",
-        "serverHint": "The records are kept here, with no internet. It can also serve the laboratory’s other PCs on the network.",
         "client": "Connect to the laboratory’s server",
         "clientHint": "A PC in a laboratory that has a server on its own network."
       },
@@ -5186,8 +5184,8 @@
         "invalid": "Invalid value"
       },
       "install": {
-        "title": "Install the laboratory server on this PC",
-        "hint": "From the installation media (a folder or a USB stick). Needs administrator rights — Windows will ask. MongoDB comes with the media; older media need MongoDB 8.0 installed on this PC.",
+        "title": "Activate this laboratory",
+        "hint": "Enter the activation key from your supplier. The laboratory server is installed on this PC and activated — Windows will ask for administrator rights.",
         "chooseMedia": "Choose the installation media folder…",
         "mediaReady": "Server version {{version}} — signed. Every file of it is checked before anything is installed.",
         "mediaUnsigned": "Server version {{version}} — UNSIGNED (for testing only).",
@@ -5198,10 +5196,9 @@
           "refused": "The server on this media is refused ({{why}}): it may be damaged or altered."
         },
         "setupKeyLab": "Laboratory: {{name}} ({{code}})",
-        "key": "Activation key (from your supplier)",
-        "keyHint": "SLK-… — the laboratory is looked up online, and its server licensed online once installed. With no internet here: the setup key instead, and the licence installed by hand later.",
+        "key": "Activation key",
+        "keyHint": "SLK-… from your supplier. With no internet here: the setup key instead (the licence is then installed by hand).",
         "identifying": "Looking the key up…",
-        "bundled": "The laboratory server comes with this app: version {{version}}, signed. Every file of it is checked before anything is installed.",
         "editions": {
           "offline-standalone": "one PC",
           "offline-host": "server for the laboratory’s network"
@@ -5214,34 +5211,23 @@
           "unreachable": "The key could not be checked: no connection to the internet. Connect, or use the setup key.",
           "invalid": "This is neither an activation key nor a setup key."
         },
-        "activated": "It was activated online: the laboratory is licensed.",
-        "activationFailed": "But online activation did not finish ({{why}}): the laboratory is read-only until its licence is installed — in the lab app, Licence.",
         "activationReasons": {
           "unreachable": "no connection to the platform",
           "used": "the key had already activated another server",
           "revoked": "the key was cancelled",
           "unknown": "the key is not known",
           "not-answering": "the new server did not answer in time",
-          "other": "{{why}}"
+          "other": "{{why}}",
+          "sign-in": "the owner’s password was not accepted"
         },
-        "ownerUsername": "The laboratory administrator’s username",
-        "ownerPassword": "Administrator’s password (at least 8)",
-        "ownerPasswordAgain": "Administrator’s password again",
-        "backupAdminHint": "A backup administrator: a second way in if the administrator’s password is lost. Keep its details apart from the administrator’s.",
-        "backupUsername": "Backup administrator’s username",
-        "backupPassword": "Backup administrator’s password (at least 8)",
-        "backupPasswordAgain": "Backup administrator’s password again",
-        "passphraseWarning": "The recovery passphrase opens the backups. Write it down and keep it safe: without it no backup can ever be restored, and nobody can recover it.",
-        "passphrase": "Recovery passphrase (at least 12)",
-        "passphraseAgain": "Recovery passphrase again",
+        "ownerUsername": "Username",
+        "ownerPassword": "Password (at least 8)",
+        "ownerPasswordAgain": "Password again",
         "mongod": "MongoDB on this PC",
         "mongodHint": "Version 8.0 is recommended.",
         "mongodNone": "No MongoDB found — install it first",
-        "lan": "Serve the laboratory’s other PCs on the network",
-        "catalogue": "Start with the standard test catalogue",
         "install": "Install",
-        "installing": "Installing… this can take several minutes.",
-        "installed": "Installed (version {{version}}).",
+        "installing": "Installing and activating… this takes a few minutes.",
         "failed": {
           "installed": "The laboratory server is already installed on this PC.",
           "no-media": "Choose the installation media folder first.",
@@ -5256,13 +5242,31 @@
           "username": "Username: at least 3 letters, in English",
           "ownerPassword": "The password is too short",
           "ownerPasswordAgain": "The passwords do not match",
-          "backupUsername": "Backup username: at least 3 letters, in English, not the administrator’s",
-          "backupPassword": "The backup administrator’s password is too short",
-          "backupPasswordAgain": "The backup administrator’s passwords do not match",
-          "passphrase": "The passphrase is too short",
-          "passphraseAgain": "The passphrases do not match",
           "mongod": "Choose MongoDB",
           "other": "A field was refused"
+        },
+        "ownerHint": "The laboratory owner’s account — you sign in with it.",
+        "activate": "Activate",
+        "lan": "Serve the laboratory’s other PCs on the network"
+      },
+      "done": {
+        "title": "The laboratory server is installed — {{name}}",
+        "activated": "Activated: the laboratory is licensed and ready to work.",
+        "notActivated": "Installed, but not activated yet ({{why}}). Connect to the internet and activate again — until then the laboratory can be read but not changed.",
+        "byHand": "Installed. Its licence is installed by hand: in the laboratory, Licence.",
+        "password": "Password of {{username}}",
+        "print": "Print / save as PDF",
+        "kept": "I have printed or saved this sheet",
+        "sheet": {
+          "title": "Recovery sheet",
+          "intro": "Print this sheet or save it as a PDF, and keep it away from this PC. It is shown only this once.",
+          "laboratory": "Laboratory",
+          "signIn": "Sign in as",
+          "backupAdmin": "Backup administrator (if the owner’s password is lost)",
+          "backupPassword": "Its password",
+          "passphrase": "Recovery passphrase (opens the backups)",
+          "passphraseNote": "Without the recovery passphrase no backup can ever be restored, and nobody — not even your supplier — can recover it.",
+          "date": "Made on {{date}}"
         }
       }
     },

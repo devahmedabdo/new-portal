@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const { decodeSetupKey, findBundle, installedMongods, installProblems } = require('../src/main/server-install');
+const { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials } = require('../src/main/server-install');
 
 const scratch = () => fs.mkdtempSync(path.join(os.tmpdir(), 'space-install-'));
 const key = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -63,6 +63,33 @@ test('the installation is checked field by field before Windows is asked anythin
   assert.deepEqual(installProblems({ ...good, mongod: '' }, { bundledMongo: true }), {});
   assert.deepEqual(installProblems({ ...good, passphrase: 'short', passphraseAgain: 'short' }), { passphrase: 'too-short' });
   assert.deepEqual(installProblems({ ...good, mongod: 'C:\\nowhere\\mongod.exe', username: 'x', setupKey: 'nope' }), { setupKey: 'invalid', username: 'invalid', mongod: 'missing' });
+});
+
+test('the recovery secrets are made here (D24): readable on paper, fresh every time, and accepted by the installer', () => {
+  const made = recoveryCredentials('owner');
+  assert.equal(made.backupUsername, 'backup');
+  assert.match(made.backupPassword, /^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/, 'four groups, no I, L, O or U');
+  assert.match(made.passphrase, /^([0-9A-HJKMNP-TV-Z]{4}-){5}[0-9A-HJKMNP-TV-Z]{4}$/, 'six groups');
+  const again = recoveryCredentials('owner');
+  assert.notEqual(again.backupPassword, made.backupPassword);
+  assert.notEqual(again.passphrase, made.passphrase);
+  // An owner called "backup" does not collide with the backup administrator.
+  assert.equal(recoveryCredentials('backup').backupUsername, 'recovery');
+
+  const mongod = path.join(scratch(), 'mongod.exe');
+  fs.writeFileSync(mongod, '');
+  for (const owner of ['owner', 'backup']) {
+    const r = recoveryCredentials(owner);
+    const input = {
+      setupKey: key(LAB), username: owner, ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', mongod,
+      backupUsername: r.backupUsername, backupPassword: r.backupPassword, backupPasswordAgain: r.backupPassword,
+      passphrase: r.passphrase, passphraseAgain: r.passphrase,
+    };
+    assert.deepEqual(installProblems(input), {}, owner);
+  }
+  // Every character of the alphabet turns up: nothing is skewed out of it.
+  const seen = new Set(Array.from({ length: 200 }, () => recoveryCredentials('owner').passphrase.replace(/-/g, '')).join(''));
+  assert.equal(seen.size, 32);
 });
 
 test("the server PC's window shows its own server's lab build, beside the API it talks to", () => {

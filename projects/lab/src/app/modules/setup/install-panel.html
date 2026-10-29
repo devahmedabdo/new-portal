@@ -1,10 +1,8 @@
 <ng-container *transloco="let t">
   <sa-card [title]="t('lis.setup.install.title')" [description]="t('lis.setup.install.hint')" data-install-panel>
-    <div class="grid gap-4">
-      @if (media()?.bundled) {
-        <!-- The installer carries the server: nothing to choose. -->
-        <sa-alert color="success" data-bundled>{{ t('lis.setup.install.bundled', { version: media()!.version }) }}</sa-alert>
-      } @else {
+    <form [formGroup]="form" class="grid gap-4" (ngSubmit)="install()">
+      @if (!media()?.bundled) {
+        <!-- A copy that carries no server (a developer's): the installation media, chosen. -->
         <div class="flex flex-wrap items-center gap-3">
           <sa-btn icon="folder-closed" (clicked)="chooseMedia()" data-choose-media>{{ t('lis.setup.install.chooseMedia') }}</sa-btn>
           @if (mediaMessage()) {
@@ -13,35 +11,31 @@
         </div>
       }
 
-      <form [formGroup]="form" class="grid gap-4" (ngSubmit)="install()">
-        <div class="grid gap-1">
-          <sa-control type="textarea" [rows]="2" formControlName="setupKey" [label]="t('lis.setup.install.key')"
-            [hint]="t('lis.setup.install.keyHint')" placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></sa-control>
-          @if (identifying()) {
-            <span class="text-ink-secondary text-sm" data-identifying>{{ t('lis.setup.install.identifying') }}</span>
-          } @else if (keyLine()) {
-            <span class="text-sm" [class.text-ink-secondary]="identified()?.ok" [class.text-error-600]="!identified()?.ok" data-setup-key-lab>{{ keyLine() }}</span>
-          }
+      <div class="grid gap-1">
+        <sa-control formControlName="setupKey" [label]="t('lis.setup.install.key')" [hint]="t('lis.setup.install.keyHint')"
+          placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" data-key></sa-control>
+        @if (identifying()) {
+          <span class="text-ink-secondary text-sm" data-identifying>{{ t('lis.setup.install.identifying') }}</span>
+        } @else if (keyLine()) {
+          <span class="text-sm" [class.font-medium]="identified()?.ok" [class.text-error-600]="!identified()?.ok" data-setup-key-lab>{{ keyLine() }}</span>
+        }
+      </div>
+
+      <!-- The rest only once the key names a laboratory: one field at a time. -->
+      @if (identified()?.ok) {
+        <div class="grid gap-2" data-owner>
+          <p class="text-ink-secondary text-sm">{{ t('lis.setup.install.ownerHint') }}</p>
+          <div class="grid gap-4 md:grid-cols-3">
+            <sa-control formControlName="username" [label]="t('lis.setup.install.ownerUsername')"></sa-control>
+            <sa-control type="password" formControlName="ownerPassword" [label]="t('lis.setup.install.ownerPassword')"></sa-control>
+            <sa-control type="password" formControlName="ownerPasswordAgain" [label]="t('lis.setup.install.ownerPasswordAgain')"></sa-control>
+          </div>
         </div>
 
-        <div class="grid gap-4 md:grid-cols-3">
-          <sa-control formControlName="username" [label]="t('lis.setup.install.ownerUsername')"></sa-control>
-          <sa-control type="password" formControlName="ownerPassword" [label]="t('lis.setup.install.ownerPassword')"></sa-control>
-          <sa-control type="password" formControlName="ownerPasswordAgain" [label]="t('lis.setup.install.ownerPasswordAgain')"></sa-control>
-        </div>
-
-        <p class="text-ink-secondary text-sm">{{ t('lis.setup.install.backupAdminHint') }}</p>
-        <div class="grid gap-4 md:grid-cols-3">
-          <sa-control formControlName="backupUsername" [label]="t('lis.setup.install.backupUsername')"></sa-control>
-          <sa-control type="password" formControlName="backupPassword" [label]="t('lis.setup.install.backupPassword')"></sa-control>
-          <sa-control type="password" formControlName="backupPasswordAgain" [label]="t('lis.setup.install.backupPasswordAgain')"></sa-control>
-        </div>
-
-        <sa-alert color="warning">{{ t('lis.setup.install.passphraseWarning') }}</sa-alert>
-        <div class="grid gap-4 md:grid-cols-2">
-          <sa-control type="password" formControlName="passphrase" [label]="t('lis.setup.install.passphrase')"></sa-control>
-          <sa-control type="password" formControlName="passphraseAgain" [label]="t('lis.setup.install.passphraseAgain')"></sa-control>
-        </div>
+        @if (!activating()) {
+          <!-- A setup key does not say its edition; an activation key's licence does. -->
+          <sa-selection type="checkbox" formControlName="lan" data-lan>{{ t('lis.setup.install.lan') }}</sa-selection>
+        }
 
         @if (askMongod()) {
           <div class="grid gap-2" data-mongod>
@@ -57,26 +51,19 @@
           </div>
         }
 
-        <div class="grid gap-2">
-          <sa-selection type="checkbox" formControlName="lan">{{ t('lis.setup.install.lan') }}</sa-selection>
-          <sa-selection type="checkbox" formControlName="catalogue">{{ t('lis.setup.install.catalogue') }}</sa-selection>
-        </div>
-
         <div class="flex flex-wrap items-center gap-3">
-          <sa-btn type="submit" variant="primary" icon="storage" [loading]="installing()" data-install>{{ t('lis.setup.install.install') }}</sa-btn>
+          <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" data-install>
+            {{ t(activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
+          </sa-btn>
           @if (message()) {
             <span class="text-sm" data-install-message>{{ message() }}</span>
           }
         </div>
-
-        @if (log().length) {
-          <ol class="grid gap-1 font-mono text-xs" dir="ltr" data-install-log>
-            @for (line of log(); track $index) {
-              <li>{{ line }}</li>
-            }
-          </ol>
+        @if (installing() && lastLine()) {
+          <!-- The installer's own words, as it goes: the latest line only. -->
+          <p class="text-ink-secondary font-mono text-xs" dir="ltr" data-install-log>{{ lastLine() }}</p>
         }
-      </form>
-    </div>
+      }
+    </form>
   </sa-card>
 </ng-container>

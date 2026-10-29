@@ -37,19 +37,26 @@ work offline for ever after). One download, one key, no USB stick and no licence
    the laboratory with the link to `Space Lab Setup x.y.z.exe` (an installer that carries the
    server — see the README, *Releasing*).
 
-**The laboratory, on its server PC:**
+**The laboratory, on its server PC** — download, install, activate (D24):
 
-1. Run `Space Lab Setup x.y.z.exe`. The app opens on *How does this laboratory work?* → **This PC
-   is the laboratory's server**. It says the server comes with the app, signed.
+1. Run `Space Lab Setup x.y.z.exe`. It installs with no questions and opens on **Activate this
+   laboratory**.
 2. Paste the **activation key**. The laboratory's name appears under it (looked up online); a key
-   that is wrong, cancelled or already used says so.
-3. The owner's username and password, a **backup administrator**, the **recovery passphrase**
-   (written on paper, kept away from the PC) — as below.
-4. **Install** → Windows asks for administrator rights → a few minutes. The server is installed
-   and **licensed online** by itself; the laboratory opens.
+   that is wrong, cancelled or already used says so. Then the owner's **username and password**.
+3. **Activate** → Windows asks for administrator rights → a few minutes. The server is installed
+   and **licensed online** by itself — for one PC or serving the network, as the key's licence
+   says.
 
-If the internet drops between the two steps, the server is installed but read-only: install the
-licence by hand (*Licence* below), or the portal operator issues one from the activation request.
+Then the **recovery sheet**, shown once: the **backup administrator** (a second way in when the
+owner's password is lost) and the **recovery passphrase** (it opens the backups — without it none
+can be restored, and nobody, not the supplier, can recover it). The installation makes both; nobody
+chooses them. *Print / save as PDF*, keep it away from the PC, then **Open the laboratory** — it
+stays shut until the sheet is printed or the owner ticks that it was kept.
+
+If the internet drops before activation finishes, the server is installed but read-only: the same
+screen says why and offers **Activate** again (the owner's password once more). Failing that,
+install the licence by hand (*Licence* below), or the portal operator issues one from the
+activation request.
 
 A key licenses **one** server PC. A replaced PC: the operator presses **Reset** on the key, and
 it activates once more. **Revoke** stops a key at once; a licence it already gave runs to its
@@ -75,18 +82,18 @@ end date (an offline server cannot be reached to take it back).
    installation installs it from the media by itself (the progress says so). (Older media only:
    install MongoDB 8.0 with the defaults first; the app then asks which one to use.)
 2. Run `Space Lab Setup x.y.z.exe` from the media.
-3. The app opens on *How does this laboratory work?* → **This PC is the laboratory's server** →
-   *Choose the installation media folder* (the media's root). It says the version and that it is
-   signed — **stop if it says anything else**. Every file is checked again when you press
-   Install, before anything runs; a refusal there means the media is damaged or altered.
-4. Paste the **setup key**; the owner chooses their **username and password**, and a **backup
-   administrator** (another username, its own password) — required. Keep its details apart from
-   the owner's: it is the way in when the owner's password is lost.
-5. The owner chooses the **recovery passphrase** (at least 12 characters) and **writes it down,
-   on paper, kept away from the PC**. Without it no backup can ever be opened; nobody — not the
-   supplier, not the platform — can recover it.
-6. *Serve the laboratory's other PCs on the network* — for a laboratory with several PCs.
-7. **Install** → Windows asks for administrator rights → a few minutes. The laboratory opens.
+3. The app opens on **Activate this laboratory** → *Choose the installation media folder* (the
+   media's root) — an installer that carries the server asks nothing about media. It says the
+   version and that it is signed — **stop if it says anything else**. Every file is checked again
+   when you press Install, before anything runs; a refusal there means the media is damaged or
+   altered.
+4. Paste the **setup key**; then the owner's **username and password**.
+5. *Serve the laboratory's other PCs on the network* — for a laboratory with several PCs (a setup
+   key does not say; an activation key's licence does, and asks nothing).
+6. **Install** → Windows asks for administrator rights → a few minutes.
+7. The **recovery sheet**, as above: the backup administrator and the recovery passphrase the
+   installation made. Print it or save it as a PDF, kept away from the PC; then **Open the
+   laboratory**.
 
 **Licence** (until then the laboratory is read-only — everyone can sign in and look, nothing new
 is saved):

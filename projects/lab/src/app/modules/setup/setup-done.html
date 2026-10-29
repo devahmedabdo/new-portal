@@ -1,0 +1,45 @@
+<ng-container *transloco="let t">
+  <sa-card [title]="t('lis.setup.done.title', { name: labName() })" data-done>
+    <div class="grid gap-4">
+      @if (!done().key) {
+        <sa-alert color="warning" data-licence-by-hand>{{ t('lis.setup.done.byHand') }}</sa-alert>
+      } @else if (done().activation?.ok) {
+        <sa-alert color="success" data-activated>{{ t('lis.setup.done.activated') }}</sa-alert>
+      } @else {
+        <sa-alert color="warning" data-not-activated>{{ t('lis.setup.done.notActivated', { why: activationWhy() }) }}</sa-alert>
+        <form class="flex flex-wrap items-end gap-3" (ngSubmit)="activate()" data-retry>
+          <sa-control type="password" [formControl]="password" [label]="t('lis.setup.done.password', { username: sheet().username })"></sa-control>
+          <sa-btn type="submit" variant="primary" icon="check-mark" [loading]="activatingNow()" data-activate>{{ t('lis.setup.install.activate') }}</sa-btn>
+        </form>
+      }
+
+      <!-- What is printed: this block alone (PrintService clones it). -->
+      <div #sheetBlock class="grid gap-3 rounded-lg border-2 border-dashed border-edge p-4" data-recovery-sheet>
+        <h2 class="text-lg font-bold">{{ t('lis.setup.done.sheet.title') }}</h2>
+        <p class="text-sm">{{ t('lis.setup.done.sheet.intro') }}</p>
+        <dl class="grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
+          <dt class="text-ink-secondary">{{ t('lis.setup.done.sheet.laboratory') }}</dt>
+          <dd>{{ labName() }} (<bdi>{{ sheet().laboratory.code }}</bdi>)</dd>
+          <dt class="text-ink-secondary">{{ t('lis.setup.done.sheet.signIn') }}</dt>
+          <dd><bdi>{{ sheet().username }}</bdi></dd>
+          <dt class="text-ink-secondary">{{ t('lis.setup.done.sheet.backupAdmin') }}</dt>
+          <dd><bdi>{{ sheet().backupUsername }}</bdi></dd>
+          <dt class="text-ink-secondary">{{ t('lis.setup.done.sheet.backupPassword') }}</dt>
+          <dd class="font-mono text-base font-semibold" data-backup-password><bdi>{{ sheet().backupPassword }}</bdi></dd>
+          <dt class="text-ink-secondary">{{ t('lis.setup.done.sheet.passphrase') }}</dt>
+          <dd class="font-mono text-base font-semibold" data-passphrase><bdi>{{ sheet().passphrase }}</bdi></dd>
+        </dl>
+        <p class="text-sm font-medium">{{ t('lis.setup.done.sheet.passphraseNote') }}</p>
+        <p class="text-ink-secondary text-xs">{{ t('lis.setup.done.sheet.date', { date: today }) }}</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-4">
+        <sa-btn icon="print" (clicked)="printSheet()" data-print>{{ t('lis.setup.done.print') }}</sa-btn>
+        <sa-selection type="checkbox" [formControl]="kept" data-kept>{{ t('lis.setup.done.kept') }}</sa-selection>
+      </div>
+      <div>
+        <sa-btn variant="primary" icon="home" [disabled]="!keptNow()" (clicked)="openLab()" data-open-lab>{{ t('lis.setup.openLab') }}</sa-btn>
+      </div>
+    </div>
+  </sa-card>
+</ng-container>

@@ -10,10 +10,12 @@ import { describe, expect, it } from 'vitest';
 import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
 import { routes } from '../../app.routes';
-import { ConnectorStatus, DesktopSettings, InstallInfo, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
+import { ConnectorStatus, DesktopSettings, InstallInfo, RecoverySheet, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
+import { PrintService } from '../../core/print/print.service';
 import { InstallPanel } from './install-panel';
+import { SetupDone } from './setup-done';
 import { SetupPage } from './setup-page';
-import { SetupState } from './setup.state';
+import { Finished, SetupState } from './setup.state';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -48,6 +50,14 @@ const STATUS: ConnectorStatus = {
   recent: [],
 };
 const NOT_INSTALLED: InstallInfo = { installed: false, media: null, mongods: [{ binary: 'C:\\MongoDB\\bin\\mongod.exe', version: '8.0.4' }] };
+const SHEET: RecoverySheet = {
+  laboratory: { id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', name: { ar: 'النور', en: 'Al-Noor' } },
+  username: 'owner',
+  backupUsername: 'backup',
+  backupPassword: 'K7QM-2XD4-B3HT-9RWY',
+  passphrase: 'A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ',
+};
+const ACTIVATION_KEY = 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81';
 
 /** A stand-in for the settings window's bridge, recording what the page asks it. */
 function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSettings = SETTINGS, install: InstallInfo = NOT_INSTALLED) {
@@ -66,7 +76,8 @@ function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSetti
     serverStatus: record('serverStatus', null),
     serverInstallInfo: record('serverInstallInfo', install),
     chooseMedia: record('chooseMedia', { ok: true as const, version: '1.4.0', signed: true, winsw: true, mongodb: '8.0.4' }),
-    installServer: record('installServer', { ok: true as const, version: '1.4.0', settings: { ...settings, profile: 'standalone' as const } }),
+    installServer: record('installServer', { ok: true as const, version: '1.4.0', settings: { ...settings, profile: 'standalone' as const }, recovery: SHEET }),
+    activate: record('activate', { ok: true as const }),
     installLog: record('installLog', ['checking the bundle']),
     connection: record('connection', { state: 'not-set-up', label: { ar: 'لم يُضبط بعد', en: 'Not set up' } }),
     onConnection: () => () => undefined,
@@ -125,27 +136,56 @@ async function renderPage(bridge: SetupBridge) {
 const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
 type Page = {
   form: { patchValue(v: object): void; controls: { code: { value: string } } };
-  choose(choice: 'online' | 'server' | 'client'): void;
+  choose(choice: 'online' | 'client'): void;
   save(): Promise<void>;
   pair(): Promise<void>;
   toggleLanguage(): Promise<void>;
 };
 
 describe('Setting up this PC — the page', () => {
-  it('a fresh install asks first what this PC is, with three answers', async () => {
+  it('a fresh install with no server opens on activation: the key alone, the two other answers beneath, no settings', async () => {
     const { bridge } = fakeBridge({}, FRESH);
     const fixture = await renderPage(bridge);
-    expect(fixture.nativeElement.querySelector('[data-welcome]')).toBeTruthy();
-    expect(fixture.nativeElement.querySelectorAll('[data-choice]').length).toBe(3);
+    const at = (selector: string) => fixture.nativeElement.querySelector(selector);
+    expect(at('[data-install-panel]')).toBeTruthy();
+    expect(at('[data-key]')).toBeTruthy();
+    expect(at('[data-owner]')).toBeNull();
+    expect(at('[data-welcome]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelectorAll('[data-choice]').length).toBe(2);
+    expect(at('[data-settings]')).toBeNull();
+    expect(at('[data-connector-state]')).toBeNull();
   });
 
-  it('choosing "this PC is the server" where none is installed offers to install it', async () => {
+  it('choosing another answer leads to the settings, with that answer chosen', async () => {
     const { bridge } = fakeBridge({}, FRESH);
     const fixture = await renderPage(bridge);
-    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
-    (fixture.componentInstance as unknown as Page).choose('server');
+    (fixture.componentInstance as unknown as Page).choose('client');
     await settle(fixture);
-    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-settings]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-client]')).toBeTruthy();
+  });
+
+  it('a fresh install where the server is already in (the app reinstalled): the settings, not the activation', async () => {
+    const { bridge } = fakeBridge({}, FRESH, { ...NOT_INSTALLED, installed: true });
+    const fixture = await renderPage(bridge);
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-settings]')).toBeTruthy();
+  });
+
+  it('once the server is in: the result and the recovery sheet, alone', async () => {
+    const { bridge } = fakeBridge({}, FRESH);
+    configure(bridge, [{ provide: PrintService, useValue: { printElement: () => undefined } }]);
+    const fixture = TestBed.createComponent(SetupPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    const state = fixture.debugElement.injector.get(SetupState);
+    state.finished.set({ version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: { ok: true } });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-done]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-welcome]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-settings]')).toBeNull();
   });
 
   it('a PC set up already: no first-run question; the summary from the shell', async () => {
@@ -220,47 +260,66 @@ describe('Setting up this PC — installing the server', () => {
     await settle(fixture);
   };
 
-  it('looks the key up as it is typed — once, after a pause — names the laboratory, and serves the network for a host licence', async () => {
+  it('looks the key up as it is typed — once, after a pause — names the laboratory, serves the network for a host licence, and only then asks for the owner', async () => {
     const { bridge, calls } = fakeBridge();
     const fixture = await renderPanel(bridge);
     const panel = fixture.componentInstance as unknown as Panel;
+    expect(fixture.nativeElement.querySelector('[data-owner]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-install]')).toBeNull();
     panel.form.patchValue({ setupKey: 'SLK-7KQ2M' });
-    panel.form.patchValue({ setupKey: 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81' });
+    panel.form.patchValue({ setupKey: ACTIVATION_KEY });
     await afterTyping(fixture);
-    expect(calls.filter((c) => c.name === 'identify').map((c) => c.args[0])).toEqual(['SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81']);
+    expect(calls.filter((c) => c.name === 'identify').map((c) => c.args[0])).toEqual([ACTIVATION_KEY]);
     expect(text(fixture)).toContain('lis.setup.install.setupKeyLab');
     expect(text(fixture)).toContain('lis.setup.install.editions.offline-host');
     expect(panel.form.controls['lan'].value).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-owner]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.setup.install.activate');
+    // The licence decides the network, not a checkbox.
+    expect(fixture.nativeElement.querySelector('[data-lan]')).toBeNull();
   });
 
-  it('says why a key names no laboratory', async () => {
+  it('says why a key names no laboratory — and asks for nothing more', async () => {
     const { bridge } = fakeBridge({ identify: () => Promise.resolve({ ok: false as const, reason: 'used' }) });
     const fixture = await renderPanel(bridge);
-    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81' });
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: ACTIVATION_KEY });
     await afterTyping(fixture);
     expect(text(fixture)).toContain('lis.setup.install.keyFailed.used');
+    expect(fixture.nativeElement.querySelector('[data-owner]')).toBeNull();
   });
 
-  it('the server the app carries: nothing to choose', async () => {
+  it('the server the app carries: no media, no MongoDB to choose', async () => {
     const fixture = await renderPanel(fakeBridge({}, SETTINGS, { ...NOT_INSTALLED, media: { version: '1.4.0', folder: 'x', winsw: true, mongodb: '8.0.4', bundled: true } }).bridge);
-    expect(fixture.nativeElement.querySelector('[data-bundled]')).toBeTruthy();
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: ACTIVATION_KEY });
+    await afterTyping(fixture);
+    expect(fixture.nativeElement.querySelector('[data-owner]')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('[data-choose-media]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-mongod]')).toBeNull();
   });
 
-  it('installed and activated online — or installed, and why activation did not finish', async () => {
-    const done = fakeBridge({ installServer: () => Promise.resolve({ ok: true as const, version: '1.4.0', settings: SETTINGS, activation: { ok: true as const } }) });
-    const fixture = await renderPanel(done.bridge);
-    await (fixture.componentInstance as unknown as Panel).install();
-    fixture.detectChanges();
-    expect(text(fixture)).toContain('lis.setup.install.activated');
+  it('installed: hands the page the result — the activation key, how activation went, the recovery sheet', async () => {
+    const outcome = { ok: false as const, step: 'activate' as const, reason: 'unreachable' };
+    const { bridge } = fakeBridge({ installServer: () => Promise.resolve({ ok: true as const, version: '1.4.0', settings: SETTINGS, activation: outcome, recovery: SHEET }) });
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    panel.form.patchValue({ setupKey: ACTIVATION_KEY });
+    await afterTyping(fixture);
+    await panel.install();
+    expect(TestBed.inject(SetupState).finished()).toEqual({ version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: outcome });
+  });
 
-    const offline = fakeBridge({ installServer: () => Promise.resolve({ ok: true as const, version: '1.4.0', settings: SETTINGS, activation: { ok: false as const, step: 'activate' as const, reason: 'unreachable' } }) });
-    const second = await renderPanel(offline.bridge);
-    await (second.componentInstance as unknown as Panel).install();
-    second.detectChanges();
-    expect(text(second)).toContain('lis.setup.install.activationFailed');
-    expect(text(second)).not.toContain('lis.setup.install.activated');
+  it('a setup key is installed for a licence by hand — serving the network if asked — and no activation key is kept', async () => {
+    const { bridge, calls } = fakeBridge({ identify: () => Promise.resolve({ ok: true as const, laboratory: SHEET.laboratory, setupKey: 'eyJ2', offline: true as const }) });
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    panel.form.patchValue({ setupKey: 'eyJ2' });
+    await afterTyping(fixture);
+    expect(text(fixture)).toContain('lis.setup.install.install');
+    expect(fixture.nativeElement.querySelector('[data-lan]')).toBeTruthy();
+    panel.form.patchValue({ lan: true });
+    await panel.install();
+    expect((calls.find((c) => c.name === 'installServer')?.args[0] as { lan: boolean }).lan).toBe(true);
+    expect(TestBed.inject(SetupState).finished()?.key).toBeNull();
   });
 
   it('a key the platform refused at install: on the key field, in words', async () => {
@@ -275,6 +334,8 @@ describe('Setting up this PC — installing the server', () => {
   it('asks which MongoDB until the media carries one', async () => {
     const { bridge } = fakeBridge();
     const fixture = await renderPanel(bridge);
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ setupKey: ACTIVATION_KEY });
+    await afterTyping(fixture);
     expect(fixture.nativeElement.querySelector('[data-mongod]')).toBeTruthy();
     bridge.serverInstallInfo = () => Promise.resolve({ ...NOT_INSTALLED, media: { version: '1.4.0', folder: 'E:\\', winsw: true, mongodb: '8.0.4' } });
     await (fixture.componentInstance as unknown as Panel).chooseMedia();
@@ -285,28 +346,111 @@ describe('Setting up this PC — installing the server', () => {
 
   it('marks the fields the installer refused, and says why', async () => {
     const { bridge } = fakeBridge({
-      installServer: () => Promise.resolve({ ok: false as const, reason: 'invalid', problems: { ownerPasswordAgain: 'mismatch', passphrase: 'short' } }),
+      installServer: () => Promise.resolve({ ok: false as const, reason: 'invalid', problems: { ownerPasswordAgain: 'mismatch', username: 'invalid' } }),
     });
     const fixture = await renderPanel(bridge);
     const panel = fixture.componentInstance as unknown as Panel;
+    panel.form.patchValue({ setupKey: ACTIVATION_KEY });
+    await afterTyping(fixture);
     await panel.install();
     fixture.detectChanges();
     expect(panel.form.controls['ownerPasswordAgain'].errors).toEqual({ server: 'lis.setup.install.problems.ownerPasswordAgain' });
-    expect(panel.form.controls['passphrase'].errors).toEqual({ server: 'lis.setup.install.problems.passphrase' });
+    expect(panel.form.controls['username'].errors).toEqual({ server: 'lis.setup.install.problems.username' });
     expect(text(fixture)).toContain('lis.setup.install.failed.invalid');
   });
 
-  it('hands the installer what was typed, and keeps none of the secrets after', async () => {
+  it('hands the installer the key and the owner’s account alone — the recovery secrets are made by the shell — and keeps no password after', async () => {
     const { bridge, calls } = fakeBridge();
     const fixture = await renderPanel(bridge);
     const panel = fixture.componentInstance as unknown as Panel;
-    panel.form.patchValue({ setupKey: 'k', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', backupPassword: 'BackupPass!1', backupPasswordAgain: 'BackupPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase' });
+    panel.form.patchValue({ setupKey: 'k', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1' });
     await panel.install();
     const sent = calls.find((c) => c.name === 'installServer')?.args[0] as Record<string, unknown>;
-    expect(sent).toMatchObject({ username: 'owner', backupUsername: 'backup', ownerPassword: 'OwnerPass!1', passphrase: 'a long recovery phrase', mongod: 'C:\\MongoDB\\bin\\mongod.exe', lan: false, catalogue: true });
-    for (const name of ['ownerPassword', 'ownerPasswordAgain', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain']) {
+    expect(sent).toEqual({ setupKey: 'k', username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', mongod: 'C:\\MongoDB\\bin\\mongod.exe', lan: false });
+    for (const name of ['ownerPassword', 'ownerPasswordAgain']) {
       expect(panel.form.controls[name].value, name).toBe('');
     }
+  });
+});
+
+describe('Setting up this PC — done', () => {
+  async function renderDone(finished: Finished, overrides: Partial<SetupBridge> = {}) {
+    const { bridge, calls } = fakeBridge(overrides);
+    const printed: { el: HTMLElement; title?: string }[] = [];
+    configure(bridge, [SetupState, { provide: PrintService, useValue: { printElement: (el: HTMLElement, opts?: { title?: string }) => printed.push({ el, title: opts?.title }) } }]);
+    TestBed.inject(SetupState).finished.set(finished);
+    const fixture = TestBed.createComponent(SetupDone);
+    fixture.detectChanges();
+    await settle(fixture);
+    return { fixture, calls, printed };
+  }
+  type Done = {
+    password: { setValue(v: string): void; value: string };
+    kept: { setValue(v: boolean): void };
+    activationWhy(): string;
+    activate(): Promise<void>;
+    printSheet(): void;
+    openLab(): void;
+  };
+  const openButton = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.querySelector('[data-open-lab] button') as HTMLButtonElement | null;
+
+  it('activated: says so, and shows the recovery sheet — the backup administrator and the passphrase', async () => {
+    const { fixture } = await renderDone({ version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: { ok: true } });
+    expect(fixture.nativeElement.querySelector('[data-activated]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-retry]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-backup-password]')?.textContent).toContain(SHEET.backupPassword);
+    expect(fixture.nativeElement.querySelector('[data-passphrase]')?.textContent).toContain(SHEET.passphrase);
+    expect(text(fixture)).toContain('النور');
+  });
+
+  it('the laboratory opens only once the sheet is printed — printing the sheet block alone — or kept', async () => {
+    const { fixture, calls, printed } = await renderDone({ version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: { ok: true } });
+    const done = fixture.componentInstance as unknown as Done;
+    expect(openButton(fixture)?.disabled).toBe(true);
+    done.openLab();
+    expect(calls.some((c) => c.name === 'openLab')).toBe(false);
+
+    done.printSheet();
+    await settle(fixture);
+    expect(printed.length).toBe(1);
+    expect(printed[0].el.hasAttribute('data-recovery-sheet')).toBe(true);
+    expect(openButton(fixture)?.disabled).toBe(false);
+    done.openLab();
+    expect(calls.some((c) => c.name === 'openLab')).toBe(true);
+  });
+
+  it('not activated (no internet then): why, and activation again with the owner’s password — which is not kept', async () => {
+    const { fixture, calls } = await renderDone({ version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: { ok: false, step: 'activate', reason: 'unreachable' } });
+    expect(fixture.nativeElement.querySelector('[data-not-activated]')).toBeTruthy();
+    const done = fixture.componentInstance as unknown as Done;
+    // The test loader echoes keys without their values: the reason is read where it is worded.
+    expect(done.activationWhy()).toBe('lis.setup.install.activationReasons.unreachable');
+    done.password.setValue('OwnerPass!1');
+    await done.activate();
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'activate')?.args).toEqual([{ key: ACTIVATION_KEY, code: 'alnoor', username: 'owner', password: 'OwnerPass!1' }]);
+    expect(done.password.value).toBe('');
+    expect(fixture.nativeElement.querySelector('[data-activated]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-retry]')).toBeNull();
+  });
+
+  it('a wrong password on the second try says so', async () => {
+    const { fixture } = await renderDone(
+      { version: '1.4.0', recovery: SHEET, key: ACTIVATION_KEY, activation: { ok: false, step: 'activate', reason: 'unreachable' } },
+      { activate: () => Promise.resolve({ ok: false as const, step: 'sign-in' as const, reason: 'http-401' }) },
+    );
+    const done = fixture.componentInstance as unknown as Done;
+    await done.activate();
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-not-activated]')).toBeTruthy();
+    expect(done.activationWhy()).toBe('lis.setup.install.activationReasons.sign-in');
+  });
+
+  it('a setup key: the licence by hand, and nothing to activate here', async () => {
+    const { fixture } = await renderDone({ version: '1.4.0', recovery: SHEET, key: null, activation: null });
+    expect(fixture.nativeElement.querySelector('[data-licence-by-hand]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-retry]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-recovery-sheet]')).toBeTruthy();
   });
 });
 
@@ -340,7 +484,7 @@ describe('Setting up this PC — its words', () => {
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.setup.${prefix}.${name}`);
   const built = [
     ...family('states', ['online', 'offline', 'unauthorized', 'unpaid', 'not-configured', 'starting', 'stopped']),
-    ...family('welcome', ['online', 'onlineHint', 'server', 'serverHint', 'client', 'clientHint']),
+    ...family('welcome', ['online', 'onlineHint', 'client', 'clientHint']),
     ...family('serverStates', ['running', 'degraded', 'starting', 'stopping']),
     ...family('fields', ['profile', 'cloudUrl', 'hostUrl', 'serverUrl']),
     ...family('profiles', ['online', 'standalone', 'host', 'client']),
@@ -351,10 +495,12 @@ describe('Setting up this PC — its words', () => {
     ...family('install', ['mediaReady', 'mediaUnsigned', 'mediaMongo', 'mediaNoWinsw']),
     ...family('install.mediaFailed', ['no-bundle', 'refused']),
     ...family('install.failed', ['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'failed']),
-    ...family('install.problems', ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'backupUsername', 'backupPassword', 'backupPasswordAgain', 'passphrase', 'passphraseAgain', 'mongod', 'other']),
+    ...family('install.problems', ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'mongod', 'other']),
     ...family('install.editions', ['offline-standalone', 'offline-host']),
     ...family('install.keyFailed', ['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']),
-    ...family('install.activationReasons', ['unreachable', 'used', 'revoked', 'unknown', 'not-answering', 'other']),
+    ...family('install.activationReasons', ['unreachable', 'used', 'revoked', 'unknown', 'not-answering', 'sign-in', 'other']),
+    'lis.setup.install.activate',
+    'lis.setup.install.install',
   ];
   const at = (bundle: unknown, key: string) =>
     key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), bundle);

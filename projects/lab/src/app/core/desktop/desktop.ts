@@ -176,20 +176,33 @@ export type MediaChoice =
   | { ok: true; version: string; signed: boolean; winsw: boolean; mongodb: string | null }
   | { ok: false; reason: string; detail?: string };
 
-/** What installing the server is given. The secrets reach the elevated installer in a file only this user can read. */
+/**
+ * What installing the server is given: the key and the owner's account. The
+ * password reaches the elevated installer in a file only this user can read.
+ * `lan` is the fallback when the key does not say its edition (a setup key).
+ */
 export interface InstallInput {
   setupKey: string;
   username: string;
   ownerPassword: string;
   ownerPasswordAgain: string;
-  backupUsername: string;
-  backupPassword: string;
-  backupPasswordAgain: string;
-  passphrase: string;
-  passphraseAgain: string;
   mongod: string;
   lan: boolean;
-  catalogue: boolean;
+}
+
+/**
+ * What the installation made itself (D24) and shows ONCE, to print or save
+ * away from this PC: the backup administrator — another way in when the
+ * owner's password is lost — and the recovery passphrase that opens the
+ * backups. The shell keeps neither.
+ */
+export interface RecoverySheet {
+  laboratory: { id: string; code: string; name: { ar: string; en: string } };
+  /** The owner's username — the account the laboratory is signed in with. */
+  username: string;
+  backupUsername: string;
+  backupPassword: string;
+  passphrase: string;
 }
 
 /**
@@ -212,9 +225,11 @@ export interface SetupBridge {
   chooseMedia(): Promise<MediaChoice>;
   /** With an activation key in `setupKey`, the laboratory is learnt online first and licensed online after (`activation`). */
   installServer(input: InstallInput): Promise<
-    | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome }
+    | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome; recovery: RecoverySheet }
     | { ok: false; reason: string; keyReason?: string; message?: string; problems?: Record<string, string> }
   >;
+  /** Online activation again, when it did not finish at installation. */
+  activate(input: { key: string; code: string; username: string; password: string }): Promise<ActivationOutcome>;
   identify(key: string): Promise<Identified>;
   /** The installer's last lines, while it runs. */
   installLog(): Promise<string[]>;

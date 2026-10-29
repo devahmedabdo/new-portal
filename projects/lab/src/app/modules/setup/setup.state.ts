@@ -2,15 +2,26 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { TranslocoService } from '@jsverse/transloco';
 
 import {
+  ActivationOutcome,
   ConnectorStatus,
   DesktopProblem,
   DesktopSettings,
   InstallInfo,
   LabConnection,
+  RecoverySheet,
   ServerStatus,
   SetupBridge,
   SetupService,
 } from '../../core/desktop/desktop';
+
+/** The server installed in this window's lifetime: what it showed once, and how activation went. */
+export interface Finished {
+  version: string;
+  recovery: RecoverySheet;
+  /** The activation key it was installed with — null for a setup key (licensed by hand). */
+  key: string | null;
+  activation: ActivationOutcome | null;
+}
 
 const SERVER_POLL_MS = 10_000;
 
@@ -42,6 +53,8 @@ export class SetupState {
   readonly connection = signal<LabConnection | null>(null);
   readonly server = signal<ServerStatus | null>(null);
   readonly unreachable = signal(false);
+  /** Set by the install panel when the server is in: the page then shows the result and the recovery sheet alone. */
+  readonly finished = signal<Finished | null>(null);
 
   readonly profile = computed(() => this.settings()?.profile ?? null);
   /** A fresh install: nothing chosen yet, so the screen asks first. */

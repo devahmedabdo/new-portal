@@ -20,7 +20,7 @@ const { dataUrl, unreachablePage } = require('./pages');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
 const { verifyBundle } = require('../../server/bundle');
-const { decodeSetupKey, findBundle, installedMongods, installProblems, serverLabBuild } = require('./server-install');
+const { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild } = require('./server-install');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
@@ -1070,7 +1070,13 @@ answer('server:install-log', () => {
  * from the platform first, and once the server is up it is licensed online
  * (activation.js) — the owner's password, still in hand, signs in to THIS
  * PC's server only. No internet then is not a failed installation: the
- * answer says so, and the licence can be installed by hand.
+ * answer says so, `server:activate` tries again, and the licence can still be
+ * installed by hand.
+ *
+ * The backup administrator and the recovery passphrase are made HERE (D24):
+ * the page sends the key and the owner's account, and gets the two back once,
+ * as the recovery sheet. The laboratory window is not opened: the sheet comes
+ * first, and the page opens the laboratory after it.
  */
 answer('server:install', async (_event, given) => {
   if (serverInstalled()) return { ok: false, reason: 'installed' };
@@ -1090,7 +1096,18 @@ answer('server:install', async (_event, given) => {
     }
     activationKey = String(input.setupKey).trim();
     input.setupKey = /** @type {{ setupKey: string }} */ (known).setupKey;
+    // The licence says which edition: a server for the laboratory's network, or for this PC alone.
+    const edition = /** @type {{ edition?: string }} */ (known).edition;
+    if (edition) input.lan = edition === 'offline-host';
   }
+  const recovery = recoveryCredentials(String(input.username ?? '').trim().toLowerCase());
+  Object.assign(input, {
+    backupUsername: recovery.backupUsername,
+    backupPassword: recovery.backupPassword,
+    backupPasswordAgain: recovery.backupPassword,
+    passphrase: recovery.passphrase,
+    passphraseAgain: recovery.passphrase,
+  });
   const problems = installProblems(input, { bundledMongo: !!chosenMedia.mongodb });
   if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
   const lab = /** @type {NonNullable<ReturnType<typeof decodeSetupKey>>} */ (decodeSetupKey(input.setupKey));
@@ -1160,8 +1177,44 @@ answer('server:install', async (_event, given) => {
       fetchImpl,
     });
   }
-  await openDashboard();
-  return { ok: true, version: result.version, settings: publicSettings(), ...(activation ? { activation } : {}) };
+  return {
+    ok: true,
+    version: result.version,
+    settings: publicSettings(),
+    ...(activation ? { activation } : {}),
+    recovery: {
+      laboratory: lab,
+      username: String(input.username).trim().toLowerCase(),
+      backupUsername: recovery.backupUsername,
+      backupPassword: recovery.backupPassword,
+      passphrase: recovery.passphrase,
+    },
+  };
+});
+
+/**
+ * Online activation again, for a server installed while the platform could
+ * not be reached. The owner's password, typed again, signs in to THIS PC's
+ * server only, as at installation. The key is not looked up first: one that
+ * has already claimed this installation is refused by a look-up ("used") but
+ * answered by activation itself, which hands the same installation the same
+ * licence.
+ */
+answer('server:activate', async (_event, given) => {
+  if (!serverInstalled()) return { ok: false, step: 'server', reason: 'not-installed' };
+  const key = String(given?.key ?? '').trim();
+  const code = String(given?.code ?? '').trim();
+  if (!isActivationKey(key) || !/^[a-z0-9-]+$/.test(code)) return { ok: false, step: 'activate', reason: 'invalid' };
+  return activateInstalled({
+    key,
+    laboratory: { code },
+    username: String(given?.username ?? '').trim().toLowerCase(),
+    password: String(given?.password ?? ''),
+    localApi: LOCAL_API,
+    platform: platformApi({ packaged: PACKAGED }),
+    fetchImpl: /** @type {import('./activation').Fetch} */ ((url, init) => net.fetch(url, init)),
+    waitMs: 20_000,
+  });
 });
 
 /**
@@ -1465,8 +1518,16 @@ async function selfTest() {
       setTimeout(() => resolve('no violation'), 3000);
     })`);
     check('…and connects to nothing but itself: its policy refuses the network', String(violated).startsWith('connect-src'), violated);
-    check('a fresh install says it is not set up', await waitIn(`${stateText} === 'لم يُضبط بعد'`), await js(stateText));
-    check('and asks first what this PC is to the laboratory', await waitIn("!!document.querySelector('[data-welcome]') && document.querySelectorAll('[data-choice]').length === 3"));
+    if (serverInstalled()) {
+      check('a fresh install on a PC that has the server already: the settings, not the activation', await waitIn("!!document.querySelector('[data-settings]') && !document.querySelector('[data-install-panel]')"));
+    } else {
+      check(
+        'a fresh install opens on activation (D24): the key alone, the two other answers beneath, no settings',
+        await waitIn(
+          "!!document.querySelector('[data-install-panel] [data-key]') && !document.querySelector('[data-owner]') && document.querySelectorAll('[data-choice]').length === 2 && !document.querySelector('[data-settings]')",
+        ),
+      );
+    }
     const info = await js('window.desktop.serverInstallInfo()');
     check('it knows whether this PC has the server, and which MongoDB servers are installed', typeof info.installed === 'boolean' && Array.isArray(info.mongods), info);
     const noMedia = await js("window.desktop.installServer({ setupKey: 'x' })");
@@ -1506,7 +1567,8 @@ async function selfTest() {
       process.env.SPACE_LAB_ADMIN_NO_ELEVATION = '1';
       chosenMedia = { bundle, winsw: path.join(media, 'SpaceLabServer-WinSW.exe'), version: '1.0.0' };
       const setupKey = Buffer.from(JSON.stringify({ v: 1, id: '6a3a23fb5248934a9c821ef8', code: 'selftest', name: { ar: 'اختبار', en: 'Self test' } })).toString('base64url');
-      const input = { setupKey, username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', backupUsername: 'backup', backupPassword: 'BackupPass!1', backupPasswordAgain: 'BackupPass!1', passphrase: 'a long recovery phrase', passphraseAgain: 'a long recovery phrase', mongod: path.join(media, 'mongod.exe'), lan: false, catalogue: false };
+      // What the page sends (D24): the key and the owner's account; the recovery secrets are made here.
+      const input = { setupKey, username: 'owner', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1', mongod: path.join(media, 'mongod.exe'), lan: false };
       const tampered = await js(`window.desktop.installServer(${JSON.stringify(input)})`);
       check('media altered after it was chosen is refused before anything on it runs', tampered.ok === false && tampered.reason === 'refused' && /changed-file/.test(tampered.message ?? ''), tampered);
       chosenMedia = null;
@@ -1556,8 +1618,14 @@ async function selfTest() {
       safeStorage.isEncryptionAvailable() ? !onDisk.includes('lck_selftest') : onDisk.includes('lck_selftest'),
     );
     check('the connector restarted on the new server', connector?.status().serverUrl === 'https://lab.example.com/api', connector?.status().serverUrl);
+    // The page read its settings when it opened — a fresh install, so the
+    // activation, which shows no connector — and reads them again on a reload,
+    // as after a person's own save.
+    win.webContents.reload();
+    const setUp = await waitIn("!!document.querySelector('[data-settings]')");
+    check('once set up, the first-run activation is gone', setUp && (await js("!document.querySelector('[data-welcome]') && !document.querySelector('[data-install-panel]')")) === true);
     const followed = await waitIn(`${stateText} !== '' && ${stateText} !== 'لم يُضبط بعد'`, 5000);
-    check('the page follows the connector live', followed, await js(stateText));
+    check('the page follows the connector', followed, await js(stateText));
 
     // The form no longer carries the connector or how the app starts (the lab
     // page sets them, D21): saving it must leave them as they are.
@@ -1571,8 +1639,7 @@ async function selfTest() {
     store.savePreferences({ startHidden: false });
     // As after a person's own save: the page reads its settings again.
     win.webContents.reload();
-    const again = await waitIn("!!document.querySelector('[data-settings]')");
-    check('once set up, the first-run question is gone', again && (await js("!document.querySelector('[data-welcome]')")) === true);
+    check('…and reloads with them', await waitIn("!!document.querySelector('[data-settings]')"));
 
     await js("document.querySelector('[data-language] button').click()");
     const english = await waitIn("document.querySelector('[data-setup-title]')?.textContent.trim() === 'Setting up this PC' && document.dir === 'ltr'");

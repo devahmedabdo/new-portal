@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld('desktop', {
   /** The folder dialog belongs to the main process, which checks the bundle there. */
   chooseMedia: () => ipcRenderer.invoke('server:choose-media'),
   installServer: (/** @type {object} */ input) => ipcRenderer.invoke('server:install', input),
+  /** Online activation again, when it did not finish at installation: the key, the laboratory's code, the owner's account. */
+  activate: (/** @type {object} */ input) => ipcRenderer.invoke('server:activate', input),
   /** Which laboratory a key is for: an activation key asks the platform (online), a setup key names it itself. */
   identify: (/** @type {string} */ key) => ipcRenderer.invoke('server:identify', { key }),
   installLog: () => ipcRenderer.invoke('server:install-log'),

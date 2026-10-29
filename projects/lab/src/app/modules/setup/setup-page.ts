@@ -7,6 +7,7 @@ import { Alert, Badge, Btn, Card, Kpi, SaControl, Selection } from '@space/ui';
 
 import { ConnectorState, DesktopProfile } from '../../core/desktop/desktop';
 import { InstallPanel } from './install-panel';
+import { SetupDone } from './setup-done';
 import { SetupState } from './setup.state';
 
 type Tone = 'success' | 'warning' | 'error' | 'neutral';
@@ -17,11 +18,16 @@ const PAIR_REFUSALS = new Set(['wrong-code', 'no-code', 'host-not-proved', 'devi
 
 /**
  * `/setup` — setting up this PC, in the shell's settings window (D22): the
- * first run (what this PC is to the laboratory), installing the laboratory
- * server, pairing with one, and pointing at another laboratory when the one
- * set cannot be reached — whatever has to work before, or without, a
- * laboratory page. Plus a summary of the connector and the server; the rest
- * of this PC is the laboratory page's *This PC* (D21).
+ * first run, installing the laboratory server, pairing with one, and pointing
+ * at another laboratory when the one set cannot be reached — whatever has to
+ * work before, or without, a laboratory page. Plus a summary of the connector
+ * and the server; the rest of this PC is the laboratory page's *This PC* (D21).
+ *
+ * Three modes (D24). The first run on a PC with no server is ACTIVATION: the
+ * key and the owner's account, with the two other answers (a PC on the
+ * laboratory's network, a laboratory online) offered beneath — choosing one
+ * leads to the settings. Once the server is in, DONE: the result and the
+ * recovery sheet, alone. Otherwise the SETTINGS, as before.
  *
  * The shell shows this app's OWN bundled build here, from its own scheme, and
  * answers this window's bridge for that page alone: the screen exists only
@@ -29,7 +35,7 @@ const PAIR_REFUSALS = new Set(['wrong-code', 'no-code', 'host-not-proved', 'devi
  */
 @Component({
   selector: 'app-setup-page',
-  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Badge, Btn, Card, Kpi, SaControl, Selection, InstallPanel],
+  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Badge, Btn, Card, Kpi, SaControl, Selection, InstallPanel, SetupDone],
   templateUrl: './setup-page.html',
   providers: [SetupState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -50,6 +56,15 @@ export class SetupPage {
   protected readonly pairing = signal(false);
   protected readonly message = signal('');
   protected readonly pairMessage = signal('');
+  /** The first run's other answers were chosen: the settings, not the activation. */
+  private readonly otherWay = signal(false);
+
+  protected readonly mode = computed<'loading' | 'activate' | 'done' | 'settings'>(() => {
+    if (this.state.finished()) return 'done';
+    const info = this.state.installInfo();
+    if (!this.state.settings() || !info) return 'loading';
+    return this.state.firstRun() && !info.installed && !this.otherWay() ? 'activate' : 'settings';
+  });
 
   protected readonly status = this.state.status;
   protected readonly stateTone = computed<Tone>(() => STATE_TONE[this.status()?.state ?? 'stopped'] ?? 'neutral');
@@ -96,10 +111,11 @@ export class SetupPage {
     });
   }
 
-  /** The first run's three answers. */
-  protected choose(choice: 'online' | 'server' | 'client'): void {
-    this.form.controls.profile.setValue(choice === 'server' ? 'standalone' : choice);
-    const target = choice === 'online' ? '[data-cloud-url]' : choice === 'client' ? '[data-client]' : '[data-install-panel], [data-settings]';
+  /** The first run's other answers: this PC is not the laboratory's server. */
+  protected choose(choice: 'online' | 'client'): void {
+    this.form.controls.profile.setValue(choice);
+    this.otherWay.set(true);
+    const target = choice === 'online' ? '[data-cloud-url]' : '[data-client]';
     setTimeout(() => document.querySelector(target)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }));
   }
 

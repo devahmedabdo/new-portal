@@ -1,6 +1,7 @@
 // @ts-check
 'use strict';
 
+const { randomBytes } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -98,6 +99,38 @@ function installProblems(input, media = {}) {
   return problems;
 }
 
+/** Crockford's base32: no I, L, O or U — nothing to misread on paper. */
+const PAPER_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+/**
+ * `groups` groups of four characters, 5 random bits each (a byte's low five
+ * bits: 256 is a multiple of 32, so every character is equally likely).
+ *
+ * @param {number} groups
+ */
+function paperCode(groups) {
+  const bytes = randomBytes(groups * 4);
+  const text = Array.from(bytes, (byte) => PAPER_ALPHABET[byte & 31]).join('');
+  return text.match(/.{4}/g)?.join('-') ?? text;
+}
+
+/**
+ * The two recovery secrets the installation makes itself rather than asking
+ * for (D24 — the setup asks for the owner's password alone): the backup
+ * administrator, another way in when the owner's password is lost, and the
+ * recovery passphrase that opens the backups. Shown once, on the recovery
+ * sheet, to print or save away from this PC; nothing on the PC keeps them.
+ *
+ * 80 bits for the password, 120 for the passphrase: both well past the
+ * installer's minimums (8 and 12 characters).
+ *
+ * @param {string} ownerUsername the owner's, lower-cased: the backup administrator is never the same account
+ * @returns {{ backupUsername: string, backupPassword: string, passphrase: string }}
+ */
+function recoveryCredentials(ownerUsername) {
+  return { backupUsername: ownerUsername === 'backup' ? 'recovery' : 'backup', backupPassword: paperCode(4), passphrase: paperCode(6) };
+}
+
 /**
  * The lab build that belongs to the server installed on this PC: the one in
  * its own bundle (`<install root>\current\lab`, beside `current\api`), so the
@@ -119,4 +152,4 @@ function serverLabBuild(dataDir) {
   return candidates.find((dir) => typeof dir === 'string' && dir && fs.existsSync(path.join(dir, 'index.html'))) ?? null;
 }
 
-module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, serverLabBuild };
+module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild };

@@ -13,10 +13,11 @@ commit with its tests, and two more defects found while re-verifying them are fi
 MongoDB Community 7.0 and 8.0 have now run in signed bundles through a real upgrade. What is left
 is not code:
 
-- **Release keys (B2): generated 2026-10-26, not yet in service** — the licence key `2026-1` on the
-  platform host (waiting for the admin API to be redeployed with its public half), the update keys
-  `2026-1` + standby `2026-2` (waiting to be moved onto encrypted media); no installer or bundle
-  carrying them has been built yet. Until then every licence and update bundle is still refused.
+- **Release keys (B2): in service, custody not finished** — the licence key `2026-1` signs on the
+  platform host (admin API redeployed 2026-10-27: credential mounted, its public half the trusted
+  one, `/activation/identify` live). The first installer carrying a bundle signed with update key
+  `2026-1` is built (2026-10-29, below). Left: the update keys moved onto encrypted media and off
+  this PC, and an offline backup of the licence key.
 - **Nothing has run on a clean machine (B5)** — the Windows service, UAC, the firewall rule, and
   now MongoDB Community 8.0 inside the bundle and the administrator-recovery panel.
 - **Installers are unsigned (B1, deferred by the owner)** — SmartScreen warns on every PC, and
@@ -69,7 +70,7 @@ administrators-only folder first and running it from there.
 | # | Severity | Blocker | Needs |
 |---|---|---|---|
 | B1 | **Blocker for a general release** (deferred) | Installers unsigned: SmartScreen warns; no self-update (D18). | A certificate (OV/EV or Azure Trusted Signing) and its custodian — or an explicit decision to ship a pilot unsigned. |
-| B2 | **Blocker — in progress** | Approved by the owner 2026-10-26: the licence key on the platform host (online activation signs there), the update keys on encrypted media. Generated: licence `2026-1` (`/etc/space-lab/keys`, root-only, LoadCredential drop-in for `space-admin`; public half in `license-keys.ts`, backend `6d8a000`); update `2026-1` and standby `2026-2` (public halves in `update-keys.js`). Left: redeploy the admin API; move the update keys to two encrypted media and delete them from the PC; an encrypted offline backup of the licence key; named custodians. | The three steps on the left. |
+| B2 | **Blocker — in progress** | Approved by the owner 2026-10-26: the licence key on the platform host (online activation signs there), the update keys on encrypted media. Generated: licence `2026-1` (`/etc/space-lab/keys`, root-only, LoadCredential drop-in for `space-admin`; public half in `license-keys.ts`, backend `6d8a000`); update `2026-1` and standby `2026-2` (public halves in `update-keys.js`). Admin API redeployed 2026-10-27 (credential mounted; the derived public half matches the trusted `2026-1`); the first installer carrying a bundle signed with update `2026-1` built 2026-10-29. Left: move the update keys to two encrypted media and delete them from the PC; an encrypted offline backup of the licence key; named custodians. | The steps on the left. |
 | B5 | **Blocker** | Clean-machine acceptance never run. | [ACCEPTANCE-TEST-PLAN.md](ACCEPTANCE-TEST-PLAN.md), sections A–N, on clean VMs. |
 
 ## Risks — not blocking a first release
@@ -121,6 +122,8 @@ Each line is an actual result of 2026-10-15, on the commits named; nothing here 
 | Forced-signing build without a certificate | refused (exit 1) — from the review |
 | Lab app (vitest) · build, after M1 | 656 of 661 — the same 5 failures as before this work, with the same error (`NG0201: No provider for TRANSLOCO_TRANSPILER`, in specs older than it) · builds |
 | Portal (vitest) · build, with the licence panel and modal (rendered, and the payload they send) | 67/67 · builds |
+| **The first release installer** (2026-10-29, D24, Front Apps `3f4d19d`, backend `10dad2d`): server bundle 1.0.0 signed with update key `2026-1` (20,716 files, Node v24.2.0, MongoDB Community **8.0.34** from the official zip — SHA-256 `6b021a08…630db0`, as `downloads.mongodb.org/full.json` gives it); WinSW **2.12.0** `WinSW-x64.exe` from its GitHub release — 18,243,033 bytes, SHA-256 `ede443d7680d3ddf84726d27182920db20134da6122e9e1ae9bdb4204ec26fc9` (the release publishes no digest: this one is ours, measured at download) → `Space Lab Setup 1.0.0.exe`, NSIS one click, 239 MB. The bundle inside the packaged app verifies, every file, with the trusted keys; the installer is NotSigned (B1) | builds · bundle verified · self-test **inside the packaged app** 46/46 · **not proved: a real install and online activation on a clean PC (B5)** |
+| D24 (`3f4d19d`): setup specs; lab suite; desktop `npm test`; self-test, development copy | 27/27 (two mutations each caught) · 703 passed, the same 5 failures as before · 152 passed, 5 skipped · 47/47 |
 
 ## Assumptions — not tested anywhere yet
 

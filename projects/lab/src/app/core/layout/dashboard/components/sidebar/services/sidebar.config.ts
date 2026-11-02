@@ -305,6 +305,14 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         permission: PERM.labProfileView,
       },
       {
+        // A new laboratory's history, restored from the system it used before.
+        id: '/data-restore',
+        name: { ar: 'استعادة البيانات', en: 'Restore old data' },
+        link: '/data-restore',
+        icon: 'history',
+        permission: PERM.dataRestoreView,
+      },
+      {
         // An offline laboratory's licence: its state, the activation request, installing one.
         id: '/license',
         name: { ar: 'الترخيص', en: 'Licence' },

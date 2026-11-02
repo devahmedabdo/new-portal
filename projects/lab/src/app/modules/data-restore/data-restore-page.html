@@ -1,0 +1,257 @@
+<ng-container *transloco="let t">
+  <div class="grid max-w-6xl gap-4">
+    <sa-alert color="neutral">{{ t('lis.dataRestore.hint') }}</sa-alert>
+    @if (error(); as message) {
+      <sa-alert color="error" data-restore-error>{{ message }}</sa-alert>
+    }
+
+    <!-- 1. The old system and its file. -->
+    <sa-card [title]="t('lis.dataRestore.file.title')" *appHasPerm="PERM.dataRestoreImport" data-restore-file>
+      <div class="grid gap-4">
+        <div class="grid gap-2 sm:grid-cols-2">
+          @for (option of systems(); track option.id) {
+            <sa-selection type="radio" [radio]="option.id" [ngModel]="system()" (ngModelChange)="system.set($event)"
+              [ngModelOptions]="{ standalone: true }" data-restore-system>
+              {{ option.name }}
+            </sa-selection>
+          }
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <sa-btn icon="folder-closed" (clicked)="picker.click()" data-restore-choose>{{ t('lis.dataRestore.file.choose') }}</sa-btn>
+          <input #picker type="file" class="hidden" [accept]="accept()" (change)="pick($event)" />
+          @if (file(); as chosen) {
+            <span class="text-sm" data-restore-chosen><bdi>{{ chosen.name }}</bdi> — {{ chosen.size / 1048576 | number: '1.0-1' }} MB</span>
+          }
+          <sa-btn variant="primary" icon="cloud-download" [disabled]="!file() || !system()" [loading]="reading()" (clicked)="read()" data-restore-read>
+            {{ t('lis.dataRestore.file.read') }}
+          </sa-btn>
+        </div>
+        <p class="text-ink-secondary text-sm">{{ t(reading() ? 'lis.dataRestore.file.reading' : 'lis.dataRestore.file.hint') }}</p>
+      </div>
+    </sa-card>
+
+    @if (job(); as current) {
+      <!-- 2. What the file holds. -->
+      <sa-card [title]="t('lis.dataRestore.summary.title', { file: current.fileName })" data-restore-summary>
+        <div class="grid gap-4">
+          <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <sa-kpi icon="user" [label]="t('lis.dataRestore.summary.patients')" [value]="(current.summary.counts.patients | number) ?? ''"></sa-kpi>
+            <sa-kpi icon="calendar" [label]="t('lis.dataRestore.summary.visits')" [value]="(current.summary.counts.visits | number) ?? ''"></sa-kpi>
+            <sa-kpi icon="flask" [label]="t('lis.dataRestore.summary.results')" [value]="(current.summary.counts.results | number) ?? ''"></sa-kpi>
+            <sa-kpi icon="user-card" [label]="t('lis.dataRestore.summary.doctors')" [value]="(current.summary.counts.doctors | number) ?? ''"></sa-kpi>
+            <sa-kpi icon="certificate" [label]="t('lis.dataRestore.summary.tests')" [value]="(current.summary.counts.tests | number) ?? ''"></sa-kpi>
+            <sa-kpi icon="history" [label]="t('lis.dataRestore.summary.period')"
+              [value]="current.summary.period ? (current.summary.period.from | date: 'MM/yyyy') + ' – ' + (current.summary.period.to | date: 'MM/yyyy') : '—'"></sa-kpi>
+          </div>
+          <p class="text-sm" data-restore-money>
+            {{ t('lis.dataRestore.summary.money', {
+              charged: (current.summary.money.charged | number: '1.0-2'),
+              paid: (current.summary.money.paidAtVisits + current.summary.money.paidLater | number: '1.0-2'),
+              owed: (current.summary.money.owed | number: '1.0-2')
+            }) }}
+          </p>
+          @if (current.summary.samplePatients.length) {
+            <p class="text-ink-secondary text-sm" data-restore-sample>
+              {{ t('lis.dataRestore.summary.sample') }}: {{ current.summary.samplePatients.join('، ') }}
+            </p>
+          }
+          @if (clashes()) {
+            <sa-alert color="error" data-restore-clashes>
+              {{ t('lis.dataRestore.summary.clashes', current.summary.clashes) }}
+            </sa-alert>
+          }
+          @if (current.summary.already.visits || current.summary.already.patients) {
+            <sa-alert color="primary" data-restore-already>{{ t('lis.dataRestore.summary.already', current.summary.already) }}</sa-alert>
+          }
+          @if (current.summary.problems.length) {
+            <div class="grid gap-1" data-restore-problems>
+              <span class="text-sm font-medium">{{ t('lis.dataRestore.summary.problemsTitle') }}</span>
+              <ul class="text-ink-secondary list-inside list-disc text-sm">
+                @for (problem of current.summary.problems; track problem.code) {
+                  <li>{{ t('lis.dataRestore.problems.' + problem.code, { count: problem.count }) }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+      </sa-card>
+
+      <!-- 3. How its tests match the laboratory's catalogue. -->
+      <sa-card [title]="t('lis.dataRestore.matching.title')" data-restore-matching>
+        <div class="grid gap-3">
+          <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.matching.hint') }}</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <sa-badge color="success">{{ t('lis.dataRestore.matching.matched', { count: tally().match }) }}</sa-badge>
+            <sa-badge color="primary">{{ t('lis.dataRestore.matching.created', { count: tally().create }) }}</sa-badge>
+            <sa-badge color="neutral">{{ t('lis.dataRestore.matching.skipped', { count: tally().skip }) }}</sa-badge>
+            <sa-badge color="warning">{{ t('lis.dataRestore.matching.review', { count: tally().review }) }}</sa-badge>
+            <sa-selection size="xs" class="ms-auto" [ngModel]="onlyLook()" (ngModelChange)="onlyLook.set(!!$event)"
+              [ngModelOptions]="{ standalone: true }" data-restore-only-look>
+              <span class="text-sm">{{ t('lis.dataRestore.matching.onlyLook') }}</span>
+            </sa-selection>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="text-ink-secondary text-start text-xs">
+                <tr>
+                  <th class="px-2 py-1 text-start">{{ t('lis.dataRestore.matching.oldTest') }}</th>
+                  <th class="px-2 py-1 text-start">{{ t('lis.dataRestore.matching.results') }}</th>
+                  <th class="px-2 py-1 text-start">{{ t('lis.dataRestore.matching.goesTo') }}</th>
+                  <th class="px-2 py-1 text-start">{{ t('lis.dataRestore.matching.readings') }}</th>
+                  <th class="px-2 py-1"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (match of shown(); track match.testKey) {
+                  <tr class="border-edge border-t align-top" data-restore-match>
+                    <td class="px-2 py-2">
+                      <bdi class="font-medium">{{ match.name }}</bdi>
+                      <span class="text-ink-secondary text-xs"> · {{ match.testKey }}</span>
+                    </td>
+                    <td class="px-2 py-2">{{ match.results | number }}</td>
+                    <td class="px-2 py-2">
+                      @switch (match.decision) {
+                        @case ('match') {
+                          <bdi>{{ match.labTest?.name }}</bdi> <span class="text-ink-secondary text-xs">({{ match.labTest?.code }})</span>
+                          <span class="text-ink-secondary block text-xs">{{ t('lis.dataRestore.basis.' + match.basis) }}</span>
+                          @if (match.review) {
+                            <span class="text-warning-600 dark:text-warning-400 block text-xs" data-restore-review>{{ t('lis.dataRestore.matching.namesDiffer') }}</span>
+                          }
+                        }
+                        @case ('create') {
+                          <span>{{ t('lis.dataRestore.matching.willCreate', { code: match.createCode }) }}</span>
+                        }
+                        @case ('skip') {
+                          <span class="text-ink-secondary">{{ t('lis.dataRestore.matching.leftOut') }}</span>
+                          <span class="text-warning-600 dark:text-warning-400 block text-xs">{{ t('lis.dataRestore.matching.leftOutHint') }}</span>
+                        }
+                      }
+                    </td>
+                    <td class="px-2 py-2">
+                      <button type="button" class="text-primary-600 text-xs underline" (click)="toggle(match.testKey)">{{ fieldsSummary(match) }}</button>
+                    </td>
+                    <td class="px-2 py-2 text-end">
+                      @if (editable()) {
+                        <sa-btn size="sm" variant="edge" (clicked)="edit(match)" *appHasPerm="PERM.dataRestoreImport" data-restore-change>
+                          {{ t('lis.dataRestore.matching.change') }}
+                        </sa-btn>
+                      }
+                    </td>
+                  </tr>
+                  @if (editing() === match.testKey) {
+                    <tr data-restore-editor>
+                      <td colspan="5" class="bg-panel-secondary rounded px-2 py-3">
+                        <div class="flex flex-wrap items-end gap-2">
+                          <sa-select #tests api="test-definitions" class="min-w-60 grow" [show_search]="true" [server_search]="true"
+                            [label]="t('lis.dataRestore.matching.pick')" [ngModel]="picked()" (ngModelChange)="picked.set($event || null)"
+                            [ngModelOptions]="{ standalone: true }">
+                            @for (option of tests.data(); track option._id) {
+                              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+                            }
+                          </sa-select>
+                          <sa-btn variant="primary" icon="link" [disabled]="!picked()" [loading]="busy()" (clicked)="decide(match, 'match')">{{ t('lis.dataRestore.matching.useThis') }}</sa-btn>
+                          <sa-btn icon="plus" [loading]="busy()" (clicked)="decide(match, 'create')">{{ t('lis.dataRestore.matching.create') }}</sa-btn>
+                          <sa-btn color="error" variant="edge" [loading]="busy()" (clicked)="decide(match, 'skip')">{{ t('lis.dataRestore.matching.skip') }}</sa-btn>
+                          <sa-btn variant="link" (clicked)="editing.set(null)">{{ t('common.cancel') }}</sa-btn>
+                        </div>
+                      </td>
+                    </tr>
+                  }
+                  @if (opened().has(match.testKey)) {
+                    <tr data-restore-fields>
+                      <td colspan="5" class="px-2 pb-3">
+                        <ul class="grid gap-1 text-xs sm:grid-cols-2">
+                          @for (field of match.fields; track field.fieldKey) {
+                            <li>
+                              <bdi>{{ field.label }}</bdi> → <bdi class="font-mono">{{ field.code }}</bdi>
+                              <span class="text-ink-secondary"> · {{ t('lis.dataRestore.fieldAction.' + field.action) }} · {{ field.readings | number }}</span>
+                            </li>
+                          }
+                        </ul>
+                      </td>
+                    </tr>
+                  }
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="text-ink-secondary px-2 py-4 text-center">{{ t('lis.dataRestore.matching.nothingToLook') }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </sa-card>
+
+      <!-- 4. The run. -->
+      <sa-card [title]="t('lis.dataRestore.run.title')" data-restore-run>
+        <div class="grid gap-3">
+          @switch (current.status) {
+            @case ('running') {
+              <div class="grid gap-1" role="status" data-restore-progress>
+                <div class="bg-edge h-2 overflow-hidden rounded">
+                  <div class="bg-primary h-2" [style.width.%]="percent() ?? 100" [class.animate-pulse]="percent() === null"></div>
+                </div>
+                <span class="text-ink-secondary text-sm">
+                  {{ t('lis.dataRestore.stages.' + (current.progress?.stage ?? 'reading')) }}
+                  @if (current.progress; as p) {
+                    @if (p.total > 1) {
+                      — {{ p.done | number }} / {{ p.total | number }}
+                    }
+                  }
+                </span>
+              </div>
+            }
+            @case ('done') {
+              @if (current.report; as report) {
+                <sa-alert color="success" data-restore-report>
+                  <strong>{{ t('lis.dataRestore.report.title') }}</strong>
+                  <ul class="mt-1 list-inside list-disc text-sm">
+                    <li>{{ t('lis.dataRestore.report.people', { patients: report.patients.created, doctors: report.doctors.created }) }}</li>
+                    <li>{{ t('lis.dataRestore.report.visits', { visits: report.visits.created, results: report.results, payments: report.payments }) }}</li>
+                    <li>{{ t('lis.dataRestore.report.catalogue', { created: report.tests.created, parameters: report.parameters.created + report.parameters.added, prices: report.prices }) }}</li>
+                    @if (report.visits.existing || report.patients.existing) {
+                      <li>{{ t('lis.dataRestore.report.existing', { visits: report.visits.existing, patients: report.patients.existing }) }}</li>
+                    }
+                  </ul>
+                </sa-alert>
+              }
+            }
+            @default {
+              @if (current.status === 'failed' && current.error) {
+                <sa-alert color="error" data-restore-failed>{{ t('lis.dataRestore.run.failed') }}: {{ current.error }}</sa-alert>
+              }
+              <sa-selection type="checkbox" [ngModel]="current.applyPrices" (ngModelChange)="setApplyPrices(!!$event)"
+                [ngModelOptions]="{ standalone: true }" data-restore-prices>
+                {{ t('lis.dataRestore.run.applyPrices') }}
+              </sa-selection>
+              <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.run.hint') }}</p>
+              <div>
+                <sa-btn variant="primary" icon="cloud-download" [disabled]="!canRun()" (clicked)="run()" *appHasPerm="PERM.dataRestoreImport" data-restore-start>
+                  {{ t(current.status === 'failed' ? 'lis.dataRestore.run.again' : 'lis.dataRestore.run.start') }}
+                </sa-btn>
+              </div>
+            }
+          }
+        </div>
+      </sa-card>
+    }
+
+    <!-- Earlier restores. -->
+    @if (history().length) {
+      <sa-card [title]="t('lis.dataRestore.history.title')" data-restore-history>
+        <ul class="grid gap-1 text-sm">
+          @for (entry of history(); track entry._id) {
+            <li class="flex flex-wrap items-center gap-2">
+              <button type="button" class="text-primary-600 underline" (click)="open(entry._id)"><bdi>{{ entry.fileName }}</bdi></button>
+              <span class="text-ink-secondary">{{ entry.createdAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+              <sa-badge [color]="entry.status === 'done' ? 'success' : entry.status === 'failed' ? 'error' : entry.status === 'running' ? 'warning' : 'neutral'">
+                {{ t('lis.dataRestore.status.' + entry.status) }}
+              </sa-badge>
+            </li>
+          }
+        </ul>
+      </sa-card>
+    }
+  </div>
+</ng-container>

@@ -79,6 +79,10 @@ export const PERM = {
   catalogueView: 'catalogue:view',
   catalogueImport: 'catalogue:import',
 
+  // A new laboratory's history, restored from its old system (`/data-restore`).
+  dataRestoreView: 'data-restore:view',
+  dataRestoreImport: 'data-restore:import',
+
   priceListsView: 'price-lists:view',
   priceListsCreate: 'price-lists:create',
   priceListsUpdate: 'price-lists:update',

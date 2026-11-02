@@ -152,6 +152,13 @@ const SPEC: GroupSpec[] = [
         actions: ['view', 'import'],
       },
       {
+        // A new laboratory's history from its old system: patients, visits,
+        // results, money and catalogue entries in one go — its own grant.
+        key: 'data-restore',
+        name: { ar: 'استعادة البيانات من النظام القديم', en: 'Restore from the old system' },
+        actions: ['view', 'import'],
+      },
+      {
         key: 'price-lists',
         name: { ar: 'قوائم الأسعار', en: 'Price lists' },
         actions: CATALOGUE,

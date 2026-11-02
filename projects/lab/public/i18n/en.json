@@ -5292,6 +5292,113 @@
     "buildVersion": {
       "mismatch": "This page is version {{page}}, and the laboratory server has been updated to {{server}}. Reload to use the matching screens.",
       "reload": "Reload"
+    },
+    "dataRestore": {
+      "title": "Restore old data",
+      "hint": "Brings a new laboratory’s history over from the system it used before: patients, doctors, visits with their results, what was charged and paid, and prices. Nothing is written until you press Restore, and running it again never writes anything twice.",
+      "file": {
+        "title": "The old system and its file",
+        "choose": "Choose the file…",
+        "read": "Read the file",
+        "hint": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
+        "reading": "Reading the file — a large one takes a minute…"
+      },
+      "summary": {
+        "title": "What {{file}} holds",
+        "patients": "Patients",
+        "visits": "Visits",
+        "results": "Results",
+        "doctors": "Doctors",
+        "tests": "Tests",
+        "period": "Period",
+        "money": "Charged {{charged}} · paid {{paid}} · still owed {{owed}}",
+        "sample": "Names as read",
+        "clashes": "This laboratory already uses some of the old numbers for its own records (patients {{patients}}, visits {{visits}}, invoices {{invoices}}). The old numbers are kept, so the restore cannot run here: restore before the laboratory registers its own patients.",
+        "already": "Already restored from this system: {{patients}} patients and {{visits}} visits. They are kept as they are; only what is missing is written.",
+        "problemsTitle": "Brought over with a note"
+      },
+      "problems": {
+        "patient-without-name": "{{count}} patients with no name — left out",
+        "gender-unknown": "{{count}} patients with no sex recorded — set to female",
+        "birth-date-estimated": "{{count}} birth dates worked out from the age recorded",
+        "visit-without-patient": "{{count}} visits whose patient is gone — left out",
+        "visit-without-date": "{{count}} visits with no date — left out",
+        "visit-without-tests": "{{count}} visits with no tests",
+        "ordered-not-resulted": "{{count}} tests ordered with no value in the old system — kept, marked “no result recorded”",
+        "test-not-in-catalogue": "{{count}} results of a test missing from the old catalogue",
+        "money-mismatch": "{{count}} visits whose figures do not add up in the old system — kept as they were",
+        "payment-over-balance": "{{count}} later payments larger than what was owed — cut to it",
+        "payment-without-visit": "{{count}} later payments whose visit is gone — left out"
+      },
+      "matching": {
+        "title": "How its tests match this laboratory’s",
+        "hint": "Each old test goes to one of the laboratory’s, found by its old number (the catalogue kept Lab2000’s numbers) or its name. A test the laboratory does not have is created. Change any of them before restoring.",
+        "matched": "Matched: {{count}}",
+        "created": "To create: {{count}}",
+        "skipped": "Left out: {{count}}",
+        "review": "Names differ: {{count}}",
+        "onlyLook": "Only those worth a look",
+        "oldTest": "Old test",
+        "results": "Results",
+        "goesTo": "Goes to",
+        "readings": "Readings",
+        "namesDiffer": "The names differ — check it is the same test",
+        "willCreate": "Created in the catalogue (code {{code}})",
+        "leftOut": "Left out",
+        "leftOutHint": "Its results are not restored, and a visit that had only this test keeps no bill.",
+        "change": "Change",
+        "pick": "This laboratory’s test",
+        "useThis": "Use this test",
+        "create": "Create it",
+        "skip": "Leave it out",
+        "nothingToLook": "Nothing needs a look — every test matched by its number and name.",
+        "fieldsSummary": "{{match}} matched · {{link}} added · {{create}} new"
+      },
+      "basis": {
+        "code": "by its number",
+        "template": "by its number (catalogue)",
+        "name": "by its name",
+        "chosen": "chosen here"
+      },
+      "fieldAction": {
+        "match": "its parameter",
+        "link": "added to the test",
+        "create": "new parameter"
+      },
+      "run": {
+        "title": "Restore",
+        "applyPrices": "Use the old cash prices in the default price list",
+        "hint": "Runs in the background — you can leave this page and come back. Records keep their old dates and numbers.",
+        "start": "Restore",
+        "again": "Run again — it carries on where it stopped",
+        "failed": "The restore stopped",
+        "confirmTitle": "Restore the old data?",
+        "confirmMessage": "The old system’s patients, visits, results and payments are written into this laboratory, under their old numbers and dates. Running it again later writes nothing twice."
+      },
+      "stages": {
+        "reading": "Reading the file",
+        "catalogue": "Catalogue",
+        "doctors": "Doctors",
+        "patients": "Patients",
+        "visits": "Visits and results",
+        "prices": "Prices"
+      },
+      "report": {
+        "title": "Restored",
+        "people": "{{patients}} patients and {{doctors}} doctors",
+        "visits": "{{visits}} visits, {{results}} results, {{payments}} payments",
+        "catalogue": "{{created}} tests created, {{parameters}} parameters added, {{prices}} prices set",
+        "existing": "Already there and left as they were: {{visits}} visits, {{patients}} patients"
+      },
+      "status": {
+        "ready": "Ready",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Stopped"
+      },
+      "history": {
+        "title": "Earlier restores"
+      }
     }
   },
   "notification": {

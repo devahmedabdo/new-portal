@@ -576,6 +576,13 @@ export const routes: Routes = [
           import('./modules/lab-profile/lab-profile-page').then((m) => m.LabProfilePage),
       },
       {
+        // A new laboratory's history, restored from its old system.
+        path: 'data-restore',
+        canMatch: [permissionGuard(PERM.dataRestoreView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.dataRestore.title', link: ['/data-restore'] }] }),
+        loadComponent: () => import('./modules/data-restore/data-restore-page').then((m) => m.DataRestorePage),
+      },
+      {
         // An offline laboratory's licence. In the cloud there is no such page:
         // the server answers 404 and the menu never offers it.
         path: 'license',

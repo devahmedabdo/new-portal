@@ -95,6 +95,11 @@ export interface ResultItem {
    */
   referenceRange?: ResultReferenceRange | null;
   /**
+   * The unit this ONE reading was typed in, when it is not the parameter's.
+   * Absent: the parameter's unit.
+   */
+  unit?: string | null;
+  /**
    * A line the laboratory configured for this exact answer ("Repeat testing
    * advised"), stored when the value was interpreted. The lab's own words —
    * never generated.
@@ -209,8 +214,29 @@ export interface ResultImageRow {
  */
 export interface ResultPayload {
   /** At least one entry. */
-  items: { parameterId: ObjectId; value: string }[];
+  items: ResultPayloadItem[];
   notes?: string | null;
+}
+
+/**
+ * One reading. `unit` and `referenceRange` are for THIS result alone — the
+ * catalogue is untouched: the range replaces the resolved interval for the
+ * reading (stored with `source: 'custom'`, keeping the resolved critical limits
+ * unless a custom unit is sent too), and a custom unit with no custom range is
+ * not judged at all. Never for a calculated column.
+ */
+export interface ResultPayloadItem {
+  parameterId: ObjectId;
+  value: string;
+  unit?: string;
+  referenceRange?: CustomRange;
+}
+
+/** A range typed at entry: at least one of the three, `normalFrom ≤ normalTo`. */
+export interface CustomRange {
+  normalFrom?: number;
+  normalTo?: number;
+  displayText?: string;
 }
 
 /**

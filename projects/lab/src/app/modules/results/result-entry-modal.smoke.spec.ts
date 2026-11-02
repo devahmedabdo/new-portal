@@ -535,3 +535,133 @@ describe('amending what an analyser sent', () => {
     expect(host.querySelector('[data-entry-instrument-flags]')).toBeNull();
   });
 });
+
+/**
+ * A unit and a range for ONE result — a sample sent out, another method —
+ * while the catalogue stays as it is. Two switches under every typed field,
+ * off by default; on, they show their boxes, started from the catalogue.
+ */
+describe('a custom unit and reference range, for this result only', () => {
+  type Column = { _id: string };
+  type Modal = {
+    columns(): Column[];
+    setValue(column: Column, value: string): void;
+    setCustom(column: Column, patch: Record<string, unknown>): void;
+    customOf(column: Column): { unitOn: boolean; unit: string; rangeOn: boolean; from: string; to: string; text: string } | undefined;
+    reading(column: Column): string | null;
+    customMessage(column: Column): string;
+    canSave(): boolean;
+    submit(): void;
+  };
+
+  async function ready(item: unknown = ITEM) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as Modal;
+    const column = (id: string) => modal.columns().find((c) => c._id === id)!;
+    const field = (code: string) =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('[data-result-field]')].find((el) => el.textContent!.includes(code))!;
+    const settle = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    return { fixture, http, modal, column, field, settle, host: fixture.nativeElement as HTMLElement };
+  }
+
+  it('offers both switches under every typed field — none under a calculated one — off, with no boxes', async () => {
+    const { host, field } = await ready();
+    expect(host.querySelectorAll('[data-custom-switches]')).toHaveLength(SHEET.parameters.length - 1);
+    expect(field('MCV').querySelector('[data-custom-switches]')).toBeNull();
+    expect(host.querySelector('[data-custom-unit]')).toBeNull();
+    expect(host.querySelector('[data-custom-range]')).toBeNull();
+  });
+
+  it('turned on, shows its boxes, started from what the catalogue says', async () => {
+    const { modal, column, field, settle } = await ready();
+    modal.setCustom(column('hgb'), { unitOn: true, rangeOn: true });
+    await settle();
+
+    expect(field('HGB').querySelector('[data-custom-unit]')).not.toBeNull();
+    expect(field('HGB').querySelector('[data-custom-from]')).not.toBeNull();
+    expect(modal.customOf(column('hgb'))).toMatchObject({ unit: 'g/dL', from: '12', to: '15' });
+
+    // A text reading takes its range in words alone.
+    modal.setCustom(column('comm'), { rangeOn: true });
+    await settle();
+    expect(field('COMMENT').querySelector('[data-custom-text]')).not.toBeNull();
+    expect(field('COMMENT').querySelector('[data-custom-from]')).toBeNull();
+  });
+
+  it('previews the reading as the server will judge it', async () => {
+    const { modal, column } = await ready();
+    const hgb = column('hgb');
+    modal.setValue(hgb, '6');
+    expect(modal.reading(hgb)).toBe('critical_low');
+
+    // A custom range in the same unit keeps the catalogue's critical limits…
+    modal.setCustom(hgb, { rangeOn: true, from: '10', to: '18' });
+    expect(modal.reading(hgb)).toBe('critical_low');
+    // …in another unit it is judged against the custom range alone…
+    modal.setCustom(hgb, { unitOn: true, unit: 'mmol/L', from: '3.9', to: '5.5' });
+    expect(modal.reading(hgb)).toBe('high');
+    // …and in another unit with no range, not at all.
+    modal.setCustom(hgb, { rangeOn: false });
+    expect(modal.reading(hgb)).toBe('normal');
+  });
+
+  it('sends them with their reading — and nothing for a switch that is off', async () => {
+    const { modal, column, http } = await ready();
+    modal.setValue(column('hgb'), '6');
+    modal.setCustom(column('hgb'), { unitOn: true, unit: 'mmol/L', rangeOn: true, from: '3.9', to: '6.1', text: '' });
+    modal.setValue(column('comm'), 'fine');
+    modal.submit();
+
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    const items = post.request.body.items as Record<string, unknown>[];
+    expect(items.find((entry) => entry['parameterId'] === 'hgb')).toEqual({
+      parameterId: 'hgb',
+      value: '6',
+      unit: 'mmol/L',
+      referenceRange: { normalFrom: 3.9, normalTo: 6.1 },
+    });
+    expect(items.find((entry) => entry['parameterId'] === 'comm')).toEqual({ parameterId: 'comm', value: 'fine' });
+  });
+
+  it('holds the save while a switch is on with nothing usable in it, and says why', async () => {
+    const { modal, column, field, settle } = await ready();
+    const hgb = column('hgb');
+    modal.setValue(hgb, '13');
+    expect(modal.canSave()).toBe(true);
+
+    modal.setCustom(hgb, { rangeOn: true, from: '', to: '', text: '' });
+    await settle();
+    expect(modal.canSave()).toBe(false);
+    expect(field('HGB').querySelector('[data-custom-problem]')!.textContent).toContain('lis.results.custom.problem.range-empty');
+
+    modal.setCustom(hgb, { from: '9', to: '3' });
+    expect(modal.customMessage(hgb)).toBe('lis.results.custom.problem.range-reversed');
+
+    modal.setCustom(hgb, { rangeOn: false, unitOn: true, unit: ' ' });
+    expect(modal.customMessage(hgb)).toBe('lis.results.custom.problem.unit-required');
+    modal.setCustom(hgb, { unitOn: false });
+    expect(modal.canSave()).toBe(true);
+  });
+
+  it('an amendment starts with them on, where the stored reading had them', async () => {
+    const { modal, column } = await ready({
+      ...ITEM,
+      result: {
+        _id: 'r-1',
+        items: [
+          { parameter: 'hgb', value: '6', flag: 'high', unit: 'mmol/L', referenceRange: { source: 'custom', normalFrom: 3.9, normalTo: 5.5 } },
+          { parameter: 'hct', value: '39', flag: 'normal', referenceRange: { source: 'profile', normalFrom: 36, normalTo: 46 } },
+        ],
+      },
+    });
+    expect(modal.customOf(column('hgb'))).toMatchObject({ unitOn: true, unit: 'mmol/L', rangeOn: true, from: '3.9', to: '5.5' });
+    expect(modal.customOf(column('hct'))).toMatchObject({ unitOn: false, rangeOn: false });
+  });
+});

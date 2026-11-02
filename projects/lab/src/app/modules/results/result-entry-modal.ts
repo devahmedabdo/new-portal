@@ -26,6 +26,7 @@ import {
   Option,
   SaControl,
   Select,
+  Selection,
   StatusChanger,
   Statuses,
   ToastService,
@@ -37,12 +38,18 @@ import { ResultFlag, RESULT_FLAG_ICON } from '../../core/models/lis.enums';
 import { formatRange } from '../reference-profiles/data-access/reference-profiles.models';
 import { VisitItem } from '../visits/data-access/visits.models';
 import {
+  CustomEntry,
+  customPayload,
+  customProblem,
+  effectiveInterval,
+  effectiveUnit,
   EntryProblem,
   entryProblem,
   evaluateCalculated,
   FormulaResult,
   numericOf,
   previewFlag,
+  storedCustom,
 } from './data-access/result-sheet';
 import { ResultsApi } from './data-access/results.api';
 import { downscaleImage } from './data-access/downscale-image';
@@ -76,6 +83,9 @@ const FLAG_TONE: Record<ResultFlag, string> = {
 interface ResultModalData {
   item: VisitItem;
 }
+
+/** One reading of the result this item already carries. */
+type StoredReading = NonNullable<NonNullable<VisitItem['result']>['items']>[number];
 
 /**
  * A picture picked before the result exists: already downscaled, waiting for
@@ -113,6 +123,15 @@ interface PendingImage {
  *
  * Re-posting for an item that already has a result AMENDS it and clears any
  * prior verification; amending an already-verified item is rejected with 400.
+ *
+ * ## A unit or a range for this result alone
+ *
+ * Under every typed field, two switches, off by default: *custom unit* and
+ * *custom reference range* — for a sample sent out, or read on another method,
+ * when the catalogue is right for everything else. On, they show their boxes,
+ * started from what the catalogue says; what is typed is sent with that one
+ * reading and changes nothing in the test (`data-access/result-sheet/custom.ts`).
+ * An amendment starts with them on where the stored reading had them.
  */
 @Component({
   selector: 'app-result-entry-modal',
@@ -125,6 +144,7 @@ interface PendingImage {
     SaControl,
     Select,
     Option,
+    Selection,
     StatusChanger,
     Icon,
     Btn,
@@ -198,6 +218,9 @@ export class ResultEntryModal {
 
   /** What was typed, by column (link) id. Calculated columns never appear here. */
   protected readonly values = signal<Record<ObjectId, string>>({});
+
+  /** The custom unit and range switches, by column id — typed columns only. */
+  protected readonly custom = signal<Record<ObjectId, CustomEntry>>({});
 
   /** Field errors the server returned, keyed by parameter CODE. */
   protected readonly rowErrors = signal<Record<string, string>>({});
@@ -295,9 +318,12 @@ export class ResultEntryModal {
   protected readonly canSave = computed(() => {
     if (this.saving()) return false;
     const typed = this.values();
+    const custom = this.custom();
     const editable = this.columns().filter((column) => !column.isCalculated);
     const anyFilled = editable.some((column) => (typed[column._id] ?? '').trim());
-    const blocked = editable.some((column) => entryProblem(column, typed[column._id] ?? ''));
+    const blocked = editable.some(
+      (column) => entryProblem(column, typed[column._id] ?? '') || customProblem(custom[column._id]),
+    );
     return anyFilled && !blocked;
   });
 
@@ -325,18 +351,24 @@ export class ResultEntryModal {
 
     this.resultsApi.sheet(this.item._id).subscribe({
       next: (sheet) => {
-        // An amendment starts from what was entered last time.
-        const previous: Record<ObjectId, string> = {};
+        // An amendment starts from what was entered last time — its custom
+        // unit and range included.
+        const stored = new Map<ObjectId, StoredReading>();
         for (const entry of this.item.result?.items ?? []) {
           // An id or a populated row, depending on how the visit was read.
           const ref = entry.parameter as unknown as { _id?: ObjectId } | ObjectId;
-          previous[String(typeof ref === 'object' && ref ? ref._id : ref)] = entry.value;
+          stored.set(String(typeof ref === 'object' && ref ? ref._id : ref), entry);
         }
         const values: Record<ObjectId, string> = {};
+        const custom: Record<ObjectId, CustomEntry> = {};
         for (const column of sheet.parameters ?? []) {
-          if (!column.isCalculated) values[column._id] = previous[column._id] ?? '';
+          if (column.isCalculated) continue;
+          const earlier = stored.get(column._id);
+          values[column._id] = earlier?.value ?? '';
+          custom[column._id] = storedCustom(column, earlier);
         }
         this.values.set(values);
+        this.custom.set(custom);
         // A first entry starts from the analysis's own note; an amendment keeps
         // what was saved, including a note the technician cleared on purpose.
         this.notes.set(
@@ -375,7 +407,41 @@ export class ResultEntryModal {
   }
 
   protected reading(column: SheetColumn): ResultFlag | null {
-    return previewFlag(column, this.valueOf(column), column.interval);
+    return previewFlag(column, this.valueOf(column), effectiveInterval(column, this.customOf(column)));
+  }
+
+  // ----- a unit or a range for this result alone ------------------------------
+
+  /** The switches under a typed field; undefined for a calculated one. */
+  protected customOf(column: SheetColumn): CustomEntry | undefined {
+    return this.custom()[column._id];
+  }
+
+  protected setCustom(column: SheetColumn, patch: Partial<CustomEntry>): void {
+    const current = this.custom()[column._id];
+    if (!current) return;
+    const value = (key: keyof CustomEntry, given: unknown) =>
+      key === 'unitOn' || key === 'rangeOn' ? !!given : given === null || given === undefined ? '' : String(given);
+    const next = { ...current };
+    for (const [key, given] of Object.entries(patch) as [keyof CustomEntry, unknown][]) {
+      (next as Record<string, unknown>)[key] = value(key, given);
+    }
+    this.custom.update((all) => ({ ...all, [column._id]: next }));
+  }
+
+  /** The unit the reading is in: the one typed for this result, or the parameter's. */
+  protected unitOf(column: SheetColumn): string {
+    return effectiveUnit(column, this.customOf(column));
+  }
+
+  /** Bounds are offered for a numeric reading; any reading can carry the range in words. */
+  protected takesBounds(column: SheetColumn): boolean {
+    return column.valueType === 'numeric' || column.valueType === 'ratio';
+  }
+
+  protected customMessage(column: SheetColumn): string {
+    const problem = customProblem(this.customOf(column));
+    return problem ? this.transloco.translate(`lis.results.custom.problem.${problem}`) : '';
   }
 
   protected problem(column: SheetColumn): EntryProblem | null {
@@ -396,11 +462,12 @@ export class ResultEntryModal {
   }
 
   protected intervalLabel(column: SheetColumn): string {
-    const interval = column.interval;
+    const interval = effectiveInterval(column, this.customOf(column));
     if (!interval) return '';
     const label = formatRange(interval);
     if (!label) return '';
-    return interval.displayText || !column.unit ? label : `${label} ${column.unit}`;
+    const unit = this.unitOf(column);
+    return interval.displayText || !unit ? label : `${label} ${unit}`;
   }
 
   // ----- how a field is drawn -------------------------------------------------
@@ -456,7 +523,11 @@ export class ResultEntryModal {
     // abbreviation never leaves anybody guessing which analyte it is.
     const parts: string[] = column.reportKey?.trim() ? [this.columnName(column), column.code] : [column.code];
 
-    if (column.interval) {
+    if (this.customOf(column)?.rangeOn) {
+      // Typed for this result: whose it is would be the catalogue's answer, and it is not.
+      const range = this.intervalLabel(column);
+      if (range) parts.push(`${t('fields.normalRange')}: ${range} (${t('custom.short')})`);
+    } else if (column.interval) {
       const range = this.intervalLabel(column);
       if (range) parts.push(`${t('fields.normalRange')}: ${range}`);
       // Whose interval it is. "Normal" means nothing without it.
@@ -522,10 +593,14 @@ export class ResultEntryModal {
 
     const typed = this.values();
     // Calculated rows are never sent: the server computes them, and refuses a
-    // posted value for one.
+    // posted value for one. A custom unit or range goes with its reading only.
     const items = this.columns()
       .filter((column) => !column.isCalculated)
-      .map((column) => ({ parameterId: column._id, value: (typed[column._id] ?? '').trim() }))
+      .map((column) => ({
+        parameterId: column._id,
+        value: (typed[column._id] ?? '').trim(),
+        ...customPayload(this.customOf(column)),
+      }))
       .filter((entry) => entry.value.length > 0);
 
     this.saving.set(true);

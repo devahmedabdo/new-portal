@@ -139,6 +139,10 @@
                         @if (line.unit) {
                           <span class="text-xs font-normal text-ink-secondary">{{ line.unit }}</span>
                         }
+                        @if (line.customUnit) {
+                          <span class="text-xs font-normal text-warning-600 dark:text-warning-400"
+                            [title]="t('lis.results.custom.short')" data-review-custom-unit>({{ t('lis.results.custom.marker') }})</span>
+                        }
                         @if (flagIcon(line.flag); as icon) {
                           <sa-icon [size]="16" [icon]="icon"></sa-icon>
                         }
@@ -159,6 +163,10 @@
                   <td class="px-3 py-2 text-ink-secondary"
                     [attr.title]="line.rangeTitle ? t('lis.results.queue.review.criticalBounds', { bounds: line.rangeTitle }) : null">
                     <span dir="ltr">{{ line.range || '—' }}</span>
+                    @if (line.customRange) {
+                      <span class="ms-1 text-xs text-warning-600 dark:text-warning-400"
+                        [title]="t('lis.results.custom.short')" data-review-custom-range>({{ t('lis.results.custom.marker') }})</span>
+                    }
                   </td>
                   <td class="px-3 py-2">
                     @for (earlier of line.previous; track $index) {

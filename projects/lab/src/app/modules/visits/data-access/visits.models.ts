@@ -249,6 +249,8 @@ export interface VisitItemResult {
     flag: ResultFlag;
     /** The interval this value was judged against, frozen at evaluation time. */
     referenceRange?: ResultReferenceRange | null;
+    /** Typed at entry for this result alone; absent → the parameter's unit. */
+    unit?: string | null;
     /** The analyser's own flags, when an analyser entered it. */
     instrumentFlags?: string[] | null;
   }[];

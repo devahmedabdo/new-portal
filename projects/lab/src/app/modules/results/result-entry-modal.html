@@ -71,7 +71,7 @@
                 -->
                 <sa-control [readonly]="true" [ngModel]="valueOf(column)"
                   [ngModelOptions]="{ standalone: true }"
-                  [label]="columnLabel(column)" [hint]="column.unit || ''"
+                  [label]="columnLabel(column)" [hint]="unitOf(column)"
                   [title]="fieldTooltip(column)" [placeholder]="calculatedNote(column)">
                     <span control-extra class="flex items-center {{ flagIcon(column) ? 'pe-2.5' : '' }} {{ flagTone(column) }}">
                       @if (flagIcon(column); as icon) {
@@ -95,7 +95,7 @@
                   @case ('select') {
                     <sa-select [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)">
                       <sa-option value="" [label]="t('lis.results.choose')"></sa-option>
@@ -119,7 +119,7 @@
                     <status-changer [statuses]="optionStatuses(column)"
                       [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)"></status-changer>
                   }
@@ -127,7 +127,7 @@
                     <status-changer [statuses]="booleanStatuses()"
                       [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)"></status-changer>
                   }
@@ -135,14 +135,14 @@
                     <sa-control type="textarea" [rows]="3" [ngModel]="valueOf(column)"
                       [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)"></sa-control>
                   }
                   @case ('text') {
                     <sa-control [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)" autocomplete="off"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)">
                       <!--
@@ -166,7 +166,7 @@
                     <sa-control type="number" [ngModel]="valueOf(column)"
                       [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="setValue(column, $event)" autocomplete="off"
-                      [label]="columnLabel(column)" [hint]="column.unit || ''"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
                       [title]="fieldTooltip(column)" [required]="column.required"
                       [error]="rowMessage(column)">
                     <span control-extra class="flex items-center {{ flagIcon(column) ? 'pe-2.5' : '' }} {{ flagTone(column) }}">
@@ -175,6 +175,51 @@
                       }
                     </span>
                     </sa-control>
+                  }
+                }
+
+                <!--
+                  A unit or a range for THIS result alone — a sample sent out,
+                  another method — while the catalogue stays as it is. Off by
+                  default; on, the boxes start from what the catalogue says.
+                -->
+                @if (customOf(column); as own) {
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1" data-custom-switches>
+                    <sa-selection size="xs" [ngModel]="own.unitOn" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { unitOn: $event })" data-custom-unit-switch>
+                      <span class="text-xs text-ink-secondary">{{ t('lis.results.custom.unit') }}</span>
+                    </sa-selection>
+                    <sa-selection size="xs" [ngModel]="own.rangeOn" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { rangeOn: $event })" data-custom-range-switch>
+                      <span class="text-xs text-ink-secondary">{{ t('lis.results.custom.range') }}</span>
+                    </sa-selection>
+                  </div>
+                  @if (own.unitOn) {
+                    <sa-control [ngModel]="own.unit" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { unit: $event })" autocomplete="off"
+                      [label]="t('lis.results.custom.unitLabel')" data-custom-unit></sa-control>
+                  }
+                  @if (own.rangeOn) {
+                    <div class="grid grid-cols-2 gap-2" data-custom-range>
+                      @if (takesBounds(column)) {
+                        <sa-control type="number" [ngModel]="own.from" [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="setCustom(column, { from: $event })" autocomplete="off"
+                          [label]="t('lis.results.custom.from')" data-custom-from></sa-control>
+                        <sa-control type="number" [ngModel]="own.to" [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="setCustom(column, { to: $event })" autocomplete="off"
+                          [label]="t('lis.results.custom.to')" data-custom-to></sa-control>
+                      }
+                      <sa-control class="col-span-2" [ngModel]="own.text" [ngModelOptions]="{ standalone: true }"
+                        (ngModelChange)="setCustom(column, { text: $event })" autocomplete="off"
+                        [label]="t(takesBounds(column) ? 'lis.results.custom.textOptional' : 'lis.results.custom.text')"
+                        data-custom-text></sa-control>
+                    </div>
+                  }
+                  @if (customMessage(column); as message) {
+                    <p class="text-xs text-error-500 dark:text-error-400" data-custom-problem>{{ message }}</p>
+                  } @else if (own.unitOn && !own.rangeOn) {
+                    <!-- The server's rule: a reading in another unit is not judged against this one's numbers. -->
+                    <p class="text-xs text-ink-secondary" data-custom-unjudged>{{ t('lis.results.custom.unitWithoutRange') }}</p>
                   }
                 }
               }

@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { ResultsApi } from './data-access/results.api';
-import { VerificationReviewModal, VerificationReviewOutcome } from './verification-review-modal';
+import { reviewGroups, VerificationReviewModal, VerificationReviewOutcome } from './verification-review-modal';
 
 /** Keys back as themselves — the render is what is under test, not the copy. */
 class EchoLoader implements TranslocoLoader {
@@ -313,5 +313,29 @@ describe('a result an analyser entered', () => {
     await answer(fixture);
     expect(host.querySelector('[data-review-instrument]')).toBeNull();
     expect(host.querySelector('[data-review-instrument-flags]')).toBeNull();
+  });
+});
+
+describe('a unit or a range typed for one result', () => {
+  const sheet = {
+    visitItem: 'item1',
+    parameters: [
+      { _id: 'glu', code: 'GLU', name: 'GLU', unit: 'mg/dL', order: 0, valueType: 'numeric', inputType: 'number', options: [], references: [], interpretation: [], interval: null },
+      { _id: 'urea', code: 'UREA', name: 'UREA', unit: 'mg/dL', order: 1, valueType: 'numeric', inputType: 'number', options: [], references: [], interpretation: [], interval: null },
+    ],
+  } as unknown as Parameters<typeof reviewGroups>[1];
+
+  it('reads in its own unit, and both are marked for the person signing', () => {
+    const result = {
+      items: [
+        { parameter: 'glu', value: '5.5', flag: 'normal', unit: 'mmol/L', referenceRange: { source: 'custom', normalFrom: 3.9, normalTo: 6.1 } },
+        { parameter: 'urea', value: '30', flag: 'normal', referenceRange: { source: 'profile', normalFrom: 15, normalTo: 45 } },
+      ],
+    } as unknown as Parameters<typeof reviewGroups>[0];
+
+    const [glucose, urea] = reviewGroups(result, sheet, null, (value) => String(value)).flatMap((group) => group.lines);
+    expect(glucose).toMatchObject({ unit: 'mmol/L', customUnit: true, customRange: true });
+    expect(glucose.range).toContain('3.9');
+    expect(urea).toMatchObject({ unit: 'mg/dL', customUnit: false, customRange: false });
   });
 });

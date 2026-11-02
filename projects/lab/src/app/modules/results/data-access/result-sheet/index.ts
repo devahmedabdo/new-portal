@@ -29,3 +29,5 @@ export { previewFlag, previewNumeric, previewQualitative } from './interpret';
 export type { PreviewInterval } from './interpret';
 export { entryProblem, numericOf } from './validate-entry';
 export type { EntryProblem } from './validate-entry';
+export { blankCustom, customPayload, customProblem, effectiveInterval, effectiveUnit, storedCustom } from './custom';
+export type { CustomEntry, CustomProblem } from './custom';

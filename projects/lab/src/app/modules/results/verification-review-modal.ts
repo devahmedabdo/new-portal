@@ -84,6 +84,9 @@ export interface ReviewLine {
   /** The line the laboratory configured for this answer, stored with the value. */
   note: string | null;
   calculated: boolean;
+  /** The unit, or the range, was typed for this result alone — the person signing should know. */
+  customUnit: boolean;
+  customRange: boolean;
   /** The analyser's own flags on the reading, as it sent them — empty when typed. */
   instrumentFlags: string[];
   previous: { date: string; visitCode?: string; value: string; flag: ResultFlag }[];
@@ -467,17 +470,20 @@ export function reviewGroups(
       title: null,
       lines: orphans.map((item) => {
         const parameter = typeof item.parameter === 'string' ? null : item.parameter;
+        const unit = item.unit?.trim() || parameter?.unit || '';
         return {
           key: String(resultParameterId(item)),
           label: parameter?.name ? localizeName(parameter.name) : unknownLabel,
           fullName: null,
           code: null,
-          unit: parameter?.unit ?? '',
+          unit,
           value: item.value,
           flag: item.flag ?? null,
-          ...rangeOf(item.referenceRange, parameter?.unit ?? ''),
+          ...rangeOf(item.referenceRange, unit),
           note: item.notes?.trim() || null,
           calculated: false,
+          customUnit: !!item.unit?.trim(),
+          customRange: item.referenceRange?.source === 'custom',
           instrumentFlags: item.instrumentFlags ?? [],
           previous: previousReadings(previous, String(resultParameterId(item))),
         };
@@ -499,8 +505,9 @@ function lineOf(
 ): ReviewLine {
   const name = localizeName(column.name) || column.code;
   const shortKey = column.reportKey?.trim() || '';
-  const unit = column.unit ?? '';
   const entered = hasValue(item);
+  // A unit typed for this one result is the one its value is in.
+  const unit = (entered && item.unit?.trim()) || column.unit || '';
   return {
     key: column._id,
     label: shortKey || name,
@@ -512,6 +519,8 @@ function lineOf(
     ...rangeOf(entered ? item.referenceRange : null, unit),
     note: entered ? item.notes?.trim() || null : null,
     calculated: !!column.isCalculated,
+    customUnit: entered && !!item.unit?.trim(),
+    customRange: entered && item.referenceRange?.source === 'custom',
     instrumentFlags: entered ? (item.instrumentFlags ?? []) : [],
     previous: previousReadings(previous, column._id),
   };

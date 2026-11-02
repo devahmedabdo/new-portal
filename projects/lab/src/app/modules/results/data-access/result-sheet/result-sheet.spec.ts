@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { TestParameter } from '../../../test-catalog/data-access/test-catalog.models';
 import {
+  CustomEntry,
+  customPayload,
+  customProblem,
   entryProblem,
   evaluateCalculated,
   evaluateFormula,
@@ -109,5 +112,31 @@ describe('what can be saved, as the server validates it', () => {
 
   it('never blocks a calculated row — the server fills it', () => {
     expect(entryProblem(column({ isCalculated: true }), '')).toBeNull();
+  });
+});
+
+describe('a custom unit and range, as the server takes them', () => {
+  const entry = (patch: Partial<CustomEntry> = {}): CustomEntry => ({
+    unitOn: false, unit: 'mg/dL', rangeOn: false, from: '70', to: '110', text: '', ...patch,
+  });
+
+  it('sends nothing for a switch that is off', () => {
+    expect(customPayload(entry())).toEqual({});
+    expect(customProblem(entry())).toBeNull();
+  });
+
+  it('sends the unit and the range, numbers as numbers', () => {
+    expect(customPayload(entry({ unitOn: true, unit: ' mmol/L ', rangeOn: true, from: '3.9', to: '6.1', text: '' }))).toEqual({
+      unit: 'mmol/L',
+      referenceRange: { normalFrom: 3.9, normalTo: 6.1 },
+    });
+    expect(customPayload(entry({ rangeOn: true, from: '', to: '', text: 'Up to 200' }))).toEqual({ referenceRange: { displayText: 'Up to 200' } });
+  });
+
+  it('refuses what the server refuses: an empty range, a reversed one, a blank unit', () => {
+    expect(customProblem(entry({ rangeOn: true, from: '', to: '', text: '' }))).toBe('range-empty');
+    expect(customProblem(entry({ rangeOn: true, from: '9', to: '3' }))).toBe('range-reversed');
+    expect(customProblem(entry({ unitOn: true, unit: '  ' }))).toBe('unit-required');
+    expect(customProblem(entry({ unitOn: true, unit: 'x'.repeat(31) }))).toBe('unit-too-long');
   });
 });

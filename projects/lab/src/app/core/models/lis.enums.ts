@@ -62,9 +62,10 @@ export type Trimester = (typeof TRIMESTERS)[number];
 /**
  * Where the interval a result was judged against came from. `legacy` means the
  * parameter still carries the old gender+age ranges and has no profile-based
- * references yet; both render identically.
+ * references yet; both render identically. `custom` was typed at entry for
+ * that one result — the catalogue was not changed.
  */
-export const REFERENCE_SOURCES = ['profile', 'legacy'] as const;
+export const REFERENCE_SOURCES = ['profile', 'legacy', 'custom'] as const;
 export type ReferenceSource = (typeof REFERENCE_SOURCES)[number];
 
 // ----- visits -----------------------------------------------------------------

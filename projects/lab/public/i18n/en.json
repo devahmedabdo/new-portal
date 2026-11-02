@@ -2753,7 +2753,26 @@
       },
       "fromAnalyser": "Entered by the analyser {{name}}",
       "analyserFlags": "Analyser flags",
-      "enteredByAnalyser": "These values were sent by the analyser {{name}}. Saving here records the result as entered by you."
+      "enteredByAnalyser": "These values were sent by the analyser {{name}}. Saving here records the result as entered by you.",
+      "custom": {
+        "unit": "Custom unit",
+        "range": "Custom reference range",
+        "unitLabel": "Unit, for this result only",
+        "from": "From",
+        "to": "To",
+        "text": "Range as printed",
+        "textOptional": "Range as printed (optional)",
+        "short": "custom, this result only",
+        "unitWithoutRange": "Without a custom range this reading is not flagged: the test’s range is in another unit.",
+        "problem": {
+          "unit-required": "Type the unit, or turn the custom unit off.",
+          "unit-too-long": "The unit is too long (30 characters at most).",
+          "range-empty": "Type a bound or the range as printed, or turn the custom range off.",
+          "range-not-a-number": "The bounds must be numbers.",
+          "range-reversed": "“From” must not be above “To”."
+        },
+        "marker": "custom"
+      }
     },
     "alerts": {
       "title": "Critical alerts",

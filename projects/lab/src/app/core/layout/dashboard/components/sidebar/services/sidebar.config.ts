@@ -396,13 +396,9 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         link: '/exports',
         icon: 'xls',
       },
-      {
-        id: '/logs',
-        name: { ar: 'سجل النشاط', en: 'Audit log' },
-        link: '/logs',
-        icon: 'logs',
-        permission: PERM.auditLogsView,
-      },
+      // The audit log (`/logs`, سجل النشاط) is off the menu for now, at the
+      // owner's request; its page and route are unchanged. To bring it back:
+      // { id: '/logs', name: { ar: 'سجل النشاط', en: 'Audit log' }, link: '/logs', icon: 'logs', permission: PERM.auditLogsView },
     ],
   },
 ];

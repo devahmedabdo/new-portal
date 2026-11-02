@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
@@ -164,5 +165,34 @@ describe('the lab profile page', () => {
     expect(added).toMatchObject({ label: 'Branch code', kind: 'text', text: 'B-7' });
     // Made up here, in the shape the API accepts.
     expect(String(added['key'])).toMatch(/^[a-z0-9_-]{1,40}$/);
+  });
+});
+
+/**
+ * A large logo is taken and made small enough to store (`inlineImagesAsPicked`
+ * in `@space/lab-reports`) instead of being refused at the picker; the save
+ * waits for that rather than sending the file half-way.
+ */
+describe('a logo picked straight off a phone or a scanner', () => {
+  it('is taken up to 15 MB at the picker — the stored size is the library’s to reach', async () => {
+    const { fixture } = await loaded();
+    const uploader = fixture.debugElement.query(By.css('sa-uploader')).componentInstance as { max_size(): number };
+    expect(uploader.max_size()).toBe(15);
+  });
+
+  it('is saved once it has been made to fit, never as the file itself', async () => {
+    const { fixture, http } = await loaded();
+    const page = fixture.componentInstance as unknown as Page;
+    const picked = new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'logo.png', { type: 'image/png' });
+
+    page.form.get('logo')?.setValue(picked);
+    page.store.save();
+    // Still being read: nothing is sent yet.
+    expect(http.match((req) => req.method === 'PATCH')).toHaveLength(0);
+
+    await vi.waitFor(() => {
+      const request = http.expectOne((req) => req.method === 'PATCH' && req.url.endsWith('/lab-profile'));
+      expect(String((request.request.body as Record<string, unknown>)['logo'])).toMatch(/^data:image\/png;base64,/);
+    });
   });
 });

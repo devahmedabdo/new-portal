@@ -2,10 +2,24 @@
 // @ts-check
 'use strict';
 
+const { spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const { verifyBundle, trustedKeys } = require('../server/bundle');
+
+/**
+ * WinSW 2.12.0 x64 (`WinSW-x64.exe` from github.com/winsw/winsw/releases, its
+ * version info naming the v2.12.0 commit eef5bade). The release publishes no
+ * digest: this one was measured on a complete, single download. A RESUMED
+ * download once came out the same size with its manifest broken; Windows
+ * refused to start it ("side-by-side configuration is incorrect"), so the
+ * installer registered no service and the laboratory server never ran — and
+ * nothing before a real install noticed. A different WinSW needs
+ * `--allow-other-winsw` and is still made to start here first.
+ */
+const WINSW_SHA256 = '05b82d46ad331cc16bdc00de5c6332c1ef818df8ceefcd49c726553209b3a0da';
 
 /**
  * Puts a signed server bundle INSIDE the desktop app's installer, so a
@@ -67,6 +81,21 @@ function report() {
   if (!fs.existsSync(winsw)) {
     console.error(`No service program at ${winsw}.`);
     process.exit(1);
+  }
+  const digest = createHash('sha256').update(fs.readFileSync(winsw)).digest('hex');
+  if (digest !== WINSW_SHA256 && !values.has('allow-other-winsw')) {
+    console.error(`Refused: ${winsw} is not WinSW 2.12.0 x64 (sha256 ${digest}, expected ${WINSW_SHA256}). Download it again in one piece.`);
+    process.exit(1);
+  }
+  // It must also START: a damaged one is stopped by Windows before it says a
+  // word. With no configuration beside it, a sound WinSW says it found none.
+  if (process.platform === 'win32') {
+    const probe = spawnSync(winsw, ['status'], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
+    const said = `${probe.stdout ?? ''}${probe.stderr ?? ''}`;
+    if (probe.error || !/winsw|\.xml/i.test(said)) {
+      console.error(`Refused: ${winsw} does not start on this PC (${probe.error?.message ?? said.trim().slice(0, 200) ?? `exit ${probe.status}`}).`);
+      process.exit(1);
+    }
   }
   fs.rmSync(target, { recursive: true, force: true });
   fs.mkdirSync(target, { recursive: true });

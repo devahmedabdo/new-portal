@@ -33,6 +33,12 @@ export interface SidebarLink {
    */
   desktop?: true;
   submenu?: SidebarLink[];
+  /**
+   * The screens of the MENU PAGE this entry opens (`core/navigation/menus.ts`):
+   * drawn as one link, shown while the user may open any of them, and lit on
+   * every one of them as well as on the page itself.
+   */
+  hub?: readonly SidebarLink[];
 }
 
 export interface SidebarSection {
@@ -44,6 +50,7 @@ export interface SidebarSection {
 export interface ResolvedSidebarLink extends SidebarLink {
   enabled: boolean;
   submenu?: ResolvedSidebarLink[];
+  hub?: ResolvedSidebarLink[];
 }
 
 // شكل التخصيص المحفوظ (سواء local storage أو backend)

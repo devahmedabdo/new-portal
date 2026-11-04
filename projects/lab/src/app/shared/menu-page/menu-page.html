@@ -1,0 +1,23 @@
+<ng-container *transloco="let t">
+  @for (section of sections(); track section.id) {
+    <section class="mb-6" [attr.data-menu-section]="section.id">
+      <h2 class="mb-3 text-sm font-semibold text-ink-secondary">{{ section.name | localized }}</h2>
+      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        @for (link of section.links; track link.id) {
+          <a [routerLink]="link.link" [attr.data-menu-link]="link.link"
+            class="group flex items-start gap-3 rounded-2xl border border-edge bg-panel p-4 transition-colors hover:border-edge-strong hover:bg-panel-secondary">
+            <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-400">
+              <sa-icon [icon]="link.icon"></sa-icon>
+            </span>
+            <span class="min-w-0">
+              <span class="block font-semibold text-ink group-hover:text-primary-700 dark:group-hover:text-primary-300">{{ link.name | localized }}</span>
+              <span class="mt-1 block text-sm text-ink-secondary">{{ link.description | localized }}</span>
+            </span>
+          </a>
+        }
+      </div>
+    </section>
+  } @empty {
+    <p class="py-16 text-center text-sm text-ink-secondary" data-menu-none>{{ t('lis.menus.nothing') }}</p>
+  }
+</ng-container>

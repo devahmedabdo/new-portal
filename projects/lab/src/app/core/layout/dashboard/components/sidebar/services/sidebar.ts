@@ -114,6 +114,15 @@ export class SidebarServices {
       .filter((s) => s.items.length > 0) as any;
   }
 
+  /**
+   * The links a user may open, by the sidebar's own rules — role, plan,
+   * deployment, desktop. A menu page shows its cards through this, so it never
+   * offers a screen the sidebar would hide.
+   */
+  visibleLinks<T extends SidebarLink>(links: readonly T[]): (T & ResolvedSidebarLink)[] {
+    return this.resolveItems([...links]) as (T & ResolvedSidebarLink)[];
+  }
+
   private resolveItems(items: MergedSidebarLink[]): ResolvedSidebarLink[] {
     return items
       .map((item) => {
@@ -127,6 +136,13 @@ export class SidebarServices {
           const submenu = this.resolveItems(item.submenu);
           if (submenu.length === 0) return null;
           return { ...item, submenu, enabled: true };
+        }
+
+        // A menu page's entry: there while any screen on the page is.
+        if (item.hub) {
+          const hub = this.resolveItems([...item.hub]);
+          if (hub.length === 0 || !this.hasAccess(item.permission)) return null;
+          return { ...item, hub, enabled: true };
         }
 
         if (!this.hasAccess(item.permission)) return null;

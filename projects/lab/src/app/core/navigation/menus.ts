@@ -1,0 +1,444 @@
+import { Localized } from '@space/core-translate';
+
+import { SidebarLink } from '../layout/dashboard/components/sidebar/interfaces/sidebar.interface';
+import { PERM } from '../permissions/perm-keys';
+import { FEATURE } from '../system/features.service';
+
+/**
+ * The lab's MENU PAGES — Accounting, Catalogue, Settings — each a page of
+ * cards (`MenuPage`, at the menu's `path`) and ONE entry in the sidebar, in
+ * place of the dozen links the sidebar used to list for it.
+ *
+ * Each link carries the same gates a sidebar link does (`permission`,
+ * `feature`, `deployment`, `desktop`) and is shown by the same rules
+ * (`SidebarServices.visibleLinks`), so the page never offers a screen the
+ * sidebar would have hidden, and a menu with nothing the user may open is not
+ * in the sidebar at all. A screen these list also gets its menu as the first
+ * crumb of its trail (`withMenuCrumbs`), the way back to the page.
+ *
+ * To add a screen to a menu: a link here, with its line of description. The
+ * sidebar, the page and the crumb follow.
+ */
+
+/** A card on a menu page: a sidebar link with an icon of its own and a line saying what is behind it. */
+export interface MenuLink extends SidebarLink {
+  link: string;
+  icon: string;
+  description: Localized;
+}
+
+export interface MenuSection {
+  id: string;
+  name: Localized;
+  links: MenuLink[];
+}
+
+export type MenuId = 'accounting' | 'catalogue' | 'settings';
+
+export interface MenuDefinition {
+  id: MenuId;
+  /** Where its page is, and what its sidebar entry opens. */
+  path: string;
+  name: Localized;
+  icon: string;
+  /** Transloco keys for the page head and the crumb. */
+  titleKey: string;
+  descriptionKey: string;
+  sections: MenuSection[];
+}
+
+const ACCOUNTING: MenuDefinition = {
+  id: 'accounting',
+  path: '/accounting',
+  name: { ar: 'الحسابات', en: 'Accounting' },
+  icon: 'wallet',
+  titleKey: 'lis.menus.accounting.title',
+  descriptionKey: 'lis.menus.accounting.description',
+  sections: [
+    {
+      id: 'takings',
+      name: { ar: 'الفواتير والتحصيل', en: 'Billing and takings' },
+      links: [
+        {
+          id: '/invoices',
+          name: { ar: 'الفواتير', en: 'Invoices' },
+          description: { ar: 'فاتورة كل زيارة: ما حُسب وما دُفع وما تبقى.', en: 'Every visit’s bill: what was charged, paid and is still owed.' },
+          link: '/invoices',
+          icon: 'bills',
+          permission: PERM.invoicesView,
+        },
+        {
+          id: '/payments',
+          name: { ar: 'المدفوعات', en: 'Payments' },
+          description: { ar: 'المبالغ المحصّلة، ومن حصّلها وكيف — والملغاة محفوظة في السجل.', en: 'Money taken, by whom and how — cancelled payments kept on record.' },
+          link: '/payments',
+          icon: 'money',
+          permission: PERM.paymentsView,
+        },
+        {
+          id: '/daily-closing',
+          name: { ar: 'الإقفال اليومي', en: 'Daily closing' },
+          description: { ar: 'إقفال اليوم: المحصّل مقابل المصروفات.', en: 'Closing the day: the takings against the expenses.' },
+          link: '/daily-closing',
+          icon: 'sales',
+          permission: PERM.dailyClosingView,
+        },
+      ],
+    },
+    {
+      id: 'insurance',
+      name: { ar: 'التأمين', en: 'Insurance' },
+      links: [
+        {
+          id: '/insurance/companies',
+          name: { ar: 'شركات التأمين', en: 'Insurance companies' },
+          description: { ar: 'الشركات التي يحاسبها المعمل، وما تغطيه كل منها.', en: 'The insurers the lab bills, and what each one covers.' },
+          link: '/insurance/companies',
+          icon: 'badge-check',
+          permission: PERM.insuranceView,
+        },
+        {
+          id: '/insurance/claims',
+          name: { ar: 'المطالبات', en: 'Claims' },
+          description: { ar: 'ما يطالب به المعمل كل شركة، وما سُدّد منه.', en: 'What the lab claims from each insurer, and what was settled.' },
+          link: '/insurance/claims',
+          icon: 'file-text',
+          permission: PERM.insuranceView,
+        },
+      ],
+    },
+    {
+      id: 'spending',
+      name: { ar: 'المصروفات والموردون', en: 'Spending and suppliers' },
+      links: [
+        {
+          id: '/expenses',
+          name: { ar: 'المصروفات', en: 'Expenses' },
+          description: { ar: 'ما يصرفه المعمل، يومًا بيوم.', en: 'What the lab pays out, day by day.' },
+          link: '/expenses',
+          icon: 'money-out',
+          permission: PERM.expensesView,
+        },
+        {
+          id: '/expenses/summary',
+          name: { ar: 'ملخص المصروفات', en: 'Expenses summary' },
+          description: { ar: 'المصروفات حسب البند خلال فترة.', en: 'Spending by category over a period.' },
+          link: '/expenses/summary',
+          icon: 'pie-chart',
+          permission: PERM.expensesView,
+        },
+        {
+          id: '/expenses/categories',
+          name: { ar: 'بنود المصروفات', en: 'Expense categories' },
+          description: { ar: 'البنود التي تُصنّف تحتها المصروفات.', en: 'The headings expenses are filed under.' },
+          link: '/expenses/categories',
+          icon: 'layer',
+          permission: PERM.expensesView,
+        },
+        {
+          id: '/suppliers',
+          name: { ar: 'الموردون', en: 'Suppliers' },
+          description: { ar: 'من يشتري منهم المعمل، وما صُرف لدى كل منهم.', en: 'Who the lab buys from, and what was spent with each.' },
+          link: '/suppliers',
+          icon: 'shipping-truck',
+          permission: PERM.suppliersView,
+        },
+        {
+          id: '/supplier-bills',
+          name: { ar: 'فواتير الموردين', en: 'Supplier bills' },
+          description: { ar: 'ما على المعمل لمورّديه، ولمن.', en: 'What the lab owes its suppliers, and to whom.' },
+          link: '/supplier-bills',
+          icon: 'bills',
+          permission: PERM.supplierBillsView,
+        },
+      ],
+    },
+    {
+      id: 'tax',
+      name: { ar: 'الضرائب', en: 'Tax' },
+      links: [
+        {
+          id: '/taxes',
+          name: { ar: 'الضرائب', en: 'Taxes' },
+          description: { ar: 'إعدادات الضريبة وأكوادها — معطلة حتى يفعّلها المعمل.', en: 'The lab’s tax settings and codes — off until the lab turns them on.' },
+          link: '/taxes',
+          icon: 'percent',
+          permission: PERM.taxCodesView,
+        },
+      ],
+    },
+  ],
+};
+
+const CATALOGUE: MenuDefinition = {
+  id: 'catalogue',
+  path: '/catalogue',
+  name: { ar: 'الكتالوج', en: 'Catalogue' },
+  icon: 'flask',
+  titleKey: 'lis.menus.catalogue.title',
+  descriptionKey: 'lis.menus.catalogue.description',
+  sections: [
+    {
+      id: 'tests',
+      name: { ar: 'التحاليل', en: 'Tests' },
+      links: [
+        {
+          id: '/test-definitions',
+          name: { ar: 'التحاليل', en: 'Tests' },
+          description: { ar: 'كل تحليل يجريه المعمل: عناصره وعينته وسعره وتقريره.', en: 'Every analysis the lab performs: its parameters, sample, price and report.' },
+          link: '/test-definitions',
+          icon: 'cube',
+          permission: PERM.testDefinitionsView,
+        },
+        {
+          id: '/lab-parameters',
+          name: { ar: 'المؤشرات', en: 'Parameters' },
+          description: {
+            ar: 'العناصر التي تتكون منها التحاليل — وحداتها وقيمها المرجعية تُعدّل مرة واحدة للجميع.',
+            en: 'The readings tests are made of — units and reference values, edited once for all of them.',
+          },
+          link: '/lab-parameters',
+          icon: 'flask',
+          permission: PERM.labParametersView,
+        },
+        {
+          id: '/test-categories',
+          name: { ar: 'فئات التحاليل', en: 'Test categories' },
+          description: { ar: 'الأقسام التي تُصنّف تحتها التحاليل.', en: 'The departments tests are filed under.' },
+          link: '/test-categories',
+          icon: 'layer',
+          permission: PERM.testCategoriesView,
+        },
+        {
+          id: '/test-groups',
+          name: { ar: 'مجموعات التحاليل', en: 'Test groups' },
+          description: { ar: 'تحاليل تُطلب معًا باختيار واحد في الاستقبال.', en: 'Tests ordered together, in one pick at reception.' },
+          link: '/test-groups',
+          icon: 'list-plus',
+          permission: PERM.testGroupsView,
+        },
+        {
+          id: '/reference-profiles',
+          name: { ar: 'بروفايلات المرجع', en: 'Reference profiles' },
+          description: { ar: 'القيم المرجعية حسب العمر والنوع والحالة.', en: 'Reference values by age, sex and condition.' },
+          link: '/reference-profiles',
+          icon: 'scale',
+          permission: PERM.referenceProfilesView,
+        },
+      ],
+    },
+    {
+      id: 'prices',
+      name: { ar: 'الأسعار', en: 'Prices' },
+      links: [
+        {
+          id: '/price-lists',
+          name: { ar: 'قوائم الأسعار', en: 'Price lists' },
+          description: { ar: 'سعر كل تحليل — للأفراد ولكل تعاقد.', en: 'What each test costs — for walk-ins, and for each contract.' },
+          link: '/price-lists',
+          icon: 'tax',
+          permission: PERM.priceListsView,
+        },
+      ],
+    },
+    {
+      id: 'printed',
+      name: { ar: 'التقارير المطبوعة', en: 'Printed reports' },
+      links: [
+        {
+          id: '/report-templates',
+          name: { ar: 'قوالب التقارير', en: 'Report templates' },
+          description: { ar: 'طريقة طباعة نتيجة كل تحليل.', en: 'How each test’s result prints.' },
+          link: '/report-templates',
+          icon: 'file',
+          permission: PERM.reportTemplatesView,
+        },
+        {
+          id: '/report-letterhead',
+          name: { ar: 'ترويسة التقارير', en: 'Report letterhead' },
+          description: { ar: 'الترويسة والتذييل في كل تقرير، تُصمَّم مرة واحدة.', en: 'The header and footer every report prints, designed once.' },
+          link: '/report-letterhead',
+          icon: 'file-text',
+          permission: PERM.reportTemplatesView,
+        },
+      ],
+    },
+  ],
+};
+
+const SETTINGS: MenuDefinition = {
+  id: 'settings',
+  path: '/settings',
+  name: { ar: 'الإعدادات', en: 'Settings' },
+  icon: 'settings',
+  titleKey: 'lis.menus.settings.title',
+  descriptionKey: 'lis.menus.settings.description',
+  sections: [
+    {
+      id: 'laboratory',
+      name: { ar: 'المعمل والمستخدمون', en: 'The laboratory and its users' },
+      links: [
+        {
+          id: '/lab-profile',
+          name: { ar: 'بيانات المعمل', en: 'Lab profile' },
+          description: { ar: 'اسم المعمل وشعاره وبيانات الاتصال كما تطبعها التقارير.', en: 'The lab’s name, logo and contact details, as reports print them.' },
+          link: '/lab-profile',
+          icon: 'certificate',
+          permission: PERM.labProfileView,
+        },
+        {
+          id: '/branches',
+          name: { ar: 'الفروع', en: 'Branches' },
+          description: { ar: 'فروع المعمل ونقاط سحب العينات.', en: 'The lab’s branches and collection points.' },
+          link: '/branches',
+          icon: 'store',
+          permission: PERM.branchesView,
+        },
+        {
+          id: '/users',
+          name: { ar: 'المستخدمون', en: 'Users' },
+          description: { ar: 'من يسجّل الدخول، وبأي دور.', en: 'Who signs in, and with which role.' },
+          link: '/users',
+          icon: 'users',
+          permission: PERM.usersView,
+        },
+        {
+          id: '/roles',
+          name: { ar: 'الأدوار', en: 'Roles' },
+          description: { ar: 'ما يحق لكل دور أن يراه ويفعله.', en: 'What each role may see and do.' },
+          link: '/roles',
+          icon: 'lock-password',
+          permission: PERM.rolesView,
+        },
+      ],
+    },
+    {
+      id: 'connections',
+      name: { ar: 'الربط والرسائل', en: 'Connections and messages' },
+      links: [
+        {
+          // Two gates: the PLAN must include WhatsApp, and the role must see it.
+          id: '/whatsapp',
+          name: { ar: 'واتساب', en: 'WhatsApp' },
+          description: { ar: 'رقم المعمل: ربطه وصيغة الرسائل والإعدادات.', en: 'The lab’s own number: linking it, the wording and the switches.' },
+          link: '/whatsapp',
+          icon: 'whatsapp',
+          permission: PERM.whatsappView,
+          feature: FEATURE.whatsapp,
+        },
+        {
+          id: '/whatsapp/messages',
+          name: { ar: 'سجل رسائل واتساب', en: 'WhatsApp message log' },
+          description: { ar: 'كل رسالة أُرسلت، وهل وصلت.', en: 'Every message sent, and whether it arrived.' },
+          link: '/whatsapp/messages',
+          icon: 'logs',
+          permission: PERM.whatsappView,
+          feature: FEATURE.whatsapp,
+        },
+        {
+          id: '/instruments',
+          name: { ar: 'أجهزة التحاليل', en: 'Analysers' },
+          description: { ar: 'الأجهزة التي ترسل نتائجها إلى المعمل.', en: 'The analysers that send their results to the lab.' },
+          link: '/instruments',
+          icon: 'cpu',
+          permission: PERM.instrumentsView,
+          feature: FEATURE.instruments,
+        },
+        {
+          id: '/instrument-connectors',
+          name: { ar: 'برامج الربط', en: 'Connectors' },
+          description: { ar: 'البرامج التي تربط الأجهزة بالمعمل.', en: 'The programs that link the analysers to the lab.' },
+          link: '/instrument-connectors',
+          icon: 'link',
+          permission: PERM.instrumentsView,
+          feature: FEATURE.instruments,
+        },
+        {
+          id: '/instrument-messages',
+          name: { ar: 'رسائل الأجهزة', en: 'Analyser messages' },
+          description: { ar: 'ما أرسله كل جهاز، وما حدث له.', en: 'What each analyser sent, and what became of it.' },
+          link: '/instrument-messages',
+          icon: 'logs',
+          permission: PERM.instrumentMessagesView,
+          feature: FEATURE.instruments,
+        },
+        {
+          // The desktop app only: where its bridge to this PC exists.
+          id: '/this-pc',
+          name: { ar: 'هذا الجهاز', en: 'This PC' },
+          description: {
+            ar: 'هذا الكمبيوتر: برنامج ربط الأجهزة وخادم المعمل والأجهزة المقترنة.',
+            en: 'This computer: its analyser connector, its laboratory server, the PCs paired with it.',
+          },
+          link: '/this-pc',
+          icon: 'pc',
+          desktop: true,
+        },
+      ],
+    },
+    {
+      id: 'data',
+      name: { ar: 'البيانات والترخيص', en: 'Data and licence' },
+      links: [
+        {
+          id: '/data-restore',
+          name: { ar: 'استعادة البيانات', en: 'Restore old data' },
+          description: { ar: 'نقل تاريخ المعمل الجديد من النظام الذي كان يستخدمه.', en: 'Bring a new laboratory’s history over from the system it used before.' },
+          link: '/data-restore',
+          icon: 'history',
+          permission: PERM.dataRestoreView,
+        },
+        {
+          id: '/exports',
+          name: { ar: 'ملفات التصدير', en: 'Exports' },
+          description: { ar: 'الملفات المصدّرة من القوائم، جاهزة للتنزيل.', en: 'Files exported from lists, ready to download.' },
+          link: '/exports',
+          icon: 'xls',
+        },
+        {
+          // An offline laboratory's own server only.
+          id: '/license',
+          name: { ar: 'الترخيص', en: 'Licence' },
+          description: { ar: 'ترخيص المعمل: حالته وتثبيت ترخيص جديد.', en: 'This laboratory’s licence: its state, and installing a new one.' },
+          link: '/license',
+          icon: 'badge-check',
+          permission: PERM.labProfileView,
+          deployment: 'offline',
+        },
+        {
+          id: '/move-online',
+          name: { ar: 'الانتقال إلى الأونلاين', en: 'Move online' },
+          description: { ar: 'نقل هذا المعمل من النسخة المحلية إلى الأونلاين.', en: 'Move this offline laboratory to the cloud.' },
+          link: '/move-online',
+          icon: 'cloud-upload',
+          permission: PERM.labProfileUpdate,
+          deployment: 'offline',
+        },
+      ],
+    },
+  ],
+};
+
+export const MENUS: Record<MenuId, MenuDefinition> = { accounting: ACCOUNTING, catalogue: CATALOGUE, settings: SETTINGS };
+
+/** Every link a menu's page offers. */
+export function menuLinks(menu: MenuDefinition): MenuLink[] {
+  return menu.sections.flatMap((section) => section.links);
+}
+
+/**
+ * Whether the sidebar lights a menu's entry at `url`: on its page, and on every
+ * screen the page lists — with their own sub-pages (`/expenses/deleted`,
+ * `/price-lists/new`) — since those screens have no entry of their own.
+ */
+export function menuLitAt(url: string, entry: SidebarLink): boolean {
+  if (!entry.hub) return false;
+  const path = url.split(/[?#]/)[0];
+  const under = (link?: string) => !!link && link !== '/' && (path === link || path.startsWith(`${link}/`));
+  return under(entry.link) || entry.hub.some((link) => under(link.link));
+}
+
+/** The sidebar's one entry for a menu: opens its page, shown while the user may open anything on it. */
+export function menuEntry(menu: MenuDefinition): SidebarLink {
+  return { id: menu.path, name: menu.name, link: menu.path, icon: menu.icon, hub: menuLinks(menu) };
+}

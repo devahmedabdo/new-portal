@@ -47,49 +47,51 @@ describe('the sidebar — plan features', () => {
     features = TestBed.inject(FeaturesService);
   });
 
-  function whatsapp(): ResolvedSidebarLink | undefined {
-    return (sidebar.sidebar() as SidebarSection[])
+  /** WhatsApp's two screens, as the Settings menu offers them. */
+  function whatsapp(): string[] {
+    const settings = (sidebar.sidebar() as SidebarSection[])
       .flatMap((section) => section.items as ResolvedSidebarLink[])
-      .find((item) => item.id === 'sidebar.whatsapp');
+      .find((item) => item.id === '/settings');
+    return (settings?.hub ?? []).map((link) => link.link!).filter((link) => link.startsWith('/whatsapp'));
   }
 
-  it('shows WhatsApp, with its two pages, before /init has answered', () => {
-    expect(whatsapp()?.submenu?.map((link) => link.link)).toEqual(['/whatsapp', '/whatsapp/messages']);
+  it('offers WhatsApp, with its two pages, before /init has answered', () => {
+    expect(whatsapp()).toEqual(['/whatsapp', '/whatsapp/messages']);
   });
 
   it('hides it once /init says the plan does not include it', () => {
     features.load();
-    expect(whatsapp()).toBeDefined();
+    expect(whatsapp()).toHaveLength(2);
 
     init.next({ features: { [FEATURE.labsCore]: true } });
-    expect(whatsapp()).toBeUndefined();
+    expect(whatsapp()).toEqual([]);
   });
 
   it('keeps it when the plan includes it', () => {
     features.load();
     init.next({ features: { [FEATURE.whatsapp]: true } });
-    expect(whatsapp()).toBeDefined();
+    expect(whatsapp()).toHaveLength(2);
   });
 
   it('keeps it when /init fails — the server still answers 402', () => {
     features.load();
     init.error(new Error('offline'));
-    expect(whatsapp()).toBeDefined();
+    expect(whatsapp()).toHaveLength(2);
   });
 
   it('still needs the permission: a plan feature never grants a screen', () => {
     features.load();
     init.next({ features: { [FEATURE.whatsapp]: true } });
     granted.set({});
-    expect(whatsapp()).toBeUndefined();
+    expect(whatsapp()).toEqual([]);
   });
 
   it('leaves entries with no feature alone', () => {
     features.load();
     init.next({ features: {} });
-    const ids = (sidebar.sidebar() as SidebarSection[]).flatMap((s) => s.items.map((i) => i.id));
-    expect(ids).toContain('/');
-    expect(ids).toContain('/exports');
+    const items = (sidebar.sidebar() as SidebarSection[]).flatMap((s) => s.items as ResolvedSidebarLink[]);
+    expect(items.map((i) => i.id)).toContain('/');
+    expect(items.find((i) => i.id === '/settings')?.hub?.map((l) => l.link)).toContain('/exports');
   });
 });
 
@@ -98,7 +100,7 @@ describe('the sidebar — plan features', () => {
  * says so with a LIST of permissions — all of them, not any one. A role with
  * the reports and the patients sees the patients report, and no revenue.
  */
-describe('the sidebar — reports', () => {
+describe('the sidebar — reports and menus', () => {
   let granted: WritableSignal<Record<string, boolean>>;
   let sidebar: SidebarServices;
 
@@ -117,20 +119,32 @@ describe('the sidebar — reports', () => {
     sidebar = TestBed.inject(SidebarServices);
   });
 
-  function reports(): ResolvedSidebarLink[] | undefined {
-    return (sidebar.sidebar() as SidebarSection[]).find((section) => section.id === 'sidebar.sections.reports')
-      ?.items as ResolvedSidebarLink[] | undefined;
+  function entry(id: string): ResolvedSidebarLink | undefined {
+    return (sidebar.sidebar() as SidebarSection[])
+      .flatMap((section) => section.items as ResolvedSidebarLink[])
+      .find((item) => item.id === id);
   }
 
-  it('lists a report only to a role that holds everything it needs', () => {
+  it('counts a report only for a role that holds everything it needs', () => {
     granted.set({ [PERM.analyticsView]: true, [PERM.patientsView]: true, [PERM.invoicesView]: false });
-    const items = reports()!;
-    expect(items.map((item) => item.id)).toEqual(['/analytics', 'sidebar.analytics.work']);
-    expect(items[1].submenu?.map((link) => link.link)).toEqual(['/analytics/patients']);
+    expect(entry('/analytics')?.hub?.map((link) => link.link)).toEqual(['/analytics/patients']);
   });
 
-  it('shows no report, and no section, to a role that may read the data but not the reports', () => {
+  it('shows no Reports entry to a role that may read the data but not the reports', () => {
     granted.set({ [PERM.invoicesView]: true, [PERM.patientsView]: true });
-    expect(reports()).toBeUndefined();
+    expect(entry('/analytics')).toBeUndefined();
+  });
+
+  it('a menu is one entry, there while any screen on its page is open to the role', () => {
+    granted.set({});
+    expect(entry('/accounting')).toBeUndefined();
+    expect(entry('/catalogue')).toBeUndefined();
+
+    granted.set({ [PERM.invoicesView]: true, [PERM.testDefinitionsView]: true });
+    expect(entry('/accounting')).toMatchObject({ link: '/accounting', hub: [expect.objectContaining({ link: '/invoices' })] });
+    expect(entry('/catalogue')?.hub?.map((link) => link.link)).toEqual(['/test-definitions']);
+    // The screens themselves are no longer entries of their own.
+    expect(entry('/invoices')).toBeUndefined();
+    expect(entry('/test-definitions')).toBeUndefined();
   });
 });

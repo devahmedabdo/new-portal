@@ -5432,6 +5432,21 @@
         "deletedCatalogue": "{{tests}} tests and {{parameters}} parameters it created; {{prices}} prices put back",
         "keptAll": "Kept, as the laboratory uses them: {{visits}} visits, {{patients}} patients, {{doctors}} doctors, {{catalogue}} catalogue entries"
       }
+    },
+    "menus": {
+      "accounting": {
+        "title": "Accounting",
+        "description": "Bills and takings, insurance, what the lab spends and owes, and tax."
+      },
+      "catalogue": {
+        "title": "Catalogue",
+        "description": "What the lab performs — tests, parameters, categories and groups — what it costs, and how it prints."
+      },
+      "settings": {
+        "title": "Settings",
+        "description": "The laboratory and its users, its connections and messages, its data and licence."
+      },
+      "nothing": "Nothing here is open to your role."
     }
   },
   "notification": {

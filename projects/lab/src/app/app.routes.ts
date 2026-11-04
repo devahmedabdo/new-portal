@@ -6,6 +6,8 @@ import { authGuard, guestGuard } from './core/auth/auth.guard';
 import { desktopGuard, setupGuard } from './core/desktop/desktop';
 import { Blank } from './core/layout/blank/blank';
 import { Dashboard } from './core/layout/dashboard/dashboard';
+import { menuRoute, withMenuCrumbs } from './core/navigation/menu-crumbs';
+import { MENUS } from './core/navigation/menus';
 import { PERM } from './core/permissions/perm-keys';
 import { ANALYTICS_REPORTS, reportTitleKey } from './modules/analytics/analytics-catalog';
 import { Login } from './modules/auth/login/login';
@@ -40,7 +42,8 @@ const SUPPLIER_BILLS_CRUMB = { labelKey: 'lis.supplierBills.title', link: ['/sup
 const TAXES_CRUMB = { labelKey: 'lis.taxes.title', link: ['/taxes'] };
 const WHATSAPP_CRUMB = { labelKey: 'lis.whatsapp.title', link: ['/whatsapp'] };
 
-export const routes: Routes = [
+// Wrapped: a screen a menu page lists gets the menu first in its trail.
+export const routes: Routes = withMenuCrumbs([
   // FIRST, and it has to be. `path: ''` below matches the start of EVERY url,
   // so the router tries the shell for `/auth/login` too — and runs `authGuard`
   // on it. Placed after the shell, a signed-out visitor was sent to
@@ -97,6 +100,14 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/home/home-page').then((m) => m.HomePage),
       },
 
+
+      // ----- menu pages ----------------------------------------------------------
+      // Accounting, Catalogue, Settings: each a page of its screens as cards,
+      // and one entry in the sidebar (`core/navigation/menus.ts`). No guard:
+      // the page shows only the screens the user may open.
+      menuRoute(MENUS.accounting),
+      menuRoute(MENUS.catalogue),
+      menuRoute(MENUS.settings),
 
       // ----- lab ---------------------------------------------------------------
       {
@@ -694,4 +705,4 @@ export const routes: Routes = [
   // the login screen instead. Without this an unknown URL matched no route at
   // all and left a blank page with a router error in the console.
   { path: '**', redirectTo: '' },
-];
+]);

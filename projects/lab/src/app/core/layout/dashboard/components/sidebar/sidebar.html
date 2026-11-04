@@ -54,7 +54,7 @@
       @for (menu of item.items; track $index) {
       @if(pinned()){
       <!-- groups -->
-      <a class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}}"
+      <a class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}} {{ hubActive(menu) ? active_classes_str : '' }}"
         [routerLink]="(menu.submenu || []).length ? []:[menu.link]" (click)="open(menu)" [routerLinkActiveOptions]="{exact:true}" [routerLinkActive]="(menu.submenu || []).length ? []:active_classes">
         <sa-icon [size]="20" [icon]="menu.icon!"></sa-icon>
         <span class="grow text-start text-sm font-medium whitespace-nowrap  opacity-0 group-[.pinned]:opacity-100 ">
@@ -90,7 +90,7 @@
 
       <sa-popup position="horizontal_r">
         <a popup-trigger [saTooltipDelay]="500" [saTooltip]="menu.name|localized" saTooltipPosition="r" [saTooltipSkip]="pinned()"
-          class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}}"
+          class="flex relative mb-1   duration-300 items-center gap-3 p-2 rounded hover:bg-panel-hover {{menu.name.en == opened()   && (show() || pinned()) ? active_classes_str : ''}} {{ hubActive(menu) ? active_classes_str : '' }}"
           [routerLink]="(menu.submenu || []).length ? []:[menu.link]" (click)="open(menu,$event);" [routerLinkActiveOptions]="{exact:true}"
           [routerLinkActive]="(menu.submenu || []).length ? []:active_classes">
           <sa-icon [size]="20" [icon]="menu.icon!"></sa-icon>

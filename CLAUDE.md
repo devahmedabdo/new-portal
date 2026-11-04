@@ -462,6 +462,13 @@ anyway; do not work around it client-side.
   (`apps/lab/src/modules/analytics`). Not `/reports`: that path and `lis.reports.*` are the
   patient's printed result report. `analytics-catalog.spec.ts` holds every key it names to both
   bundles and its groupings to the server's.
+- **The lab's sidebar is short; screens live on MENU PAGES.** Daily work (patients, visits, results…)
+  has its own entries; everything else is one entry per menu page — Reports (`/analytics`), Accounting,
+  Catalogue, Settings — whose page shows its screens as cards (`shared/menu-page`). A new screen goes
+  into `core/navigation/menus.ts` (with its gates and a line of description), not into
+  `sidebar.config.ts`: the card, the sidebar entry's visibility and highlight, and the menu crumb
+  first in the screen's trail (`withMenuCrumbs`) all follow from that one entry.
+  `core/navigation/menus.spec.ts` holds every card to a real route.
 - **Permissions gate the UI only.** `PERM.*` constants in each app's `core/permissions/perm-keys.ts`
   are the only place raw permission strings appear; the server re-checks every call.
 - **Bilingual by default.** Names are `{ ar, en }` objects rendered with `| localized`; screen

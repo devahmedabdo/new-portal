@@ -37,6 +37,7 @@ import { LangService, LocalizedPipe } from '@space/core-translate';
 import { ViewportService } from '@space/core-bootstrap';
 import { SidebarLink } from './interfaces/sidebar.interface';
 import { Logo } from '../../../components/logo/logo';
+import { menuLitAt } from '../../../../navigation/menus';
 
 @Component({
   selector: 'sidebar',
@@ -101,6 +102,21 @@ export class Sidebar {
    * `/whatsapp/messages`, `/expenses` under `/expenses/summary`. Query params
    * are ignored so a page that keeps a tab in the URL stays highlighted.
    */
+  /** Where the user is, for the menu pages' entries. */
+  private readonly url = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => this.router.url),
+      startWith(this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  /** A menu page's entry (Settings, the Catalogue…) is lit on its page and every screen it lists. */
+  protected hubActive(menu: SidebarLink): boolean {
+    return menuLitAt(this.url(), menu);
+  }
+
   protected readonly subLinkActive: IsActiveMatchOptions = {
     paths: 'exact',
     queryParams: 'ignored',

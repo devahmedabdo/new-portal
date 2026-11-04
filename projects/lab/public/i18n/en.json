@@ -5384,7 +5384,8 @@
         "again": "Run again — it carries on where it stopped",
         "failed": "The restore stopped",
         "confirmTitle": "Restore the old data?",
-        "confirmMessage": "The old system’s patients, visits, results and payments are written into this laboratory, under their old numbers and dates. Running it again later writes nothing twice."
+        "confirmMessage": "The old system’s patients, visits, results and payments are written into this laboratory, under their old numbers and dates. Running it again later writes nothing twice.",
+        "undone": "What this restore brought in was deleted on {{date}}. Read the file again to restore it."
       },
       "stages": {
         "reading": "Reading the file",
@@ -5405,10 +5406,31 @@
         "ready": "Ready",
         "running": "Running",
         "done": "Done",
-        "failed": "Stopped"
+        "failed": "Stopped",
+        "undone": "Deleted again"
       },
       "history": {
-        "title": "Earlier restores"
+        "title": "Earlier restores",
+        "delete": "Delete",
+        "deleteTitle": "Delete this read?",
+        "deleteMessage": "It is taken off the list, with the copy of the old database the server kept of it — which holds the old system’s patients. Nothing in the laboratory changes.",
+        "deleteDoneMessage": "It is taken off the list. What it brought in stays in the laboratory — to delete that, use “Delete restored data” above."
+      },
+      "restored": {
+        "title": "Restored data",
+        "hint": "What restores brought in from each old system’s file. Deleting it removes only what came from the file, so a restore from the wrong file, or matched wrongly, can be made again from clean. Nothing the laboratory recorded itself is deleted.",
+        "since": "restored {{date}}",
+        "counts": "{{patients}} patients · {{visits}} visits · {{doctors}} doctors · {{tests}} tests and {{parameters}} parameters it created",
+        "inUse": "Kept by a delete, because the laboratory’s own records rest on them: {{visits}} visits with money taken on their bill since, and {{patients}} patients the laboratory has seen since.",
+        "changed": "{{count}} restored records were changed since — they are deleted with the rest.",
+        "delete": "Delete restored data",
+        "confirmTitle": "Delete the restored data?",
+        "confirmMessage": "Everything this system’s restores brought in from its file is deleted: patients, visits, results, bills, doctors, and the tests and parameters it created; prices it wrote go back to what they were. What the laboratory’s own records rest on is kept. This cannot be undone — but the file can be restored again.",
+        "doneTitle": "The data restored from {{system}} is deleted",
+        "deletedPeople": "{{patients}} patients, {{doctors}} doctors",
+        "deletedVisits": "{{visits}} visits, {{results}} results, {{payments}} payments",
+        "deletedCatalogue": "{{tests}} tests and {{parameters}} parameters it created; {{prices}} prices put back",
+        "keptAll": "Kept, as the laboratory uses them: {{visits}} visits, {{patients}} patients, {{doctors}} doctors, {{catalogue}} catalogue entries"
       }
     }
   },

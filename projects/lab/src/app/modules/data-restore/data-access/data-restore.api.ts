@@ -7,7 +7,8 @@ import { ApiService } from '../../../core/services/api.service';
  * Restoring a new laboratory's history from its OLD system (`/data-restore`).
  * The contract: `apps/lab/src/modules/data-restore/FRONTEND.md` in the API.
  */
-export type RestoreJobStatus = 'ready' | 'running' | 'done' | 'failed';
+/** `undone`: it ran, and what it brought in was deleted since. */
+export type RestoreJobStatus = 'ready' | 'running' | 'done' | 'failed' | 'undone';
 export type RestoreStage = 'reading' | 'catalogue' | 'doctors' | 'patients' | 'visits' | 'prices';
 export type TestDecision = 'match' | 'create' | 'skip';
 
@@ -78,6 +79,35 @@ export interface RestoreJob {
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  undoneAt: string | null;
+}
+
+/** What one old system's restores left in the laboratory (`GET /data-restore/restored`). */
+export interface RestoredData {
+  system: string;
+  name: string;
+  patients: number;
+  visits: number;
+  doctors: number;
+  tests: number;
+  parameters: number;
+  since: string | null;
+  /** Restored records changed since — they go with the rest. */
+  changed: number;
+  /** Restored visits a delete keeps: the laboratory took money on their bill since, or claimed it. */
+  visitsInUse: number;
+  /** Restored patients a delete keeps: the laboratory has seen them since. */
+  patientsInUse: number;
+}
+
+/** What deleting restored data took away, and kept because the laboratory uses it. */
+export interface UndoReport {
+  deleted: {
+    patients: number; visits: number; items: number; results: number; invoices: number; payments: number;
+    doctors: number; tests: number; links: number; parameters: number; categories: number; prices: number;
+  };
+  kept: { patients: number; visits: number; doctors: number; tests: number; links: number; parameters: number; categories: number };
+  seconds: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -116,5 +146,19 @@ export class DataRestoreApi {
 
   run(id: string): Observable<RestoreJob> {
     return this.api.post<RestoreJob>(`${this.path}/jobs/${id}/run`, {});
+  }
+
+  /** Off the list, with the copy of the old database the server kept. What a run of it brought in stays. */
+  deleteJob(id: string): Observable<unknown> {
+    return this.api.delete<unknown>(`${this.path}/jobs/${id}`);
+  }
+
+  restored(): Observable<RestoredData[]> {
+    return this.api.get<RestoredData[]>(`${this.path}/restored`);
+  }
+
+  /** Deletes what restores from that system brought in from its file. */
+  deleteRestored(system: string): Observable<UndoReport> {
+    return this.api.delete<UndoReport>(`${this.path}/restored/${encodeURIComponent(system)}`);
   }
 }

@@ -6,12 +6,12 @@ import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
-import { Observable, of } from 'rxjs';
+import { firstValueFrom, Observable, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
-import { DataRestoreApi, RestoreJob, TestMatch } from './data-access/data-restore.api';
+import { DataRestoreApi, RestoredData, RestoreJob, TestMatch, UndoReport } from './data-access/data-restore.api';
 import { DataRestorePage } from './data-restore-page';
 
 class EchoLoader implements TranslocoLoader {
@@ -58,6 +58,26 @@ const READY: RestoreJob = {
   createdAt: '2026-11-02T10:00:00Z',
   startedAt: null,
   finishedAt: null,
+  undoneAt: null,
+};
+
+const RESTORED: RestoredData = {
+  system: 'reallab',
+  name: 'realLab',
+  patients: 4531,
+  visits: 5683,
+  doctors: 139,
+  tests: 11,
+  parameters: 40,
+  since: '2026-11-04T18:20:00Z',
+  changed: 3,
+  visitsInUse: 1,
+  patientsInUse: 2,
+};
+const UNDONE: UndoReport = {
+  deleted: { patients: 4529, visits: 5682, items: 11221, results: 11221, invoices: 5610, payments: 106, doctors: 138, tests: 11, links: 41, parameters: 39, categories: 1, prices: 0 },
+  kept: { patients: 2, visits: 1, doctors: 1, tests: 0, links: 1, parameters: 1, categories: 0 },
+  seconds: 7,
 };
 
 type Api = Partial<Record<keyof DataRestoreApi, (...args: any[]) => Observable<unknown>>>;
@@ -88,6 +108,9 @@ function render(job: RestoreJob | null, api: Api = {}) {
           setMatch: record('setMatch', READY),
           setOptions: record('setOptions', READY),
           run: record('run', { ...READY, status: 'running' }),
+          restored: record('restored', []),
+          deleteRestored: record('deleteRestored', UNDONE),
+          deleteJob: record('deleteJob', null),
           ...api,
         },
       },
@@ -176,6 +199,67 @@ describe('the restore page', () => {
   });
 });
 
+describe('the restore page — deleting', () => {
+  /** The confirmation answered yes, running the action it was handed, as the dialog does. */
+  const approve = (fixture: ReturnType<typeof render>['fixture']) => {
+    const confirm = (fixture.componentInstance as any).confirm;
+    const asked: { messageKey: string }[] = [];
+    confirm.ask = async (options: { messageKey: string; action?: () => Observable<unknown> }) => {
+      asked.push(options);
+      if (options.action) await firstValueFrom(options.action());
+      return true;
+    };
+    return asked;
+  };
+
+  it('shows what each system’s restores brought in, and what a delete would keep', () => {
+    const { fixture } = render(null, { restored: () => of([RESTORED]) });
+    expect(all(fixture, '[data-restore-restored-system]').length).toBe(1);
+    expect(at(fixture, '[data-restore-restored]')?.textContent).toContain('realLab');
+    expect(at(fixture, '[data-restore-in-use]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-changed]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-delete-restored]')).toBeTruthy();
+  });
+
+  it('deletes a system’s restored data through a confirmation, and says what went and what stayed', async () => {
+    const { fixture, calls } = render(null, { restored: () => of([RESTORED]) });
+    approve(fixture);
+    (fixture.componentInstance as unknown as { deleteRestored(d: RestoredData): void }).deleteRestored(RESTORED);
+    // The confirmation resolves outside anything Angular tracks: let it settle.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(calls.find((c) => c.name === 'deleteRestored')?.args[0]).toBe('reallab');
+    expect(at(fixture, '[data-restore-undo-report]')).toBeTruthy();
+  });
+
+  it('deletes a read from the list — and says, for one that ran, that what it brought in stays', async () => {
+    const done = { ...READY, status: 'done' as const };
+    const { fixture, calls } = render(done);
+    expect(all(fixture, '[data-restore-delete-job]').length).toBe(1);
+    const asked = approve(fixture);
+    (fixture.componentInstance as unknown as { deleteJob(j: RestoreJob): void }).deleteJob(done);
+    await fixture.whenStable();
+    expect(calls.find((c) => c.name === 'deleteJob')?.args[0]).toBe('job-1');
+    expect(asked[0].messageKey).toBe('lis.dataRestore.history.deleteDoneMessage');
+  });
+
+  it('offers no delete while a restore runs', () => {
+    const running = { ...READY, status: 'running' as const };
+    const { fixture } = render(running, { restored: () => of([RESTORED]) });
+    expect(at(fixture, '[data-restore-delete-job]')).toBeNull();
+    expect((fixture.componentInstance as unknown as { running(): boolean }).running()).toBe(true);
+  });
+
+  it('a restore whose data was deleted says so, and offers no run', async () => {
+    const { fixture } = render(null);
+    (fixture.componentInstance as unknown as Page).show({ ...READY, status: 'undone', undoneAt: '2026-11-04T20:00:00Z' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-undone]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-start]')).toBeNull();
+  });
+});
+
 describe('the restore page — its words', () => {
   const sources = {
     ...((import.meta as any).glob('./*.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
@@ -192,7 +276,7 @@ describe('the restore page — its words', () => {
     ...family('basis', ['code', 'template', 'name', 'chosen']),
     ...family('fieldAction', ['match', 'link', 'create']),
     ...family('stages', ['reading', 'catalogue', 'doctors', 'patients', 'visits', 'prices']),
-    ...family('status', ['ready', 'running', 'done', 'failed']),
+    ...family('status', ['ready', 'running', 'done', 'failed', 'undone']),
   ];
   const valueAt = (bundle: unknown, key: string) =>
     key.split('.').reduce<unknown>((value, part) => (value && typeof value === 'object' ? (value as Record<string, unknown>)[part] : undefined), bundle);

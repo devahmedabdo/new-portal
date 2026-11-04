@@ -3,13 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { tap } from 'rxjs';
 import { ApiError } from '@space/core-http';
 import { ConfirmService, provideModal } from '@space/ui-modal';
 import { Alert, Badge, Btn, Card, Kpi, Option, Select, Selection } from '@space/ui';
 
 import { HasPermDirective } from '@space/core-permissions';
 import { PERM } from '../../core/permissions/perm-keys';
-import { DataRestoreApi, RestoreJob, RestoreSystem, TestDecision, TestMatch } from './data-access/data-restore.api';
+import { DataRestoreApi, RestoredData, RestoreJob, RestoreSystem, TestDecision, TestMatch, UndoReport } from './data-access/data-restore.api';
 
 const POLL_MS = 2000;
 
@@ -52,6 +53,12 @@ export class DataRestorePage {
   protected readonly reading = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** What each old system's restores left in the laboratory. */
+  protected readonly restored = signal<RestoredData[]>([]);
+  /** What the last delete of restored data took away, and from which system. */
+  protected readonly undone = signal<{ name: string; report: UndoReport } | null>(null);
+  /** A restore is running somewhere: nothing is deleted meanwhile. */
+  protected readonly running = computed(() => this.job()?.status === 'running' || this.history().some((entry) => entry.status === 'running'));
 
   /** Only the matches worth a look, or all of them. */
   protected readonly onlyLook = signal(true);
@@ -97,6 +104,7 @@ export class DataRestorePage {
         if (!this.system() && systems.length) this.system.set(systems[0].id);
       });
     this.loadHistory(true);
+    this.loadRestored();
   }
 
   // ── the file ────────────────────────────────────────────────────────────────
@@ -204,6 +212,56 @@ export class DataRestorePage {
       });
   }
 
+  // ── deleting ────────────────────────────────────────────────────────────────
+
+  /**
+   * A read taken off the list — with the copy of the old database the server
+   * kept of it, which holds the old system's patients. What a run of it
+   * brought in stays; that is `deleteRestored`.
+   */
+  protected deleteJob(entry: RestoreJob): void {
+    if (entry.status === 'running') return;
+    void this.confirm
+      .ask({
+        titleKey: 'lis.dataRestore.history.deleteTitle',
+        messageKey: entry.status === 'done' ? 'lis.dataRestore.history.deleteDoneMessage' : 'lis.dataRestore.history.deleteMessage',
+        confirmKey: 'lis.dataRestore.history.delete',
+        color: 'error',
+        action: () => this.api.deleteJob(entry._id),
+      })
+      .then((ok) => {
+        if (!ok) return;
+        if (this.job()?._id === entry._id) this.job.set(null);
+        this.loadHistory(false);
+      });
+  }
+
+  /**
+   * Everything restores from one old system brought in from its file — so a
+   * restore from the wrong file, or matched wrongly, can be made again from
+   * clean. What the laboratory's own records rest on is kept.
+   */
+  protected deleteRestored(data: RestoredData): void {
+    if (this.running()) return;
+    let report: UndoReport | null = null;
+    void this.confirm
+      .ask({
+        titleKey: 'lis.dataRestore.restored.confirmTitle',
+        messageKey: 'lis.dataRestore.restored.confirmMessage',
+        confirmKey: 'lis.dataRestore.restored.delete',
+        color: 'error',
+        action: () => this.api.deleteRestored(data.system).pipe(tap((answer) => (report = answer))),
+      })
+      .then((ok) => {
+        if (!ok) return;
+        if (report) this.undone.set({ name: data.name, report });
+        this.loadRestored();
+        this.loadHistory(false);
+        const open = this.job();
+        if (open?.system === data.system) this.open(open._id);
+      });
+  }
+
   /** An earlier restore, opened again. */
   protected open(id: string): void {
     this.error.set(null);
@@ -217,7 +275,17 @@ export class DataRestorePage {
     this.job.set(job);
     this.stopPolling();
     if (job.status === 'running') this.timer = setTimeout(() => this.open(job._id), POLL_MS);
-    else if (job.status === 'done') this.loadHistory(false);
+    else if (job.status === 'done') {
+      this.loadHistory(false);
+      this.loadRestored();
+    }
+  }
+
+  private loadRestored(): void {
+    this.api
+      .restored()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (all) => this.restored.set(all), error: () => this.restored.set([]) });
   }
 
   private loadHistory(openLatest: boolean): void {

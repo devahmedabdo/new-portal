@@ -1,5 +1,5 @@
 <ng-container *transloco="let t">
-  <div class="grid max-w-6xl gap-4">
+  <div class="grid max-w-6xl mx-auto gap-4">
     <sa-alert color="neutral">{{ t('lis.dataRestore.hint') }}</sa-alert>
     @if (error(); as message) {
       <sa-alert color="error" data-restore-error>{{ message }}</sa-alert>
@@ -217,6 +217,11 @@
                 </sa-alert>
               }
             }
+            @case ('undone') {
+              <sa-alert color="neutral" data-restore-undone>
+                {{ t('lis.dataRestore.run.undone', { date: (current.undoneAt | date: 'dd/MM/yyyy HH:mm') }) }}
+              </sa-alert>
+            }
             @default {
               @if (current.status === 'failed' && current.error) {
                 <sa-alert color="error" data-restore-failed>{{ t('lis.dataRestore.run.failed') }}: {{ current.error }}</sa-alert>
@@ -237,17 +242,72 @@
       </sa-card>
     }
 
+    <!-- What restores brought in, and deleting it again. -->
+    @if (undone(); as last) {
+      <sa-alert color="success" data-restore-undo-report>
+        <strong>{{ t('lis.dataRestore.restored.doneTitle', { system: last.name }) }}</strong>
+        <ul class="mt-1 list-inside list-disc text-sm">
+          <li>{{ t('lis.dataRestore.restored.deletedPeople', { patients: last.report.deleted.patients, doctors: last.report.deleted.doctors }) }}</li>
+          <li>{{ t('lis.dataRestore.restored.deletedVisits', { visits: last.report.deleted.visits, results: last.report.deleted.results, payments: last.report.deleted.payments }) }}</li>
+          <li>{{ t('lis.dataRestore.restored.deletedCatalogue', { tests: last.report.deleted.tests, parameters: last.report.deleted.parameters + last.report.deleted.links, prices: last.report.deleted.prices }) }}</li>
+          @if (last.report.kept.visits || last.report.kept.patients || last.report.kept.tests || last.report.kept.parameters || last.report.kept.doctors) {
+            <li>{{ t('lis.dataRestore.restored.keptAll', {
+              visits: last.report.kept.visits, patients: last.report.kept.patients, doctors: last.report.kept.doctors,
+              catalogue: last.report.kept.tests + last.report.kept.parameters + last.report.kept.links
+            }) }}</li>
+          }
+        </ul>
+      </sa-alert>
+    }
+    @if (restored().length) {
+      <sa-card [title]="t('lis.dataRestore.restored.title')" data-restore-restored>
+        <div class="grid gap-4">
+          <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.restored.hint') }}</p>
+          @for (data of restored(); track data.system) {
+            <div class="border-edge grid gap-2 rounded border p-3" data-restore-restored-system>
+              <div class="flex flex-wrap items-center gap-2">
+                <strong>{{ data.name }}</strong>
+                @if (data.since) {
+                  <span class="text-ink-secondary text-sm">{{ t('lis.dataRestore.restored.since', { date: (data.since | date: 'dd/MM/yyyy HH:mm') }) }}</span>
+                }
+              </div>
+              <p class="text-sm">
+                {{ t('lis.dataRestore.restored.counts', { patients: (data.patients | number), visits: (data.visits | number), doctors: (data.doctors | number), tests: data.tests, parameters: data.parameters }) }}
+              </p>
+              @if (data.visitsInUse || data.patientsInUse) {
+                <sa-alert color="primary" data-restore-in-use>{{ t('lis.dataRestore.restored.inUse', { visits: data.visitsInUse, patients: data.patientsInUse }) }}</sa-alert>
+              }
+              @if (data.changed) {
+                <p class="text-ink-secondary text-sm" data-restore-changed>{{ t('lis.dataRestore.restored.changed', { count: data.changed }) }}</p>
+              }
+              <div>
+                <sa-btn icon="delete" color="error" [disabled]="running()" (clicked)="deleteRestored(data)" *appHasPerm="PERM.dataRestoreImport" data-restore-delete-restored>
+                  {{ t('lis.dataRestore.restored.delete') }}
+                </sa-btn>
+              </div>
+            </div>
+          }
+        </div>
+      </sa-card>
+    }
+
     <!-- Earlier restores. -->
     @if (history().length) {
       <sa-card [title]="t('lis.dataRestore.history.title')" data-restore-history>
         <ul class="grid gap-1 text-sm">
           @for (entry of history(); track entry._id) {
-            <li class="flex flex-wrap items-center gap-2">
+            <li class="flex flex-wrap items-center gap-2" data-restore-history-entry>
               <button type="button" class="text-primary-600 underline" (click)="open(entry._id)"><bdi>{{ entry.fileName }}</bdi></button>
               <span class="text-ink-secondary">{{ entry.createdAt | date: 'dd/MM/yyyy HH:mm' }}</span>
               <sa-badge [color]="entry.status === 'done' ? 'success' : entry.status === 'failed' ? 'error' : entry.status === 'running' ? 'warning' : 'neutral'">
                 {{ t('lis.dataRestore.status.' + entry.status) }}
               </sa-badge>
+              @if (entry.status !== 'running') {
+                <sa-btn icon="delete" variant="edge" size="sm" class="ms-auto" (clicked)="deleteJob(entry)" *appHasPerm="PERM.dataRestoreImport"
+                  [attr.aria-label]="t('lis.dataRestore.history.delete')" data-restore-delete-job>
+                  {{ t('lis.dataRestore.history.delete') }}
+                </sa-btn>
+              }
             </li>
           }
         </ul>

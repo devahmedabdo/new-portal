@@ -7,6 +7,7 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const { runningFromBundle } = require('./bundle');
 const { bundledMongod, bundledRuntime, ensureMongodRuns } = require('./mongodb');
+const { allowInteractiveStart } = require('./service-control');
 const { installVersion, layout, readState, switchTo } = require('./versions');
 
 /**
@@ -134,6 +135,9 @@ async function install({ argv, log = console.log, trust }) {
     const result = spawnSync(exe, [verb], { cwd: root, encoding: 'utf8', windowsHide: true });
     if (result.status !== 0) throw new Error(`SpaceLabServer.exe ${verb}: ${(result.stdout || result.stderr).trim()}`);
     log(`service: ${verb}ed`);
+    // The desktop app starts the server when it finds it stopped (D25): the
+    // PC's users may START it — nothing more — without an administrator.
+    if (verb === 'install') log(allowInteractiveStart() ? 'service: this PC’s users may start it' : 'service: could not let this PC’s users start it (the app will ask for administrator rights)');
   }
   return { version, root, dataDir, service: true };
 }

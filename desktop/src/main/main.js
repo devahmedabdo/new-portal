@@ -16,7 +16,8 @@ const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 const { guardContents, hardenSession, isFromLab, isFromPage, webPreferences } = require('./security/harden');
 const { APP_ORIGIN, originOf } = require('./security/url-policy');
-const { dataUrl, unreachablePage } = require('./pages');
+const { dataUrl, startingPage, unreachablePage } = require('./pages');
+const { grantAndStartScript, serviceSddl, serviceState, startService } = require('../../server/service-control');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
 const { verifyBundle } = require('../../server/bundle');
@@ -341,6 +342,45 @@ async function localServerAnswers() {
   }
 }
 
+/** How long a server PC waits for its laboratory server to answer once it is starting. */
+const SERVER_START_WAIT_MS = 180_000;
+/** @type {Promise<boolean> | null} One bring-up at a time: the start-up, the tray and a second launch may all ask. */
+let bringingUp = null;
+
+/**
+ * A server PC opens its laboratory only once its server answers (D25). A
+ * stopped service is started — as the person at the PC, which the installer
+ * allows; an install from before that asks Windows once, and is granted it
+ * then — and one Windows is still starting after the PC came up is waited
+ * for, while the window says so. False when there is no server to start, or
+ * it did not answer in time. Never in the self-test, which touches no service.
+ *
+ * @param {BrowserWindow} window
+ * @returns {Promise<boolean>}
+ */
+function bringUpLocalServer(window) {
+  if (SELF_TEST) return Promise.resolve(false);
+  bringingUp ??= (async () => {
+    const state = serviceState();
+    if (state === 'missing' || state === 'unknown') return false;
+    const ar = store.config.preferences.language !== 'en';
+    window.show();
+    await window.loadURL(dataUrl(startingPage({ ar }))).catch(() => undefined);
+    if (state === 'stopped' && startService() === 'denied') {
+      const sddl = serviceSddl();
+      if (sddl) await runElevated('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', grantAndStartScript(sddl)]);
+    }
+    for (const deadline = Date.now() + SERVER_START_WAIT_MS; Date.now() < deadline; ) {
+      if (await localServerAnswers()) return true;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    return false;
+  })().finally(() => {
+    bringingUp = null;
+  });
+  return bringingUp;
+}
+
 /** @param {'port-busy' | 'server-down'} reason @param {string} url */
 function explain(reason, url) {
   const ar = store.config.preferences.language !== 'en';
@@ -366,9 +406,13 @@ async function openDashboard() {
   const window = /** @type {BrowserWindow} */ (mainWindow);
   if (failure) {
     await explain(failure, `http://127.0.0.1:${STANDALONE_PORT}/`)?.catch(() => undefined);
-  } else if (['standalone', 'host'].includes(String(store.config.deployment.profile)) && !(await localServerAnswers())) {
-    // The page would load (it is served by this app) and then fail at every
-    // request; say what is actually wrong instead.
+  } else if (
+    ['standalone', 'host'].includes(String(store.config.deployment.profile)) &&
+    !(await localServerAnswers()) &&
+    !(await bringUpLocalServer(window))
+  ) {
+    // Not there, or it would not start: the page would load (it is served by
+    // this app) and then fail at every request — say what is wrong instead.
     await explain('server-down', /** @type {string} */ (url))?.catch(() => undefined);
   } else {
     try {

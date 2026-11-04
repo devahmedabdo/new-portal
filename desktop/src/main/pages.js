@@ -68,7 +68,28 @@ ${retry ? `<a href="${escapeHtml(retry)}" style="display:inline-block;padding:8p
 </div></body></html>`;
 }
 
+/**
+ * Shown on a server PC while the laboratory server starts (D25) — the app
+ * started it, or Windows is still starting it after the PC came up — until
+ * it answers and the laboratory opens in its place.
+ *
+ * @param {{ ar: boolean }} options
+ */
+function startingPage({ ar }) {
+  const title = ar ? 'جارٍ تشغيل سيرفر المعمل…' : 'Starting the laboratory server…';
+  const hint = ar
+    ? 'يفتح المعمل وحده حين يجهز السيرفر — عادة خلال دقيقة بعد تشغيل الكمبيوتر.'
+    : 'The laboratory opens by itself when its server is ready — usually within a minute of the PC starting.';
+  return `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Space Lab</title></head>
+<body style="font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f7f9;color:#1f2937">
+<div style="max-width:520px;text-align:center;padding:24px">
+<h2>${escapeHtml(title)}</h2>
+<p style="color:#6b7280">${escapeHtml(hint)}</p>
+</div></body></html>`;
+}
+
 /** @param {string} html */
 const dataUrl = (html) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 
-module.exports = { unreachablePage, dataUrl, escapeHtml, POLICY };
+module.exports = { unreachablePage, startingPage, dataUrl, escapeHtml, POLICY };

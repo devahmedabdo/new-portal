@@ -40,7 +40,8 @@
       "server/pairing.js",
       "server/pairing-client.js",
       "server/bundle.js",
-      "server/update-keys.js"
+      "server/update-keys.js",
+      "server/service-control.js"
     ],
     "extraResources": [
       {

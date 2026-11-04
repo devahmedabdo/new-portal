@@ -190,7 +190,7 @@
             @case ('running') {
               <div class="grid gap-1" role="status" data-restore-progress>
                 <div class="bg-edge h-2 overflow-hidden rounded">
-                  <div class="bg-primary h-2" [style.width.%]="percent() ?? 100" [class.animate-pulse]="percent() === null"></div>
+                  <div class="bg-primary-500 h-2 transition-[width] duration-500" [style.width.%]="percent() ?? 100" [class.animate-pulse]="percent() === null"></div>
                 </div>
                 <span class="text-ink-secondary text-sm">
                   {{ t('lis.dataRestore.stages.' + (current.progress?.stage ?? 'reading')) }}

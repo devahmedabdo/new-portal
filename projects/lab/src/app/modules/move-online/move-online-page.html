@@ -15,12 +15,12 @@
       <ol class="grid gap-3">
         @for (item of STEPS; track item.step; let i = $index) {
           @let state = stateOf(item.step, item.after);
-          <li class="rounded-lg border p-3" [class.border-primary]="state === 'current'" [class.border-edge]="state !== 'current'">
+          <li class="rounded-lg border p-3" [class.border-primary-500]="state === 'current'" [class.border-edge]="state !== 'current'">
             <div class="flex items-start gap-3">
               <sa-icon
                 class="mt-0.5 shrink-0"
                 [icon]="state === 'done' ? 'circle-check' : running()?.step === item.step ? 'clock' : 'circle-info'"
-                [class.text-success]="state === 'done'"
+                [class.text-success-500]="state === 'done'"
                 [class.text-ink-secondary]="state === 'waiting'"
               ></sa-icon>
               <div class="grid flex-1 gap-2">
@@ -32,7 +32,7 @@
                 @if (running()?.step === item.step) {
                   <div class="grid gap-1" role="status">
                     <div class="bg-edge h-2 overflow-hidden rounded">
-                      <div class="bg-primary h-2" [style.width.%]="progress() ?? 100" [class.animate-pulse]="progress() === null"></div>
+                      <div class="bg-primary-500 h-2 transition-[width] duration-500" [style.width.%]="progress() ?? 100" [class.animate-pulse]="progress() === null"></div>
                     </div>
                     <span class="text-ink-secondary text-sm">
                       {{ t('lis.moveOnline.running') }}
@@ -146,7 +146,7 @@
             <li class="flex gap-2">
               <span class="text-ink-secondary">{{ entry.at | date: 'short' }}</span>
               <span>{{ t('lis.moveOnline.steps.' + entry.step + '.title') }}</span>
-              <span [class.text-success]="entry.ok" [class.text-error]="!entry.ok">{{ t(entry.ok ? 'lis.moveOnline.ok' : 'lis.moveOnline.notOk') }}</span>
+              <span [class]="entry.ok ? 'text-success-700 dark:text-success-300' : 'text-error-700 dark:text-error-300'">{{ t(entry.ok ? 'lis.moveOnline.ok' : 'lis.moveOnline.notOk') }}</span>
             </li>
           }
         </ul>

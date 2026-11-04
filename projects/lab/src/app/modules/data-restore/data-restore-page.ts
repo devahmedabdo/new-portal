@@ -16,9 +16,12 @@ const POLL_MS = 2000;
 /** The matches worth a look before running: a name that disagrees, a test to be created, one left out. */
 const needsLook = (match: TestMatch) => match.review || match.decision !== 'match';
 
+/** The systems the page can say where to find the file for (`lis.dataRestore.file.hints.*`). */
+const HINTED_SYSTEMS = ['lab2k', 'reallab'];
+
 /**
  * `/data-restore` — bringing a new laboratory's history over from the system it
- * used before (`/data-restore` in the API; first system: lab2k).
+ * used before (`/data-restore` in the API; the systems so far: lab2k, realLab).
  *
  * One screen, top to bottom: the old system and its file; what the file holds
  * (counts, money, problems, numbers this laboratory already uses); how its
@@ -57,6 +60,8 @@ export class DataRestorePage {
   protected readonly picked = signal<string | null>(null);
 
   protected readonly accept = computed(() => this.systems().find((s) => s.id === this.system())?.accept.join(',') ?? '');
+  /** Where the chosen system keeps its file; a system added since has the general words. */
+  protected readonly hintKey = computed(() => (HINTED_SYSTEMS.includes(this.system()) ? `lis.dataRestore.file.hints.${this.system()}` : 'lis.dataRestore.file.hint'));
   protected readonly matches = computed(() => this.job()?.matches ?? []);
   protected readonly shown = computed(() => (this.onlyLook() ? this.matches().filter(needsLook) : this.matches()));
   protected readonly tally = computed(() => {

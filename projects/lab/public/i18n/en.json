@@ -5300,7 +5300,11 @@
         "title": "The old system and its file",
         "choose": "Choose the file…",
         "read": "Read the file",
-        "hint": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
+        "hint": "The old system's database file — copy it while the old program is closed.",
+        "hints": {
+          "lab2k": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
+          "reallab": "realLab keeps everything in one .mdb file beside the program. Copy it while realLab is closed. It keeps no list of patients: visits are joined into one patient by name, sex and age."
+        },
         "reading": "Reading the file — a large one takes a minute…"
       },
       "summary": {
@@ -5328,7 +5332,14 @@
         "test-not-in-catalogue": "{{count}} results of a test missing from the old catalogue",
         "money-mismatch": "{{count}} visits whose figures do not add up in the old system — kept as they were",
         "payment-over-balance": "{{count}} later payments larger than what was owed — cut to it",
-        "payment-without-visit": "{{count}} later payments whose visit is gone — left out"
+        "payment-without-visit": "{{count}} later payments whose visit is gone — left out",
+        "visit-date-replaced": "{{count}} visits with an impossible date — dated by the other date the old system kept",
+        "patients-joined-by-name": "{{count}} visits joined to an earlier visit's patient by name, sex and age — the old system kept no list of patients",
+        "age-unusable": "{{count}} patients with no usable age — their birth date is set to their first visit; correct it on the patient",
+        "result-without-visit": "{{count}} results whose visit is gone — left out",
+        "profile-not-resulted": "{{count}} panels ordered and never filled in — left out, since which of their tests were ordered is not recorded",
+        "profile-not-carried": "{{count}} forms of a kind this restore does not read — left out",
+        "money-without-tests": "{{count}} visits with money but no tests — the money is not carried, as there is no bill to put it on"
       },
       "matching": {
         "title": "How its tests match this laboratory’s",

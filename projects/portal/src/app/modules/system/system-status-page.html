@@ -1,0 +1,432 @@
+<ng-container *transloco="let t">
+  <!-- "3d 4h": a span of seconds in its two largest units. -->
+  <ng-template #span let-seconds>
+    @for (part of durationParts(seconds); track part.unit) {
+      <span class="whitespace-nowrap">{{ part.n }}{{ t('portal.system.units.' + part.unit) }}</span>{{ ' ' }}
+    } @empty {
+      —
+    }
+  </ng-template>
+
+  <div class="grid gap-6" data-system-page>
+    <!-- 1. The platform in one word. -->
+    <section class="relative overflow-hidden rounded-2xl border p-5 sm:p-6" [class]="hero().panel" data-system-verdict [attr.data-verdict]="verdict()">
+      <div class="flex flex-col gap-5 md:flex-row md:items-center">
+        <div class="relative flex size-16 shrink-0 items-center justify-center">
+          @if (verdict() && verdict() !== 'unreachable') {
+            <!-- It breathes while it is fine, and quickens when it is not. -->
+            <span class="absolute inset-0 rounded-full opacity-40 motion-safe:animate-ping" [class]="hero().ring"
+              [style.animation-duration]="verdict() === 'operational' ? '2.6s' : '1.1s'"></span>
+          }
+          <span class="relative flex size-16 items-center justify-center rounded-full text-white shadow-lg" [class]="hero().orb">
+            <sa-icon [icon]="verdictIcon()" [size]="30"></sa-icon>
+          </span>
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <h1 class="text-xl font-semibold text-ink sm:text-2xl">
+            @if (verdict(); as word) {
+              {{ t('portal.system.verdict.' + word) }}
+            } @else {
+              {{ t('portal.system.looking') }}
+            }
+          </h1>
+          @if (verdict(); as word) {
+            <p class="mt-1 text-sm text-ink-secondary">{{ t('portal.system.verdictHint.' + word) }}</p>
+          }
+          @if (!failure() && status()?.problems?.length) {
+            <div class="mt-3 flex flex-wrap gap-1.5" data-system-problems>
+              @for (key of status()!.problems; track key) {
+                <button type="button" (click)="show(key)"
+                  class="inline-flex items-center gap-1 rounded-full border border-edge bg-panel px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-edge-strong">
+                  <sa-icon icon="circle-warning" [size]="14"></sa-icon>
+                  {{ t('portal.system.parts.' + key + '.name') }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="flex items-end justify-between gap-4 md:flex-col md:items-end">
+          @if (counts(); as count) {
+            <div class="text-end" data-system-count>
+              <div class="text-5xl font-semibold leading-none text-ink">
+                {{ count.up }}<span class="text-2xl font-medium text-ink-muted">/{{ count.total }}</span>
+              </div>
+              <div class="mt-1 text-xs text-ink-secondary">{{ t('portal.system.running') }}</div>
+            </div>
+          }
+          <div class="flex items-center gap-2">
+            @if (secondsLeft() !== null) {
+              <!-- The next look, as a ring emptying. -->
+              <svg viewBox="0 0 24 24" class="size-6 -rotate-90" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" fill="none" class="stroke-edge" stroke-width="2.5" />
+                <circle cx="12" cy="12" r="9" fill="none" class="stroke-primary-500 transition-[stroke-dasharray] duration-1000 ease-linear"
+                  stroke-width="2.5" stroke-linecap="round" [attr.stroke-dasharray]="countdownDash()" />
+              </svg>
+            }
+            <sa-btn [icon]="paused() ? 'play' : 'pause'" (clicked)="togglePause()" data-system-pause>
+              {{ paused() ? t('portal.system.resume') : t('portal.system.pause') }}
+            </sa-btn>
+            <sa-btn icon="reload" [loading]="loading()" (clicked)="refresh()" data-system-refresh>{{ t('portal.system.refresh') }}</sa-btn>
+          </div>
+        </div>
+      </div>
+
+      @if (status(); as s) {
+        <p class="mt-4 text-xs text-ink-secondary" aria-live="polite" data-system-checked>
+          {{ t('portal.system.checked', { n: secondsAgo(), ms: s.tookMs }) }}
+          ·
+          @if (paused()) {
+            {{ t('portal.system.pausedNote') }}
+          } @else if (secondsLeft() !== null) {
+            {{ t('portal.system.next', { n: secondsLeft() }) }}
+          }
+        </p>
+      }
+    </section>
+
+    @if (failure()) {
+      <sa-alert color="error" data-system-unreachable>
+        {{ t('portal.system.unreachable', { why: failure() }) }}
+        @if (status(); as s) {
+          {{ t('portal.system.lastSeen', { time: (s.checkedAt | date: 'HH:mm:ss') }) }}
+        }
+      </sa-alert>
+    }
+
+    @if (status(); as s) {
+      <div class="grid gap-6 transition-opacity" [class.opacity-60]="!!failure()">
+        <!-- 2. Who depends on whom. -->
+        <section class="hidden rounded-2xl border border-edge bg-panel p-5 lg:block" data-system-map-card>
+          <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 class="text-sm font-semibold text-ink">{{ t('portal.system.sections.map') }}</h2>
+              <p class="text-xs text-ink-secondary">{{ t('portal.system.mapHint') }}</p>
+            </div>
+            <ul class="flex flex-wrap gap-3 text-xs text-ink-secondary">
+              @for (state of LEGEND; track state) {
+                <li class="flex items-center gap-1">
+                  <sa-icon [icon]="STATE_ICON[state]" [size]="14"></sa-icon>
+                  {{ t('portal.system.states.' + state) }}
+                </li>
+              }
+            </ul>
+          </div>
+          <!-- Capped: its nodes are sized with it, and grow emptier, not clearer, past this. -->
+          <div class="mx-auto max-w-4xl">
+            <app-platform-map [status]="s" (picked)="show($event)" />
+          </div>
+        </section>
+
+        <!-- 3. The services. -->
+        <section>
+          <h2 class="mb-3 text-sm font-semibold text-ink">{{ t('portal.system.sections.services') }}</h2>
+          <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            @for (service of services(); track service.key) {
+              <article [id]="'part-' + service.key" tabindex="-1"
+                class="flex flex-col gap-3 rounded-xl border border-edge bg-panel p-4 outline-none transition-shadow duration-500"
+                [class.ring-2]="lit() === service.key" [class.ring-primary-500]="lit() === service.key"
+                [attr.data-system-part]="service.key" [attr.data-state]="service.state">
+                <header class="flex items-start gap-3">
+                  <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-panel-secondary text-ink-secondary">
+                    <sa-icon [icon]="SERVICE_ICON[service.key]" [size]="20"></sa-icon>
+                  </span>
+                  <div class="min-w-0 flex-1">
+                    <h3 class="truncate font-medium text-ink">{{ t('portal.system.parts.' + service.key + '.name') }}</h3>
+                    <p class="truncate text-xs text-ink-secondary">{{ t('portal.system.parts.' + service.key + '.role') }}</p>
+                  </div>
+                  <sa-badge [color]="partTone(service.state)" [icon]="STATE_ICON[service.state]">{{ t('portal.system.states.' + service.state) }}</sa-badge>
+                </header>
+
+                @if (timed(service.key)) {
+                  <div class="grid grid-cols-[auto_1fr] items-end gap-3">
+                    <div>
+                      <div class="text-2xl font-semibold text-ink">
+                        {{ service.latencyMs === null || service.state === 'down' || service.state === 'unconfigured' ? '—' : t('portal.system.ms', { n: service.latencyMs }) }}
+                      </div>
+                      <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.answerTime') }}</div>
+                    </div>
+                    @if (service.state !== 'unconfigured') {
+                      <app-latency-sparkline [readings]="readingsOf(service.key)" [label]="t('portal.system.parts.' + service.key + '.name')" />
+                    }
+                  </div>
+                } @else if (service.key === 'admin') {
+                  <div>
+                    <div class="text-2xl font-semibold text-ink"><ng-container *ngTemplateOutlet="span; context: { $implicit: service.uptimeSec }" /></div>
+                    <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.uptime') }}</div>
+                  </div>
+                } @else if (service.key === 'worker') {
+                  <div class="grid grid-cols-3 gap-2">
+                    <div>
+                      <div class="text-2xl font-semibold text-ink">{{ service.workers ?? '—' }}</div>
+                      <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.workers') }}</div>
+                    </div>
+                    <div>
+                      <div class="text-2xl font-semibold text-ink">{{ compact(queueTotals().waiting) }}</div>
+                      <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.waiting') }}</div>
+                    </div>
+                    <div>
+                      <div class="text-2xl font-semibold text-ink">{{ compact(queueTotals().failed) }}</div>
+                      <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.failed') }}</div>
+                    </div>
+                  </div>
+                }
+
+                <dl class="mt-auto grid gap-1 border-t border-edge pt-3 text-xs">
+                  @if (service.key === 'admin') {
+                    <!-- This page's own server: what it runs on and what it holds. -->
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.node') }}</dt>
+                      <dd class="text-ink"><bdi>{{ s.host.node }}</bdi></dd>
+                    </div>
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.processMemory') }}</dt>
+                      <dd class="text-ink">{{ formatBytes(s.host.process.rssBytes) }}</dd>
+                    </div>
+                  }
+                  @if (service.url) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.address') }}</dt>
+                      <dd class="truncate font-mono text-ink"><bdi>{{ service.url }}</bdi></dd>
+                    </div>
+                  }
+                  @if (service.httpStatus !== null && service.key !== 'admin') {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.http') }}</dt>
+                      <dd class="text-ink">{{ service.httpStatus }}</dd>
+                    </div>
+                  }
+                  @if (service.health?.['database']; as db) {
+                    <div class="flex justify-between gap-3" data-system-health-db>
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.database') }}</dt>
+                      <dd class="text-ink">{{ $any(db).primary ? t('portal.system.fields.databaseOk') : t('portal.system.fields.databaseLost') }}</dd>
+                    </div>
+                  }
+                  @if (service.state === 'unconfigured') {
+                    <div class="text-ink-muted">{{ t('portal.system.notSetUp') }}</div>
+                  }
+                  @if (service.key === 'worker' && service.state === 'down' && s.queues.state === 'up') {
+                    <div class="text-error-700 dark:text-error-300">{{ t('portal.system.workerNone') }}</div>
+                  } @else if (service.error) {
+                    <div class="flex justify-between gap-3">
+                      <dt class="text-ink-secondary">{{ t('portal.system.fields.error') }}</dt>
+                      <dd class="truncate text-ink"><bdi>{{ service.error }}</bdi></dd>
+                    </div>
+                  }
+                </dl>
+              </article>
+            }
+          </div>
+        </section>
+
+        <!-- 4. Where the data is. -->
+        <section>
+          <h2 class="mb-3 text-sm font-semibold text-ink">{{ t('portal.system.sections.data') }}</h2>
+          <div class="grid gap-4 lg:grid-cols-2">
+            <!-- MongoDB -->
+            <article id="part-mongo" tabindex="-1" class="flex flex-col gap-4 rounded-xl border border-edge bg-panel p-4 outline-none transition-shadow duration-500"
+              [class.ring-2]="lit() === 'mongo'" [class.ring-primary-500]="lit() === 'mongo'" data-system-part="mongo" [attr.data-state]="s.mongo.state">
+              <header class="flex items-start gap-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-panel-secondary text-ink-secondary">
+                  <sa-icon icon="database" [size]="20"></sa-icon>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-medium text-ink">{{ t('portal.system.parts.mongo.name') }}
+                    @if (s.mongo.version) {
+                      <span class="ms-1 text-xs font-normal text-ink-muted">{{ s.mongo.version }}</span>
+                    }
+                  </h3>
+                  <p class="text-xs text-ink-secondary">{{ t('portal.system.parts.mongo.role') }}</p>
+                </div>
+                <sa-badge [color]="partTone(s.mongo.state)" [icon]="STATE_ICON[s.mongo.state]">{{ t('portal.system.states.' + s.mongo.state) }}</sa-badge>
+              </header>
+              <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ s.mongo.latencyMs === null ? '—' : t('portal.system.ms', { n: s.mongo.latencyMs }) }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.answerTime') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ mongoOps() === null ? '—' : compact(mongoOps()) }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.opsPerSec') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ s.mongo.connections ? compact(s.mongo.connections.current) : '—' }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.connections') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink"><ng-container *ngTemplateOutlet="span; context: { $implicit: s.mongo.uptimeSec }" /></div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.uptime') }}</div>
+                </div>
+              </div>
+              <app-latency-sparkline [readings]="readingsOf('mongo')" [label]="t('portal.system.parts.mongo.name')" />
+              @if (s.mongo.replicaSet; as set) {
+                <div class="grid gap-1.5">
+                  <span class="text-xs text-ink-secondary">{{ t('portal.system.fields.replicaSet', { name: set.name }) }}</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    @for (member of set.members; track member.name) {
+                      <span class="inline-flex items-center gap-1 rounded-md border border-edge px-2 py-0.5 text-xs text-ink" data-system-member>
+                        <sa-icon [icon]="member.healthy ? 'circle-check' : 'circle-error-solid'" [size]="12"></sa-icon>
+                        <bdi class="font-mono">{{ member.name }}</bdi>
+                        <span class="text-ink-muted">{{ member.state }}</span>
+                      </span>
+                    }
+                  </div>
+                </div>
+              }
+              @if (s.mongo.database; as db) {
+                <dl class="mt-auto grid grid-cols-2 gap-x-4 gap-y-1 border-t border-edge pt-3 text-xs sm:grid-cols-3">
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.documents') }}</dt><dd class="text-ink">{{ compact(db.objects) }}</dd></div>
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.collections') }}</dt><dd class="text-ink">{{ db.collections }}</dd></div>
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.dataSize') }}</dt><dd class="text-ink">{{ formatBytes(db.dataBytes) }}</dd></div>
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.indexSize') }}</dt><dd class="text-ink">{{ formatBytes(db.indexBytes) }}</dd></div>
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.onDisk') }}</dt><dd class="text-ink">{{ formatBytes(db.storageBytes) }}</dd></div>
+                  <div><dt class="text-ink-secondary">{{ t('portal.system.fields.database') }}</dt><dd class="truncate font-mono text-ink"><bdi>{{ db.name }}</bdi></dd></div>
+                </dl>
+              }
+              @if (s.mongo.error) {
+                <p class="text-xs text-error-700 dark:text-error-300"><bdi>{{ s.mongo.error }}</bdi></p>
+              }
+            </article>
+
+            <!-- Redis -->
+            <article id="part-redis" tabindex="-1" class="flex flex-col gap-4 rounded-xl border border-edge bg-panel p-4 outline-none transition-shadow duration-500"
+              [class.ring-2]="lit() === 'redis'" [class.ring-primary-500]="lit() === 'redis'" data-system-part="redis" [attr.data-state]="s.redis.state">
+              <header class="flex items-start gap-3">
+                <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-panel-secondary text-ink-secondary">
+                  <sa-icon icon="bolt" [size]="20"></sa-icon>
+                </span>
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-medium text-ink">{{ t('portal.system.parts.redis.name') }}
+                    @if (s.redis.version) {
+                      <span class="ms-1 text-xs font-normal text-ink-muted">{{ s.redis.version }}</span>
+                    }
+                  </h3>
+                  <p class="text-xs text-ink-secondary">{{ t('portal.system.parts.redis.role') }}</p>
+                </div>
+                <sa-badge [color]="partTone(s.redis.state)" [icon]="STATE_ICON[s.redis.state]">{{ t('portal.system.states.' + s.redis.state) }}</sa-badge>
+              </header>
+              <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ s.redis.latencyMs === null ? '—' : t('portal.system.ms', { n: s.redis.latencyMs }) }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.answerTime') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ compact(s.redis.opsPerSec) }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.opsPerSec') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink">{{ compact(s.redis.clients) }}</div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.clients') }}</div>
+                </div>
+                <div>
+                  <div class="text-xl font-semibold text-ink"><ng-container *ngTemplateOutlet="span; context: { $implicit: s.redis.uptimeSec }" /></div>
+                  <div class="text-xs text-ink-secondary">{{ t('portal.system.fields.uptime') }}</div>
+                </div>
+              </div>
+              <app-latency-sparkline [readings]="readingsOf('redis')" [label]="t('portal.system.parts.redis.name')" />
+              @if (s.redis.memory; as memory) {
+                @if (memory.maxBytes) {
+                  <app-capacity-meter [label]="t('portal.system.fields.memory')" [fraction]="fullness(memory.usedBytes, memory.maxBytes)"
+                    [detail]="t('portal.system.fields.memoryOf', { used: formatBytes(memory.usedBytes), max: formatBytes(memory.maxBytes) })" />
+                } @else {
+                  <p class="text-sm text-ink">
+                    <span class="text-ink-secondary">{{ t('portal.system.fields.memory') }}</span>
+                    {{ t('portal.system.fields.memoryUsed', { used: formatBytes(memory.usedBytes), peak: formatBytes(memory.peakBytes) }) }}
+                  </p>
+                }
+              }
+              <dl class="mt-auto grid grid-cols-2 gap-x-4 gap-y-1 border-t border-edge pt-3 text-xs sm:grid-cols-3">
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.keys') }}</dt><dd class="text-ink">{{ compact(s.redis.keys) }}</dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.hitRate') }}</dt><dd class="text-ink">{{ redisHitRate() === null ? '—' : redisHitRate() + '%' }}</dd></div>
+              </dl>
+              @if (s.redis.error) {
+                <p class="text-xs text-error-700 dark:text-error-300"><bdi>{{ s.redis.error }}</bdi></p>
+              }
+            </article>
+          </div>
+        </section>
+
+        <!-- 5. The job queues. -->
+        <section>
+          <h2 class="mb-3 text-sm font-semibold text-ink">{{ t('portal.system.sections.queues') }}</h2>
+          @if (s.queues.state !== 'up') {
+            <sa-alert color="warning">{{ t('portal.system.queues.unreadable', { why: s.queues.error ?? '' }) }}</sa-alert>
+          } @else {
+            <div class="overflow-x-auto rounded-xl border border-edge bg-panel" data-system-queues>
+              <table class="w-full text-sm">
+                <thead class="border-b border-edge bg-panel-secondary text-xs text-ink-secondary">
+                  <tr>
+                    <th class="px-4 py-2 text-start font-medium">{{ t('portal.system.queues.queue') }}</th>
+                    @for (column of ['workers', 'active', 'waiting', 'delayed', 'failed', 'completed']; track column) {
+                      <th class="px-4 py-2 text-end font-medium">{{ t('portal.system.queues.' + column) }}</th>
+                    }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (queue of s.queues.items; track queue.name) {
+                    <tr class="border-b border-edge last:border-0" [attr.data-queue]="queue.name">
+                      <td class="px-4 py-2 text-ink">{{ t('portal.system.queueNames.' + queue.name) }}</td>
+                      <td class="px-4 py-2 text-end tabular-nums" [class.text-ink-muted]="!queue.workers" [class.text-ink]="!!queue.workers">{{ queue.workers }}</td>
+                      <td class="px-4 py-2 text-end tabular-nums text-ink">{{ compact(queue.active) }}</td>
+                      <td class="px-4 py-2 text-end tabular-nums text-ink">{{ compact(queue.waiting) }}</td>
+                      <td class="px-4 py-2 text-end tabular-nums text-ink">{{ compact(queue.delayed) }}</td>
+                      <td class="px-4 py-2 text-end tabular-nums">
+                        @if (queue.failed) {
+                          <span class="inline-flex items-center gap-1 text-warning-700 dark:text-warning-300">
+                            <sa-icon icon="circle-warning" [size]="14"></sa-icon>{{ compact(queue.failed) }}
+                          </span>
+                        } @else {
+                          <span class="text-ink-muted">0</span>
+                        }
+                      </td>
+                      <td class="px-4 py-2 text-end tabular-nums text-ink-secondary">{{ compact(queue.completed) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <!-- 6. The machine the admin API runs on. -->
+        @if (host(); as machine) {
+          <section>
+            <h2 class="mb-1 text-sm font-semibold text-ink">{{ t('portal.system.sections.host') }}</h2>
+            <p class="mb-3 text-xs text-ink-secondary">{{ t('portal.system.hostHint') }}</p>
+            <article id="part-disk" tabindex="-1" class="grid gap-6 rounded-xl border border-edge bg-panel p-4 outline-none transition-shadow duration-500 lg:grid-cols-[1fr_2fr]"
+              [class.ring-2]="lit() === 'disk'" [class.ring-primary-500]="lit() === 'disk'" data-system-part="host">
+              <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.hostname') }}</dt><dd class="truncate font-mono text-ink"><bdi>{{ machine.hostname }}</bdi></dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.os') }}</dt><dd class="text-ink"><bdi>{{ machine.platform }} {{ machine.release }} · {{ machine.arch }}</bdi></dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.node') }}</dt><dd class="text-ink"><bdi>{{ machine.node }}</bdi></dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.cpus') }}</dt><dd class="text-ink">{{ machine.cpus }}</dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.machineUp') }}</dt><dd class="text-ink"><ng-container *ngTemplateOutlet="span; context: { $implicit: machine.uptimeSec }" /></dd></div>
+                <div><dt class="text-ink-secondary">{{ t('portal.system.fields.processMemory') }}</dt><dd class="text-ink">{{ formatBytes(machine.process.rssBytes) }}</dd></div>
+              </dl>
+              <div class="grid content-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                @if (machine.disk; as disk) {
+                  <app-capacity-meter [label]="t('portal.system.fields.disk')" [fraction]="machine.diskUsed"
+                    [detail]="t('portal.system.fields.diskDetail', { free: formatBytes(disk.freeBytes), total: formatBytes(disk.totalBytes) })" />
+                }
+                <app-capacity-meter [label]="t('portal.system.fields.ram')" [fraction]="machine.memoryUsed"
+                  [detail]="t('portal.system.fields.diskDetail', { free: formatBytes(machine.memory.freeBytes), total: formatBytes(machine.memory.totalBytes) })" />
+                @if (machine.loadAvg) {
+                  <app-capacity-meter [label]="t('portal.system.fields.load')" [fraction]="machine.load"
+                    [detail]="t('portal.system.fields.loadDetail', { load: machine.loadAvg[0].toFixed(2), cpus: machine.cpus })" />
+                }
+              </div>
+            </article>
+          </section>
+        }
+      </div>
+    } @else if (!failure()) {
+      <!-- The first look, on its way. -->
+      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-hidden="true">
+        @for (i of [1, 2, 3, 4, 5, 6]; track i) {
+          <div class="h-36 rounded-xl border border-edge bg-panel-secondary motion-safe:animate-pulse"></div>
+        }
+      </div>
+    }
+  </div>
+</ng-container>

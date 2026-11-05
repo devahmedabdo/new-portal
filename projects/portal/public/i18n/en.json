@@ -1255,6 +1255,145 @@
         "printSample": "Print a sample"
       },
       "duplicate": "Make a copy"
+    },
+    "system": {
+      "title": "Servers status",
+      "description": "The platform's servers, live: every API, the databases, the job queues and the machine.",
+      "looking": "Looking at the servers…",
+      "verdict": {
+        "operational": "All systems running",
+        "degraded": "Running, with problems",
+        "outage": "Customers are cut off",
+        "unreachable": "The status cannot be read"
+      },
+      "verdictHint": {
+        "operational": "Every server answers, and answers quickly.",
+        "degraded": "The platform works, but some parts need a look — they are listed here.",
+        "outage": "The lab API or its database is down: laboratories cannot work until it is back.",
+        "unreachable": "The admin API did not answer. It — or the database it signs operators in with — may be down."
+      },
+      "running": "running",
+      "pause": "Pause",
+      "resume": "Resume",
+      "refresh": "Look now",
+      "checked": "Checked {{n}} s ago, gathered in {{ms}} ms",
+      "next": "next look in {{n}} s",
+      "pausedNote": "paused",
+      "unreachable": "No answer from the admin API ({{why}}).",
+      "lastSeen": "Showing what it said at {{time}}.",
+      "noAnswer": "No answer",
+      "notSetUp": "This platform runs no such service here.",
+      "workerNone": "No worker is taking jobs: exports, notifications and imports wait.",
+      "ms": "{{n}} ms",
+      "mapHint": "Each line is a dependency. Choose a server to see its details.",
+      "hostHint": "The machine the admin API runs on.",
+      "states": {
+        "up": "Running",
+        "degraded": "Problem",
+        "down": "Down",
+        "unconfigured": "Not set up"
+      },
+      "units": {
+        "d": "d",
+        "h": "h",
+        "m": "m",
+        "s": "s"
+      },
+      "sections": {
+        "map": "How it fits together",
+        "services": "Services",
+        "data": "Data",
+        "queues": "Job queues",
+        "host": "This server"
+      },
+      "parts": {
+        "admin": {
+          "name": "Admin API",
+          "role": "This portal's server"
+        },
+        "lab": {
+          "name": "Lab API",
+          "role": "Every laboratory works through it"
+        },
+        "whatsapp": {
+          "name": "WhatsApp gateway",
+          "role": "Sends results to patients"
+        },
+        "party": {
+          "name": "Watch party API",
+          "role": "Rooms for watching together"
+        },
+        "worker": {
+          "name": "Worker",
+          "role": "Exports, notifications and imports, in the background"
+        },
+        "mongo": {
+          "name": "MongoDB",
+          "role": "Where every customer's data lives"
+        },
+        "redis": {
+          "name": "Redis",
+          "role": "Sessions, cache and the job queues"
+        },
+        "disk": {
+          "name": "Disk",
+          "role": "The disk the admin API writes to"
+        }
+      },
+      "fields": {
+        "answerTime": "Answer time",
+        "uptime": "Up for",
+        "address": "Address",
+        "http": "HTTP",
+        "database": "Database",
+        "databaseOk": "answers, and is the primary",
+        "databaseLost": "lost — no writable primary",
+        "error": "Why",
+        "workers": "Workers",
+        "waiting": "Waiting",
+        "failed": "Failed",
+        "opsPerSec": "Operations / s",
+        "connections": "Connections",
+        "replicaSet": "Replica set {{name}}",
+        "documents": "Documents",
+        "collections": "Collections",
+        "dataSize": "Data",
+        "indexSize": "Indexes",
+        "onDisk": "On disk",
+        "clients": "Clients",
+        "keys": "Keys",
+        "hitRate": "Cache hits",
+        "memory": "Memory",
+        "memoryOf": "{{used}} of {{max}}",
+        "memoryUsed": "{{used}} used, at most {{peak}}",
+        "disk": "Disk",
+        "ram": "Memory",
+        "diskDetail": "{{free}} free of {{total}}",
+        "load": "CPU load",
+        "loadDetail": "{{load}} over the last minute, {{cpus}} CPUs",
+        "hostname": "Machine",
+        "os": "System",
+        "node": "Node.js",
+        "cpus": "CPUs",
+        "machineUp": "Machine up for",
+        "processMemory": "This API's memory"
+      },
+      "queues": {
+        "queue": "Queue",
+        "workers": "Workers",
+        "active": "Running",
+        "waiting": "Waiting",
+        "delayed": "Delayed",
+        "failed": "Failed",
+        "completed": "Done",
+        "unreadable": "The queues cannot be read: {{why}}"
+      },
+      "queueNames": {
+        "notification": "Notifications",
+        "export": "Exports",
+        "general": "General",
+        "bulk-import": "Imports"
+      }
     }
   }
 }

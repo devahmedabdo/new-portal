@@ -268,6 +268,18 @@ export const routes: Routes = [
           ),
       },
 
+      // ----- the platform's servers ---------------------------------------------
+      {
+        path: 'system',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.system.title' }],
+          descriptionKey: 'portal.system.description',
+        }),
+        canMatch: [permissionGuard(PERM.systemView)],
+        loadComponent: () =>
+          import('./modules/system/system-status-page').then((m) => m.SystemStatusPage),
+      },
+
       // ----- operators ----------------------------------------------------------
       {
         path: 'admins',

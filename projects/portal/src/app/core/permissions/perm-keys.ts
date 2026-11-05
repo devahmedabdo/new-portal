@@ -28,6 +28,11 @@ export const PERM = {
   licencesView: 'licences:view',
   licencesCreate: 'licences:create',
 
+  // ----- the platform's servers -----------------------------------------------
+  // View only, and its own module: the status page names internal addresses,
+  // versions and capacity (admin `GET /system/status`).
+  systemView: 'system:view',
+
   // ----- platform operators ---------------------------------------------------
   adminsView: 'admins:view',
   adminsCreate: 'admins:create',

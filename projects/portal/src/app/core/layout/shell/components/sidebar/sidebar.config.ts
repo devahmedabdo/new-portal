@@ -71,6 +71,15 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
           },
         ],
       },
+      {
+        // The platform's own servers, live: every API, the databases, the job
+        // queues and the machine. Its own permission — it names internal addresses.
+        id: '/system',
+        name: { ar: 'حالة السيرفرات', en: 'Servers status' },
+        link: '/system',
+        icon: 'server',
+        permission: PERM.systemView,
+      },
     ],
   },
   {

@@ -211,12 +211,12 @@ function installLoadGuard(root, { seal = SEAL, refuse = refuseAndExit } = {}) {
   const passed = new Set();
   /** @param {string} file @param {Buffer} [content] what the caller read, when it read it itself */
   const check = (file, content) => {
-    let real;
-    try {
-      real = fs.realpathSync(file);
-    } catch {
-      real = path.resolve(file);
-    }
+    // The path as Node's loaders hand it over — already resolved, links and the
+    // `current` junction followed, so a link that leads out of the bundle arrives
+    // as the outside path and is refused below. Resolving it again cost 8 of the
+    // guard's 10 seconds at the API's start (thousands of files, every folder of
+    // each looked up again), and found nothing the loaders had not.
+    const real = path.resolve(file);
     if (!content && passed.has(real)) return;
     const relative = path.relative(base, real);
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) return refuse('outside-bundle', real);

@@ -541,6 +541,15 @@ only as they were released.
 | Repair (`update.js repair --bundle=<the release it came from>`) | The same version only, and the same build while the installed manifest still verifies; the service is stopped, the version folder swapped for a verified copy, started, and the damaged copy removed once healthy (kept otherwise; pruning removes it later). |
 | Stack traces | A frame reads `main.jsc:1:620`. The build's symbols folder (`<out>-symbols`, beside the bundle, never shipped; nest build's maps folded in) decodes it: `node tools/decode-stack.js --symbols=<folder> api.log` → `[apps/lab/src/…ts:line:column]`. Keep it with each release. |
 
+**What it costs** (this PC, the real API from the same build, plain against bytecode, steady state,
+alternating six starts each): the server's start — supervisor to `/health` answering, MongoDB
+included — **8.9 s → 11.1 s**; the API's memory **280 → 315 MB**; a request once running
+**3.00 → 3.13 ms** (300 `GET /health`, median, twice). The first measurement said 19.3 s: the guard
+resolved every loaded file's real path again (Node's JavaScript `realpathSync`, every folder of
+thousands of `node_modules` paths), which cost 8 of its 10 seconds and found nothing the loaders had
+not already resolved. It now takes the loader's path. `--no-lazy` measured at nothing; the hashing at
+about 0.8 s; the ES-module hook at nothing once the paths were not resolved again.
+
 What it does not do: something has to run first, and it is plain — node.exe, the stubs and
 `bytecode-runtime.js`. Whoever rewrites those, or reverse-engineers the bytecode (strings and names
 stay readable in it), can still get through. The aim is that it takes that, not a text editor.

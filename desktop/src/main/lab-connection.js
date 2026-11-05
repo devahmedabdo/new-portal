@@ -13,7 +13,7 @@
 
 /**
  * @typedef {'not-set-up' | 'connected' | 'unreachable' | 'refused' | 'degraded' | 'starting' | 'no-server'} ConnectionState
- * @typedef {'read-only' | 'expiring' | 'backup-failed' | 'moving' | 'moved' | 'disk-low'} Warning
+ * @typedef {'damaged' | 'read-only' | 'expiring' | 'backup-failed' | 'moving' | 'moved' | 'disk-low'} Warning
  * @typedef {{ state: ConnectionState, warnings: Warning[] }} Connection
  */
 
@@ -37,6 +37,8 @@ function connectionState({ profile, probe, status }) {
   if (!status || status.state === 'uninstalled') return { state: 'no-server', warnings: [] };
   /** @type {Warning[]} */
   const warnings = [];
+  // Program files that no longer match their release: the server will not run them (server/integrity.js).
+  if (status.state === 'damaged') warnings.push('damaged');
   const license = status.license;
   if (license && license.state !== 'valid' && license.state !== 'grace') warnings.push('read-only');
   else if (license && (license.state === 'grace' || (typeof license.daysRemaining === 'number' && license.daysRemaining <= 14))) warnings.push('expiring');
@@ -78,6 +80,7 @@ const WORDS = {
   starting: ['سيرفر المعمل يبدأ…', 'The laboratory’s server is starting…'],
   'no-server': ['سيرفر المعمل غير مثبت على هذا الكمبيوتر', 'The laboratory server is not installed on this PC'],
   back: ['عاد الاتصال بالمعمل', 'The laboratory is back'],
+  damaged: ['ملفات برنامج السيرفر تغيّرت أو تلفت، فلن يشغّلها — يلزم إصلاح التثبيت', 'The server’s program files were changed or damaged, so it will not run them — the installation needs repairing'],
   'read-only': ['الترخيص غير صالح: المعمل للقراءة فقط', 'The licence is not valid: the laboratory is read-only'],
   expiring: ['الترخيص ينتهي قريباً', 'The licence ends soon'],
   'backup-failed': ['فشلت آخر نسخة احتياطية', 'The last backup failed'],

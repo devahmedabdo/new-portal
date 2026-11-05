@@ -217,6 +217,15 @@ describe('This PC — the server tab', () => {
     expect(fixture.nativeElement.querySelector('[data-server-summary]')).toBeTruthy();
     expect(text(fixture)).toContain('lis.thisPc.server.states.running');
     expect(text(fixture)).toContain('12.0 GB');
+    expect(fixture.nativeElement.querySelector('[data-server-damaged]')).toBeNull();
+  });
+
+  it('a server that will not run its changed program files says so, and which', async () => {
+    const damaged: ServerStatus = { ...SERVER, state: 'damaged', damaged: { reason: 'changed-file', file: 'api/node_modules/@nestjs/core/index.js', at: '2026-11-05T08:00:00Z' } };
+    const { bridge } = fakeBridge({ serverStatus: () => Promise.resolve(damaged) }, { ...SETTINGS, profile: 'standalone' });
+    const { fixture } = await renderTab(ServerTab, bridge);
+    expect(text(fixture)).toContain('lis.thisPc.server.states.damaged');
+    expect(fixture.nativeElement.querySelector('[data-server-damaged]')).toBeTruthy();
   });
 
   it('never draws a temporary password, even if one were handed back', async () => {

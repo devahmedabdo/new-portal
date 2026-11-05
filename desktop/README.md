@@ -245,6 +245,14 @@ elevated: `node <media>\server\server\install.js --bundle=<media>\server --winsw
 (`backups\before-update`), switches, and keeps the new version only if it comes up healthy —
 otherwise it goes back by itself and says so.
 
+**The server's own code ships as bytecode, and runs only as released** (D26). The bundle build
+compiles it with the bundle's node.exe (`tools/bytecode.js`) and writes its source maps to
+`<out>-symbols`, BESIDE the bundle: keep that folder with the release and never ship it —
+`node tools/decode-stack.js --symbols=<it> api.log` is how a laboratory's `main.jsc:1:620` becomes
+a file and a line. A server whose files differ from its signed manifest starts nothing and reports
+*damaged* (`server/integrity.js`); `update.js repair --bundle=<the same release>`, run from the
+media, lays it down again. `--plain` builds an unsigned developer bundle without bytecode.
+
 ## The security boundary
 
 - **The lab window may only show its laboratory's origin**, compared exactly

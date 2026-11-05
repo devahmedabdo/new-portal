@@ -12,6 +12,7 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets, restrict } = requir
 const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
 const { startGateway } = require('./gateway');
 const { PairingStore } = require('./pairing');
+const { EXIT_CODE: REFUSED_FILES, readRefusal, verifyInstalled } = require('./integrity');
 
 /**
  * The offline laboratory server: what the Windows service runs.
@@ -128,11 +129,16 @@ function getHealth(port, timeoutMs = 5000) {
   });
 }
 
+/** @typedef {{ reason: string, file: string | null, at: string }} Damage */
+
 class Supervisor {
   /**
-   * @param {{ dataDir: string, config: import('./config').ServerConfig, driver: any, now?: () => Date }} options
+   * @param {{ dataDir: string, config: import('./config').ServerConfig, driver: any, now?: () => Date,
+   *   verify?: (() => Promise<{ ok: true, checked: number, ms: number } | { ok: false, reason: string, file: string | null }>) | null }} options
+   *   `verify`: the start-up check of the program files (integrity.js) — from a
+   *   bundle, its own; from a repository, none. A test may pass another.
    */
-  constructor({ dataDir, config, driver, now = () => new Date() }) {
+  constructor({ dataDir, config, driver, now = () => new Date(), verify }) {
     this.paths = paths(dataDir);
     this.config = config;
     this.driver = driver;
@@ -162,6 +168,15 @@ class Supervisor {
     this.migration = null;
     // The version this supervisor belongs to: its bundle's manifest (none when run from the repository).
     this.version = readBundleVersion();
+    this.verify = verify !== undefined ? verify : this.version !== null ? () => verifyInstalled(path.join(__dirname, '..')) : null;
+    /**
+     * Set when the program files do not match their release — found at start,
+     * or by a process that refused to load one. The API is not started again:
+     * the same files would be refused the same way. Repair (update.js repair)
+     * restarts the service, and with it this.
+     * @type {Damage | null}
+     */
+    this.damaged = null;
     this.mongo = new ManagedMongo({
       binary: config.mongod.binary,
       dbPath: this.paths.db,
@@ -263,7 +278,22 @@ class Supervisor {
     };
   }
 
+  /** @param {string} reason @param {string | null} file */
+  async markDamaged(reason, file) {
+    this.damaged = { reason, file, at: this.now().toISOString() };
+    this.log.line(`program files: ${reason}${file ? ` (${file})` : ''} — the API is not started until the installation is repaired (update.js repair)`);
+    await this.writeStatus();
+  }
+
   async startApi() {
+    if (this.damaged) return;
+    if (this.verify) {
+      const checked = await this.verify();
+      if (!checked.ok) return this.markDamaged(checked.reason, checked.file);
+      this.log.line(`program files: ${checked.checked} checked in ${checked.ms} ms`);
+    }
+    // The last of what the API said, for the refusal it writes on its way out (integrity.js).
+    let said = '';
     const child = spawn(this.config.node, [apiEntry(this.config.serverRoot)], {
       cwd: this.config.serverRoot,
       env: this.apiEnv(),
@@ -274,18 +304,43 @@ class Supervisor {
     this.apiStartedAt = Date.now();
     this.healthFailures = 0;
     child.stdout?.on('data', (chunk) => this.apiLog.write(chunk.toString()));
-    child.stderr?.on('data', (chunk) => this.apiLog.write(chunk.toString()));
-    child.on('exit', (code, signal) => void this.onApiExit(child, code, signal));
+    child.stderr?.on('data', (chunk) => {
+      this.apiLog.write(chunk.toString());
+      said = (said + chunk.toString()).slice(-4000);
+    });
+    child.on('exit', (code, signal) => void this.onApiExit(child, code, signal, () => said));
     this.log.line(`api: started (pid ${child.pid})`);
     await waitForPort(this.config.api.port, 120_000, () => child.exitCode === null).catch((error) => {
       this.log.line(`api: not listening yet (${error.message})`);
     });
   }
 
-  async onApiExit(child, code, signal) {
+  /**
+   * @param {import('node:child_process').ChildProcess} child
+   * @param {number | null} code
+   * @param {NodeJS.Signals | null} signal
+   * @param {() => string} [said] what it wrote to stderr, last part
+   */
+  async onApiExit(child, code, signal, said = () => '') {
     if (this.api !== child) return;
     this.api = null;
     if (this.stopping) return;
+    if (code === REFUSED_FILES) {
+      // Its last line may still be in the pipe when it exits: read to the end of
+      // stderr (a busy PC took more than 100 ms), but never wait on it for long.
+      const stderr = child.stderr;
+      if (stderr && !stderr.readableEnded) {
+        await new Promise((resolve) => {
+          const done = setTimeout(resolve, 2000);
+          stderr.once('end', () => {
+            clearTimeout(done);
+            resolve(undefined);
+          });
+        });
+      }
+      const refusal = readRefusal(said());
+      return this.markDamaged(refusal?.reason ?? 'refused-at-load', refusal?.file ?? null);
+    }
     this.log.line(`api: exited (${code ?? signal}); restarting`);
     if (Date.now() - this.apiStartedAt > STABLE_AFTER_MS) this.apiRestarts = 0;
     await new Promise((resolve) => setTimeout(resolve, backoff(this.apiRestarts++)));
@@ -457,7 +512,17 @@ class Supervisor {
     const healthy = this.lastHealth?.status === 200;
     const status = {
       version: this.version,
-      state: this.stopping ? 'stopping' : !this.api || (this.config.mongod.managed && !this.mongo.running) ? 'starting' : healthy ? 'running' : 'degraded',
+      state: this.stopping
+        ? 'stopping'
+        : this.damaged
+          ? 'damaged'
+          : !this.api || (this.config.mongod.managed && !this.mongo.running)
+            ? 'starting'
+            : healthy
+              ? 'running'
+              : 'degraded',
+      // Program files that do not match their release: which, and since when (integrity.js).
+      damaged: this.damaged,
       at: this.now().toISOString(),
       api: { pid: this.api?.pid ?? null, port: this.config.api.port, restarts: this.apiRestarts, health: this.lastHealth },
       mongo: { pid: this.mongo.pid, running: this.mongo.running, restarts: this.mongoRestarts },

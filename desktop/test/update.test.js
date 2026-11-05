@@ -244,3 +244,46 @@ test('an installed server starts its API in production, with no test licence key
     delete process.env.LICENSE_EXTRA_KEYS;
   }
 });
+
+test('a damaged installation is laid down again from its own bundle; another version or another build is refused before anything stops', async () => {
+  const { repair } = require('../server/update');
+  const root = scratch();
+  const dataDir = scratch();
+  const port = 5440 + Math.floor(Math.random() * 50);
+  fs.writeFileSync(paths(dataDir).config, JSON.stringify({ api: { port } }));
+  const server = fakeServer(root, dataDir, port);
+  const original = await bundle('1.0.0');
+  await installVersion(original, root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  await server.start();
+
+  // The program files are changed after installing: the server would refuse them.
+  fs.writeFileSync(path.join(layout(root).current, 'server', 'main.js'), 'patched()\n');
+  fs.writeFileSync(path.join(layout(root).current, 'server', 'added.js'), 'evil()\n');
+  assert.equal((await verifyBundle(layout(root).current, { keys: KEYS })).ok, false);
+
+  const other = await repair({ bundleDir: await bundle('1.1.0'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000 }).catch((error) => error);
+  assert.match(other.message, /a repair lays the same version down again/);
+  const rebuilt = await repair({ bundleDir: await bundle('1.0.0'), root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000 }).catch((error) => error);
+  assert.match(rebuilt.message, /another build of 1\.0\.0/);
+  assert.deepEqual(server.starts, ['1.0.0'], 'nothing stopped or started for a refused bundle');
+
+  const repaired = await repair({ bundleDir: original, root, dataDir, controller: server, trust: { keys: KEYS }, healthTimeoutMs: 5000 });
+  assert.deepEqual(repaired, { ok: true, version: '1.0.0' });
+  assert.equal((await verifyBundle(layout(root).current, { keys: KEYS })).ok, true, 'every file as released, and nothing added');
+  assert.equal(fs.readFileSync(path.join(layout(root).current, 'server', 'main.js'), 'utf8'), '// v1.0.0\n');
+  assert.deepEqual(server.starts, ['1.0.0', '1.0.0']);
+  assert.deepEqual(fs.readdirSync(layout(root).versions), ['1.0.0'], 'the damaged copy is gone once the repaired one is healthy');
+  assert.ok(readState(root).history.some((h) => h.event === 'repaired' && h.version === '1.0.0'));
+  await server.stop();
+});
+
+test('pruning removes a copy a repair set aside, and never counts it as a version', async () => {
+  const root = scratch();
+  for (const v of ['1.0.0', '1.1.0']) await installVersion(await bundle(v), root, { keys: KEYS });
+  switchTo(root, '1.0.0', 'first install');
+  switchTo(root, '1.1.0', 'update');
+  fs.mkdirSync(path.join(layout(root).versions, '1.1.0.damaged-1730000000000'));
+  assert.deepEqual(await pruneVersions(root), ['1.1.0.damaged-1730000000000']);
+  assert.deepEqual(fs.readdirSync(layout(root).versions).sort(), ['1.0.0', '1.1.0']);
+});

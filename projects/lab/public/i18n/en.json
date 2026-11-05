@@ -5021,7 +5021,8 @@
           "running": "Running",
           "degraded": "Running, with a problem",
           "starting": "Starting…",
-          "stopping": "Stopping…"
+          "stopping": "Stopping…",
+          "damaged": "Stopped — its program files were changed"
         },
         "restarts": "Restarted {{n}} time(s)",
         "lastBackup": "Last backup",
@@ -5053,7 +5054,8 @@
         "removing": "Removing… a last backup is taken first.",
         "removed": "The server program is removed. The laboratory’s data stays in {{dir}}, and it can be installed again over it.",
         "notInstalled": "There is no server installed on this PC.",
-        "removeFailed": "Not removed: {{why}}"
+        "removeFailed": "Not removed: {{why}}",
+        "damaged": "The laboratory server will not start: its program files no longer match the release they were installed from ({{file}}). Repair the installation from that release (OPERATIONS.md, “Repairing”); the laboratory’s data is not touched."
       },
       "network": {
         "title": "Paired PCs",

@@ -6,9 +6,9 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { backupEntry, loadServerConfig, paths } = require('./config');
-const { runningFromBundle } = require('./bundle');
+const { MANIFEST, hashFile, runningFromBundle, verifyBundle } = require('./bundle');
 const { bundledMongod, bundledRuntime, ensureMongodRuns, mongoChangeProblem, runsBundledMongo } = require('./mongodb');
-const { installVersion, layout, pruneVersions, readState, record, switchTo } = require('./versions');
+const { installVersion, layout, pruneVersions, readState, record, relayVersion, switchTo } = require('./versions');
 
 /**
  * Updating — and if need be rolling back — the laboratory server:
@@ -242,6 +242,50 @@ async function rollback({ root, dataDir, controller, healthTimeoutMs = 180_000, 
   return { ok: health.ok, from, to, reason: health.ok ? undefined : health.reason };
 }
 
+/**
+ * The installed version laid down again from its own bundle — for program files
+ * that no longer match their release, which the server then refuses to run
+ * (status `damaged`, integrity.js). The same version only: the bundle must be
+ * the one installed, verified like an update. The data is not touched; the
+ * damaged copy is removed once the repaired one is healthy, kept otherwise.
+ *
+ * @param {{ bundleDir: string, root: string, dataDir: string, controller: Controller, trust?: { keys?: Record<string, string>, allowUnsigned?: boolean }, healthTimeoutMs?: number, log?: (line: string) => void }} options
+ */
+async function repair({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, log = () => undefined }) {
+  const { current } = readState(root);
+  if (!current) throw new Error('No laboratory server is installed here.');
+  const checked = await verifyBundle(bundleDir, { ...trust, contents: false });
+  if (!checked.ok) throw new Error(`The bundle is refused: ${checked.reason}${checked.detail ? ` (${checked.detail})` : ''}.`);
+  if (checked.manifest.version !== current) {
+    throw new Error(`The bundle is version ${checked.manifest.version} and the installed server ${current}: a repair lays the same version down again (another version is an update — apply).`);
+  }
+  // The same BUILD, too, while the installed manifest still says which: a rebuilt
+  // bundle under the same version number is another release (installVersion's
+  // version-clash). Only a manifest that no longer verifies leaves the version to go by.
+  const installedDir = layout(root).version(current);
+  const installed = await verifyBundle(installedDir, { ...trust, contents: false });
+  if (installed.ok && (await hashFile(path.join(installedDir, MANIFEST))) !== (await hashFile(path.join(bundleDir, MANIFEST)))) {
+    throw new Error(`This is another build of ${current} than the one installed: repair with the bundle it was installed from.`);
+  }
+  const port = loadServerConfig(dataDir).api.port;
+  await controller.stop();
+  let laid;
+  try {
+    laid = await relayVersion(bundleDir, root, trust);
+  } catch (error) {
+    await controller.start();
+    throw error;
+  }
+  record(root, { at: new Date().toISOString(), event: 'repaired', version: current });
+  log(`${current} laid down again from ${bundleDir}; starting`);
+  await controller.start();
+  const health = await waitHealthy({ dataDir, port, version: current, timeoutMs: healthTimeoutMs });
+  if (!health.ok) return { ok: false, version: current, reason: health.reason, kept: laid.aside };
+  await fs.promises.rm(laid.aside, { recursive: true, force: true }).catch(() => undefined);
+  log(`${current} is healthy again`);
+  return { ok: true, version: current };
+}
+
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */
   const values = new Map();
@@ -275,11 +319,19 @@ async function main() {
       console.log(JSON.stringify(result));
       return result.ok ? 0 : 3;
     }
+    case 'repair': {
+      const bundle = values.get('bundle');
+      if (!bundle) throw new Error('Missing --bundle=<folder> (the bundle of the installed version).');
+      const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
+      const result = await repair({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, log });
+      console.log(JSON.stringify(result));
+      return result.ok ? 0 : 3;
+    }
     case 'status':
       console.log(JSON.stringify(readState(root), null, 2));
       return 0;
     default:
-      throw new Error('Usage: node update.js apply|rollback|status …');
+      throw new Error('Usage: node update.js apply|rollback|repair|status …');
   }
 }
 
@@ -293,4 +345,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { applyUpdate, rollback, waitHealthy, serviceController, childController, backupBeforeUpdate };
+module.exports = { applyUpdate, rollback, repair, waitHealthy, serviceController, childController, backupBeforeUpdate };

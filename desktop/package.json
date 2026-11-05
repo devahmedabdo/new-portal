@@ -23,6 +23,7 @@
     "serialport": "^13.0.0"
   },
   "devDependencies": {
+    "bytenode": "2.1.0",
     "electron": "^44.7.0",
     "electron-builder": "^26.15.3"
   },

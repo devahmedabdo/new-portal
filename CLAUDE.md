@@ -45,6 +45,21 @@ installing the server, pairing), shown from the lab build BUNDLED with the deskt
 `space-lab://app/` and reached through that window's own bridge, `window.desktop` (`SetupService`,
 `setupGuard`). A change there ships with the desktop app: `ng build lab`, then `npm run bundle:lab`.
 
+**An offline server bundle runs its own code as V8 bytecode, and only as released** (D26).
+`tools/bytecode.js` compiles the lab API's `dist`, `server/` and `src/shared` with the BUNDLE'S
+node.exe; `server/bytecode-runtime.js` runs each `.jsc` as the module it replaced; and
+`server/integrity.js` refuses, at every start and at every load, any file the signed manifest does
+not list with that content — a package's included, and the files an ES-module package imports
+(`module.registerHooks`). Bytecode keeps no source, so a function's text is blank — except the word
+`class ` at each class, which the runtime writes back because NestJS (middleware) and
+@nestjs/mongoose (`@Prop` types) read it; without it every request answered 500. So code that ships in a
+bundle must not depend on any other part of a function's text, nor load code from outside the bundle;
+`integrity.js` requires nothing of ours (it loads before the guard exists) and `bytecode-runtime.js`
+stays plain.
+A server that refuses its files reports `damaged`; `update.js repair` lays the release down again.
+Keep every release's `<bundle>-symbols` folder and never ship it: it is the only way a laboratory's
+`main.jsc:1:620` becomes a file and a line (`tools/decode-stack.js`).
+
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
 

@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
+const { compileBundle } = require('./bytecode');
 const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
 
 /**
@@ -20,9 +21,17 @@ const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
  *        [--sign-key=<private.pem> --kid=<id>]   the release key (tools/update-keygen.js)
  *        [--mongodb=<MongoDB Server folder>]     the MongoDB to ship, e.g. C:\Program Files\MongoDB\Server\8.0
  *        [--allow-enterprise]                    an unsigned developer bundle only (see below)
+ *        [--symbols=<new folder>]                the source maps (default: <out>-symbols, beside it)
+ *        [--plain]                               no bytecode: an unsigned developer bundle only
  *
  * Unsigned without --sign-key: such a bundle installs only where a developer
  * has deliberately allowed unsigned ones.
+ *
+ * The server's own code ships as V8 bytecode with an integrity seal
+ * (tools/bytecode.js, server/integrity.js, ARCHITECTURE.md D26), and its
+ * source maps go to the symbols folder, which is kept with the release and
+ * never shipped: tools/decode-stack.js reads a laboratory's stack traces with
+ * it. Lose it and those traces say which function, not which line.
  *
  * --mongodb copies its mongod.exe (and any DLL beside it) into mongodb\bin,
  * its licence files into mongodb\, and names the version in the signed
@@ -100,6 +109,11 @@ async function main() {
   const labEntry = path.join(backend, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
   if (!fs.existsSync(labEntry)) throw new Error(`No lab API build at ${labEntry}: run "npx nest build lab" in ${backend}.`);
   if (!fs.existsSync(path.join(lab, 'index.html'))) throw new Error(`No lab app build at ${lab}: run "ng build lab".`);
+  const signKey = values.get('sign-key');
+  const plain = values.has('plain');
+  if (plain && signKey) throw new Error('--plain is for an unsigned developer bundle: a signed one is a release, and ships as bytecode.');
+  const symbols = path.resolve(values.get('symbols') ?? `${out}-symbols`);
+  if (!plain && fs.existsSync(symbols)) throw new Error(`${symbols} exists: symbols are written into a new folder.`);
   const mongoSource = values.has('mongodb') ? checkMongoSource(path.resolve(need('mongodb')), { allowEnterprise: values.has('allow-enterprise') && !values.has('sign-key'), signed: values.has('sign-key') }) : null;
 
   const step = (/** @type {string} */ text) => console.log(`· ${text}`);
@@ -164,8 +178,16 @@ async function main() {
   await fs.promises.mkdir(path.join(out, 'src', 'shared'), { recursive: true });
   await copyDir(path.join(DESKTOP, 'src', 'shared'), path.join(out, 'src', 'shared'));
 
+  /** @type {{ files: number, ms: number } | null} */
+  let compiled = null;
+  if (!plain) {
+    step('bytecode');
+    const seal = signKey ? { signed: /** @type {const} */ (true), kid: need('kid'), key: publicOf(await fs.promises.readFile(path.resolve(signKey), 'utf8')) } : { signed: /** @type {const} */ (false) };
+    compiled = await compileBundle(out, { symbols, seal, log: step });
+    step(`bytecode: ${compiled.files} files in ${(compiled.ms / 1000).toFixed(1)} s; source maps in ${symbols}`);
+  }
+
   step('manifest');
-  const signKey = values.get('sign-key');
   const manifest = await writeManifest(out, {
     version,
     kid: signKey ? need('kid') : undefined,
@@ -174,7 +196,7 @@ async function main() {
   });
   const checked = await verifyBundle(out, { allowUnsigned: !signKey, keys: signKey ? { [need('kid')]: publicOf(await fs.promises.readFile(path.resolve(signKey), 'utf8')) } : {} });
   if (!checked.ok) throw new Error(`The bundle does not verify: ${checked.reason}`);
-  console.log(JSON.stringify({ out, version, files: Object.keys(manifest.files).length, signed: !!signKey, node: manifest.node, mongodb: manifest.mongodb ?? null }));
+  console.log(JSON.stringify({ out, version, files: Object.keys(manifest.files).length, signed: !!signKey, bytecode: compiled ? compiled.files : 0, symbols: compiled ? symbols : null, node: manifest.node, mongodb: manifest.mongodb ?? null }));
 }
 
 function publicOf(/** @type {string} */ pem) {

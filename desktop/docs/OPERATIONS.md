@@ -248,6 +248,7 @@ new key and start again.
 | *The laboratory cannot be reached* (a connected PC) | the server PC is off, asleep, or the network is down | wake the server PC; check both are on the laboratory's network |
 | *The laboratory's server no longer knows this PC* | it was removed from *Paired PCs* | pair it again |
 | *The laboratory's server has a problem* | the database or the disk | on the server PC: `C:\ProgramData\SpaceLab\server\logs` — `server.log`, `api.log`, `mongod.log` |
+| *The server's program files were changed or damaged* | a file of the installed server no longer matches its release — edited, changed by an antivirus, or a disk fault — so the server will not run it (`server.log` names the file) | *Repairing the server* below; the data is not touched |
 | *The licence is not valid: the laboratory is read-only* | expired, or for another laboratory or server | the licence steps above |
 | *The last backup failed* | usually the disk is full | free space; the next night's backup retries |
 | A port in use (the app says so) | another program holds 4310 or 5000 | close it, or restart the PC |
@@ -269,12 +270,31 @@ them. Each change is in the laboratory's audit log. From a console, elevated:
 Services: `services.msc` → **Space Lab Server** (it starts by itself with Windows and restarts
 itself after a failure).
 
+**Repairing the server.** The server runs its program files only as they were released
+(ARCHITECTURE.md D26): one changed, added or missing, and it starts nothing and says *damaged*.
+Lay the same release down again, from its media — or from the copy the desktop app carries, in
+its own folder under `resources\server-media`, when that is the same version. Run the MEDIA'S
+copy, not `current\`'s: the damaged installation may refuse to run its own tools *(admin)*:
+
+```cmd
+E:\server\node\node.exe E:\server\server\update.js repair --bundle=E:\server
+```
+
+It refuses another version (that is `apply`) or another build of the same one, stops the service,
+swaps the program folder for a verified copy, starts it, and prints `"ok": true` once it is
+healthy. The data folder is not touched.
+
+**An error in `api.log`** reads `…\main.jsc:1:620` rather than a file and a line: the server's
+code is bytecode. Whoever builds releases decodes it with that release's symbols folder:
+`node tools\decode-stack.js --symbols=<the release's symbols> api.log`.
+
 ## Who keeps which secret
 
 | Secret | Kept by | Never |
 |---|---|---|
 | The licence signing key | the admin API host, as a read-only mounted file (`LICENSE_SIGNING_KEY_FILE`, `LICENSE_SIGNING_KID`) so the portal can issue; a backup offline | in a repository, an image, an environment variable, an e-mail |
 | The update signing key | the machine that builds releases | as above |
+| A release's symbols folder (`<bundle>-symbols`: the source maps of its bytecode) | the machine that builds releases, one per release, beside its bundle | on media, in an installer, sent to a laboratory: it maps the bytecode back to the source |
 | The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
 | A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |
 | The owner's password | the laboratory | — online, the platform can reset it in the portal. **Offline it cannot**: the users live on the laboratory's own server — the backup administrator made at installation, then *Administrator accounts* on the server PC |

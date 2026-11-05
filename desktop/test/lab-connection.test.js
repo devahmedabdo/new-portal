@@ -26,6 +26,8 @@ test('the server PC: its own status file, and what is worth a warning', () => {
   assert.deepEqual(connectionState({ profile: 'standalone', status: { state: 'running', license: { state: 'grace', daysRemaining: 0 } } }).warnings, ['expiring']);
   assert.deepEqual(connectionState({ profile: 'host', status: { state: 'running', migration: { stage: 'moving', frozen: true } } }).warnings, ['moving']);
   assert.deepEqual(connectionState({ profile: 'host', status: { state: 'running', migration: { stage: 'completed', frozen: true } } }).warnings, ['moved']);
+  // Program files that no longer match their release: not merely degraded — it will not run until repaired.
+  assert.deepEqual(connectionState({ profile: 'standalone', status: { state: 'damaged', damaged: { reason: 'changed-file', file: 'server/supervisor.jsc' } } }), { state: 'degraded', warnings: ['damaged'] });
 });
 
 test('a person is told once: going away, coming back, a new warning — never on the first look', () => {

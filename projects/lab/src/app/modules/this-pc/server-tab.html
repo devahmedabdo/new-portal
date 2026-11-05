@@ -3,7 +3,7 @@
     <sa-card [title]="t('lis.thisPc.server.title')" [description]="t('lis.thisPc.server.hint')">
       @if (server(); as s) {
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-server-summary>
-          <sa-kpi icon="storage" [color]="s.state === 'running' ? 'success' : 'warning'" [label]="t('lis.thisPc.server.state')"
+          <sa-kpi icon="storage" [color]="s.state === 'running' ? 'success' : s.state === 'damaged' ? 'error' : 'warning'" [label]="t('lis.thisPc.server.state')"
             [value]="t('lis.thisPc.server.states.' + s.state)"
             [hint]="restarts() ? t('lis.thisPc.server.restarts', { n: restarts() }) : ''"></sa-kpi>
           <sa-kpi icon="history" [color]="lastBackup() && !lastBackup()!.ok ? 'error' : 'neutral'" [label]="t('lis.thisPc.server.lastBackup')"
@@ -12,6 +12,11 @@
           <sa-kpi icon="folder-closed" [color]="s.disk?.low ? 'warning' : 'neutral'" [label]="t('lis.thisPc.server.diskFree')" [value]="diskFree()"
             [hint]="s.disk?.low ? t('lis.thisPc.server.diskLow') : ''"></sa-kpi>
         </div>
+        @if (s.state === 'damaged') {
+          <sa-alert color="error" class="mt-3" data-server-damaged>
+            {{ t('lis.thisPc.server.damaged', { file: s.damaged?.file ?? s.damaged?.reason ?? '' }) }}
+          </sa-alert>
+        }
       } @else {
         <sa-alert color="warning">{{ t('lis.thisPc.server.missing') }}</sa-alert>
       }

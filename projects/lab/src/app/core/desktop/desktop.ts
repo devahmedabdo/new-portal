@@ -87,7 +87,9 @@ export interface LabConnection {
 
 /** The laboratory server's own report on itself (its `status.json`), on the server PC. */
 export interface ServerStatus {
-  state: 'running' | 'degraded' | 'starting' | 'stopping' | string;
+  state: 'running' | 'degraded' | 'starting' | 'stopping' | 'damaged' | string;
+  /** `damaged`: its program files no longer match their release, so it will not run them — which, and why. */
+  damaged?: { reason: string; file: string | null; at: string } | null;
   api?: { restarts?: number };
   mongo?: { restarts?: number };
   backup?: { last?: { at: string; ok: boolean; error?: string } | null };

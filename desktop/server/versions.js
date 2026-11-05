@@ -100,6 +100,44 @@ async function installVersion(bundleDir, root, trust = {}) {
   return { version, installed: true };
 }
 
+/**
+ * An installed version laid down again from its bundle: the repair for program
+ * files that no longer match their release (integrity.js). The same version
+ * only — another one is an update. The service must be stopped: the folder is
+ * swapped whole, never edited in place, and the damaged copy is set aside
+ * (returned) for the caller to remove once the repaired one is healthy.
+ *
+ * @param {string} bundleDir
+ * @param {string} root
+ * @param {{ keys?: Record<string, string>, allowUnsigned?: boolean }} [trust]
+ * @returns {Promise<{ version: string, aside: string }>}
+ */
+async function relayVersion(bundleDir, root, trust = {}) {
+  const checked = await verifyBundle(bundleDir, { ...trust, contents: false });
+  if (!checked.ok) throw Object.assign(new Error(`The bundle is refused: ${checked.reason}${checked.detail ? ` (${checked.detail})` : ''}.`), { reason: checked.reason });
+  const version = checked.manifest.version;
+  const target = layout(root).version(version);
+  if (!fs.existsSync(target)) throw Object.assign(new Error(`Version ${version} is not installed here: there is nothing of it to repair.`), { reason: 'not-installed' });
+  const partial = `${target}.partial`;
+  await fs.promises.rm(partial, { recursive: true, force: true });
+  await fs.promises.mkdir(partial, { recursive: true });
+  await copyTree(bundleDir, partial);
+  const copied = await verifyBundle(partial, trust);
+  if (!copied.ok) {
+    await fs.promises.rm(partial, { recursive: true, force: true });
+    throw Object.assign(new Error(`The copy of the bundle on this disk does not verify: ${copied.reason}.`), { reason: copied.reason });
+  }
+  const aside = `${target}.damaged-${Date.now()}`;
+  await fs.promises.rename(target, aside);
+  try {
+    await fs.promises.rename(partial, target);
+  } catch (error) {
+    await fs.promises.rename(aside, target);
+    throw error;
+  }
+  return { version, aside };
+}
+
 /** Where `current` points now, or null. */
 function currentTarget(/** @type {string} */ root) {
   try {
@@ -164,15 +202,18 @@ async function pruneVersions(root, keep = 2) {
   const where = layout(root);
   const state = readState(root);
   const protectedVersions = new Set([state.current, state.previous].filter(Boolean));
-  let names;
+  let entries;
   try {
-    names = (await fs.promises.readdir(where.versions, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.endsWith('.partial')).map((e) => e.name);
+    entries = (await fs.promises.readdir(where.versions, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.endsWith('.partial')).map((e) => e.name);
   } catch {
     return [];
   }
+  // A copy a repair set aside (relayVersion) is no version: never counted, always removed.
+  const leftovers = entries.filter((name) => /\.damaged-\d+$/.test(name));
+  const names = entries.filter((name) => !leftovers.includes(name));
   const removable = names.filter((name) => !protectedVersions.has(name)).sort(compareVersions);
   const excess = Math.max(0, names.length - keep);
-  const removed = removable.slice(0, excess);
+  const removed = [...removable.slice(0, excess), ...leftovers];
   for (const name of removed) await fs.promises.rm(where.version(name), { recursive: true, force: true });
   return removed;
 }
@@ -192,4 +233,4 @@ function compareVersions(/** @type {string} */ a, /** @type {string} */ b) {
   return x.pre.localeCompare(y.pre);
 }
 
-module.exports = { layout, readState, installVersion, switchTo, currentTarget, record, pruneVersions, compareVersions };
+module.exports = { layout, readState, installVersion, relayVersion, switchTo, currentTarget, record, pruneVersions, compareVersions };

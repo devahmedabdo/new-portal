@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 
 const { DEFAULTS, apiEntry, paths } = require('../server/config');
 const { Supervisor } = require('../server/supervisor');
@@ -14,9 +14,16 @@ const { EXIT_CODE, MARK } = require('../server/integrity');
 // API refusing a file as it loads. Either way it says so in status.json and
 // does not start the same files again (integrity.js).
 
+/** Every folder a test made, removed when the file is done. */
+const folders = /** @type {string[]} */ ([]);
+after(() => {
+  for (const dir of folders) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 /** @param {string} apiSource @param {any} verify */
 function supervisor(apiSource, verify) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'space-supervisor-integrity-'));
+  folders.push(base);
   const serverRoot = path.join(base, 'api');
   fs.mkdirSync(path.dirname(apiEntry(serverRoot)), { recursive: true });
   fs.writeFileSync(apiEntry(serverRoot), apiSource);

@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 
 const { writeManifest } = require('../server/bundle');
 const { verifyInstalled, readRefusal, EXIT_CODE } = require('../server/integrity');
@@ -78,9 +78,16 @@ const SOURCES = {
   'lab/index.html': '<!doctype html>',
 };
 
+/** Every folder a test made, removed when the file is done. */
+const made = /** @type {string[]} */ ([]);
+after(() => {
+  for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 /** A compiled, signed bundle in a new folder, and its symbols beside it. */
 async function bundle({ seal = SEAL, sign = true } = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'space-bytecode-test-'));
+  made.push(base);
   const root = path.join(base, 'bundle');
   lay(root, SOURCES);
   for (const name of ['bytecode-runtime.js', 'integrity.js']) fs.copyFileSync(path.join(SERVER, name), path.join(root, 'server', name));

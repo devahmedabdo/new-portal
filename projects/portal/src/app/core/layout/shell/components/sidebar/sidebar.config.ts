@@ -80,6 +80,14 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         icon: 'server',
         permission: PERM.systemView,
       },
+      {
+        // The laboratory's desktop app as published, and telling customers a new version is out.
+        id: '/desktop-app',
+        name: { ar: 'تطبيق سطح المكتب', en: 'Desktop app' },
+        link: '/desktop-app',
+        icon: 'cloud-download',
+        permission: PERM.desktopReleasesView,
+      },
     ],
   },
   {

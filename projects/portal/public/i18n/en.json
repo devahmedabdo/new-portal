@@ -1394,6 +1394,48 @@
         "general": "General",
         "bulk-import": "Imports"
       }
+    },
+    "desktopApp": {
+      "title": "Desktop app",
+      "description": "The laboratory desktop app as published for download, and telling customers a new version is out",
+      "loading": "Loading…",
+      "loadFailed": "Could not read the published release.",
+      "reload": "Try again",
+      "noneTitle": "No version is published yet",
+      "noneHint": "A release is signed and put here by the release tool, on the machine that holds the release key (desktop/README.md). Installed apps find it by themselves within six hours.",
+      "broken": "A release is on the server but it cannot be read ({{why}}). Publish it again.",
+      "published": "Published",
+      "download": "Download ({{size}} MB)",
+      "signedBy": "Signed — key {{kid}}",
+      "unsigned": "No signature: installed apps will refuse it",
+      "installerFound": "Installer on the server",
+      "installerMissing": "Installer missing or incomplete",
+      "file": "File",
+      "size": "Size",
+      "bytes": "bytes",
+      "permanentLink": "Permanent download link (always the latest version)",
+      "notes": "What is new",
+      "incomplete": "This release is not complete on the server, so installed apps will not take it and nobody can be notified. Publish it again.",
+      "audience": "A notice reaches {{users}} users in {{customers}} laboratories working online. Offline laboratories are not reached: their apps find the update by themselves when the PC is online.",
+      "announced": "Already announced on {{at}} to {{users}} users in {{customers}} laboratories.",
+      "notify": "Notify all customers",
+      "notifyAgain": "Notify again",
+      "notifyHint": "Each user gets a notification in the lab app: in the desktop app it opens the update screen; anywhere else it downloads the installer.",
+      "notifyTitle": "Tell every customer about this version?",
+      "notifyMessage": "Every active user of every laboratory working online gets a notification that a new version of the desktop app is out. It cannot be taken back.",
+      "notifyAgainTitle": "Announce this version again?",
+      "notifyAgainMessage": "This version was already announced. Every user gets a SECOND notification about it. It cannot be taken back.",
+      "notifyConfirm": "Send the notification",
+      "notified": "Version {{version}} announced to {{users}} users in {{customers}} laboratories.",
+      "noticesTitle": "Notices sent",
+      "noNotices": "No version has been announced yet.",
+      "again": "again",
+      "columns": {
+        "version": "Version",
+        "sentAt": "Sent",
+        "customers": "Laboratories",
+        "users": "Users"
+      }
     }
   }
 }

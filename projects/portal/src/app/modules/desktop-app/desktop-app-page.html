@@ -1,0 +1,146 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-6" data-desktop-app-page>
+    @if (failure()) {
+      <sa-alert color="error" icon="circle-warning">
+        <div class="flex flex-wrap items-center gap-3">
+          <span>{{ t('portal.desktopApp.loadFailed') }}</span>
+          <sa-btn icon="reload" (clicked)="load()">{{ t('portal.desktopApp.reload') }}</sa-btn>
+        </div>
+      </sa-alert>
+    }
+
+    @if (overview(); as o) {
+      @switch (o.state) {
+        @case ('none') {
+          <section class="grid gap-3 rounded-2xl border border-edge bg-panel p-5" data-release-state="none">
+            <h2 class="text-lg font-semibold text-ink">{{ t('portal.desktopApp.noneTitle') }}</h2>
+            <p class="text-ink-secondary">{{ t('portal.desktopApp.noneHint') }}</p>
+            <pre class="overflow-x-auto rounded-lg bg-panel-secondary p-3 text-xs" dir="ltr"><code>{{ PUBLISH_COMMAND }}</code></pre>
+          </section>
+        }
+        @case ('broken') {
+          <sa-alert color="error" icon="circle-warning" data-release-state="broken">
+            {{ t('portal.desktopApp.broken', { why: o.problem }) }}
+          </sa-alert>
+        }
+        @case ('published') {
+          @if (release(); as r) {
+            <section class="grid gap-5 rounded-2xl border border-edge bg-panel p-5 sm:p-6" data-release-state="published">
+              <div class="flex flex-wrap items-start justify-between gap-4">
+                <div class="flex items-center gap-4">
+                  <span class="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-primary-50 text-primary-600 dark:bg-primary-950 dark:text-primary-300">
+                    <sa-icon icon="cloud-download" [size]="28"></sa-icon>
+                  </span>
+                  <div>
+                    <p class="text-sm text-ink-secondary">{{ t('portal.desktopApp.published') }}</p>
+                    <h2 class="text-2xl font-semibold text-ink" data-release-version>
+                      Space Lab <bdi dir="ltr">{{ r.version }}</bdi>
+                    </h2>
+                    <p class="text-sm text-ink-secondary">{{ r.publishedAt | date: 'medium' }}</p>
+                  </div>
+                </div>
+                <a class="inline-flex items-center gap-2 rounded-lg border border-edge px-3 py-2 text-sm hover:bg-panel-secondary" [href]="r.downloadUrl" download>
+                  <sa-icon icon="cloud-download" [size]="18"></sa-icon>
+                  {{ t('portal.desktopApp.download', { size: sizeMb() }) }}
+                </a>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <sa-badge [color]="r.signed ? 'primary' : 'error'" data-release-signed>
+                  {{ r.signed ? t('portal.desktopApp.signedBy', { kid: r.kid }) : t('portal.desktopApp.unsigned') }}
+                </sa-badge>
+                <sa-badge [color]="r.installerFound ? 'primary' : 'error'" data-release-installer>
+                  {{ r.installerFound ? t('portal.desktopApp.installerFound') : t('portal.desktopApp.installerMissing') }}
+                </sa-badge>
+              </div>
+
+              <dl class="grid gap-3 text-sm sm:grid-cols-2">
+                <div>
+                  <dt class="text-ink-secondary">{{ t('portal.desktopApp.file') }}</dt>
+                  <dd class="break-all" dir="ltr">{{ r.file }}</dd>
+                </div>
+                <div>
+                  <dt class="text-ink-secondary">{{ t('portal.desktopApp.size') }}</dt>
+                  <dd><bdi dir="ltr">{{ r.size | number }}</bdi> {{ t('portal.desktopApp.bytes') }}</dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="text-ink-secondary">SHA-256</dt>
+                  <dd class="font-mono text-xs break-all" dir="ltr">{{ r.sha256 }}</dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="text-ink-secondary">{{ t('portal.desktopApp.permanentLink') }}</dt>
+                  <dd class="break-all" dir="ltr">{{ permanentLink() }}</dd>
+                </div>
+              </dl>
+
+              @if (notes()) {
+                <div class="grid gap-1">
+                  <h3 class="font-medium text-ink">{{ t('portal.desktopApp.notes') }}</h3>
+                  <p class="whitespace-pre-line text-sm text-ink-secondary">{{ notes() }}</p>
+                </div>
+              }
+
+              @if (!complete()) {
+                <sa-alert color="warning" icon="circle-warning">{{ t('portal.desktopApp.incomplete') }}</sa-alert>
+              }
+
+              <div class="grid gap-3 rounded-xl border border-edge bg-panel-secondary p-4" data-release-notify>
+                <p class="text-sm">
+                  {{ t('portal.desktopApp.audience', { users: o.audience.users, customers: o.audience.customers }) }}
+                </p>
+                @if (announced(); as notice) {
+                  <p class="text-sm text-ink-secondary" data-release-announced>
+                    {{ t('portal.desktopApp.announced', { at: (notice.sentAt | date: 'medium'), users: notice.users, customers: notice.customers }) }}
+                  </p>
+                }
+                <div *appHasPerm="PERM.desktopReleasesCreate">
+                  <sa-btn [variant]="announced() ? '' : 'primary'" icon="bell" [disabled]="!complete() || !o.audience.users" (clicked)="notify()">
+                    {{ announced() ? t('portal.desktopApp.notifyAgain') : t('portal.desktopApp.notify') }}
+                  </sa-btn>
+                </div>
+                <p class="text-xs text-ink-secondary">{{ t('portal.desktopApp.notifyHint') }}</p>
+              </div>
+            </section>
+          }
+        }
+      }
+
+      <section class="grid gap-3" data-release-notices>
+        <h2 class="text-lg font-semibold text-ink">{{ t('portal.desktopApp.noticesTitle') }}</h2>
+        @if (o.notices.length) {
+          <div class="overflow-x-auto rounded-xl border border-edge">
+            <table class="w-full text-sm">
+              <thead class="bg-panel-secondary text-ink-secondary">
+                <tr>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('portal.desktopApp.columns.version') }}</th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('portal.desktopApp.columns.sentAt') }}</th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('portal.desktopApp.columns.customers') }}</th>
+                  <th class="px-3 py-2 text-start font-medium">{{ t('portal.desktopApp.columns.users') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (notice of o.notices; track notice._id) {
+                  <tr class="border-t border-edge" data-notice>
+                    <td class="px-3 py-2">
+                      <bdi dir="ltr">{{ notice.version }}</bdi>
+                      @if (notice.again) {
+                        <sa-badge color="warning">{{ t('portal.desktopApp.again') }}</sa-badge>
+                      }
+                    </td>
+                    <td class="px-3 py-2">{{ notice.sentAt | date: 'medium' }}</td>
+                    <td class="px-3 py-2">{{ notice.customers | number }}</td>
+                    <td class="px-3 py-2">{{ notice.users | number }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="text-sm text-ink-secondary">{{ t('portal.desktopApp.noNotices') }}</p>
+        }
+      </section>
+    } @else if (loading()) {
+      <p class="text-ink-secondary" role="status">{{ t('portal.desktopApp.loading') }}</p>
+    }
+  </div>
+</ng-container>

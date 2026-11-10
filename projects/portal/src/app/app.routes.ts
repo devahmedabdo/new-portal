@@ -280,6 +280,17 @@ export const routes: Routes = [
           import('./modules/system/system-status-page').then((m) => m.SystemStatusPage),
       },
 
+      // ----- the desktop app as published ----------------------------------------
+      {
+        path: 'desktop-app',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.desktopApp.title' }],
+          descriptionKey: 'portal.desktopApp.description',
+        }),
+        canMatch: [permissionGuard(PERM.desktopReleasesView)],
+        loadComponent: () => import('./modules/desktop-app/desktop-app-page').then((m) => m.DesktopAppPage),
+      },
+
       // ----- operators ----------------------------------------------------------
       {
         path: 'admins',

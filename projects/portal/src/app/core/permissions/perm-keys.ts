@@ -33,6 +33,12 @@ export const PERM = {
   // versions and capacity (admin `GET /system/status`).
   systemView: 'system:view',
 
+  // ----- the desktop app as published ------------------------------------------
+  // `create` is telling every customer a new version is out: a notification in
+  // each of their users' bells, which cannot be taken back (admin `/desktop-releases`).
+  desktopReleasesView: 'desktop-releases:view',
+  desktopReleasesCreate: 'desktop-releases:create',
+
   // ----- platform operators ---------------------------------------------------
   adminsView: 'admins:view',
   adminsCreate: 'admins:create',

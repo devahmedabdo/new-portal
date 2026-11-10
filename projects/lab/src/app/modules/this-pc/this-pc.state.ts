@@ -10,6 +10,8 @@ import {
   MovedSummary,
   ServerStatus,
   SpaceDesktop,
+  UpdateStatus,
+  canUpdate,
 } from '../../core/desktop/desktop';
 
 const SERVER_POLL_MS = 10_000;
@@ -41,6 +43,14 @@ export class ThisPcState {
   readonly connection = signal<LabConnection | null>(null);
   readonly server = signal<ServerStatus | null>(null);
   readonly moved = signal<MovedSummary | null>(null);
+  /** This app's own update (D27) — null on a shell from before, which cannot update itself. */
+  readonly update = signal<UpdateStatus | null>(null);
+  readonly selfUpdating = canUpdate(this.bridge);
+  /** Something to do on the Updates tab: a release found, or downloaded and waiting. */
+  readonly updateWaiting = computed(() => {
+    const state = this.update()?.state;
+    return state === 'available' || state === 'ready';
+  });
   /** The shell refused to answer — this page is not where it should be. */
   readonly unreachable = signal(false);
 
@@ -52,10 +62,12 @@ export class ThisPcState {
   constructor() {
     const stopStatus = this.bridge.onStatus((status) => this.status.set(status));
     const stopConnection = this.bridge.onConnection((connection) => this.connection.set(connection));
+    const stopUpdate = canUpdate(this.bridge) ? this.bridge.onUpdate((status) => this.update.set(status)) : () => undefined;
     const timer = setInterval(() => void this.pollServer(), SERVER_POLL_MS);
     inject(DestroyRef).onDestroy(() => {
       stopStatus();
       stopConnection();
+      stopUpdate();
       clearInterval(timer);
     });
     void this.load();
@@ -67,6 +79,7 @@ export class ThisPcState {
       this.settings.set(settings);
       this.status.set(status);
       this.connection.set(connection);
+      if (canUpdate(this.bridge)) this.update.set(await this.bridge.updateStatus());
       await this.pollServer();
     } catch {
       this.unreachable.set(true);

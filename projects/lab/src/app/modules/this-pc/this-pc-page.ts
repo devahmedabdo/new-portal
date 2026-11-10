@@ -7,6 +7,7 @@ import { ConnectorTab } from './connector-tab';
 import { NetworkTab } from './network-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
+import { UpdatesTab } from './updates-tab';
 import { ThisPcState } from './this-pc.state';
 
 /**
@@ -22,7 +23,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-page',
-  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, NetworkTab, SettingsTab],
+  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, NetworkTab, SettingsTab, UpdatesTab],
   templateUrl: './this-pc-page.html',
   providers: [ThisPcState],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -7,6 +7,7 @@ import { Badge, Btn, Icon, Loading } from '@space/ui';
 
 import { AppNotification, NotificationsService } from './notifications.service';
 import { ExportsService } from '../../../exports/exports.service';
+import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../desktop/desktop';
 
 /**
  * The notification bell (API guide section 9).
@@ -89,6 +90,7 @@ export class Notifications {
   private readonly exports = inject(ExportsService);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly desktop = inject(DesktopService);
 
   protected readonly open = signal(false);
 
@@ -100,6 +102,7 @@ export class Notifications {
 
   /** A rough icon from the key namespace — unknown keys keep the bell. */
   protected iconOf(item: AppNotification): string {
+    if (item.data?.['kind'] === 'desktop-update') return 'cloud-download';
     if (item.key.includes('export')) return 'xls';
     if (item.key.includes('critical') || item.key.includes('alert')) return 'circle-warning';
     if (item.key.includes('result')) return 'edit-table';
@@ -112,6 +115,21 @@ export class Notifications {
    */
   protected activate(item: AppNotification): void {
     this.notifications.markRead(item._id);
+
+    // A new version of the desktop app (sent from the portal): where this app
+    // can update itself, its Updates tab; anywhere else, the installer — a
+    // browser downloads it, and a desktop app from before updates hands the
+    // address to the system's browser.
+    if (item.data?.['kind'] === 'desktop-update') {
+      this.open.set(false);
+      if (canUpdate(this.desktop.bridge)) {
+        void this.router.navigate(['/this-pc'], { queryParams: { tab_url: 'updates' } });
+      } else {
+        const url = item.data['url'];
+        window.open(typeof url === 'string' && url.startsWith('https://') ? url : DESKTOP_DOWNLOAD_URL, '_blank', 'noopener');
+      }
+      return;
+    }
 
     const jobId = item.data?.['jobId'];
     if (typeof jobId === 'string') {

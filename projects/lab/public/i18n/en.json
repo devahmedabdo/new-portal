@@ -3378,7 +3378,8 @@
       "unread": "Unread",
       "empty": "No notifications",
       "markAllRead": "Mark all read",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "desktopUpdate": "A new version of the Space Lab desktop app is available: {{version}}. Open it to update."
     },
     "ageUnit": {
       "day": "days",
@@ -4936,7 +4937,8 @@
         "connector": "Analyser connector",
         "server": "Laboratory server",
         "network": "Paired PCs",
-        "settings": "Settings"
+        "settings": "Settings",
+        "updates": "Updates"
       },
       "recovery": {
         "backup": "The settings file could not be read, so the last good copy was restored. Check the settings and save.",
@@ -5113,6 +5115,33 @@
         "startTitle": "Starting",
         "openAtLogin": "Start with Windows",
         "startHidden": "Start minimised to the tray"
+      },
+      "updates": {
+        "title": "Updates of this app",
+        "hint": "Space Lab looks for a new version by itself when it starts and every six hours. It downloads and installs one only when you choose.",
+        "current": "This PC runs version {{version}}",
+        "checkedAt": "last checked {{at}}",
+        "check": "Check now",
+        "checking": "Looking for a new version…",
+        "upToDate": "This is the latest version.",
+        "available": "Version {{version}} is available.",
+        "notes": "What is new",
+        "download": "Download ({{size}})",
+        "downloading": "Downloading… {{percent}}% ({{received}} of {{total}})",
+        "ready": "Version {{version}} is downloaded, and its signature and contents checked.",
+        "installHint": "Space Lab closes, installs the new version and opens again — about a minute. Results this PC has received stay saved on it; the analysers are not listened to during that minute.",
+        "install": "Install and restart",
+        "installFailed": "The installer did not start: {{why}}",
+        "retry": "Try again",
+        "legacy": "This copy of Space Lab is from before automatic updates and cannot update itself. Install the new version once, by hand — later versions will arrive here.",
+        "legacyDownload": "Download the new version",
+        "errors": {
+          "checkUnreachable": "Could not reach the update server. This PC keeps working on its version; it will look again later.",
+          "refused": "A release was found but it is not signed by Space Lab, so it was not downloaded ({{why}}). Tell support.",
+          "downloadStopped": "The download stopped. What arrived is kept; trying again carries on from there.",
+          "mismatch": "The download did not match the signed release and was deleted. Try again.",
+          "failed": "The update did not go through: {{why}}"
+        }
       }
     },
     "setup": {

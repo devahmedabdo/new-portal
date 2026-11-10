@@ -9,13 +9,14 @@ import { describe, expect, it } from 'vitest';
 import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
 import { routes } from '../../app.routes';
-import { ConnectorStatus, DesktopService, DesktopSettings, ServerStatus, SpaceDesktop, desktopBridge, desktopGuard } from '../../core/desktop/desktop';
+import { ConnectorStatus, DesktopService, DesktopSettings, ServerStatus, SpaceDesktop, UpdateStatus, canUpdate, desktopBridge, desktopGuard } from '../../core/desktop/desktop';
 import { ConnectorTab } from './connector-tab';
 import { NetworkTab } from './network-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
 import { ThisPcPage } from './this-pc-page';
 import { ThisPcState } from './this-pc.state';
+import { UpdatesTab, updateErrorKey } from './updates-tab';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -60,6 +61,34 @@ const SERVER: ServerStatus = {
   disk: { freeBytes: 12 * 1024 ** 3, low: false },
   gateway: { addresses: ['192.168.1.20'], fingerprint: 'AB:CD', devices: [{ id: '6a3a23fb5248934a9c821ef8', name: 'LAB-PC-2', pairedAt: '2026-10-20T10:00:00Z' }] },
 };
+
+const RELEASE = { version: '1.0.2', publishedAt: '2026-11-10T10:00:00Z', file: 'Space-Lab-Setup-1.0.2.exe', size: 250 * 1024 ** 2, notes: { ar: 'إصلاحات الموصّل', en: 'Connector fixes' } };
+const update = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({
+  state: 'available',
+  current: '1.0.1',
+  release: RELEASE,
+  checkedAt: '2026-11-10T10:05:00Z',
+  progress: null,
+  error: null,
+  ...over,
+});
+
+/** The update calls of a shell that updates itself (1.0.1 on), all answering `status`. */
+function updating(status: UpdateStatus, install: { ok: boolean; reason?: string } = { ok: true }) {
+  const calls: string[] = [];
+  const answer = <T>(name: string, value: T) => () => {
+    calls.push(name);
+    return Promise.resolve(value);
+  };
+  const bridge: Partial<SpaceDesktop> = {
+    updateStatus: answer('updateStatus', status),
+    checkUpdate: answer('checkUpdate', status),
+    downloadUpdate: answer('downloadUpdate', status),
+    installUpdate: answer('installUpdate', install),
+    onUpdate: () => () => undefined,
+  };
+  return { calls, bridge };
+}
 
 /** A stand-in for the shell's bridge, recording what the page asks it. */
 function fakeBridge(overrides: Partial<SpaceDesktop> = {}, settings: DesktopSettings = SETTINGS) {
@@ -306,6 +335,75 @@ describe('This PC — the settings tab', () => {
   });
 });
 
+describe('This PC — the updates tab', () => {
+  it('a release found: its version, its notes in the page’s language, and a download that asks the shell', async () => {
+    const shell = updating(update());
+    const { bridge } = fakeBridge(shell.bridge);
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-update-state="available"]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.updates.available');
+    expect(text(fixture)).toContain('إصلاحات الموصّل');
+    (fixture.componentInstance as unknown as { download(): void }).download();
+    await settle(fixture);
+    expect(shell.calls).toContain('downloadUpdate');
+  });
+
+  it('downloading: a bar that moves with what arrived', async () => {
+    const shell = updating(update({ state: 'downloading', progress: { received: 100 * 1024 ** 2, total: 250 * 1024 ** 2 } }));
+    const { bridge } = fakeBridge(shell.bridge);
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    const bar = fixture.nativeElement.querySelector('[data-update-state="downloading"] .bg-primary-500') as HTMLElement;
+    expect(bar.style.width).toBe('40%');
+  });
+
+  it('downloaded: install goes to the shell, and a "no" in its dialog is not an error', async () => {
+    const shell = updating(update({ state: 'ready' }), { ok: false, reason: 'cancelled' });
+    const { bridge } = fakeBridge(shell.bridge);
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(text(fixture)).toContain('lis.thisPc.updates.install');
+    await (fixture.componentInstance as unknown as { install(): Promise<void> }).install();
+    fixture.detectChanges();
+    expect(shell.calls).toContain('installUpdate');
+    expect(text(fixture)).not.toContain('lis.thisPc.updates.installFailed');
+  });
+
+  it('up to date: says so, and looks again on request', async () => {
+    const shell = updating(update({ state: 'up-to-date', release: null }));
+    const { bridge } = fakeBridge(shell.bridge);
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-update-state="up-to-date"]')).toBeTruthy();
+    (fixture.componentInstance as unknown as { check(): void }).check();
+    await settle(fixture);
+    expect(shell.calls).toContain('checkUpdate');
+  });
+
+  it('a release the shell refused is said to be unsigned, not "try again"', () => {
+    expect(updateErrorKey({ during: 'check', reason: 'bad-signature' })).toBe('refused');
+    expect(updateErrorKey({ during: 'check', reason: 'unknown-key' })).toBe('refused');
+    expect(updateErrorKey({ during: 'check', reason: 'unreachable' })).toBe('checkUnreachable');
+    expect(updateErrorKey({ during: 'check', reason: 'http-502' })).toBe('checkUnreachable');
+    expect(updateErrorKey({ during: 'download', reason: 'unreachable' })).toBe('downloadStopped');
+    expect(updateErrorKey({ during: 'download', reason: 'mismatch' })).toBe('mismatch');
+    expect(updateErrorKey({ during: 'download', reason: 'write' })).toBe('failed');
+  });
+
+  it('a shell from before updates: says it cannot update itself, and offers the installer', async () => {
+    const { bridge } = fakeBridge();
+    expect(canUpdate(bridge)).toBe(false);
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-update-legacy]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.updates.legacy');
+  });
+
+  it('the page shows the tab on every kind of PC', async () => {
+    for (const profile of ['online', 'standalone', 'client'] as const) {
+      const { bridge } = fakeBridge(updating(update()).bridge, { ...SETTINGS, profile });
+      const fixture = await renderPage(bridge);
+      expect(text(fixture)).toContain('lis.thisPc.tabs.updates');
+    }
+  });
+});
+
 describe('only in the desktop app', () => {
   it('knows the bridge only when it is one this app speaks', () => {
     expect(desktopBridge(undefined)).toBeNull();
@@ -351,7 +449,8 @@ describe('This PC — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.thisPc.${prefix}.${name}`);
   const built = [
-    ...family('tabs', ['connector', 'server', 'network', 'settings']),
+    ...family('tabs', ['connector', 'server', 'network', 'settings', 'updates']),
+    ...family('updates.errors', ['checkUnreachable', 'refused', 'downloadStopped', 'mismatch', 'failed']),
     ...family('recovery', ['backup', 'reset']),
     ...family('fields', ['profile', 'cloudUrl', 'hostUrl', 'serverUrl']),
     ...family('problems', ['required', 'invalid-url', 'unsupported-scheme', 'https-required', 'credentials-in-url', 'profile-unavailable', 'unknown-profile', 'invalid']),

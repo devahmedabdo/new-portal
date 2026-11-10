@@ -129,6 +129,37 @@ export interface AccountsOutcome extends DesktopOutcome {
   shown?: 'dialog';
 }
 
+/** A release of the desktop app, as the shell verified it against its own release keys (D27). */
+export interface DesktopRelease {
+  version: string;
+  publishedAt: string;
+  file: string;
+  /** Bytes to download. */
+  size: number;
+  notes: { ar: string; en: string };
+}
+
+export type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'ready' | 'error';
+
+/** The shell's own update, as one state — pushed on every change (`onUpdate`). */
+export interface UpdateStatus {
+  state: UpdateState;
+  /** The version this PC runs. */
+  current: string;
+  /** The newer release found, while there is one. */
+  release: DesktopRelease | null;
+  checkedAt: string | null;
+  progress: { received: number; total: number } | null;
+  /** Why the last look or download failed: `unreachable`, `bad-signature`, `mismatch`… */
+  error: { during: 'check' | 'download'; reason: string; detail?: string } | null;
+}
+
+/**
+ * The permanent link to the desktop app's installer — for a shell from before
+ * updates, which cannot fetch one itself (admin API `GET /desktop/download/latest`).
+ */
+export const DESKTOP_DOWNLOAD_URL = 'https://portal.spacea.dev/api/desktop/download/latest';
+
 /** The bridge itself, version 1. */
 export interface SpaceDesktop {
   version: number;
@@ -151,6 +182,29 @@ export interface SpaceDesktop {
   hostAdmin(action: 'pair' | 'revoke', deviceId?: string): Promise<DesktopOutcome & { shown?: 'dialog' }>;
   openLogs(): Promise<unknown>;
   openSettings(): Promise<unknown>;
+  // This app's own updates (D27) — added to version 1, so a shell from before
+  // has none of them: ask `canUpdate()` first.
+  updateStatus?(): Promise<UpdateStatus>;
+  checkUpdate?(): Promise<UpdateStatus>;
+  downloadUpdate?(): Promise<UpdateStatus>;
+  /** Asks in the shell's own dialog, then closes the app for the installer; `cancelled` when the person said no. */
+  installUpdate?(): Promise<DesktopOutcome>;
+  onUpdate?(listener: (status: UpdateStatus) => void): () => void;
+}
+
+/** A shell that updates itself: one with all five calls. */
+export type UpdatingDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'updateStatus' | 'checkUpdate' | 'downloadUpdate' | 'installUpdate' | 'onUpdate'>>;
+
+/** Whether this shell can update itself (1.0.1 on); a shell from before is updated by hand, once. */
+export function canUpdate(bridge: SpaceDesktop | null | undefined): bridge is UpdatingDesktop {
+  return (
+    !!bridge &&
+    typeof bridge.updateStatus === 'function' &&
+    typeof bridge.checkUpdate === 'function' &&
+    typeof bridge.downloadUpdate === 'function' &&
+    typeof bridge.installUpdate === 'function' &&
+    typeof bridge.onUpdate === 'function'
+  );
 }
 
 /** What `serverInstallInfo` says: the server here or not, the media chosen, the MongoDB servers found. */

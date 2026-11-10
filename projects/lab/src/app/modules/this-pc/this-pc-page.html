@@ -58,6 +58,9 @@
         <tab [label]="t('lis.thisPc.tabs.settings')" url="settings">
           <ng-template tabContent><app-this-pc-settings /></ng-template>
         </tab>
+        <tab [label]="t('lis.thisPc.tabs.updates')" url="updates" [badge]="state.updateWaiting() ? 1 : ''">
+          <ng-template tabContent><app-this-pc-updates /></ng-template>
+        </tab>
       </sa-tabs>
     }
   </div>

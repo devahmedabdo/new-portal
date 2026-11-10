@@ -7,7 +7,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { ExportRenderer } from '@space/core-export';
 import { PermissionsService } from '@space/core-permissions';
-import { providePageHead } from '@space/ui';
+import { Datepicker, providePageHead } from '@space/ui';
+import { By } from '@angular/platform-browser';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -250,6 +251,37 @@ describe('the reports', () => {
     await settle();
     const [request] = asked();
     expect(new URL(request.request.url, 'http://x').searchParams.get('from')).toBe(new Date(2026, 8, 1).toISOString());
+  });
+
+  it('a range picked IN THE PICKER, one day then another, is the range asked for', async () => {
+    // The page binds `[ngModel]` to the value the picker just gave it, so the picker is handed back
+    // `{ from, to: null }` after the first click. It used to read that missing end as 1 January 1970
+    // — "complete" — and start a new range on every click: no range could ever be finished.
+    const revenue = ANALYTICS_REPORTS.find((report) => report.key === 'revenue')!;
+    const { harness, page, http } = await open(revenue);
+    const asked = () => http.match((req) => req.url.includes('analytics/revenue?'));
+    const settle = async () => {
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+    page.setPeriod('custom');
+    await settle();
+    asked();
+
+    const picker = harness.fixture.debugElement.query(By.directive(Datepicker)).componentInstance as Datepicker;
+    picker.selectDay(new Date(2026, 7, 10));
+    await settle();
+    expect(picker.end()).toBeNull();
+    expect(asked()).toHaveLength(0);
+
+    picker.selectDay(new Date(2026, 8, 20));
+    await settle();
+    const [request] = asked();
+    expect(request, 'the second day completes the range').toBeTruthy();
+    const url = new URL(request.request.url, 'http://x');
+    expect(url.searchParams.get('from')).toBe(new Date(2026, 7, 10).toISOString());
+    expect(url.searchParams.get('to')).toBe(new Date(2026, 8, 21).toISOString());
   });
 
   it('exports what is on screen — its columns, its rows — summing only counts and money', async () => {

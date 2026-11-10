@@ -211,9 +211,13 @@ anyway; do not work around it client-side.
 - **`sa-datepicker` defaults to RANGE mode, and a single-date picker breaks silently
   without `[range]="false"`.** `range = input<boolean>(this._cfg?.range ?? true)` — the default
   is `true`. In range mode `writeValue` reads `obj[start_date_key()]`, so a plain string value
-  yields `new Date(undefined)`: an **Invalid Date** that throws
-  `NG02100: InvalidPipeArgument` in the `DatePipe` the moment the control renders, killing the
-  whole modal. It compiles and `ng build` passes.
+  names neither end and the picker shows EMPTY — the date silently not there. (Until 2026-11-10
+  it was an **Invalid Date** that threw `NG02100: InvalidPipeArgument` and killed the whole modal;
+  and a half-picked range written back, `{ from, to: null }`, read its missing end as 1 January
+  1970, so a page binding `[ngModel]` to the value it was given — the lab's reports — could never
+  finish a custom range. `writeValue` now takes an empty end as empty and `yyyy-MM-dd` as a local
+  day; `datepicker.spec.ts` in space-libs and the reports' smoke spec pin both.) It compiles and
+  `ng build` passes either way.
 
   A single-value picker needs all of this:
 

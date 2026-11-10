@@ -5321,7 +5321,8 @@
         "sample": "Names as read",
         "clashes": "This laboratory already uses some of the old numbers for its own records (patients {{patients}}, visits {{visits}}, invoices {{invoices}}). The old numbers are kept, so the restore cannot run here: restore before the laboratory registers its own patients.",
         "already": "Already restored from this system: {{patients}} patients and {{visits}} visits. They are kept as they are; only what is missing is written.",
-        "problemsTitle": "Brought over with a note"
+        "problemsTitle": "Brought over with a note",
+        "expenses": "Paid out: {{count}} expenses under {{categories}} names, {{total}} in all — each name becomes an expense category"
       },
       "problems": {
         "patient-without-name": "{{count}} patients with no name — left out",
@@ -5341,7 +5342,10 @@
         "result-without-visit": "{{count}} results whose visit is gone — left out",
         "profile-not-resulted": "{{count}} panels ordered and never filled in — left out, since which of their tests were ordered is not recorded",
         "profile-not-carried": "{{count}} forms of a kind this restore does not read — left out",
-        "money-without-tests": "{{count}} visits with money but no tests — the money is not carried, as there is no bill to put it on"
+        "money-without-tests": "{{count}} visits with money but no tests — the money is not carried, as there is no bill to put it on",
+        "expense-not-positive": "{{count}} expenses with no amount (zero or less) — not carried",
+        "expense-without-date": "{{count}} expenses with no date — not carried",
+        "expense-without-name": "{{count}} expenses with no name — filed under “مصروفات أخرى”"
       },
       "matching": {
         "title": "How its tests match this laboratory’s",
@@ -5395,14 +5399,17 @@
         "doctors": "Doctors",
         "patients": "Patients",
         "visits": "Visits and results",
-        "prices": "Prices"
+        "prices": "Prices",
+        "expenses": "Expenses"
       },
       "report": {
         "title": "Restored",
         "people": "{{patients}} patients and {{doctors}} doctors",
         "visits": "{{visits}} visits, {{results}} results, {{payments}} payments",
         "catalogue": "{{created}} tests created, {{parameters}} parameters added, {{prices}} prices set",
-        "existing": "Already there and left as they were: {{visits}} visits, {{patients}} patients"
+        "existing": "Already there and left as they were: {{visits}} visits, {{patients}} patients",
+        "expenses": "{{expenses}} expenses written, {{categories}} expense categories created",
+        "expensesClosed": "{{count}} expenses left out: their day is closed"
       },
       "status": {
         "ready": "Ready",
@@ -5432,7 +5439,10 @@
         "deletedPeople": "{{patients}} patients, {{doctors}} doctors",
         "deletedVisits": "{{visits}} visits, {{results}} results, {{payments}} payments",
         "deletedCatalogue": "{{tests}} tests and {{parameters}} parameters it created; {{prices}} prices put back",
-        "keptAll": "Kept, as the laboratory uses them: {{visits}} visits, {{patients}} patients, {{doctors}} doctors, {{catalogue}} catalogue entries"
+        "keptAll": "Kept, as the laboratory uses them: {{visits}} visits, {{patients}} patients, {{doctors}} doctors, {{catalogue}} catalogue entries",
+        "expenses": "· {{count}} expenses",
+        "deletedExpenses": "{{expenses}} expenses and {{categories}} expense categories it created",
+        "keptExpenses": "{{count}} expenses kept: their day is closed, and the closing counted them"
       }
     },
     "menus": {

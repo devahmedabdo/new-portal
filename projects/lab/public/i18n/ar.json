@@ -5321,7 +5321,8 @@
         "sample": "الأسماء كما قُرئت",
         "clashes": "هذا المعمل يستخدم بالفعل بعض الأرقام القديمة لسجلاته (مرضى {{patients}}، زيارات {{visits}}، فواتير {{invoices}}). الأرقام القديمة تُحفظ كما هي، لذا لا يمكن الاستعادة هنا: استعد البيانات قبل أن يسجّل المعمل مرضاه.",
         "already": "استُعيد من هذا النظام من قبل: {{patients}} مريضاً و{{visits}} زيارة. تبقى كما هي، ويُكتب الناقص فقط.",
-        "problemsTitle": "نُقل مع ملاحظة"
+        "problemsTitle": "نُقل مع ملاحظة",
+        "expenses": "المصروفات: {{count}} مصروف بـ {{categories}} اسم، إجماليها {{total}} — كل اسم يصبح بند مصروفات"
       },
       "problems": {
         "patient-without-name": "{{count}} مريض بلا اسم — لم يُنقلوا",
@@ -5341,7 +5342,10 @@
         "result-without-visit": "{{count}} نتيجة زيارتها غير موجودة — لم تُنقل",
         "profile-not-resulted": "{{count}} مجموعة تحاليل طُلبت ولم تُملأ — لم تُنقل، إذ لم يُسجَّل أيّ تحاليلها طُلب",
         "profile-not-carried": "{{count}} نموذج من نوع لا تقرؤه الاستعادة — لم يُنقل",
-        "money-without-tests": "{{count}} زيارة بها مبلغ بلا تحاليل — لم يُنقل المبلغ، إذ لا فاتورة يُسجَّل عليها"
+        "money-without-tests": "{{count}} زيارة بها مبلغ بلا تحاليل — لم يُنقل المبلغ، إذ لا فاتورة يُسجَّل عليها",
+        "expense-not-positive": "{{count}} مصروف بدون مبلغ (صفر أو أقل) — لم يُنقل",
+        "expense-without-date": "{{count}} مصروف بدون تاريخ — لم يُنقل",
+        "expense-without-name": "{{count}} مصروف بدون اسم — في بند «مصروفات أخرى»"
       },
       "matching": {
         "title": "مطابقة تحاليله بتحاليل هذا المعمل",
@@ -5395,14 +5399,17 @@
         "doctors": "الأطباء",
         "patients": "المرضى",
         "visits": "الزيارات والنتائج",
-        "prices": "الأسعار"
+        "prices": "الأسعار",
+        "expenses": "المصروفات"
       },
       "report": {
         "title": "تمت الاستعادة",
         "people": "{{patients}} مريضاً و{{doctors}} طبيباً",
         "visits": "{{visits}} زيارة، {{results}} نتيجة، {{payments}} دفعة",
         "catalogue": "أُنشئ {{created}} تحليلاً، وأُضيف {{parameters}} متغيّراً، وضُبط {{prices}} سعراً",
-        "existing": "موجود من قبل وتُرك كما هو: {{visits}} زيارة، {{patients}} مريضاً"
+        "existing": "موجود من قبل وتُرك كما هو: {{visits}} زيارة، {{patients}} مريضاً",
+        "expenses": "أُضيف {{expenses}} مصروفاً، وأُنشئ {{categories}} بند مصروفات",
+        "expensesClosed": "{{count}} مصروف لم يُضَف لأن يومه مقفول"
       },
       "status": {
         "ready": "جاهزة",
@@ -5432,7 +5439,10 @@
         "deletedPeople": "{{patients}} مريض، {{doctors}} طبيب",
         "deletedVisits": "{{visits}} زيارة، {{results}} نتيجة، {{payments}} دفعة",
         "deletedCatalogue": "{{tests}} تحليل و{{parameters}} عنصر أنشأتها؛ وأُعيد {{prices}} سعر كما كان",
-        "keptAll": "بقي لأن المعمل يستخدمه: {{visits}} زيارة، {{patients}} مريض، {{doctors}} طبيب، {{catalogue}} من الدليل"
+        "keptAll": "بقي لأن المعمل يستخدمه: {{visits}} زيارة، {{patients}} مريض، {{doctors}} طبيب، {{catalogue}} من الدليل",
+        "expenses": "· {{count}} مصروف",
+        "deletedExpenses": "{{expenses}} مصروف و{{categories}} بند مصروفات أنشأتها",
+        "keptExpenses": "أُبقي {{count}} مصروف لأن يومه مقفول، والتقفيل حسبه"
       }
     },
     "menus": {

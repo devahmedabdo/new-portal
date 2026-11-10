@@ -42,9 +42,9 @@ const READY: RestoreJob = {
   fileName: '14-10-26.mdb',
   status: 'ready',
   summary: {
-    counts: { tests: 206, doctors: 327, patients: 4685, visits: 6770, results: 20296, readings: 145503, laterPayments: 395 },
+    counts: { tests: 206, doctors: 327, patients: 4685, visits: 6770, results: 20296, readings: 145503, laterPayments: 395, expenses: 1154, expenseCategories: 240 },
     period: { from: '2022-06-10T06:00:00Z', to: '2026-10-12T10:00:00Z' },
-    money: { charged: 1271160, discount: 277102, paidAtVisits: 850713, paidLater: 95990, owed: 47455 },
+    money: { charged: 1271160, discount: 277102, paidAtVisits: 850713, paidLater: 95990, owed: 47455, paidOut: 190074 },
     problems: [{ code: 'birth-date-estimated', count: 5 }],
     clashes: { patients: 0, visits: 0, invoices: 0 },
     already: { patients: 0, visits: 0 },
@@ -69,14 +69,15 @@ const RESTORED: RestoredData = {
   doctors: 139,
   tests: 11,
   parameters: 40,
+  expenses: 1154,
   since: '2026-11-04T18:20:00Z',
   changed: 3,
   visitsInUse: 1,
   patientsInUse: 2,
 };
 const UNDONE: UndoReport = {
-  deleted: { patients: 4529, visits: 5682, items: 11221, results: 11221, invoices: 5610, payments: 106, doctors: 138, tests: 11, links: 41, parameters: 39, categories: 1, prices: 0 },
-  kept: { patients: 2, visits: 1, doctors: 1, tests: 0, links: 1, parameters: 1, categories: 0 },
+  deleted: { patients: 4529, visits: 5682, items: 11221, results: 11221, invoices: 5610, payments: 106, doctors: 138, tests: 11, links: 41, parameters: 39, categories: 1, prices: 0, expenses: 1150, expenseCategories: 238 },
+  kept: { patients: 2, visits: 1, doctors: 1, tests: 0, links: 1, parameters: 1, categories: 0, expenses: 4, expenseCategories: 2 },
   seconds: 7,
 };
 
@@ -151,6 +152,8 @@ describe('the restore page', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(at(fixture, '[data-restore-summary]')?.textContent).toContain('محمد علي');
+    // What the laboratory paid out, and the categories its names become.
+    expect(at(fixture, '[data-restore-expenses]')?.textContent).toContain('lis.dataRestore.summary.expenses');
     // The test to create and the one whose names differ; the clean match is folded away.
     expect(all(fixture, '[data-restore-match]').length).toBe(2);
     expect(at(fixture, '[data-restore-review]')).toBeTruthy();
@@ -196,6 +199,25 @@ describe('the restore page', () => {
     fixture.detectChanges();
     expect(at(fixture, '[data-restore-report]')).toBeTruthy();
     expect(at(fixture, '[data-restore-progress]')).toBeNull();
+    // A report from before expenses were restored has none to show — and still renders.
+    expect(at(fixture, '[data-restore-report-expenses]')).toBeNull();
+  });
+
+  it('reports the expenses a restore wrote, and those a closed day kept out', () => {
+    const { fixture } = render(null);
+    const page = fixture.componentInstance as unknown as Page;
+    page.show({
+      ...READY,
+      status: 'done',
+      report: {
+        tests: { matched: 193, created: 13, skipped: 0 }, parameters: { created: 50, added: 89 }, doctors: { created: 327, reused: 0 },
+        patients: { created: 4685, existing: 0 }, visits: { created: 6770, existing: 0 }, results: 21066, payments: 5781, prices: 191,
+        expenses: { created: 1150, existing: 0, closedDays: 4, categories: { created: 238, reused: 2 } }, seconds: 46,
+      },
+    });
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-report-expenses]')?.textContent).toContain('lis.dataRestore.report.expenses');
+    expect(at(fixture, '[data-restore-report-closed]')?.textContent).toContain('lis.dataRestore.report.expensesClosed');
   });
 });
 
@@ -230,6 +252,8 @@ describe('the restore page — deleting', () => {
     fixture.detectChanges();
     expect(calls.find((c) => c.name === 'deleteRestored')?.args[0]).toBe('reallab');
     expect(at(fixture, '[data-restore-undo-report]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-undo-expenses]')?.textContent).toContain('lis.dataRestore.restored.deletedExpenses');
+    expect(at(fixture, '[data-restore-undo-kept-expenses]')?.textContent).toContain('lis.dataRestore.restored.keptExpenses');
   });
 
   it('deletes a read from the list — and says, for one that ran, that what it brought in stays', async () => {

@@ -19,9 +19,13 @@ export interface RestoreSystem {
 }
 
 export interface RestoreSummary {
-  counts: { tests: number; doctors: number; patients: number; visits: number; results: number; readings: number; laterPayments: number };
+  counts: {
+    tests: number; doctors: number; patients: number; visits: number; results: number; readings: number; laterPayments: number;
+    /** What the laboratory paid out, and the categories (one per name) it is filed under. */
+    expenses: number; expenseCategories: number;
+  };
   period: { from: string; to: string } | null;
-  money: { charged: number; discount: number; paidAtVisits: number; paidLater: number; owed: number };
+  money: { charged: number; discount: number; paidAtVisits: number; paidLater: number; owed: number; paidOut: number };
   problems: { code: string; count: number }[];
   /** Old numbers this laboratory already uses for records of its own — the run is refused until they are cleared. */
   clashes: { patients: number; visits: number; invoices: number };
@@ -62,6 +66,12 @@ export interface RestoreReport {
   results: number;
   payments: number;
   prices: number;
+  /**
+   * Written, already there from an earlier run, left out because their day is
+   * closed; categories made or found by name. Absent on the report of a restore
+   * run before expenses were restored.
+   */
+  expenses?: { created: number; existing: number; closedDays: number; categories: { created: number; reused: number } };
   seconds: number;
 }
 
@@ -91,6 +101,7 @@ export interface RestoredData {
   doctors: number;
   tests: number;
   parameters: number;
+  expenses: number;
   since: string | null;
   /** Restored records changed since — they go with the rest. */
   changed: number;
@@ -105,8 +116,13 @@ export interface UndoReport {
   deleted: {
     patients: number; visits: number; items: number; results: number; invoices: number; payments: number;
     doctors: number; tests: number; links: number; parameters: number; categories: number; prices: number;
+    expenses: number; expenseCategories: number;
   };
-  kept: { patients: number; visits: number; doctors: number; tests: number; links: number; parameters: number; categories: number };
+  kept: {
+    patients: number; visits: number; doctors: number; tests: number; links: number; parameters: number; categories: number;
+    /** On a day closed since: the closing counted them. */
+    expenses: number; expenseCategories: number;
+  };
   seconds: number;
 }
 

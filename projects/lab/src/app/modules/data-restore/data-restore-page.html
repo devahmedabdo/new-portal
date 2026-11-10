@@ -50,6 +50,15 @@
               owed: (current.summary.money.owed | number: '1.0-2')
             }) }}
           </p>
+          @if (current.summary.counts.expenses) {
+            <p class="text-sm" data-restore-expenses>
+              {{ t('lis.dataRestore.summary.expenses', {
+                count: (current.summary.counts.expenses | number),
+                categories: current.summary.counts.expenseCategories,
+                total: (current.summary.money.paidOut | number: '1.0-2')
+              }) }}
+            </p>
+          }
           @if (current.summary.samplePatients.length) {
             <p class="text-ink-secondary text-sm" data-restore-sample>
               {{ t('lis.dataRestore.summary.sample') }}: {{ current.summary.samplePatients.join('، ') }}
@@ -210,6 +219,15 @@
                     <li>{{ t('lis.dataRestore.report.people', { patients: report.patients.created, doctors: report.doctors.created }) }}</li>
                     <li>{{ t('lis.dataRestore.report.visits', { visits: report.visits.created, results: report.results, payments: report.payments }) }}</li>
                     <li>{{ t('lis.dataRestore.report.catalogue', { created: report.tests.created, parameters: report.parameters.created + report.parameters.added, prices: report.prices }) }}</li>
+                    <!-- A report from before expenses were restored has none. -->
+                    @if (report.expenses; as expenses) {
+                      @if (expenses.created) {
+                        <li data-restore-report-expenses>{{ t('lis.dataRestore.report.expenses', { expenses: expenses.created, categories: expenses.categories.created }) }}</li>
+                      }
+                      @if (expenses.closedDays) {
+                        <li data-restore-report-closed>{{ t('lis.dataRestore.report.expensesClosed', { count: expenses.closedDays }) }}</li>
+                      }
+                    }
                     @if (report.visits.existing || report.patients.existing) {
                       <li>{{ t('lis.dataRestore.report.existing', { visits: report.visits.existing, patients: report.patients.existing }) }}</li>
                     }
@@ -250,6 +268,12 @@
           <li>{{ t('lis.dataRestore.restored.deletedPeople', { patients: last.report.deleted.patients, doctors: last.report.deleted.doctors }) }}</li>
           <li>{{ t('lis.dataRestore.restored.deletedVisits', { visits: last.report.deleted.visits, results: last.report.deleted.results, payments: last.report.deleted.payments }) }}</li>
           <li>{{ t('lis.dataRestore.restored.deletedCatalogue', { tests: last.report.deleted.tests, parameters: last.report.deleted.parameters + last.report.deleted.links, prices: last.report.deleted.prices }) }}</li>
+          @if (last.report.deleted.expenses) {
+            <li data-restore-undo-expenses>{{ t('lis.dataRestore.restored.deletedExpenses', { expenses: last.report.deleted.expenses, categories: last.report.deleted.expenseCategories }) }}</li>
+          }
+          @if (last.report.kept.expenses) {
+            <li data-restore-undo-kept-expenses>{{ t('lis.dataRestore.restored.keptExpenses', { count: last.report.kept.expenses }) }}</li>
+          }
           @if (last.report.kept.visits || last.report.kept.patients || last.report.kept.tests || last.report.kept.parameters || last.report.kept.doctors) {
             <li>{{ t('lis.dataRestore.restored.keptAll', {
               visits: last.report.kept.visits, patients: last.report.kept.patients, doctors: last.report.kept.doctors,
@@ -273,6 +297,9 @@
               </div>
               <p class="text-sm">
                 {{ t('lis.dataRestore.restored.counts', { patients: (data.patients | number), visits: (data.visits | number), doctors: (data.doctors | number), tests: data.tests, parameters: data.parameters }) }}
+                @if (data.expenses) {
+                  <span data-restore-restored-expenses>{{ t('lis.dataRestore.restored.expenses', { count: (data.expenses | number) }) }}</span>
+                }
               </p>
               @if (data.visitsInUse || data.patientsInUse) {
                 <sa-alert color="primary" data-restore-in-use>{{ t('lis.dataRestore.restored.inUse', { visits: data.visitsInUse, patients: data.patientsInUse }) }}</sa-alert>

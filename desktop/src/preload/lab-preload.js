@@ -54,4 +54,12 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   openLogs: () => invoke('app:open-logs'),
   /** The settings window: installing the laboratory server on this PC lives there. */
   openSettings: () => invoke('app:open-settings'),
+  // This app's own updates (D27). Added without a version bump: a page that
+  // finds them missing is on a shell from before, which cannot update itself.
+  updateStatus: () => invoke('update:status'),
+  checkUpdate: () => invoke('update:check'),
+  downloadUpdate: () => invoke('update:download'),
+  /** Asks in the shell's own dialog, then closes the app for the installer. */
+  installUpdate: () => invoke('update:install'),
+  onUpdate: listen('update:status'),
 });

@@ -195,8 +195,31 @@ node\node.exe server\mongodb.js raise-fcv
 A server installed with a separately installed MongoDB (`--mongod`) keeps it: updates never
 change it.
 
-**The desktop app** — run the new `Space Lab Setup x.y.z.exe` on each PC. (Automatic updates of
-the app wait for the code-signing certificate, Q7.)
+**The desktop app** updates itself (D27). Each PC looks for a newer release 30 seconds after the
+app starts and every six hours, and says so — a Windows notification, the tray (*Update to version
+x.y.z…*), and the lab app's **This PC → Updates**. Whoever is at the PC chooses *Download*, then
+*Install*: the app closes, the installer shows its progress, and the app opens again in about a
+minute. Results already received stay queued on the PC; the analysers are not listened to during
+that minute. A PC with no internet keeps working on its version; it can still take the new
+`Space Lab Setup x.y.z.exe` by hand, which is also how a PC on 1.0.0 (from before updates) moves.
+
+Releasing one — **developer**, with the release key's media plugged in:
+
+1. Raise `version` in `desktop/package.json` (only a NEWER version is offered) and build the
+   installer (`npm run dist`, see the README).
+2. `npm run release:publish -- --installer="release\Space Lab Setup x.y.z.exe" --key=E:\space-lab-update-2026-1.pem --kid=2026-1 --notes-ar="…" --notes-en="…" --upload`
+   — signs it, uploads it to the platform host (`~/desktop-releases`), and reads it back as an
+   installed app would. From now on every PC that looks finds it.
+3. **Portal** → *Desktop app*: check the version, size and that it is signed and the installer is
+   there → **Notify all customers**. Every active user of every laboratory working online gets a
+   notification in the app's bell; clicking it opens *This PC → Updates* in the desktop app, or
+   downloads the installer anywhere else. Once per version (sending again asks first).
+
+The permanent download link — for a new laboratory, a website, a message — is
+`https://portal.spacea.dev/api/desktop/download/latest`.
+
+The app updating does **not** update an offline laboratory's server: that is still
+`update.js apply`, above.
 
 **Removing the server** — on the server PC: Space Lab's settings → *Remove the server program
 from this PC* (it asks, then Windows asks for administrator rights). Or *(admin)*:

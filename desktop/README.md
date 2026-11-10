@@ -188,6 +188,27 @@ rebuilding it would need Python and a C++ toolchain on the build machine for not
 certificate from `CSC_LINK` / `CSC_KEY_PASSWORD` (which certificate is open question Q7 in
 `docs/ARCHITECTURE.md`). Windows SmartScreen warns about an unsigned installer, and rightly so.
 
+### Publishing a release — the app updates itself
+
+Installed apps look for a newer release on the platform (`https://portal.spacea.dev/api/desktop/latest`)
+a little after they start and every six hours, and offer it — the tray, a Windows notification, and
+*This PC → Updates* in the lab app. They download and install it only when someone says so, and
+only an installer whose size and SHA-256 are signed by a **release key built into the app** (the
+same keys as server bundles, `server/update-keys.js`) — D27 in `docs/ARCHITECTURE.md`.
+
+```cmd
+REM after npm run dist (bump "version" in package.json first: only a NEWER version is offered)
+npm run release:publish -- --installer="release\Space Lab Setup 1.0.1.exe" --key=E:\space-lab-update-2026-1.pem --kid=2026-1 --notes-ar="…" --notes-en="…" --upload
+```
+
+It signs `latest.json` (version, installer name, size, SHA-256, notes), refuses a key that is not
+the one `update-keys.js` holds under that id, and uploads over ssh into `~/desktop-releases` on the
+platform host — the installer first, its SHA-256 checked there, then the manifest — and reads it
+back through the public API as an installed app would. Without `--upload` it only writes the signed
+files. Nothing tells the laboratories until an operator does: the portal → *Desktop app* →
+*Notify all customers* (a notification in every user's bell; the admin API's
+`apps/admin/src/modules/desktop-releases/FRONTEND.md`).
+
 ### Building the server and the installation media
 
 The laboratory server ships as a **bundle** — one version of everything it runs, its manifest

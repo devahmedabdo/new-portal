@@ -6,7 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
-const { app, BrowserWindow, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, Notification: SystemNotification, Tray, clipboard, dialog, ipcMain, nativeImage, net, safeStorage, session, shell } = require('electron');
 
 const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
@@ -20,13 +20,14 @@ const { dataUrl, startingPage, unreachablePage } = require('./pages');
 const { grantAndStartScript, serviceSddl, serviceState, startService } = require('../../server/service-control');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
-const { verifyBundle } = require('../../server/bundle');
+const { trustedKeys, verifyBundle } = require('../../server/bundle');
 const { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild } = require('./server-install');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
 const { activateInstalled, identify: identifyActivation, isActivationKey, platformApi } = require('./activation');
+const { INSTALLER_ARGS, Updater } = require('./updates');
 
 /**
  * The laboratory's desktop app.
@@ -86,6 +87,25 @@ let quitting = false;
 let toldAboutTray = false;
 
 const PACKAGED = app.isPackaged;
+
+// Windows shows a notification only for an app with an identity — the installer's shortcuts carry this one.
+if (process.platform === 'win32') app.setAppUserModelId('sa.retm.space.lab');
+
+/**
+ * This app's own updates (D27): a newer release on the platform, verified with
+ * the release keys built in (the ones that sign server bundles) — see updates.js.
+ * Looked for a little after start and every six hours; downloaded and installed
+ * only when someone says so.
+ */
+const updater = new Updater({
+  fetchImpl: (url, init) => net.fetch(url, init),
+  platform: platformApi({ packaged: PACKAGED }),
+  current: app.getVersion(),
+  keys: trustedKeys(),
+  dir: path.join(app.getPath('userData'), 'updates'),
+});
+const FIRST_UPDATE_CHECK_MS = 30_000;
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60_000;
 
 /**
  * Hands an address to the system's program for it. Only ever called with an
@@ -569,6 +589,8 @@ function updateTray() {
       { label: `${t('الأجهزة', 'Analysers')}: ${t(words[0], words[1])}${waiting}`, enabled: false },
       ...(status?.instruments ?? []).map((i) => ({ label: `${i.name} — ${i.state}`, enabled: false })),
       { type: 'separator' },
+      updateMenuItem(),
+      { type: 'separator' },
       {
         label: t('خروج (يوقف استقبال النتائج)', 'Quit (stops receiving results)'),
         click: () => {
@@ -578,6 +600,26 @@ function updateTray() {
       },
     ]),
   );
+}
+
+/** The tray's update line: what the update is doing, or a way to look for one. @returns {Electron.MenuItemConstructorOptions} */
+function updateMenuItem() {
+  const { state, release, progress } = updater.status();
+  const version = release?.version ?? '';
+  switch (state) {
+    case 'available':
+      return { label: t(`تحديث إلى الإصدار ${version}…`, `Update to version ${version}…`), click: () => void promptUpdate() };
+    case 'downloading': {
+      const percent = progress ? Math.floor((progress.received * 100) / progress.total) : 0;
+      return { label: t(`يُنزَّل التحديث ${version}… ${percent}%`, `Downloading update ${version}… ${percent}%`), enabled: false };
+    }
+    case 'ready':
+      return { label: t(`تثبيت التحديث ${version}…`, `Install update ${version}…`), click: () => void installUpdate(null) };
+    case 'checking':
+      return { label: t('يبحث عن تحديثات…', 'Looking for updates…'), enabled: false };
+    default:
+      return { label: t('البحث عن تحديثات', 'Check for updates'), click: () => void promptUpdate({ told: true }) };
+  }
 }
 
 function createTray() {
@@ -1504,6 +1546,128 @@ answer('app:open-lab', () => openDashboard());
 /** The settings window — from the lab page, for what only it does: installing the server here. */
 answer('app:open-settings', () => openSettings(), { lab: true });
 
+// ── this app's own updates (D27) ────────────────────────────────────────────
+
+/** Versions already announced in a Windows notification while this copy runs: once each. */
+const announced = new Set();
+
+updater.on('status', (/** @type {import('./updates').UpdateStatus} */ status) => {
+  tell('update:status', status);
+  updateTray();
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setProgressBar(status.state === 'downloading' && status.progress ? status.progress.received / status.progress.total : -1);
+  }
+  const version = status.release?.version;
+  if (status.state === 'available' && version && !announced.has(version) && !SELF_TEST && SystemNotification.isSupported()) {
+    announced.add(version);
+    const note = new SystemNotification({
+      title: t('تحديث جديد لـ Space Lab', 'A Space Lab update'),
+      body: t(`الإصدار ${version} متاح — اضغط للتحديث.`, `Version ${version} is available — click to update.`),
+      icon: ICON,
+    });
+    note.on('click', () => void promptUpdate());
+    note.show();
+  }
+});
+
+const megabytes = (/** @type {number} */ bytes) => `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+
+/**
+ * The update from the shell alone — the tray, the notification — for a
+ * laboratory whose screens do not have the *Updates* tab yet (an offline
+ * server's screens come from the server). Looks first when nothing is known;
+ * `told`: say so when there is nothing newer.
+ */
+async function promptUpdate({ told = false } = {}) {
+  let status = updater.status();
+  if (status.state === 'ready') return installUpdate(null);
+  if (status.state === 'downloading') return;
+  if (!status.release || status.state === 'error') status = await updater.check();
+  const release = status.release;
+  if (!release) {
+    if (!told) return;
+    const failed = status.state === 'error';
+    await dialog.showMessageBox({
+      type: failed ? 'warning' : 'info',
+      title: 'Space Lab',
+      noLink: true,
+      message: failed ? t('تعذّر البحث عن تحديثات.', 'Could not look for updates.') : t('هذا أحدث إصدار.', 'This is the latest version.'),
+      detail: failed ? `${status.error?.reason ?? ''}` : `Space Lab ${app.getVersion()}`,
+    });
+    return;
+  }
+  const notes = (store.config.preferences.language === 'en' ? release.notes.en : release.notes.ar) || '';
+  const { response } = await dialog.showMessageBox({
+    type: 'info',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('تنزيل وتثبيت', 'Download and install'), t('لاحقًا', 'Later')],
+    defaultId: 0,
+    cancelId: 1,
+    message: t(`الإصدار ${release.version} من Space Lab متاح.`, `Space Lab ${release.version} is available.`),
+    detail: [t(`الإصدار الحالي ${app.getVersion()} · حجم التنزيل ${megabytes(release.size)}`, `You have ${app.getVersion()} · download ${megabytes(release.size)}`), notes].filter(Boolean).join('\n\n'),
+  });
+  if (response !== 0) return;
+  const done = await updater.download();
+  if (done.state === 'ready') return installUpdate(null);
+  await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Space Lab',
+    noLink: true,
+    message: t('لم يكتمل تنزيل التحديث.', 'The update did not download.'),
+    detail: t(`السبب: ${done.error?.reason ?? ''}. ما وصل محفوظ، وتكمل المحاولة التالية من حيث توقف.`, `Why: ${done.error?.reason ?? ''}. What arrived is kept; the next try carries on from there.`),
+  });
+}
+
+/**
+ * Runs the downloaded installer and closes this app for it — after asking, in
+ * this process's own dialog, whoever asked (the lab page, the tray). Only an
+ * installer measured again now (`installerToRun`).
+ *
+ * @param {BrowserWindow | null} owner
+ * @returns {Promise<{ ok: boolean, reason?: string, message?: string }>}
+ */
+async function installUpdate(owner) {
+  const version = updater.status().release?.version ?? '';
+  const installer = await updater.installerToRun();
+  if (!installer) return { ok: false, reason: 'not-ready' };
+  /** @type {Electron.MessageBoxOptions} */
+  const options = {
+    type: 'question',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('ثبّت الآن', 'Install now'), t('لاحقًا', 'Later')],
+    defaultId: 0,
+    cancelId: 1,
+    message: t(`تثبيت الإصدار ${version} الآن؟`, `Install version ${version} now?`),
+    detail: t(
+      'يُغلق Space Lab ويُثبَّت الإصدار الجديد ثم يفتح من جديد، في دقيقة تقريبًا. النتائج التي استلمها الجهاز محفوظة عليه، ويتوقف استقبال نتائج الأجهزة خلال هذه الدقيقة فقط.',
+      'Space Lab closes, installs the new version and opens again — about a minute. Results this PC has received stay saved on it; the analysers are not listened to during that minute only.',
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  try {
+    await new Promise((resolve, reject) => {
+      const child = spawn(installer, [...INSTALLER_ARGS], { detached: true, stdio: 'ignore' });
+      child.once('spawn', resolve);
+      child.once('error', reject);
+      child.unref();
+    });
+  } catch (error) {
+    return { ok: false, reason: 'start-failed', message: /** @type {Error} */ (error).message };
+  }
+  // The installer waits for this app to close; the answer reaches the page first.
+  quitting = true;
+  setTimeout(() => app.quit(), 300);
+  return { ok: true };
+}
+
+answer('update:status', () => updater.status(), { lab: true });
+answer('update:check', () => updater.check(), { lab: true });
+answer('update:download', () => updater.download(), { lab: true });
+answer('update:install', (event) => installUpdate(ownerOf(event)), { lab: true });
+
 // ── the app ─────────────────────────────────────────────────────────────────
 
 app.on('second-instance', () => void openDashboard());
@@ -1523,6 +1687,8 @@ app.whenReady().then(async () => {
   if (SELF_TEST) return selfTest();
   void probeLab();
   setInterval(() => void probeLab(), PROBE_EVERY_MS);
+  setTimeout(() => void updater.check(), FIRST_UPDATE_CHECK_MS);
+  setInterval(() => void updater.check(), UPDATE_CHECK_EVERY_MS);
   if (process.argv.includes('--hidden') && store.config.preferences.startHidden) return;
   await openDashboard();
 });

@@ -137,6 +137,29 @@ the laboratory is read-only until a licence is installed. A licence is refused i
 another laboratory or another server; a server whose clock has been wound back is read-only
 until the date is corrected.
 
+Once the server holds a licence from the platform, there is a shorter way — the next section.
+
+## Changing a licence: a feature added (WhatsApp), a later end date
+
+Nothing travels by hand (ARCHITECTURE.md D28):
+
+1. **Portal** → the customer → *Licence* → **Change the terms**. The form starts from the current
+   licence; for one feature, choose *Features chosen here* and tick it (WhatsApp is under
+   *Integrations*). Save. No activation request is asked for: it is the same server.
+2. **The laboratory** gets it by itself within 12 hours whenever its server PC is online — or at
+   once: lab app → **Licence** → **Check for an update** (an administrator; *lab profile: update*).
+   The menu shows the new feature straight away; nobody signs in again.
+
+Without internet at the laboratory: the portal's licence list has the new file
+(*Download*) — install it from the same Licence page, as before.
+
+**WhatsApp itself** then needs nothing installed: the server runs it as soon as its licence
+includes it (*Settings → WhatsApp → Link number*, and scan the QR on the laboratory's phone). It
+needs the internet only to send; without it, results wait and go when the PC is back online.
+Removing the feature stops it. Its log is `logs\whatsapp.log`. Its data (the linked phone, its
+outbox) is its own and is **not** in the laboratory's backups: after a restore on another PC, link
+the number again — the laboratory's own record of what was sent is kept.
+
 ## Backups and restoring one
 
 Every night at 02:30 the server backs itself up, encrypted, into
@@ -270,11 +293,13 @@ new key and start again.
 |---|---|---|
 | *The laboratory cannot be reached* (a connected PC) | the server PC is off, asleep, or the network is down | wake the server PC; check both are on the laboratory's network |
 | *The laboratory's server no longer knows this PC* | it was removed from *Paired PCs* | pair it again |
-| *The laboratory's server has a problem* | the database or the disk | on the server PC: `C:\ProgramData\SpaceLab\server\logs` — `server.log`, `api.log`, `mongod.log` |
+| *The laboratory's server has a problem* | the database or the disk | on the server PC: `C:\ProgramData\SpaceLab\server\logs` — `server.log`, `api.log`, `mongod.log` (and `whatsapp.log`) |
 | *The server's program files were changed or damaged* | a file of the installed server no longer matches its release — edited, changed by an antivirus, or a disk fault — so the server will not run it (`server.log` names the file) | *Repairing the server* below; the data is not touched |
 | *The licence is not valid: the laboratory is read-only* | expired, or for another laboratory or server | the licence steps above |
+| *Check for an update* says the platform could not be reached | the server PC has no internet | connect it and check again — or install the licence file from the portal |
+| WhatsApp says *not available* although the licence includes it | the gateway is starting (seconds), or will not start | wait a minute; then `logs\whatsapp.log` and `server.log` (`whatsapp:` lines) |
 | *The last backup failed* | usually the disk is full | free space; the next night's backup retries |
-| A port in use (the app says so) | another program holds 4310 or 5000 | close it, or restart the PC |
+| A port in use (the app says so) | another program holds 4310 or 5000 (or 5103, WhatsApp's) | close it, or restart the PC |
 | No administrator can sign in | the passwords are lost; nobody outside the laboratory can reset them | the backup administrator; failing that, *Administrator accounts* below |
 
 **Administrator accounts** (the server PC, the service running): on the lab app's sign-in screen,

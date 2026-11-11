@@ -14,7 +14,7 @@ const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
  * server, ready for offline media or an update:
  *
  *   node tools/build-server-bundle.js --version=1.0.0 --out=<new folder>
- *        [--backend=D:\Back-End\space-sass]      built first: npx nest build lab
+ *        [--backend=D:\Back-End\space-sass]      built first: npx nest build lab && npx nest build whatsapp
  *        [--lab=../dist/lab/browser]             built first: ng build lab
  *        [--node=<node.exe>]                     the runtime to ship (default: this one)
  *        [--modules=<prepared node_modules>]     else `npm ci --omit=dev` from the backend's lock file
@@ -108,6 +108,9 @@ async function main() {
   if (fs.existsSync(out)) throw new Error(`${out} exists: a bundle is built into a new folder.`);
   const labEntry = path.join(backend, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'main.js');
   if (!fs.existsSync(labEntry)) throw new Error(`No lab API build at ${labEntry}: run "npx nest build lab" in ${backend}.`);
+  // The WhatsApp gateway (server/whatsapp.js, D28): every bundle carries it; the licence decides whether it runs.
+  const whatsappEntry = path.join(backend, 'dist', 'apps', 'whatsapp', 'apps', 'whatsapp', 'src', 'main.js');
+  if (!fs.existsSync(whatsappEntry)) throw new Error(`No WhatsApp gateway build at ${whatsappEntry}: run "npx nest build whatsapp" in ${backend}.`);
   if (!fs.existsSync(path.join(lab, 'index.html'))) throw new Error(`No lab app build at ${lab}: run "ng build lab".`);
   const signKey = values.get('sign-key');
   const plain = values.has('plain');
@@ -130,6 +133,7 @@ async function main() {
   await fs.promises.mkdir(api);
   for (const file of ['package.json', 'package-lock.json']) await fs.promises.copyFile(path.join(backend, file), path.join(api, file));
   await copyDir(path.join(backend, 'dist', 'apps', 'lab'), path.join(api, 'dist', 'apps', 'lab'), (name) => !name.endsWith('.tsbuildinfo'));
+  await copyDir(path.join(backend, 'dist', 'apps', 'whatsapp'), path.join(api, 'dist', 'apps', 'whatsapp'), (name) => !name.endsWith('.tsbuildinfo'));
   // The API reads its messages from the source tree at run time (libs/i18n/src/i18n.module.ts:
   // `<cwd>/libs/i18n/src/translation`), as the cloud's image does: they travel beside dist\.
   await copyDir(path.join(backend, 'libs', 'i18n', 'src', 'translation'), path.join(api, 'libs', 'i18n', 'src', 'translation'));

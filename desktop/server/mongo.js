@@ -16,7 +16,8 @@ const { EventEmitter } = require('node:events');
  *    never on the network, and never confused with another MongoDB on the PC;
  *  - with authentication on (the replica set's key file implies it): the API
  *    signs in as `lab`, which may use its own database and nothing else; the
- *    server keeps `root` for setup, backups and shutdown.
+ *    WhatsApp gateway as `whatsapp`, likewise its own; the server keeps `root`
+ *    for setup, backups and shutdown.
  *
  * Users are created the first time through MongoDB's LOCALHOST EXCEPTION,
  * which allows exactly that — the first user, from this PC — and closes itself
@@ -48,6 +49,7 @@ class ManagedMongo extends EventEmitter {
    * @param {{
    *   binary: string, dbPath: string, port: number, replSet: string, keyFile: string, logFile: string,
    *   driver: any, secrets: import('./secrets').Secrets, database: string, log: (line: string) => void,
+   *   whatsappDatabase?: string,
    * }} options
    */
   constructor(options) {
@@ -69,6 +71,12 @@ class ManagedMongo extends EventEmitter {
   appUri() {
     const { port, replSet, database, secrets } = this.options;
     return `mongodb://lab:${encodeURIComponent(secrets.mongoAppPassword)}@127.0.0.1:${port}/${database}?replicaSet=${replSet}&authSource=admin`;
+  }
+
+  /** The address the WhatsApp gateway signs in with: its own database, never the laboratory's. */
+  whatsappUri() {
+    const { port, replSet, secrets, whatsappDatabase = 'whatsapp' } = this.options;
+    return `mongodb://whatsapp:${encodeURIComponent(secrets.whatsappDbPassword)}@127.0.0.1:${port}/${whatsappDatabase}?replicaSet=${replSet}&authSource=admin`;
   }
 
   /** The administrator's address: setup, backups, shutdown. */
@@ -145,16 +153,31 @@ class ManagedMongo extends EventEmitter {
    * the configuration names another database, and the user follows it.
    */
   async ensureAppAccess() {
-    const { driver, database, log } = this.options;
+    const { driver, database, log, secrets, whatsappDatabase = 'whatsapp' } = this.options;
     const root = await driver.MongoClient.connect(this.rootUri());
     try {
       const admin = root.db('admin');
       const [user] = (await admin.command({ usersInfo: 'lab' })).users;
-      if (!user) return;
-      const roles = user.roles ?? [];
-      if (roles.length === 1 && roles[0].role === 'readWrite' && roles[0].db === database) return;
-      await admin.command({ updateUser: 'lab', roles: [{ role: 'readWrite', db: database }] });
-      log(`mongod: API user now uses ${database} (only)`);
+      if (user) {
+        const roles = user.roles ?? [];
+        if (!(roles.length === 1 && roles[0].role === 'readWrite' && roles[0].db === database)) {
+          await admin.command({ updateUser: 'lab', roles: [{ role: 'readWrite', db: database }] });
+          log(`mongod: API user now uses ${database} (only)`);
+        }
+      }
+      // The WhatsApp gateway's user, made the first time a version with the
+      // gateway starts — whether or not the licence lets it run yet. Its
+      // password follows the secrets file, so a user that exists is set to it.
+      if (secrets.whatsappDbPassword) {
+        const role = [{ role: 'readWrite', db: whatsappDatabase }];
+        const [whatsapp] = (await admin.command({ usersInfo: 'whatsapp' })).users;
+        if (!whatsapp) {
+          await admin.command({ createUser: 'whatsapp', pwd: secrets.whatsappDbPassword, roles: role });
+          log(`mongod: WhatsApp gateway user created (readWrite on ${whatsappDatabase} only)`);
+        } else {
+          await admin.command({ updateUser: 'whatsapp', pwd: secrets.whatsappDbPassword, roles: role });
+        }
+      }
     } finally {
       await root.close();
     }

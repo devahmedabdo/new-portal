@@ -57,6 +57,14 @@ bundle must not depend on any other part of a function's text, nor load code fro
 `integrity.js` requires nothing of ours (it loads before the guard exists) and `bytecode-runtime.js`
 stays plain.
 A server that refuses its files reports `damaged`; `update.js repair` lays the release down again.
+
+**An offline server runs WhatsApp only while its LICENCE includes `integrations.whatsapp`** (D28):
+every bundle carries the cloud's gateway (`dist/apps/whatsapp` — build it with the lab API), and
+`server/whatsapp.js` starts or stops it as the licence read at each health check says, on
+127.0.0.1:5103 with its own database and a key the supervisor generates. New terms reach a running
+laboratory without a file: the portal's *Change the terms* re-issues for the same server, and the
+lab app's Licence page (*Check for an update*, or the server by itself every 12 h) takes it from
+the platform — `src/shared/platform.js` is the one place the platform's address lives.
 Keep every release's `<bundle>-symbols` folder and never ship it: it is the only way a laboratory's
 `main.jsc:1:620` becomes a file and a line (`tools/decode-stack.js`).
 

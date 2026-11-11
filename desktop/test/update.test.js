@@ -223,25 +223,32 @@ test('no environment variable makes a key trusted, or relaxes anything, for code
 
 test('an installed server starts its API in production, with no test licence keys passed on', () => {
   const { Supervisor } = require('../server/supervisor');
+  const { PLATFORM_API } = require('../src/shared/platform');
   const fake = (version) => ({
     version,
-    config: { api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: [] } },
+    inheritedEnv: Supervisor.prototype.inheritedEnv,
+    config: { api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: [] }, whatsapp: { port: 5103, database: 'whatsapp' } },
     mongo: { appUri: () => 'mongodb://x' },
-    secrets: { jwtSecret: 's' },
+    secrets: { jwtSecret: 's', whatsappApiKey: 'wak_0123456789ab_' + 'k'.repeat(43), whatsappWebhookSecret: 'w'.repeat(43) },
     paths: { uploads: 'u', exports: 'e', license: 'l', installationKey: 'k', backupKeys: 'b', backups: 'bk' },
   });
   process.env.SPACE_LAB_API_NODE_ENV = 'development';
   process.env.LICENSE_EXTRA_KEYS = '{"evil":"key"}';
+  process.env.SPACE_LAB_PLATFORM_API = 'http://127.0.0.1:9';
   try {
     const installed = Supervisor.prototype.apiEnv.call(fake('1.4.0'));
     assert.equal(installed.NODE_ENV, 'production');
     assert.equal(installed.LICENSE_EXTRA_KEYS, undefined);
     assert.equal(installed.SPACE_LAB_VERSION, '1.4.0', 'the API is told its bundle version, to stamp on its answers (M1)');
+    assert.equal(installed.WA_GATEWAY_URL, 'http://127.0.0.1:5103', 'its WhatsApp gateway, on this PC');
+    assert.equal(installed.LICENSE_PLATFORM_URL, PLATFORM_API, 'an installed server asks the real platform for licences, whatever the environment says');
     const repository = Supervisor.prototype.apiEnv.call(fake(null));
     assert.equal(repository.NODE_ENV, 'development', 'a developer running from the repository still may');
+    assert.equal(repository.LICENSE_PLATFORM_URL, 'http://127.0.0.1:9', 'and may point it at a test platform');
   } finally {
     delete process.env.SPACE_LAB_API_NODE_ENV;
     delete process.env.LICENSE_EXTRA_KEYS;
+    delete process.env.SPACE_LAB_PLATFORM_API;
   }
 });
 

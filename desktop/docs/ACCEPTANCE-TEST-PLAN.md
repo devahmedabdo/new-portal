@@ -35,7 +35,7 @@ adapter on `SRV` that can be switched to **Public** (case E6).
 
 2. Put the two public keys in a **local, uncommitted** change to
    `libs/common/src/license/license-keys.ts` and `desktop/server/update-keys.js`; build
-   (`npx nest build lab`, `npx nest build admin`, `npx ng build lab`). Record `git rev-parse HEAD`
+   (`npx nest build lab`, `npx nest build whatsapp`, `npx nest build admin`, `npx ng build lab`). Record `git rev-parse HEAD`
    and `git diff --stat` (which must show only those two files).
 3. Bundles, all signed with the staging update key, carrying **MongoDB Community Server** —
    its Windows **zip packages** from mongodb.com, unzipped on the build machine (the zip carries

@@ -18,14 +18,8 @@
  * Pure apart from `fetch`, which is passed in, so every path is testable.
  */
 
-/** The platform's admin API. A developer's copy may point elsewhere (`SPACE_LAB_PLATFORM_API`); the installed app never does. */
-const PLATFORM_API = 'https://portal.spacea.dev/api';
-
-/** @param {{ packaged: boolean, env?: NodeJS.ProcessEnv }} options */
-function platformApi({ packaged, env = process.env }) {
-  const override = (env.SPACE_LAB_PLATFORM_API ?? '').trim().replace(/\/+$/, '');
-  return !packaged && override ? override : PLATFORM_API;
-}
+// The platform's address is shared with the server, which asks it for newer licences.
+const { PLATFORM_API, platformApi } = require('../shared/platform');
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 

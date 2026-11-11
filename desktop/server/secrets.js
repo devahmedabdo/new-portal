@@ -15,14 +15,40 @@ const { spawnSync } = require('node:child_process');
  *   mongoAppPassword   what the API signs into MongoDB with — its own
  *                      database, nothing else
  *
+ * and, for the WhatsApp gateway (whatsapp.js) — added to an existing file the
+ * first time a version that has the gateway starts:
+ *
+ *   whatsappDbPassword     the gateway's MongoDB user — its own database only
+ *   whatsappJwtSecret      the gateway's token secret (never the laboratory's:
+ *                          a lab token must mean nothing to the gateway)
+ *   whatsappApiKey         the lab API's key to the gateway (`wak_…`)
+ *   whatsappWebhookSecret  signs the gateway's delivery receipts to the lab API
+ *
  * plus MongoDB's replica-set key file. Both files are readable only by the
  * account the server runs as, SYSTEM and Administrators (icacls), so another
  * user of the PC cannot read the database by going round the API.
  *
- * @typedef {{ jwtSecret: string, mongoRootPassword: string, mongoAppPassword: string }} Secrets
+ * @typedef {{
+ *   jwtSecret: string, mongoRootPassword: string, mongoAppPassword: string,
+ *   whatsappDbPassword: string, whatsappJwtSecret: string, whatsappApiKey: string, whatsappWebhookSecret: string,
+ * }} Secrets
  */
 
 const token = (bytes) => randomBytes(bytes).toString('base64url');
+
+/**
+ * Secrets a later version added. Generated into an existing file when missing —
+ * never the first three: one of those missing is a damaged file, and a new
+ * database password would lock the server out of its own data.
+ * @type {Record<string, () => string>}
+ */
+const ADDED_LATER = {
+  whatsappDbPassword: () => token(32),
+  whatsappJwtSecret: () => token(48),
+  // The gateway's own key format (apps/whatsapp, WaApiKey): `wak_<12 hex>_<secret>`.
+  whatsappApiKey: () => `wak_${randomBytes(6).toString('hex')}_${token(32)}`,
+  whatsappWebhookSecret: () => token(32),
+};
 
 /**
  * Restricts `file` to its owner's account, SYSTEM, Administrators — and
@@ -74,7 +100,21 @@ function restrict(file) {
  * @returns {Secrets}
  */
 function ensureSecrets(file, log = () => undefined) {
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  if (fs.existsSync(file)) {
+    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const missing = Object.keys(ADDED_LATER).filter((name) => typeof stored[name] !== 'string' || !stored[name]);
+    if (!missing.length) return stored;
+    const secrets = { ...stored };
+    for (const name of missing) secrets[name] = ADDED_LATER[name]();
+    // Whole or not at all, beside it: the new file takes the secrets folder's
+    // restricted permissions (inherited), which the service — able to write
+    // there but not to change permissions — could not set itself.
+    const temporary = `${file}.tmp`;
+    fs.writeFileSync(temporary, JSON.stringify(secrets, null, 2));
+    fs.renameSync(temporary, file);
+    log(`secrets: added ${missing.join(', ')}`);
+    return secrets;
+  }
   const dir = path.dirname(file);
   const fresh = !fs.existsSync(dir);
   fs.mkdirSync(dir, { recursive: true });
@@ -82,8 +122,9 @@ function ensureSecrets(file, log = () => undefined) {
     const problem = restrict(dir);
     if (problem) log(`secrets: could not restrict ${dir}: ${problem}`);
   }
+  const later = Object.fromEntries(Object.entries(ADDED_LATER).map(([name, make]) => [name, make()]));
   /** @type {Secrets} */
-  const secrets = { jwtSecret: token(48), mongoRootPassword: token(32), mongoAppPassword: token(32) };
+  const secrets = { jwtSecret: token(48), mongoRootPassword: token(32), mongoAppPassword: token(32), .../** @type {any} */ (later) };
   fs.writeFileSync(file, JSON.stringify(secrets, null, 2), { flag: 'wx' });
   const problem = restrict(file);
   if (problem) log(`secrets: could not restrict ${file}: ${problem}`);

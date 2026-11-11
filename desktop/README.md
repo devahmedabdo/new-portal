@@ -218,7 +218,7 @@ signed with the release key (`server/bundle.js`; `docs/ARCHITECTURE.md`, Phase 7
 REM the update keys exist (2026-1, standby 2026-2: server\update-keys.js); their private halves
 REM live on encrypted media — E: below — plugged in only for this
 
-REM each release: both repositories built first (npx nest build lab; npx ng build lab)
+REM each release: both repositories built first (npx nest build lab; npx nest build whatsapp; npx ng build lab)
 npm run server:bundle -- --version=1.4.0 --out=D:\release\server-1.4.0 --sign-key=E:\space-lab-update-2026-1.pem --kid=2026-1 --mongodb=D:\mongodb-win32-x86_64-windows-8.0.x
 npm run bundle:server -- --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe
 npm run dist:release

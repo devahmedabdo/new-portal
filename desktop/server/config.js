@@ -21,6 +21,7 @@ const path = require('node:path');
  *   database: string,
  *   backup: { enabled: boolean, time: string, keep: number },
  *   gateway: { enabled: boolean, port: number, bindHost: string, labRoot: string, maxDevices: number | null },
+ *   whatsapp: { port: number, database: string },
  *   programDir?: string,
  * }} ServerConfig
  */
@@ -38,6 +39,11 @@ const DEFAULTS = {
   // Off until the PC is set up as a LAN host (setup --lan): a standalone PC
   // has nothing listening on the network at all.
   gateway: { enabled: false, port: 8443, bindHost: '0.0.0.0', labRoot: '', maxDevices: null },
+  // The WhatsApp gateway (whatsapp.js), run only while the licence includes
+  // WhatsApp. 5103, not the cloud's 5003, for the same reason as MongoDB's port;
+  // always on 127.0.0.1. Its database is its own, never the laboratory's, and
+  // keeps its name when a restore puts another laboratory database into service.
+  whatsapp: { port: 5103, database: 'whatsapp' },
 };
 
 /** Where everything lives under the data folder. Data never sits beside the program: an update replaces the program only. */
@@ -64,6 +70,8 @@ function paths(dataDir) {
     // This installation's own key: what a licence is bound to.
     installationKey: path.join(dataDir, 'secrets', 'installation-key.pem'),
     license: path.join(dataDir, 'license.slic'),
+    // What the WhatsApp gateway keeps on disk (media it receives), apart from the laboratory's uploads.
+    whatsapp: path.join(dataDir, 'whatsapp'),
   };
 }
 
@@ -72,6 +80,8 @@ const apiEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'a
 const initEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'init.js');
 const backupEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'backup', 'cli.js');
 const accountsEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'lab', 'apps', 'lab', 'src', 'offline', 'accounts.js');
+/** The WhatsApp gateway's entry point inside the server bundle (absent from bundles made before it). */
+const whatsappEntry = (serverRoot) => path.join(serverRoot, 'dist', 'apps', 'whatsapp', 'apps', 'whatsapp', 'src', 'main.js');
 
 /**
  * Everything wrong with a configuration, as readable sentences; empty when it
@@ -100,6 +110,13 @@ function validateServerConfig(config, io = {}) {
     // LAN access arrives with the host gateway; until then the API stays on this PC.
     problems.push('api.bindHost must be 127.0.0.1: the API is never on the network itself');
   }
+  if (!port(config.whatsapp.port)) problems.push('whatsapp.port is not a port');
+  else if ([config.api.port, config.mongod.port].includes(config.whatsapp.port) || (config.gateway.enabled && config.gateway.port === config.whatsapp.port)) {
+    problems.push('whatsapp.port is already another part of the server’s');
+  }
+  if (!/^[A-Za-z0-9_-]{1,38}$/.test(config.whatsapp.database) || config.whatsapp.database === config.database) {
+    problems.push('whatsapp.database must be letters, digits, _ or -, at most 38, and not the laboratory’s database');
+  }
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(config.backup.time)) problems.push('backup.time must be HH:MM, 24-hour');
   if (!Number.isInteger(config.backup.keep) || config.backup.keep < 1) problems.push('backup.keep must be at least 1');
   if (config.gateway.enabled) {
@@ -124,6 +141,7 @@ function loadServerConfig(dataDir) {
     api: { ...DEFAULTS.api, ...stored.api },
     backup: { ...DEFAULTS.backup, ...stored.backup },
     gateway: { ...DEFAULTS.gateway, ...stored.gateway },
+    whatsapp: { ...DEFAULTS.whatsapp, ...stored.whatsapp },
   };
 }
 
@@ -147,4 +165,4 @@ function writeAtomic(file, text) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { DEFAULTS, paths, apiEntry, initEntry, backupEntry, accountsEntry, validateServerConfig, loadServerConfig, writeServerConfig, writeAtomic };
+module.exports = { DEFAULTS, paths, apiEntry, initEntry, backupEntry, accountsEntry, whatsappEntry, validateServerConfig, loadServerConfig, writeServerConfig, writeAtomic };

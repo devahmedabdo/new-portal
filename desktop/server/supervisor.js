@@ -13,14 +13,17 @@ const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
 const { startGateway } = require('./gateway');
 const { PairingStore } = require('./pairing');
 const { EXIT_CODE: REFUSED_FILES, readRefusal, verifyInstalled } = require('./integrity');
+const { WhatsappGateway, gatewayEnv, labApiWhatsappEnv, whatsappAllowed } = require('./whatsapp');
+const { platformApi } = require('../src/shared/platform');
 
 /**
  * The offline laboratory server: what the Windows service runs.
  *
- * It keeps two processes alive — MongoDB and the lab API — and does the
- * chores a server needs and nobody remembers: a backup every night, old ones
- * pruned, the disk watched, and a `status.json` the desktop app reads to say
- * how the server is. It runs whether or not anyone has the app open.
+ * It keeps two processes alive — MongoDB and the lab API — and a third, the
+ * WhatsApp gateway, while the licence includes WhatsApp (whatsapp.js); and it
+ * does the chores a server needs and nobody remembers: a backup every night,
+ * old ones pruned, the disk watched, and a `status.json` the desktop app reads
+ * to say how the server is. It runs whether or not anyone has the app open.
  *
  *  - A process that exits is started again after a pause that grows with each
  *    quick failure (1 s, 2 s, 4 s … up to a minute), so a fault that recurs at
@@ -187,8 +190,39 @@ class Supervisor {
       driver,
       secrets: this.secrets,
       database: config.database,
+      whatsappDatabase: config.whatsapp.database,
       log: (line) => this.log.line(line),
     });
+    this.whatsappLog = new RollingLog(path.join(this.paths.logs, 'whatsapp.log'));
+    this.whatsapp = new WhatsappGateway({
+      node: config.node,
+      serverRoot: config.serverRoot,
+      port: config.whatsapp.port,
+      env: () =>
+        gatewayEnv({
+          inherited: this.inheritedEnv(),
+          version: this.version,
+          port: config.whatsapp.port,
+          apiPort: config.api.port,
+          mongoUri: this.mongo.whatsappUri(),
+          mediaDir: this.paths.whatsapp,
+          secrets: this.secrets,
+        }),
+      output: (text) => this.whatsappLog.write(text),
+      log: (line) => this.log.line(line),
+      backoff,
+      onDamaged: (reason, file) => void this.markDamaged(reason, file),
+    });
+  }
+
+  /**
+   * What a child process inherits from the service. From a bundle, never the
+   * test-only licence keys (honoured outside production only, and an installed
+   * server is production); from a repository, a test may pass them.
+   */
+  inheritedEnv() {
+    const { LICENSE_EXTRA_KEYS: _testKeys, ...inherited } = process.env;
+    return this.version === null ? process.env : inherited;
   }
 
   readState() {
@@ -205,7 +239,7 @@ class Supervisor {
   }
 
   async start() {
-    for (const dir of [this.paths.uploads, this.paths.exports, this.paths.backups, this.paths.logs, this.paths.scratch]) fs.mkdirSync(dir, { recursive: true });
+    for (const dir of [this.paths.uploads, this.paths.exports, this.paths.backups, this.paths.logs, this.paths.scratch, this.paths.whatsapp]) fs.mkdirSync(dir, { recursive: true });
     this.log.line(`server: starting (data in ${this.paths.dataDir})`);
     this.mongo.on('exit', (code) => void this.onMongoExit(code));
     await this.startMongo();
@@ -218,6 +252,9 @@ class Supervisor {
     // Before the gateway opens: the licence sets how many PCs may pair.
     await this.readLicense();
     if (this.config.gateway.enabled) await this.startGateway();
+    // And whether WhatsApp runs. Not awaited: the gateway takes a while to boot,
+    // and the server is up without it.
+    void this.syncWhatsapp();
     this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
     this.scheduleBackup();
     await this.writeStatus();
@@ -251,9 +288,8 @@ class Supervisor {
     // licence keys) is honoured outside production only, so neither it nor a way to
     // leave production reaches the API from a bundle. From a repository, a test may.
     const fromRepository = this.version === null;
-    const { LICENSE_EXTRA_KEYS: _testKeys, ...inherited } = process.env;
     return {
-      ...(fromRepository ? process.env : inherited),
+      ...this.inheritedEnv(),
       NODE_ENV: (fromRepository && process.env.SPACE_LAB_API_NODE_ENV) || 'production',
       // The bundle's version: the API stamps it on every answer, and the lab build
       // of the same bundle carries it too (space-lab-version.json) — the lab app
@@ -267,9 +303,13 @@ class Supervisor {
       JWT_SECRET: this.secrets.jwtSecret,
       STORAGE_UPLOAD_DIR: this.paths.uploads,
       EXPORT_STORAGE_DIR: this.paths.exports,
-      // No WhatsApp gateway by default on an offline server (ARCHITECTURE.md D14).
-      WA_GATEWAY_URL: '',
+      // Its WhatsApp gateway on this PC (whatsapp.js, D28) — running only while the
+      // licence includes WhatsApp; without the feature the API refuses before calling.
+      ...labApiWhatsappEnv({ port: this.config.whatsapp.port, secrets: this.secrets }),
       LICENSE_FILE: this.paths.license,
+      // Where it asks for a newer licence (POST /license/refresh, and by itself twice a
+      // day): the platform. A released bundle cannot be pointed elsewhere.
+      LICENSE_PLATFORM_URL: platformApi({ packaged: !fromRepository }),
       INSTALLATION_KEY_FILE: this.paths.installationKey,
       // Moving the laboratory online starts from a backup the API makes itself,
       // into backups\before-move-online (never pruned: not a nightly backup).
@@ -433,10 +473,26 @@ class Supervisor {
     this.migration = (await read('/offline-migration/summary')) ?? this.migration;
   }
 
+  /**
+   * The WhatsApp gateway follows the licence (whatsapp.js): run while it is
+   * usable and includes WhatsApp, stopped otherwise — and never on a server
+   * whose program files are damaged, or once the laboratory has moved online.
+   */
+  async syncWhatsapp() {
+    if (this.stopping) return;
+    const moved = this.migration?.stage === 'completed';
+    try {
+      await this.whatsapp.sync(!this.damaged && !moved && whatsappAllowed(this.license));
+    } catch (error) {
+      this.log.line(`whatsapp: ${/** @type {Error} */ (error).message}`);
+    }
+  }
+
   async checkHealth() {
     if (this.stopping || !this.api) return;
     const health = await getHealth(this.config.api.port);
     await this.readLicense();
+    void this.syncWhatsapp();
     this.lastHealth = health ? { at: this.now().toISOString(), status: health.status, ...health.body } : { at: this.now().toISOString(), status: null };
     if (health) {
       this.healthFailures = 0;
@@ -535,6 +591,8 @@ class Supervisor {
       migration: this.migration?.stage
         ? { stage: this.migration.stage, frozen: !!this.migration.frozen, movedTo: this.migration.movedTo ?? null, api: this.migration.api ?? null }
         : null,
+      // Whether the licence lets WhatsApp run, and whether its gateway does.
+      whatsapp: this.whatsapp.status(),
       // Names and dates of the paired PCs, never their tokens: the desktop app
       // lists them without needing administrator rights.
       gateway: this.gateway
@@ -564,6 +622,9 @@ class Supervisor {
     for (const timer of this.timers) clearTimeout(timer);
     // The network side first: nothing new comes in while the rest stops.
     await this.gateway?.close();
+    // WhatsApp before the API: its sockets closed cleanly, and its last receipts
+    // still have an API to go to.
+    await this.whatsapp.stop();
     const api = this.api;
     if (api && api.exitCode === null) {
       const exited = new Promise((resolve) => api.once('exit', resolve));

@@ -42,6 +42,8 @@ export class NotificationsService {
   private readonly unreadState = signal(0);
   private readonly pageState = signal(1);
   private readonly hasMoreState = signal(false);
+  /** The feed has been read at least once (the bell was opened). */
+  private readonly loadedState = signal(false);
 
   readonly items = this.itemsState.asReadonly();
   readonly unreadCount = this.unreadState.asReadonly();
@@ -80,6 +82,7 @@ export class NotificationsService {
       next: (page) => {
         this.itemsState.set(page.items);
         this.hasMoreState.set(hasMore(page, 1));
+        this.loadedState.set(true);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),
@@ -146,14 +149,24 @@ export class NotificationsService {
   }
 
   /**
-   * A `notification.created` socket event arrived. No refetch — the payload is
-   * the full row, so the badge bumps and the feed gets the row locally.
+   * A `notification.created` socket event arrived. Normally the payload is the
+   * user's own full row: the badge bumps and the feed gets it locally, no
+   * refetch — once, even if the same row arrives twice.
+   *
+   * Anything else — an array (what `sendToUsers` sent before it was fixed), a
+   * branch or tenant broadcast with no `_id` — is not drawn as a row: it would
+   * be one broken entry. The server is asked again instead.
    */
-  push(notification: AppNotification): void {
-    this.unreadState.update((count) => count + 1);
-    this.itemsState.update((items) =>
-      items.some((n) => n._id === notification._id) ? items : [notification, ...items],
-    );
+  push(payload: unknown): void {
+    if (!isRow(payload)) {
+      this.refreshCount();
+      if (this.loadedState()) this.refresh(false);
+      return;
+    }
+    if (this.itemsState().some((n) => n._id === payload._id)) return;
+    if (!payload.is_read) this.unreadState.update((count) => count + 1);
+    // Shown in the open feed unless it is the "unread" tab and the row is read.
+    if (this.tab() === 'all' || !payload.is_read) this.itemsState.update((items) => [payload, ...items]);
   }
 
   private fetch(page: number): Observable<Paginated<AppNotification>> {
@@ -166,6 +179,12 @@ export class NotificationsService {
       items.map((n) => (n._id === id ? { ...n, ...patch } : n)),
     );
   }
+}
+
+/** One complete notification row — what the bell can draw as it is. */
+export function isRow(payload: unknown): payload is AppNotification {
+  const row = payload as Partial<AppNotification> | null;
+  return !!row && typeof row === 'object' && !Array.isArray(row) && typeof row._id === 'string' && typeof row.key === 'string';
 }
 
 function hasMore(page: Paginated<AppNotification>, current: number): boolean {

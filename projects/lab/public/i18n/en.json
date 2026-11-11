@@ -3371,6 +3371,15 @@
         "module": "Module",
         "progress": "Progress",
         "queuedAt": "Queued"
+      },
+      "stillRunning": "The export is taking longer than usual. It will be on the Exports page when it is ready.",
+      "modules": {
+        "patients": "Patients",
+        "visits": "Visits",
+        "test-definitions": "Tests",
+        "lab-parameters": "Parameters",
+        "expenses": "Expenses",
+        "users": "Users"
       }
     },
     "notifications": {

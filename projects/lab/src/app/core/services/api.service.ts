@@ -2,7 +2,7 @@ import { inject, Injectable, Injector } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { map, Observable, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { ExportEnvelope } from '@space/core-export';
+import { ExportEnvelope, ExportFormat } from '@space/core-export';
 import {
   ListQuery,
   lisQueryParams,
@@ -118,6 +118,13 @@ export class ApiService {
   }
 
   /**
+   * What an export here produces: the worker's `.xlsx`, whatever is picked —
+   * so the toolbar offers Excel alone, as one button. It offered CSV, PDF and
+   * Print too, and each of them downloaded the same workbook.
+   */
+  readonly exportFormats: readonly ExportFormat[] = ['xlsx'];
+
+  /**
    * Queue an export (API guide section 8). The export honours the same query
    * string as the list, so "export what I'm looking at" is the current query
    * verbatim. The returned job is handed to `ExportsService`, which polls it
@@ -150,8 +157,9 @@ export class ApiService {
   private trackExport(jobId: string): void {
     if (!jobId) return;
     // Deferred import avoids a module cycle (ExportsService -> ApiService).
+    // Quietly: the toolbar has just said "in progress" itself.
     void import('../exports/exports.service').then(({ ExportsService }) =>
-      this.injector.get(ExportsService).track(jobId),
+      this.injector.get(ExportsService).track(jobId, { announce: false }),
     );
   }
 }

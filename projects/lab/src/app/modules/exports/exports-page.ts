@@ -84,6 +84,14 @@ export class ExportsPage {
     return 'neutral';
   }
 
+  /** `visits` → "الزيارات"; a module with no name here keeps its code. */
+  protected moduleLabel(module: string | undefined, t: (key: string) => string): string {
+    if (!module) return '—';
+    const key = `lis.exports.modules.${module}`;
+    const said = t(key);
+    return said && said !== key ? said : module;
+  }
+
   /** Only a finished job has a file behind it. */
   protected canDownload(job: ExportJob): boolean {
     return job.state === 'completed';

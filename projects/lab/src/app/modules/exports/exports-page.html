@@ -17,7 +17,7 @@
 
     <ng-template #rowTpl let-row>
       <td class="font-mono text-xs text-ink-secondary">{{ row.jobId }}</td>
-      <td>{{ row.module ?? '—' }}</td>
+      <td>{{ moduleLabel(row.module, t) }}</td>
       <td>
         <sa-badge [color]="stateColor(row.state)">{{ t('lis.exportState.' + row.state) }}</sa-badge>
       </td>

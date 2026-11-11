@@ -69,11 +69,18 @@ export class ExportsService {
    * Watch a queued job until it finishes, then hand the workbook to the
    * browser. Safe to call more than once for the same job — the second call
    * is ignored while the first is still watching.
+   *
+   * `announce: false` when the caller has already said "in progress" (the
+   * toolbar's Export button does): two identical toasts for one click read as
+   * two exports. A job still not finished after five minutes is let go WITH a
+   * word — it is still on the Exports page — rather than in silence, and
+   * forgotten here so watching it again from that page works.
    */
-  track(jobId: string): void {
+  track(jobId: string, { announce = true }: { announce?: boolean } = {}): void {
     if (this.pending().includes(jobId)) return;
     this.pending.update((jobs) => [...jobs, jobId]);
-    this.toast('report.inProgress', 'reports');
+    if (announce) this.toast('report.inProgress', 'reports');
+    const forget = () => this.pending.update((jobs) => jobs.filter((id) => id !== jobId));
 
     const attempts = Math.ceil(POLL_TIMEOUT_MS / POLL_INTERVAL_MS);
     timer(0, POLL_INTERVAL_MS)
@@ -85,14 +92,22 @@ export class ExportsService {
             !!job && (job.state === 'completed' || job.state === 'failed'),
         ),
         take(1),
-        tap(() => this.pending.update((jobs) => jobs.filter((id) => id !== jobId))),
+        tap(forget),
       )
-      .subscribe((job) => {
-        if (job.state === 'failed') {
-          this.toast('report.failed', 'circle-error', 'error');
-          return;
-        }
-        this.saveFile(jobId);
+      .subscribe({
+        next: (job) => {
+          if (job.state === 'failed') {
+            this.toast('report.failed', 'circle-error', 'error');
+            return;
+          }
+          this.saveFile(jobId);
+        },
+        // Out of attempts with no answer: still running (or stuck) — say where it is.
+        complete: () => {
+          if (!this.pending().includes(jobId)) return;
+          forget();
+          this.toast('lis.exports.stillRunning', 'clock');
+        },
       });
   }
 

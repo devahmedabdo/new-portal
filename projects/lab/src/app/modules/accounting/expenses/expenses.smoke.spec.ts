@@ -12,6 +12,7 @@ import { EMPTY, Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { provideSpaceUiTesting } from '@space/ui/testing';
+import { ApiService } from '../../../core/services/api.service';
 import { ExpensesApi } from '../data-access/accounting.api';
 import {
   DailyClosingSummary,
@@ -98,6 +99,21 @@ describe('the expense screens render', () => {
       expect(fixture.nativeElement).toBeTruthy();
     });
   }
+
+  /**
+   * The lab's exports are a workbook a worker builds — Excel, whatever is
+   * picked. The toolbar offered CSV, Excel, PDF and Print, and all four
+   * downloaded the same .xlsx; with the app's real client it is one button.
+   */
+  it('offers the export as ONE Excel button, with the app’s real API client', () => {
+    configure([{ provide: EXPORT_API_CLIENT, useExisting: ApiService }]);
+    expect(TestBed.inject(ApiService).exportFormats).toEqual(['xlsx']);
+    const fixture = TestBed.createComponent(ExpensesPage);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-export-item [data-export-single]')).not.toBeNull();
+    expect(host.querySelector('app-export-item sa-popup')).toBeNull();
+  });
 
   for (const [name, component] of [
     ['expense form', ExpenseFormModal],

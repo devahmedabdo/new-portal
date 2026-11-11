@@ -3371,6 +3371,15 @@
         "module": "الوحدة",
         "progress": "التقدّم",
         "queuedAt": "وقت البدء"
+      },
+      "stillRunning": "التصدير يستغرق وقتاً أطول من المعتاد. سيكون في صفحة ملفات التصدير عندما يجهز.",
+      "modules": {
+        "patients": "المرضى",
+        "visits": "الزيارات",
+        "test-definitions": "التحاليل",
+        "lab-parameters": "المؤشرات",
+        "expenses": "المصروفات",
+        "users": "المستخدمون"
       }
     },
     "notifications": {

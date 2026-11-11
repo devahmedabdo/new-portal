@@ -4789,6 +4789,25 @@
       "someFeatures": "{{n}} features",
       "unlimited": "No limit",
       "installed": "Licence installed",
+      "update": {
+        "title": "Updating the licence from the platform",
+        "hint": "When your supplier changes your licence — adds a feature such as WhatsApp, or moves its end date — this server takes the new licence from the platform. It looks by itself twice a day whenever this PC is online; check now to have it at once.",
+        "check": "Check for an update",
+        "results": {
+          "updated": "A newer licence is installed. Any feature it adds is in the menu now.",
+          "current": "This server already has the newest licence.",
+          "none": "The platform has no licence for this server yet. Ask your supplier, or install a licence file below."
+        },
+        "failed": {
+          "unreachable": "The platform could not be reached. Check that this server PC is connected to the internet, then try again.",
+          "not-configured": "This server does not know where the platform is. Install the licence by file below.",
+          "unknown": "The platform does not know this laboratory. Contact your supplier.",
+          "moved": "This laboratory now works online, not on this server.",
+          "refused": "The platform refused the request. Try again later, or contact your supplier.",
+          "malformed": "The platform sent something that is not a licence. Contact your supplier.",
+          "licence": "The licence from the platform was not installed."
+        }
+      },
       "renew": {
         "title": "Getting or renewing the licence",
         "step1": "Download this server’s activation request. It names the laboratory and this server, and holds no patient data.",

@@ -249,6 +249,13 @@ export interface IssuedLicence {
 export type CreateActivationPayload = Omit<IssueLicencePayload, 'request'>;
 
 /**
+ * New terms for a server already licensed (`POST /tenants/:id/licences/reissue`):
+ * no request — the installation is the one of the customer's newest licence,
+ * or `installation` when given. The laboratory's server takes it online.
+ */
+export type ReissueLicencePayload = CreateActivationPayload & { installation?: string };
+
+/**
  * An offline laboratory's activation key — the "serial key" its desktop app
  * activates the server with, online (`GET /tenants/:id/activation`). Never the
  * key itself: only its last four characters. See the admin API's

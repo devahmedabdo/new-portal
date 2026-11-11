@@ -10,6 +10,7 @@ import {
   IssuedLicence,
   IssueLicencePayload,
   LicencesOverview,
+  ReissueLicencePayload,
   ProvisionResult,
   ProvisionTenantPayload,
   PurgeTenantDataPayload,
@@ -98,6 +99,15 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
   /** A licence for the installation that made `payload.request`. */
   issueLicence(id: ObjectId, payload: IssueLicencePayload): Observable<IssuedLicence> {
     return this.api.post<IssuedLicence>(`${this.path}/${id}/licences`, payload);
+  }
+
+  /**
+   * New terms for a server already licensed — a feature added, a later end
+   * date — with no activation request. The laboratory's server takes the new
+   * licence from the platform by itself (or with *Check for an update*).
+   */
+  reissueLicence(id: ObjectId, payload: ReissueLicencePayload): Observable<IssuedLicence> {
+    return this.api.post<IssuedLicence>(`${this.path}/${id}/licences/reissue`, payload);
   }
 
   /** An issued licence's file, again. */

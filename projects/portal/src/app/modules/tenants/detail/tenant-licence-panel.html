@@ -4,9 +4,17 @@
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-sm font-medium text-ink">{{ t('portal.tenants.licence.title') }}</h3>
         @if (o.offline) {
-          <sa-btn *appHasPerm="PERM.licencesCreate" variant="primary" icon="plus" [disabled]="!!blocked()" (clicked)="issue()">
-            {{ t('portal.tenants.licence.issue') }}
-          </sa-btn>
+          <div class="flex flex-wrap gap-2" *appHasPerm="PERM.licencesCreate">
+            @if (o.licences.length) {
+              <!-- New terms for the running server (a feature added): it takes them from the platform itself. -->
+              <sa-btn icon="edit" [disabled]="!!blocked()" (clicked)="reissue()" data-reissue>
+                {{ t('portal.tenants.licence.reissue') }}
+              </sa-btn>
+            }
+            <sa-btn variant="primary" icon="plus" [disabled]="!!blocked()" (clicked)="issue()">
+              {{ t('portal.tenants.licence.issue') }}
+            </sa-btn>
+          </div>
         }
       </div>
 

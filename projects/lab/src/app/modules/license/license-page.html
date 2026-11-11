@@ -42,6 +42,25 @@
       }
     </sa-card>
 
+    <!-- New terms from the platform: a feature the supplier added (WhatsApp), a later end date. -->
+    <sa-card [title]="t('lis.license.update.title')" *appHasPerm="PERM.labProfileUpdate" data-license-update>
+      <div class="grid gap-3">
+        <p class="text-sm text-ink-secondary">{{ t('lis.license.update.hint') }}</p>
+        <div>
+          <sa-btn icon="reload" variant="primary" [loading]="checking()" [disabled]="busy()" (clicked)="checkForUpdate()" data-check-update>
+            {{ t('lis.license.update.check') }}
+          </sa-btn>
+        </div>
+        @if (checked(); as c) {
+          <sa-alert [color]="c.color" data-update-result>
+            @for (key of c.keys; track key) {
+              {{ t(key) }}
+            }
+          </sa-alert>
+        }
+      </div>
+    </sa-card>
+
     <sa-card [title]="t('lis.license.renew.title')" *appHasPerm="PERM.labProfileUpdate">
       <ol class="grid list-decimal gap-3 ps-5">
         <li>

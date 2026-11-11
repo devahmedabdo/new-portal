@@ -10,6 +10,8 @@ import { provideSpaceUiTesting } from '@space/ui/testing';
 import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
+import { PlansApi } from '../../plans/data-access/plans.api';
+import { FeatureGroup } from '../../plans/data-access/plans.models';
 import { TenantsApi } from '../data-access/tenants.api';
 import { ActivationKeyState, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
 import { ConfirmService, ModalService } from '@space/ui-modal';
@@ -303,5 +305,97 @@ describe('making an activation key: the same terms, no request', () => {
     instance.store.save();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(sent).toEqual([{ edition: 'offline-host', maxDevices: 3, expires: '2027-10-15', features: ['patients', 'visits'], users: 5, graceDays: 14 }]);
+  });
+});
+
+describe('changing a running laboratory’s terms: a feature added, no request', () => {
+  const CATALOGUE: FeatureGroup[] = [
+    { group: { ar: 'المعامل', en: 'Laboratory' }, features: [{ code: 'labs.core', name: { ar: 'الأساسي', en: 'Core' }, modules: [] }] },
+    { group: { ar: 'التكاملات', en: 'Integrations' }, features: [{ code: 'integrations.whatsapp', name: { ar: 'واتساب', en: 'WhatsApp' }, modules: [] }] },
+  ];
+  const CURRENT: OfflineLicence = { ...LICENCE, features: ['labs.core'], limits: { maxDevices: 3, users: 8 }, graceDays: 10 };
+  const data: IssueLicenceData = { tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: CURRENT };
+  const plans = { provide: PlansApi, useValue: { featureCatalogue: () => of(CATALOGUE) } };
+  type Modal = {
+    form: { valid: boolean; hasError(code: string): boolean; controls: Record<string, { setValue(v: unknown): void; value: unknown }> };
+    store: { save(): void };
+  };
+
+  it('is offered once the customer has a licence, and only then', () => {
+    expect(panel(OVERVIEW).nativeElement.querySelector('[data-reissue]')).toBeNull();
+    const fixture = panel({ ...OVERVIEW, licences: [LICENCE] });
+    expect(fixture.nativeElement.querySelector('[data-reissue]')).not.toBeNull();
+    expect(text(fixture)).toContain('portal.tenants.licence.reissue');
+  });
+
+  it('starts from the current licence’s terms, asks for no request, and ticks its features', () => {
+    configure({}, data, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const form = (fixture.componentInstance as unknown as Modal).form;
+    expect(fixture.nativeElement.querySelector('textarea')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-reissue]')).not.toBeNull();
+    expect(form.controls['edition'].value).toBe('offline-host');
+    expect(form.controls['maxDevices'].value).toBe(3);
+    expect(form.controls['users'].value).toBe(8);
+    expect(form.controls['graceDays'].value).toBe(10);
+    expect(form.controls['expires'].value).toBe('2027-10-15');
+    expect(form.controls['featureSource'].value).toBe('custom');
+    expect(form.valid).toBe(true);
+    expect(fixture.nativeElement.querySelector('[data-feature-picker]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('[data-feature]').length).toBe(2);
+  });
+
+  it('sends the new terms for THAT server — WhatsApp added — to the re-issue, never a request', async () => {
+    const sent: unknown[] = [];
+    configure(
+      {
+        reissueLicence: (_id: string, payload: unknown) => (sent.push(payload), of({ licence: LICENCE, file: '{}', fileName: 'x.slic' })),
+        issueLicence: () => {
+          throw new Error('issued from a request');
+        },
+      },
+      data,
+      [plans],
+    );
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const instance = fixture.componentInstance as unknown as Modal & { toggle(code: string, on: boolean): void };
+    instance.toggle('integrations.whatsapp', true);
+    instance.store.save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent).toEqual([
+      {
+        edition: 'offline-host',
+        expires: '2027-10-15',
+        features: ['integrations.whatsapp', 'labs.core'],
+        maxDevices: 3,
+        users: 8,
+        graceDays: 10,
+        installation: CURRENT.installation,
+      },
+    ]);
+  });
+
+  it('a hand-picked list must name a feature', () => {
+    configure({}, data, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const instance = fixture.componentInstance as unknown as Modal & { toggle(code: string, on: boolean): void };
+    instance.toggle('labs.core', false);
+    fixture.detectChanges();
+    expect(instance.form.valid).toBe(false);
+    expect(text(fixture)).toContain('portal.tenants.licence.noFeatures');
+  });
+
+  it('a licence of every feature, re-issued, stays every feature until the operator changes it', () => {
+    configure({}, { ...data, current: { ...CURRENT, features: 'all', expiresAt: null } }, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const form = (fixture.componentInstance as unknown as Modal).form;
+    expect(form.controls['featureSource'].value).toBe('all');
+    expect(form.controls['noEnd'].value).toBe(true);
+    expect(fixture.nativeElement.querySelector('sa-datepicker')).toBeNull();
+    expect(form.valid).toBe(true);
   });
 });

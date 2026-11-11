@@ -10,8 +10,9 @@ import { provideSpaceUiTesting } from '@space/ui/testing';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
-import { LicenseApi, LicenseStatus } from './data-access/license.api';
-import { LicensePage } from './license-page';
+import { FeaturesService } from '../../core/system/features.service';
+import { LicenseApi, LicenseStatus, RefreshResult } from './data-access/license.api';
+import { LicensePage, refreshView } from './license-page';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -48,7 +49,16 @@ function render(status: LicenseStatus, api: Partial<LicenseApi> = {}) {
       provideHttpClientTesting(),
       provideRouter([]),
       { provide: PermissionsService, useValue: { has: () => true, hasAny: () => true, hasAll: () => true } },
-      { provide: LicenseApi, useValue: { status: () => of(status), activationRequest: () => of({}), install: () => of(status), ...api } },
+      {
+        provide: LicenseApi,
+        useValue: {
+          status: () => of(status),
+          activationRequest: () => of({}),
+          install: () => of(status),
+          refresh: () => of({ outcome: 'current', status } satisfies RefreshResult),
+          ...api,
+        },
+      },
     ] as never[],
   });
   const fixture = TestBed.createComponent(LicensePage);
@@ -85,5 +95,48 @@ describe('LicensePage', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('lis.license.refused.other-installation');
+  });
+
+  it('takes a newer licence from the platform, shows what changed, and reloads the plan’s features', () => {
+    const newer: LicenseStatus = { ...VALID, license: { ...VALID.license!, licenseId: 'l-2', features: ['labs.core', 'integrations.whatsapp'] } };
+    const fixture = render({ ...VALID, license: { ...VALID.license!, features: ['labs.core'] } }, {
+      refresh: () => of({ outcome: 'updated', status: newer } satisfies RefreshResult),
+    });
+    const features = TestBed.inject(FeaturesService);
+    let reloaded = 0;
+    features.reset = () => undefined;
+    features.load = () => void reloaded++;
+    expect(fixture.nativeElement.querySelector('[data-license-update]')).not.toBeNull();
+    (fixture.nativeElement.querySelector('[data-check-update] button') ?? fixture.nativeElement.querySelector('[data-check-update]')).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-update-result]').textContent).toContain('lis.license.update.results.updated');
+    expect(fixture.nativeElement.textContent).toContain('lis.license.someFeatures');
+    expect(reloaded).toBe(1);
+  });
+
+  it('says the platform could not be reached, without reloading anything', () => {
+    const fixture = render(VALID, {
+      refresh: () => of({ outcome: 'failed', reason: 'unreachable', message: 'fetch failed', status: VALID } satisfies RefreshResult),
+    });
+    const features = TestBed.inject(FeaturesService);
+    let reloaded = 0;
+    features.load = () => void reloaded++;
+    (fixture.nativeElement.querySelector('[data-check-update] button') ?? fixture.nativeElement.querySelector('[data-check-update]')).click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-update-result]').textContent).toContain('lis.license.update.failed.unreachable');
+    expect(reloaded).toBe(0);
+  });
+});
+
+describe('refreshView', () => {
+  it('words every outcome, and a licence the platform sent but this server refused', () => {
+    const status = VALID;
+    expect(refreshView({ outcome: 'current', status })).toEqual({ color: 'neutral', keys: ['lis.license.update.results.current'] });
+    expect(refreshView({ outcome: 'none', status }).keys).toEqual(['lis.license.update.results.none']);
+    expect(refreshView({ outcome: 'failed', reason: 'moved', status })).toEqual({ color: 'error', keys: ['lis.license.update.failed.moved'] });
+    expect(refreshView({ outcome: 'failed', reason: 'expired', status })).toEqual({
+      color: 'error',
+      keys: ['lis.license.update.failed.licence', 'lis.license.refused.expired'],
+    });
   });
 });

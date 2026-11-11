@@ -112,6 +112,29 @@ export class TenantLicencePanel implements OnInit {
   }
 
   /**
+   * New terms for the server the newest licence went to — WhatsApp added, a
+   * later end date — with no activation request. Nothing is handed over: the
+   * laboratory's server takes it from the platform by itself (twice a day when
+   * online) or at once with *Check for an update* on its Licence page; the
+   * file stays in the list below for a laboratory that is never online.
+   */
+  protected reissue(): void {
+    const overview = this.overview();
+    const current = overview?.licences[0];
+    if (!overview || !current) return;
+    const ref = this.modals.open(
+      IssueLicenceModal,
+      { data: { tenantId: this.tenantId(), code: this.code(), defaults: overview.defaults, mode: 'reissue', current } satisfies IssueLicenceData },
+      'top',
+    );
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((issued) => {
+      if (!(issued as IssuedLicence | undefined)?.licence) return;
+      this.toaster.show({ icon: 'circle-check', message: this.transloco.translate('portal.tenants.licence.reissued'), type: 'success' });
+      this.load();
+    });
+  }
+
+  /**
    * A new activation key on the terms chosen — shown this once. A live one is
    * replaced, so it asks first: the old key stops working.
    */

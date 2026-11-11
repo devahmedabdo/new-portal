@@ -40,6 +40,24 @@ export interface LicenseStatus {
 /** Usable now: full use, writes included. Anything else is read-only. */
 export const usable = (state: LicenseState) => state === 'valid' || state === 'grace';
 
+/**
+ * `POST /license/refresh` — what asking the platform found. Always a 200:
+ *
+ *   updated  a newer licence is installed (the features may have changed)
+ *   current  the installed licence is the newest
+ *   none     the platform has issued no licence to this server
+ *   failed   `reason`: unreachable · not-configured · unknown · moved ·
+ *            refused · malformed — or a licence state, when the platform's
+ *            licence cannot be used here
+ */
+export interface RefreshResult {
+  outcome: 'updated' | 'current' | 'none' | 'failed';
+  reason?: string;
+  /** The server's own sentence, for a log — the screen says it in its own words. */
+  message?: string;
+  status: LicenseStatus;
+}
+
 @Injectable({ providedIn: 'root' })
 export class LicenseApi {
   private readonly api = inject(ApiService);
@@ -56,5 +74,10 @@ export class LicenseApi {
   /** Installs a licence file's text. The server refuses with `errors.license` = the state. */
   install(license: string): Observable<LicenseStatus> {
     return this.api.post<LicenseStatus>('license', { license });
+  }
+
+  /** Asks the platform for this server's newest licence; installs it when newer. */
+  refresh(): Observable<RefreshResult> {
+    return this.api.post<RefreshResult>('license/refresh', {});
   }
 }

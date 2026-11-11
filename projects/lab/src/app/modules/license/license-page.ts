@@ -7,12 +7,40 @@ import { Alert, Btn, Card, ToastService } from '@space/ui';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { FeaturesService } from '../../core/system/features.service';
-import { LicenseApi, LicenseState, LicenseStatus, usable } from './data-access/license.api';
+import { LicenseApi, LicenseState, LicenseStatus, RefreshResult, usable } from './data-access/license.api';
+
+/** `failed` reasons that are about reaching the platform, not about the licence it sent. */
+const PLATFORM_REASONS = ['unreachable', 'not-configured', 'unknown', 'moved', 'refused', 'malformed'];
+
+/**
+ * What a look at the platform found, as the alert says it: its colour, and the
+ * translation keys of its sentence (two when the platform's licence was
+ * refused here: what happened, then why).
+ */
+export function refreshView(result: RefreshResult): { color: 'success' | 'neutral' | 'warning' | 'error'; keys: string[] } {
+  switch (result.outcome) {
+    case 'updated':
+      return { color: 'success', keys: ['lis.license.update.results.updated'] };
+    case 'current':
+      return { color: 'neutral', keys: ['lis.license.update.results.current'] };
+    case 'none':
+      return { color: 'warning', keys: ['lis.license.update.results.none'] };
+    default: {
+      const reason = result.reason ?? 'refused';
+      return PLATFORM_REASONS.includes(reason)
+        ? { color: reason === 'unreachable' ? 'warning' : 'error', keys: [`lis.license.update.failed.${reason}`] }
+        : { color: 'error', keys: ['lis.license.update.failed.licence', `lis.license.refused.${reason}`] };
+    }
+  }
+}
 
 /**
  * `/license` — an offline laboratory server's licence: whether the laboratory
- * may write, until when, and the two steps of renewing it — download the
- * activation request, send it, install the licence file that comes back.
+ * may write, until when, and two ways of getting a new one — from the platform
+ * (*Check for an update*: what the supplier changed — a feature added such as
+ * WhatsApp, a later end date — arrives with one click, or by itself twice a
+ * day), or by file: download the activation request, send it, install the
+ * licence file that comes back.
  *
  * An unusable licence never locks anyone out: the laboratory stays readable,
  * printable and exportable, and this page — like the server's own
@@ -38,6 +66,9 @@ export class LicensePage {
   protected readonly busy = signal(false);
   /** Why the last installed file was refused, as a state, or null. */
   protected readonly refused = signal<LicenseState | null>(null);
+  protected readonly checking = signal(false);
+  /** What the last look at the platform found, as the alert says it; null before one. */
+  protected readonly checked = signal<ReturnType<typeof refreshView> | null>(null);
 
   protected readonly usable = computed(() => {
     const status = this.status();
@@ -67,6 +98,32 @@ export class LicensePage {
           this.loading.set(false);
         },
         error: () => this.loading.set(false),
+      });
+  }
+
+  /**
+   * Asks the platform for this server's newest licence. A newer one is
+   * installed by the server, and the menu follows `/init` — a feature just
+   * added (WhatsApp) appears without signing in again.
+   */
+  protected checkForUpdate(): void {
+    this.checking.set(true);
+    this.checked.set(null);
+    this.api
+      .refresh()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result) => {
+          this.checking.set(false);
+          this.status.set(result.status);
+          this.checked.set(refreshView(result));
+          if (result.outcome === 'updated') {
+            this.features.reset();
+            this.features.load();
+          }
+        },
+        // A server error is toasted by the interceptor; nothing more to say here.
+        error: () => this.checking.set(false),
       });
   }
 

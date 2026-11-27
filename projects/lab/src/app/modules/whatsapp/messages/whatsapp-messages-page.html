@@ -66,7 +66,7 @@
         <div class="grid justify-items-start gap-1" [attr.data-row-status]="row.deliveryStatus">
           <app-whatsapp-delivery-status [status]="row.deliveryStatus" />
           @if (row.deliveryStatus === 'failed' && row.error) {
-            <span class="max-w-xs text-xs text-error-600 dark:text-error-400" data-row-error>{{ row.error }}</span>
+            <span class="max-w-xs text-xs text-error-600 dark:text-error-400" data-row-error>@if (failureKey(row.error); as why) { {{ t(why.key, why.params) }} } @else { {{ row.error }} }</span>
           }
         </div>
       </td>

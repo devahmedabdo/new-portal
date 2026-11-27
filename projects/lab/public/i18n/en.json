@@ -4141,6 +4141,11 @@
       "trail": {
         "title": "Sent on WhatsApp",
         "refresh": "Refresh"
+      },
+      "failure": {
+        "firstMessage": "WhatsApp refused the first message to this number from the lab’s line — most likely its anti-spam rule for a number that never wrote to the line, common with newly linked ones.",
+        "unknown": "WhatsApp refused it without saying why.",
+        "code": "WhatsApp refused it (code {{code}})."
       }
     },
     "taxes": {
@@ -6233,7 +6238,11 @@
   },
   "notification": {
     "export": {
-      "ready": "Export {{filename}} is ready ({{total}} rows)"
+      "ready": "Export {{filename}} is ready ({{total}} rows)",
+      "failed": "Couldn’t export {{filename}}. Try again."
+    },
+    "whatsapp": {
+      "failed": "Couldn’t send {{whatEn}} on WhatsApp to {{phone}} — {{whyEn}}"
     }
   },
   "patientAccess": {

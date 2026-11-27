@@ -60,11 +60,15 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
               <sa-loading></sa-loading>
             } @else {
               @for (item of notifications.items(); track item._id) {
+                <!-- Something went wrong (WhatsApp refused a message, an export failed): in red, read or not. -->
                 <button type="button"
                   class="flex w-full items-start gap-3 border-b border-edge px-4 py-3 text-start hover:bg-panel-secondary"
+                  [class.border-s-4]="isError(item)" [class.border-s-error-500]="isError(item)"
+                  [class.bg-error-50]="isError(item) && !item.is_read"
+                  [attr.data-notification-error]="isError(item) || null"
                   (click)="activate(item)">
                   <sa-icon [icon]="iconOf(item)" [size]="20"
-                    [class]="item.is_read ? 'text-ink-secondary' : 'text-brand'"></sa-icon>
+                    [class]="isError(item) ? 'text-error-600' : item.is_read ? 'text-ink-secondary' : 'text-brand'"></sa-icon>
                   <span class="min-w-0 flex-1">
                     <!-- A file name or an address in the params is one long word: it wraps rather than runs out. -->
                     <span class="block text-sm text-ink [overflow-wrap:anywhere]">{{ t(item.key, item.params) }}</span>
@@ -123,8 +127,14 @@ export class Notifications {
     if (next) this.notifications.refresh();
   }
 
+  /** Drawn in red: something the laboratory has to look at. */
+  protected isError(item: AppNotification): boolean {
+    return item.type === 'ERROR';
+  }
+
   /** A rough icon from the key namespace — unknown keys keep the bell. */
   protected iconOf(item: AppNotification): string {
+    if (this.isError(item)) return 'circle-error';
     if (item.data?.['kind'] === 'desktop-update') return 'cloud-download';
     if (item.data?.['kind'] === 'release-note') return 'star';
     if (item.key.includes('export')) return 'xls';
@@ -172,6 +182,13 @@ export class Notifications {
     if (typeof visitId === 'string') {
       this.open.set(false);
       void this.router.navigate(['/visits'], { queryParams: { selected: visitId } });
+      return;
+    }
+
+    // A WhatsApp message refused with no visit behind it (a patient's sign-in code): the send log.
+    if (item.data?.['kind'] === 'whatsapp-failed') {
+      this.open.set(false);
+      void this.router.navigate(['/whatsapp/messages']);
     }
   }
 }

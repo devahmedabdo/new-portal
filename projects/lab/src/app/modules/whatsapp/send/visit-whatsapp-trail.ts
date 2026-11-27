@@ -23,6 +23,7 @@ import {
   WhatsappMessageRow,
   canResend,
   isPendingDelivery,
+  whatsappFailureKey,
 } from '../data-access/whatsapp.models';
 import { WhatsappDeliveryBadge } from '../shared/delivery-status';
 import { refusalMessage } from './whatsapp-send.helpers';
@@ -59,6 +60,8 @@ export class VisitWhatsappTrail {
   private readonly transloco = inject(TranslocoService);
 
   protected readonly canResend = canResend;
+  /** WhatsApp's refusal code in words. */
+  protected readonly failureKey = whatsappFailureKey;
 
   protected readonly rows = signal<WhatsappMessageRow[]>([]);
   protected readonly loading = signal(false);

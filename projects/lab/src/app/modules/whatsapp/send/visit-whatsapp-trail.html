@@ -24,7 +24,7 @@
             @if (canResend(row.deliveryStatus)) {
               @if (row.error) {
                 <span class="min-w-0 grow basis-40 text-xs text-error-700 dark:text-error-300" data-trail-row-error>
-                  {{ row.error }}
+                  @if (failureKey(row.error); as why) { {{ t(why.key, why.params) }} } @else { {{ row.error }} }
                 </span>
               }
               @if (resendable()) {

@@ -36,6 +36,7 @@ import {
   messageSender,
   messageVisit,
   refId,
+  whatsappFailureKey,
 } from '../data-access/whatsapp.models';
 import { WhatsappDeliveryBadge } from '../shared/delivery-status';
 
@@ -125,6 +126,8 @@ export class WhatsappMessagesPage {
   protected readonly statuses = DELIVERY_STATUSES;
   protected readonly kinds = MESSAGE_KINDS;
   protected readonly patientOf = messagePatient;
+  /** WhatsApp's refusal code in words (`whatsapp:463` → the first-message rule). */
+  protected readonly failureKey = whatsappFailureKey;
   protected readonly senderOf = messageSender;
 
   private readonly store = injectDataTable<WhatsappMessageRow>();

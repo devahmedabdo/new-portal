@@ -427,3 +427,18 @@ export function resultMessageDate(createdAt: string | Date | null | undefined): 
   const date = createdAt ? new Date(createdAt) : new Date();
   return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
 }
+
+/**
+ * A failed message's reason as the screens say it: the gateway stores
+ * `whatsapp:<code>` when WhatsApp refused a message it had accepted (the lab
+ * API's `whatsapp-failure.ts` words the same codes for the bell). Null for any
+ * other text — the gateway's own words, shown as they are.
+ */
+export function whatsappFailureKey(error: string | null | undefined): { key: string; params: Record<string, string> } | null {
+  const refused = /^whatsapp:([\w.-]{1,40})$/.exec(String(error ?? '').trim());
+  if (!refused) return null;
+  const code = refused[1];
+  if (code === '463') return { key: 'lis.whatsapp.failure.firstMessage', params: {} };
+  if (code === 'unknown') return { key: 'lis.whatsapp.failure.unknown', params: {} };
+  return { key: 'lis.whatsapp.failure.code', params: { code } };
+}

@@ -28,6 +28,8 @@ export interface AppNotification {
   is_read: boolean;
   read_at: string | null;
   createdAt: string;
+  /** How it is drawn — `ERROR` in red (a WhatsApp message refused, an export failed). Absent on rows from before. */
+  type?: 'INFO' | 'SUCCESS' | 'WARNING' | 'ERROR';
 }
 
 const PAGE_SIZE = 20;

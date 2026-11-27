@@ -90,7 +90,6 @@ const NAMED_CATEGORIES = 4;
       limiter: true,
       search: { placeholder: 'lis.expenses.searchPlaceholder' },
       filter: { active: true, columns: ['expenseDate', 'category', 'method', 'branch', 'supplier'] },
-      export: { path: ExpensesApi.PATH, title: 'lis.expenses.title' },
 
       emptyState: {
         empty: {

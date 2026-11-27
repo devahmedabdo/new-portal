@@ -12,7 +12,7 @@ import {
   LetterheadDesigner,
   SAMPLE_LAB_LOGO,
   letterheadPreset,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 

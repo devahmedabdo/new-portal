@@ -45,6 +45,8 @@ export class SampleLabelPrinter {
       // The file name when somebody saves the job as PDF instead.
       title,
       page: { size: `${width}mm ${height}mm`, margin: '0' },
+      // In the desktop app, straight to the label printer this PC chose (D31).
+      kind: 'labels',
     });
   }
 }

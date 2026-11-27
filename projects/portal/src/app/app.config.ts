@@ -12,7 +12,7 @@ import { provideTransloco } from '@jsverse/transloco';
 import { TranslocoHttpLoader } from '@space/core-translate';
 import { provideSpaceBootstrap } from '@space/core-bootstrap';
 import { PERMISSIONS_STORAGE_ADAPTER, PermissionsStore } from '@space/core-permissions';
-import { ar_EG, providePageHead, provideSaI18n } from '@space/ui';
+import { ar_EG, providePageHead, provideSaI18n, provideChunkErrorRecovery, provideErrorReporting } from '@space/ui';
 import { provideCache } from '@space/core-http';
 
 import { routes } from './app.routes';
@@ -26,6 +26,11 @@ import { ApiService } from './core/services/api.service';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
+    // The portal's own screen errors, with the platform's error reports.
+    provideErrorReporting(() => {
+      const api = inject(ApiService);
+      return { endpoint: () => `${api.baseUrl}/client-errors` };
+    }),
 
     // The session must be back before the router runs, or `authGuard` would
     // bounce an authenticated reload through the login screen.
@@ -58,6 +63,8 @@ export const appConfig: ApplicationConfig = {
       loader: TranslocoHttpLoader,
     }),
 
+    // A tab left open across a deploy asks for screens the server no longer has: say so, then reload.
+    provideChunkErrorRecovery(),
     provideRouter(routes),
     // Binds the shared breadcrumb/title to the router, so the shell renders one
     // head for every screen from each route's `pageHead({ … })` data.

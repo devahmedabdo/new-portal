@@ -3,7 +3,7 @@ import { DatePipe } from '@angular/common';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Card } from '@space/ui';
 
-import { DESKTOP_DOWNLOAD_URL, UpdateStatus, canUpdate } from '../../core/desktop/desktop';
+import { DESKTOP_DOWNLOAD_URL, UpdateStatus, canUpdate, canUpdateServer } from '../../core/desktop/desktop';
 import { ThisPcState } from './this-pc.state';
 
 /** Why the platform's release was not believed — the shell refused it, which is the point. */
@@ -29,6 +29,12 @@ const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / 1024 ** 2
  *
  * A shell from before updates (1.0.0) has none of this: the tab says so and
  * offers the installer, once, by hand — later versions arrive here.
+ *
+ * On a server PC, the laboratory server too (D29): the app carries one, and
+ * once the app has updated itself that one is newer than the server here —
+ * whose screens these are. Updating it asks in the shell's own dialog, then
+ * Windows asks; the window shows the update and opens the laboratory after it,
+ * and the shell says how it went.
  */
 @Component({
   selector: 'app-this-pc-updates',
@@ -91,6 +97,22 @@ export class UpdatesTab {
       if (!result.ok && result.reason !== 'cancelled') this.installFailed.set(result.message || result.reason || '');
     } finally {
       this.installing.set(false);
+    }
+  }
+
+  protected readonly server = this.state.serverUpdate;
+  protected readonly serverBusy = signal(false);
+
+  protected async updateServer(): Promise<void> {
+    const bridge = this.state.bridge;
+    if (!canUpdateServer(bridge)) return;
+    this.serverBusy.set(true);
+    try {
+      // The shell says how it went, in its own dialog; a "no" to it or to Windows changes nothing here.
+      await bridge.updateServer();
+      this.server.set(await bridge.serverUpdateStatus());
+    } finally {
+      this.serverBusy.set(false);
     }
   }
 

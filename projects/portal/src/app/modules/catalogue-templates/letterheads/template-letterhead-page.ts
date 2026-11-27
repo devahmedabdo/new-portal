@@ -28,7 +28,7 @@ import {
   letterheadPayload,
   sampleReport,
   setLetterhead,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { Alert, Btn, Card, SaControl, Selection } from '@space/ui';
 import { combineLatest, map, of, startWith, switchMap, tap } from 'rxjs';
 

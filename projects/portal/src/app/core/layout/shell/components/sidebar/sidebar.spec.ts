@@ -81,7 +81,8 @@ describe('the portal sidebar', () => {
   it('opens one parent at a time', () => {
     const { fixture, service } = render(true);
     const items = service.sections().flatMap((section) => section.items);
-    const [customers, library] = [items[1], service.sections()[1].items[0]];
+    const library = service.sections().find((section) => section.id === 'sidebar.sections.library')!.items[0];
+    const customers = items[1];
 
     service.toggle(customers);
     expect(service.opened()).toBe(customers.id);
@@ -99,6 +100,13 @@ describe('the portal sidebar', () => {
     expect(host.textContent).toContain('العملاء');
     expect(host.textContent).not.toContain('الترويسات');
     expect(host.textContent).not.toContain('المكتبة');
+  });
+
+  it('keeps the sales work together: prospects, their analysis and the demo requests', () => {
+    const { service } = render(true);
+    const sales = service.sections().find((section) => section.id === 'sidebar.sections.sales');
+    expect(sales?.items.map((item) => item.link)).toEqual(['/prospects', '/prospects/analysis', '/leads']);
+    expect(sales?.items[0].countKey).toBe('dueProspects');
   });
 
   it('draws each entry as a popup when the rail is collapsed', () => {

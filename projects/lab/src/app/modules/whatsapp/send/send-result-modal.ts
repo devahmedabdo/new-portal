@@ -15,7 +15,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError, ApiValidationError } from '@space/core-http';
-import type { VisitReport } from '@space/lab-reports';
+import type { VisitReport } from '@lab-shared/reports';
 import { applyServerErrors } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Btn, SaControl, Selection, ToastService } from '@space/ui';
@@ -28,6 +28,7 @@ import {
   WhatsappSendAnswer,
   WhatsappStatus,
   renderResultMessage,
+  withResultLink,
 } from '../data-access/whatsapp.models';
 import {
   isolate,
@@ -170,9 +171,10 @@ export class SendResultModal {
   }
 
   private prefill(status: WhatsappStatus, report: VisitReport): void {
-    this.prefilled = renderResultMessage(
+    this.prefilled = withResultLink(
+      renderResultMessage(status.settings?.resultMessage, resultMessageValues(report, this.transloco.getActiveLang())),
       status.settings?.resultMessage,
-      resultMessageValues(report, this.transloco.getActiveLang()),
+      report.access?.url,
     );
     this.form.reset({
       phone: normalizePhone(this.data.phone || report.patient?.phone || ''),

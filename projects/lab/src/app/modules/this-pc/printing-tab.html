@@ -1,0 +1,44 @@
+<ng-container *transloco="let t">
+  <sa-card [title]="t('lis.thisPc.printing.title')" [description]="t('lis.thisPc.printing.hint')">
+    @if (!supported) {
+      <sa-alert color="warning" data-printing-old-shell>{{ t('lis.thisPc.printing.oldShell') }}</sa-alert>
+    } @else {
+      <form [formGroup]="form" class="grid gap-5" (ngSubmit)="save()">
+        @if (loadFailed()) {
+          <sa-alert color="error">{{ t('lis.thisPc.printing.loadFailed') }}</sa-alert>
+        } @else if (printers()?.length === 0) {
+          <sa-alert color="warning" data-printing-none>{{ t('lis.thisPc.printing.none') }}</sa-alert>
+        }
+
+        @for (kind of kinds; track kind) {
+          <div class="grid gap-2 rounded-lg border border-edge p-4" [attr.data-printing-kind]="kind">
+            <sa-select [formControlName]="kind" [label]="t('lis.thisPc.printing.kinds.' + kind)"
+              [hint]="t('lis.thisPc.printing.hints.' + kind)">
+              <sa-option value="" [label]="t('lis.thisPc.printing.ask')"></sa-option>
+              @for (printer of printers() ?? []; track printer.name) {
+                <sa-option [value]="printer.name" [label]="printer.displayName"></sa-option>
+              }
+              @if (missing(kind); as name) {
+                <sa-option [value]="name" [label]="t('lis.thisPc.printing.missingOption', { printer: name })"></sa-option>
+              }
+            </sa-select>
+            @if (missing(kind); as name) {
+              <sa-alert color="warning" data-printing-missing>{{ t('lis.thisPc.printing.missingHint', { printer: name }) }}</sa-alert>
+            }
+            <div>
+              <sa-btn icon="print" [disabled]="!form.controls[kind].value || saving()" (clicked)="test(kind)"
+                [attr.data-printing-test]="kind">{{ t('lis.thisPc.printing.test') }}</sa-btn>
+            </div>
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center gap-3">
+          <sa-btn type="submit" variant="primary" icon="save" [loading]="saving()">{{ t('lis.thisPc.save') }}</sa-btn>
+          @if (message()) {
+            <span class="text-sm" data-printing-message>{{ message() }}</span>
+          }
+        </div>
+      </form>
+    }
+  </sa-card>
+</ng-container>

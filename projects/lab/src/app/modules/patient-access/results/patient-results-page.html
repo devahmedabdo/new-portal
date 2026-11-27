@@ -1,0 +1,84 @@
+<ng-container *transloco="let t">
+  <app-patient-frame [lab]="lab()" [signedIn]="true" (signOut)="signOut()">
+    <div class="flex flex-col gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-ink">{{ t('patientAccess.results.title') }}</h1>
+        @if (family()) {
+          <p class="mt-1 text-sm text-ink-secondary">{{ t('patientAccess.results.family') }}</p>
+        }
+      </div>
+
+      <!-- By date: the visits made between two days — the quick picks are in the picker's own popup. -->
+      <div class="flex flex-wrap items-end gap-2">
+        <sa-datepicker class="w-full sm:w-72" icon="calendar" start_date_key="from" end_date_key="to"
+          [label]="t('patientAccess.results.dates')" [ngModel]="range()" (ngModelChange)="setRange($event)"
+          data-patient-dates></sa-datepicker>
+        @if (filtered()) {
+          <sa-btn variant="link" (clicked)="clearRange()" data-patient-all-dates>{{ t('patientAccess.results.allDates') }}</sa-btn>
+        }
+      </div>
+
+      @if (error(); as message) {
+        <sa-alert color="error" data-patient-error>
+          {{ message }}
+          <sa-btn variant="link" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+        </sa-alert>
+      }
+
+      @if (loading() && !data()) {
+        <sa-loading classes="h-40"></sa-loading>
+      } @else if (data(); as list) {
+        @if (!list.visits.length) {
+          <p class="rounded-lg border border-dashed border-panel-active p-6 text-center text-ink-secondary" data-patient-empty>
+            {{ filtered() ? t('patientAccess.results.noneInDates') : t('patientAccess.results.none') }}
+          </p>
+        }
+
+        <ul class="flex flex-col gap-3">
+          @for (row of list.visits; track row._id) {
+            <li class="rounded-lg border border-panel-active bg-panel-alt" [attr.data-patient-visit]="row.code">
+              <button type="button" class="flex w-full items-center gap-3 p-3 text-start" (click)="toggle(row)"
+                [attr.aria-expanded]="openId() === row._id">
+                <div class="min-w-0 grow">
+                  <p class="font-semibold text-ink">{{ row.createdAt | date: 'yyyy/MM/dd' : undefined : 'en-US' }}
+                    <bdi class="ms-2 font-mono text-xs font-normal text-ink-secondary">{{ row.code }}</bdi>
+                  </p>
+                  @if (family()) {
+                    <p class="truncate text-sm text-ink-secondary">{{ row.patient.name }}</p>
+                  }
+                  <p class="text-xs text-ink-secondary">{{ t('patientAccess.results.tests', { ready: row.ready, total: row.tests }) }}</p>
+                </div>
+                @let state = readiness(row);
+                <sa-badge class="shrink-0" [color]="stateColor[state]" [attr.data-patient-state]="state">
+                  {{ t('patientAccess.state.' + state) }}
+                </sa-badge>
+              </button>
+
+              @if (openId() === row._id) {
+                <div class="border-t border-panel-active p-3" data-patient-visit-open>
+                  @if (openLoading()) {
+                    <sa-loading classes="h-24"></sa-loading>
+                  } @else if (openError(); as message) {
+                    <sa-alert color="error">{{ message }}</sa-alert>
+                  } @else if (opened(); as answer) {
+                    @if (answer.withheld) {
+                      <sa-alert color="warning" data-patient-withheld>{{ t('patientAccess.report.withheld') }}</sa-alert>
+                    } @else if (answer.report; as report) {
+                      <app-patient-report-view [report]="report" />
+                    } @else {
+                      <sa-alert color="neutral" data-patient-not-ready>{{ t('patientAccess.report.notReady') }}</sa-alert>
+                    }
+                  }
+                </div>
+              }
+            </li>
+          }
+        </ul>
+
+        @if (list.truncated) {
+          <p class="text-center text-xs text-ink-secondary">{{ t('patientAccess.results.truncated') }}</p>
+        }
+      }
+    </div>
+  </app-patient-frame>
+</ng-container>

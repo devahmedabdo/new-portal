@@ -5,7 +5,7 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { LangService } from '@space/core-translate';
 import { Alert, Badge, Btn, Card, Kpi, SaControl, Selection } from '@space/ui';
 
-import { ConnectorState, DesktopProfile } from '../../core/desktop/desktop';
+import { ConnectorState, DesktopProfile, LAB_CLOUD_URL } from '../../core/desktop/desktop';
 import { InstallPanel } from './install-panel';
 import { SetupDone } from './setup-done';
 import { SetupState } from './setup.state';
@@ -104,7 +104,7 @@ export class SetupPage {
       if (!settings || filled) return;
       filled = true;
       untracked(() => {
-        this.form.patchValue({ profile: settings.profile ?? 'online', cloudUrl: settings.cloudUrl ?? '', hostUrl: settings.host?.url ?? '' });
+        this.form.patchValue({ profile: settings.profile ?? 'online', cloudUrl: settings.cloudUrl || LAB_CLOUD_URL, hostUrl: settings.host?.url ?? '' });
         // The tray and the menus speak the shell's language; this window follows it.
         if (settings.language !== this.lang.lang()) this.lang.set(settings.language);
       });
@@ -114,6 +114,7 @@ export class SetupPage {
   /** The first run's other answers: this PC is not the laboratory's server. */
   protected choose(choice: 'online' | 'client'): void {
     this.form.controls.profile.setValue(choice);
+    if (choice === 'online' && !this.form.controls.cloudUrl.value) this.form.controls.cloudUrl.setValue(LAB_CLOUD_URL);
     this.otherWay.set(true);
     const target = choice === 'online' ? '[data-cloud-url]' : '[data-client]';
     setTimeout(() => document.querySelector(target)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }));

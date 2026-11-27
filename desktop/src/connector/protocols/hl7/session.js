@@ -2,7 +2,7 @@
 'use strict';
 
 const { decode, encode } = require('../../codec');
-const { ackFor, parseHl7, resultsOf } = require('./message');
+const { ackFor, parseHl7, resultsOf, unreadOf } = require('./message');
 const { isMindrayQuery, mindrayAnswer, queriedSample } = require('./mindray-query');
 
 /**
@@ -126,7 +126,14 @@ class Hl7Session {
     if (message.type === 'ORU' || message.segments.some((s) => s.name === 'OBX')) {
       const samples = resultsOf(message, this.hl7);
       if (samples.length) this.hooks.onResults(samples);
-      else this.hooks.log(`HL7: ${message.type}^${message.trigger} carried no results`);
+      else if (!message.segments.some((s) => s.name === 'OBX')) {
+        this.hooks.log(`HL7: ${message.type}^${message.trigger} carried no results`);
+      } else {
+        // Sent all the same, as `unread`: the laboratory sees the raw text and
+        // fixes the analyser's reading settings — no capture tool, no new app.
+        this.hooks.log(`HL7: no result could be read from ${message.type}^${message.trigger} — sent as unread`);
+        this.hooks.onResults([unreadOf(message, this.hl7)]);
+      }
     } else if (message.type !== 'ACK') {
       this.hooks.log(`HL7: ${message.type}^${message.trigger} is not something the connector acts on; acknowledged`);
     }

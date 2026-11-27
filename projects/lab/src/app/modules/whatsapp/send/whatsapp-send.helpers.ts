@@ -1,7 +1,7 @@
 import { formatDate } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ApiError } from '@space/core-http';
-import type { VisitReport } from '@space/lab-reports';
+import type { VisitReport } from '@lab-shared/reports';
 
 import { VisitStatus } from '../../../core/models/lis.enums';
 import {
@@ -78,6 +78,8 @@ export function resultMessageValues(
     visitCode: report.visit?.code ?? '',
     labName,
     date: resultMessageDate(report.visit?.createdAt),
+    // The patient's link to these results online, as the report carries it.
+    resultLink: report.access?.url ?? '',
   };
 }
 

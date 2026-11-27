@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, inject, input }
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { ageAt, dateOfBirthFor, isoDay } from '@space/lab-reports';
+import { ageAt, dateOfBirthFor, isoDay } from '@lab-shared/reports';
 import { Datepicker, SaControl } from '@space/ui';
 
 /** One age box: what was typed, `''` while blank. */

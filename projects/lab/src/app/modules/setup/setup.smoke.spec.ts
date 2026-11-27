@@ -135,7 +135,7 @@ async function renderPage(bridge: SetupBridge) {
 
 const text = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.textContent ?? '';
 type Page = {
-  form: { patchValue(v: object): void; controls: { code: { value: string } } };
+  form: { patchValue(v: object): void; controls: { code: { value: string }; cloudUrl: { value: string } } };
   choose(choice: 'online' | 'client'): void;
   save(): Promise<void>;
   pair(): Promise<void>;
@@ -204,6 +204,14 @@ describe('Setting up this PC — the page', () => {
     page.form.patchValue({ cloudUrl: 'https://other-lab.example.com' });
     await page.save();
     expect(calls.find((c) => c.name === 'saveSettings')?.args).toEqual([{ profile: 'online', cloudUrl: 'https://other-lab.example.com', language: 'ar' }]);
+  });
+
+  it('a PC to work online starts on the platform’s address, and keeps one already saved', async () => {
+    const fresh = await renderPage(fakeBridge({}, FRESH).bridge);
+    expect((fresh.componentInstance as unknown as Page).form.controls.cloudUrl.value).toBe('https://lab.spacea.dev');
+
+    const saved = await renderPage(fakeBridge().bridge);
+    expect((saved.componentInstance as unknown as Page).form.controls.cloudUrl.value).toBe('https://lab.example.com');
   });
 
   it('says so when the person declined the change in the shell’s dialog', async () => {

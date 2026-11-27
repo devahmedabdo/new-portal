@@ -6,10 +6,11 @@ import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { AuthService } from '../../core/auth/auth.service';
+import { SocketService } from '../../core/realtime/socket.service';
 import { SystemInitService } from '../../core/system/system-init.service';
 import { DashboardOverview } from './data-access/dashboard.models';
 import { HomePage } from './home-page';
@@ -88,7 +89,7 @@ function render(granted: string[], response?: DashboardOverview) {
         provide: SystemInitService,
         useFactory: () => {
           const pendingAlerts = signal([]);
-          return { pendingAlerts, pendingAlertsCount: computed(() => pendingAlerts().length), refreshAlerts: () => undefined };
+          return { pendingAlerts, pendingAlertsCount: computed(() => pendingAlerts().length), alertsLoading: signal(false), refreshAlerts: () => undefined };
         },
       },
       {
@@ -98,6 +99,8 @@ function render(granted: string[], response?: DashboardOverview) {
           tenantInfo: signal({ name: { ar: 'معمل المحور', en: 'Almehwar Lab' }, code: 'almehwar' }),
         },
       },
+      // The page follows other PCs' writes (onLabChanges): a socket that announces nothing.
+      { provide: SocketService, useValue: { changes: new Subject() } },
     ] as never[],
   });
 
@@ -108,7 +111,7 @@ function render(granted: string[], response?: DashboardOverview) {
   if (response) for (const request of requests) request.flush(response);
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
-  return { host, requests, text: () => host.textContent ?? '' };
+  return { host, requests, fixture, text: () => host.textContent ?? '' };
 }
 
 describe('the landing page', () => {
@@ -153,11 +156,55 @@ describe('the landing page', () => {
     expect(host.querySelectorAll('app-stat-tile app-echart[data-tile-chart]')).toHaveLength(1);
   });
 
-  it('asks for nothing without dashboard:view, and keeps the greeting and the quick actions', () => {
+  it('asks for nothing without dashboard:view, and keeps the greeting', () => {
     const { requests, text } = render(['visits:create']);
     expect(requests).toHaveLength(0);
     expect(text()).toContain('lis.home.greeting');
-    expect(text()).toContain('lis.home.quickActions');
     expect(text()).not.toContain('lis.home.dash.now');
+    // The quick actions live in the header now, on every page — not a second copy here.
+    expect(text()).not.toContain('lis.home.quickActions');
+  });
+});
+
+/**
+ * Loading is SHOWN: the dashboard's shape while it first loads, a spinner over
+ * the dimmed figures while another period loads, and placeholder alert rows
+ * until the alerts are known.
+ */
+describe('the landing page while it loads', () => {
+  it('shows the dashboard’s shape from the first paint, until the figures arrive', () => {
+    const { host, requests, fixture } = render(['dashboard:view']);
+    expect(host.querySelector('[data-home-skeleton]')).not.toBeNull();
+    requests[0].flush(EVERYTHING);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-home-skeleton]')).toBeNull();
+    expect(host.querySelector('[data-home-refreshing]')).toBeNull();
+  });
+
+  it('keeps the last figures, dimmed and under a spinner, while another period loads', async () => {
+    const { host, fixture } = render(['dashboard:view'], EVERYTHING);
+    (fixture.componentInstance as unknown as { refresh(): void }).refresh();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-home-refreshing]')).not.toBeNull();
+    expect(host.querySelector('[aria-busy="true"] .opacity-50')).not.toBeNull();
+
+    TestBed.inject(HttpTestingController).match((req) => req.url.includes('/dashboard')).forEach((request) => request.flush(EVERYTHING));
+    fixture.detectChanges();
+    expect(host.querySelector('[data-home-refreshing]')).toBeNull();
+  });
+
+  it('shows placeholder alert rows — not "nothing pending" — until the alerts are known', () => {
+    const { host, fixture, text } = render(['critical-alerts:view']);
+    const system = TestBed.inject(SystemInitService) as unknown as { alertsLoading: { set(value: boolean): void } };
+    system.alertsLoading.set(true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-home-alerts-loading]')).not.toBeNull();
+    expect(text()).not.toContain('lis.home.noAlerts');
+
+    system.alertsLoading.set(false);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-home-alerts-loading]')).toBeNull();
+    expect(text()).toContain('lis.home.noAlerts');
   });
 });

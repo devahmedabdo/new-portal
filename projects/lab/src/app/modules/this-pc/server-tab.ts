@@ -5,6 +5,7 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Card, Kpi, SaControl } from '@space/ui';
 
 import { AccountsOutcome } from '../../core/desktop/desktop';
+import { ServeNetwork } from './serve-network';
 import { ThisPcState } from './this-pc.state';
 
 /**
@@ -18,7 +19,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-server',
-  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Btn, Card, Kpi, SaControl, DatePipe],
+  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Btn, Card, Kpi, SaControl, DatePipe, ServeNetwork],
   templateUrl: './server-tab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

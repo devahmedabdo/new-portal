@@ -1,4 +1,4 @@
-import { TubeCode, tubesOf } from '@space/core-lab-catalogue';
+import { TubeCode, tubesOf } from '@lab-shared/catalogue';
 
 import { SampleType } from '../../../core/models/lis.enums';
 import { VisitItem } from './visits.models';

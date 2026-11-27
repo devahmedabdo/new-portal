@@ -47,6 +47,8 @@ export interface DesktopSettings {
   recovery: 'backup' | 'reset' | null;
   /** The server the laboratory's address implies. */
   suggestedServer: string;
+  /** The printer each kind of job goes to (D31); absent on a shell from before it. */
+  printers?: DesktopPrinters;
 }
 
 export type ConnectorState = 'online' | 'offline' | 'unauthorized' | 'unpaid' | 'not-configured' | 'starting' | 'stopped';
@@ -92,10 +94,13 @@ export interface ServerStatus {
   damaged?: { reason: string; file: string | null; at: string } | null;
   api?: { restarts?: number };
   mongo?: { restarts?: number };
-  backup?: { last?: { at: string; ok: boolean; error?: string } | null };
+  /** The last backup; from server 1.1.11 the whole report (D34). */
+  backup?: { last?: { at: string; ok: boolean; error?: string } | null } & Partial<BackupReport>;
   disk?: { freeBytes?: number; low?: boolean };
-  /** On a LAN host: where the network reaches it, and the PCs paired with it. */
-  gateway?: { addresses?: string[]; fingerprint?: string; devices?: { id: string; name: string; pairedAt: string }[] };
+  /** The licence as the server reads it: `offline-host` is what lets other PCs pair. */
+  license?: { state?: string; edition?: string; expiresAt?: string | null };
+  /** `enabled: false` on a server for this PC only; on a LAN host, where the network reaches it and the PCs paired with it. */
+  gateway?: { enabled?: boolean; addresses?: string[]; fingerprint?: string; devices?: { id: string; name: string; pairedAt: string }[] };
 }
 
 /** Moving online, or moved: where to, and its API. */
@@ -155,10 +160,43 @@ export interface UpdateStatus {
 }
 
 /**
+ * The laboratory server on a server PC against the one the shell carries (D29):
+ * the app's installer brings a server with it, and once the app has updated
+ * itself that server is the newer one. `available` until it is installed;
+ * `updating` while it is (the window then shows the update, not this page).
+ */
+export interface ServerUpdateStatus {
+  state: 'none' | 'available' | 'updating';
+  /** The version this PC's laboratory server runs; null on a PC without one. */
+  installed: string | null;
+  /** The version the shell carries, when its signature checks out. */
+  bundled: string | null;
+  /** The last attempt's failure: `rolled-back` (the previous version came back) or `failed`. */
+  error: { reason: string; message?: string } | null;
+  /** The update done while this copy of the app runs. */
+  done: { from: string | null; to: string } | null;
+  /**
+   * The app carries a LIGHT server (only what changed since an earlier
+   * release) that cannot update this one: `updater-too-old` (this server's
+   * updater predates light updates) or `needs-full` (it lacks files the light
+   * one leaves out). The full installer updates it. Absent from a shell from before.
+   */
+  needsFull?: 'updater-too-old' | 'needs-full' | null;
+}
+
+/**
  * The permanent link to the desktop app's installer — for a shell from before
  * updates, which cannot fetch one itself (admin API `GET /desktop/download/latest`).
  */
 export const DESKTOP_DOWNLOAD_URL = 'https://portal.spacea.dev/api/desktop/download/latest';
+
+/**
+ * Where the platform's laboratories work online — what a PC set up to work
+ * online opens unless someone types another address (a laboratory on its own
+ * domain). Before, the field started empty with an example in it, and a first
+ * run could not finish without someone knowing the address by heart.
+ */
+export const LAB_CLOUD_URL = 'https://lab.spacea.dev';
 
 /** The bridge itself, version 1. */
 export interface SpaceDesktop {
@@ -180,6 +218,12 @@ export interface SpaceDesktop {
   serverAccounts(action: 'list' | 'reset' | 'add', username?: string): Promise<AccountsOutcome>;
   pair(url: string, code: string): Promise<DesktopOutcome & { settings?: DesktopSettings }>;
   hostAdmin(action: 'pair' | 'revoke', deviceId?: string): Promise<DesktopOutcome & { shown?: 'dialog' }>;
+  /**
+   * A server installed for one PC becomes the laboratory's network server (admin.js `lan`): the shell
+   * asks, then Windows. `licence` under a one-PC licence; `update-server` on a server from before 1.1.3.
+   * Added to version 1 — ask `canServeNetwork()` first.
+   */
+  serveNetwork?(): Promise<DesktopOutcome & { settings?: DesktopSettings; port?: number; addresses?: string[]; already?: boolean }>;
   openLogs(): Promise<unknown>;
   openSettings(): Promise<unknown>;
   // This app's own updates (D27) — added to version 1, so a shell from before
@@ -190,6 +234,236 @@ export interface SpaceDesktop {
   /** Asks in the shell's own dialog, then closes the app for the installer; `cancelled` when the person said no. */
   installUpdate?(): Promise<DesktopOutcome>;
   onUpdate?(listener: (status: UpdateStatus) => void): () => void;
+  // The laboratory server the shell carries (D29) — added the same way: ask `canUpdateServer()` first.
+  serverUpdateStatus?(): Promise<ServerUpdateStatus>;
+  /** Asks in the shell's own dialog, then Windows asks; the window shows the update and opens the laboratory after it. */
+  updateServer?(): Promise<DesktopOutcome>;
+  onServerUpdate?(listener: (status: ServerUpdateStatus) => void): () => void;
+  // An analyser's network against this PC (D33) — absent on a shell from before.
+  /** Read only: is the LIS IP one of this PC's addresses, and does the firewall let the analyser in. */
+  analyserNetwork?(input: AnalyserNetworkInput): Promise<AnalyserNetworkCheck>;
+  /** Adds what is missing: the shell lists it in its own dialog, then Windows asks. */
+  setUpAnalyserNetwork?(input: AnalyserNetworkInput): Promise<AnalyserNetworkOutcome>;
+  // Printing straight to a printer chosen on this PC (D31) — added the same way: ask `canPrint()` first.
+  printers?(): Promise<DesktopPrinter[]>;
+  /** `''` for a kind = the print dialog. Answers the settings as saved, like `savePreferences`. */
+  savePrinters?(printers: DesktopPrinters): Promise<DesktopSettings & { saveProblems: DesktopProblem[] }>;
+  /** Prints this window's job — laid out and showing for print — on its kind's printer, with no dialog. */
+  print?(job: { kind: PrintKind; title?: string; page?: { size?: string; orientation?: string } }): Promise<DesktopPrintResult>;
+  // The laboratory's backups on the server PC (D34) — added the same way: ask `canManageBackups()` first.
+  backups?(): Promise<BackupsView>;
+  /** Windows asks. Refused `folder-not-chosen` for a folder not picked with `chooseBackupFolder`. */
+  saveBackups?(settings: BackupSettings): Promise<DesktopOutcome>;
+  backUpNow?(): Promise<DesktopOutcome>;
+  /** The shell's own folder dialog; `sameDisk` when it is on the data's own disk. */
+  chooseBackupFolder?(): Promise<DesktopOutcome & { path?: string; sameDisk?: boolean }>;
+  /** The person signs in to Google in their browser; `not-offered` while the platform has no Google client. */
+  linkGoogleDrive?(): Promise<DesktopOutcome & { account?: string }>;
+  unlinkGoogleDrive?(): Promise<DesktopOutcome>;
+  restorableBackups?(): Promise<DesktopOutcome & { items?: RestorableBackup[]; driveListedAt?: string | null }>;
+  chooseBackupFile?(): Promise<DesktopOutcome & { item?: RestorableBackup }>;
+  /** The shell asks first, then Windows; afterwards the window opens the laboratory again. */
+  restoreBackup?(input: { id: string; passphrase: string }): Promise<DesktopOutcome & { documents?: number | null }>;
+}
+
+/** How often the laboratory server backs itself up (D34): `server/backup-schedule.js` knows the same list. */
+export const BACKUP_EVERY = ['6h', '12h', 'daily', 'weekly'] as const;
+export type BackupEvery = (typeof BACKUP_EVERY)[number];
+
+/** One other place the backups go: a folder (a stick, a disk) or the laboratory's Google Drive. */
+export type BackupDestination = { id: string; kind: 'folder'; path: string; keep: number } | { id: 'gdrive'; kind: 'gdrive'; keep: number; account?: string };
+
+/** How a destination's last round went (the server's status.json). */
+export interface BackupDestinationRound {
+  checkedAt: string;
+  ok: boolean;
+  /** `not-connected` (the stick is out), `not-linked`, `relink`, `full`, `unreachable`, `failed`. */
+  reason?: string;
+  error?: string;
+  /** The newest backup it holds, and when it got it. */
+  file: string | null;
+  copiedAt: string | null;
+  where?: string;
+  count?: number;
+}
+
+/** The server's own report on its backups (`status.json` → `backup`, D34). */
+export interface BackupReport {
+  enabled: boolean;
+  every: BackupEvery;
+  /** HH:MM, the PC's time. */
+  time: string;
+  /** 0 = Sunday … 6 = Saturday; `weekly` only. */
+  weekday: number;
+  keep: number;
+  last: { at: string; ok: boolean; error?: string } | null;
+  next: string | null;
+  running: boolean;
+  /** "Back up now" asked for and not taken yet (within a minute). */
+  requested: boolean;
+  destinations: (BackupDestination & { path?: string; account?: string; last: BackupDestinationRound | null })[];
+  /** What the laboratory's Drive holds, as the server last listed it. */
+  drive: { account: string; listedAt: string; backups: { id: string; name: string; size: number; at: string }[] } | null;
+}
+
+/** This PC's backups as the shell sees them: `update-server` (older than 1.1.11), `not-server`, `no-server`. */
+export interface BackupsView extends DesktopOutcome {
+  version: string | null;
+  backup: BackupReport | null;
+}
+
+/** What the page saves; the server checks it again. */
+export interface BackupSettings {
+  enabled: boolean;
+  every: BackupEvery;
+  time: string;
+  weekday: number;
+  keep: number;
+  destinations: BackupDestination[];
+  /** Also take one now. */
+  now?: boolean;
+}
+
+/** A backup the shell offers to bring back, named by an id it gave out. */
+export interface RestorableBackup {
+  id: string;
+  /** On this PC, in a folder destination, on the Drive, or a file chosen by hand. */
+  source: 'local' | 'folder' | 'gdrive' | 'file';
+  /** The folder, the Google account, or '' for this PC's nightly ones (`before-update`… otherwise). */
+  where: string;
+  name: string;
+  size: number;
+  at: string;
+}
+
+/** A shell that manages the server's backups (D34): one with all its calls. */
+export type BackupDesktop = SpaceDesktop &
+  Required<Pick<SpaceDesktop, 'backups' | 'saveBackups' | 'backUpNow' | 'chooseBackupFolder' | 'linkGoogleDrive' | 'unlinkGoogleDrive' | 'restorableBackups' | 'chooseBackupFile' | 'restoreBackup'>>;
+
+/** Whether this shell manages backups (D34); one from before has no Backups tab. */
+export function canManageBackups(bridge: SpaceDesktop | null | undefined): bridge is BackupDesktop {
+  return (
+    !!bridge &&
+    (['backups', 'saveBackups', 'backUpNow', 'chooseBackupFolder', 'linkGoogleDrive', 'unlinkGoogleDrive', 'restorableBackups', 'chooseBackupFile', 'restoreBackup'] as const).every(
+      (name) => typeof bridge[name] === 'function',
+    )
+  );
+}
+
+/** The kinds of job a printer is chosen for on a PC. The shell knows the same list (`printing.js`). */
+export const PRINT_KINDS = ['report', 'labels'] as const;
+export type PrintKind = (typeof PRINT_KINDS)[number];
+
+/** The printer each kind of job goes to on this PC; `''` = the print dialog. */
+export type DesktopPrinters = Record<PrintKind, string>;
+
+/** A printer installed on this PC: `name` is what the spooler knows (and what is saved), `displayName` what people know. */
+export interface DesktopPrinter {
+  name: string;
+  displayName: string;
+  description: string;
+}
+
+/**
+ * What became of a job sent with no dialog. Not printed, the page opens the
+ * dialog instead: `ask` (no printer chosen for the kind), `missing` (the one
+ * chosen is not installed any more), `failed` (the printer refused it).
+ */
+export interface DesktopPrintResult {
+  printed: boolean;
+  printer?: string;
+  reason?: 'ask' | 'missing' | 'failed' | 'unknown-kind' | 'not-lab';
+  error?: string;
+}
+
+/** An analyser's network as the page sends it to be checked against this PC (D33). */
+export interface AnalyserNetworkInput {
+  role: 'server' | 'client';
+  port: number;
+  deviceIp: string;
+  mask?: string;
+  gateway?: string;
+  lisIp: string;
+  /** The adapter the person picked for the LIS IP. */
+  adapter?: string;
+  /** The analyser's name, for the shell's own dialog. */
+  name?: string;
+}
+
+/** One network adapter of this PC, as the shell read it. */
+export interface PcAdapter {
+  alias: string;
+  description: string;
+  /** `Up`, `Disconnected`, … — as Windows says it. */
+  status: string;
+  dhcp: boolean;
+  /** `Public`, `Private`, `DomainAuthenticated`, or '' with no network. */
+  category: string;
+  /** `192.168.8.60/24`. */
+  addresses: string[];
+  /** Where the shell would put the LIS IP: the adapter already on the analyser's network, or the only wired one that is up. */
+  suggested: boolean;
+}
+
+/** This PC against an analyser: its address there, and the firewall on that network's type. */
+export interface AnalyserNetworkCheck {
+  ok: boolean;
+  reason?: string;
+  problems?: Record<string, string>;
+  message?: string;
+  address?: { ok: boolean; adapter: string | null; otherOnNetwork: { adapter: string; ip: string } | null };
+  firewall?: {
+    ok: boolean;
+    how: 'rule' | 'off' | 'not-needed' | 'unknown' | 'missing' | 'blocked';
+    network: 'public' | 'private' | 'domain';
+    /** The allow rule that lets the analyser in, whatever its name. */
+    rule: string | null;
+    /** This app's own block rules (Windows' prompt makes them) — the button switches them off. */
+    blockedByApp: string[];
+    /** Another program's — named, never touched. */
+    blockedByOther: string[];
+  };
+  adapters?: PcAdapter[];
+  ruleName?: string;
+}
+
+/** What setting this PC up did: each part `added` (or a count switched off), `failed`, or not asked. */
+export interface AnalyserNetworkOutcome extends DesktopOutcome {
+  unblock?: number | 'failed' | null;
+  firewall?: 'added' | 'failed' | null;
+  address?: 'added' | 'failed' | null;
+  rules?: string[];
+  problems?: Record<string, string>;
+  check?: AnalyserNetworkCheck | null;
+}
+
+/** A shell that checks an analyser's network against this PC and sets it up (D33). */
+export type NetworkDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'analyserNetwork' | 'setUpAnalyserNetwork'>>;
+
+/** Whether this shell can check and set up an analyser's network; one from before shows what to set, and no button. */
+export function canSetUpNetwork(bridge: SpaceDesktop | null | undefined): bridge is NetworkDesktop {
+  return !!bridge && typeof bridge.analyserNetwork === 'function' && typeof bridge.setUpAnalyserNetwork === 'function';
+}
+
+/** A shell that prints straight to a chosen printer: one with all three calls. */
+export type PrintingDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'printers' | 'savePrinters' | 'print'>>;
+
+/** Whether this shell can print with no dialog (D31); one from before prints through the dialog, as a browser does. */
+export function canPrint(bridge: SpaceDesktop | null | undefined): bridge is PrintingDesktop {
+  return !!bridge && typeof bridge.printers === 'function' && typeof bridge.savePrinters === 'function' && typeof bridge.print === 'function';
+}
+
+/** Whether this shell can make its server the network's (1.0.5 on); one from before cannot, and is updated first. */
+export function canServeNetwork(bridge: SpaceDesktop | null | undefined): bridge is SpaceDesktop & Required<Pick<SpaceDesktop, 'serveNetwork'>> {
+  return !!bridge && typeof bridge.serveNetwork === 'function';
+}
+
+/** A shell that updates this PC's laboratory server from the one it carries: one with all three calls. */
+export type ServerUpdatingDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'serverUpdateStatus' | 'updateServer' | 'onServerUpdate'>>;
+
+/** Whether this shell can update the laboratory server it carries (D29); one from before updates it by hand (`update.js apply`). */
+export function canUpdateServer(bridge: SpaceDesktop | null | undefined): bridge is ServerUpdatingDesktop {
+  return !!bridge && typeof bridge.serverUpdateStatus === 'function' && typeof bridge.updateServer === 'function' && typeof bridge.onServerUpdate === 'function';
 }
 
 /** A shell that updates itself: one with all five calls. */

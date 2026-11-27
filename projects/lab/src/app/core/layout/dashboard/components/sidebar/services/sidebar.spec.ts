@@ -47,12 +47,12 @@ describe('the sidebar — plan features', () => {
     features = TestBed.inject(FeaturesService);
   });
 
-  /** WhatsApp's two screens, as the Settings menu offers them. */
+  /** WhatsApp's two screens, as Settings' «الربط» entry offers them. */
   function whatsapp(): string[] {
-    const settings = (sidebar.sidebar() as SidebarSection[])
+    const connections = (sidebar.sidebar() as SidebarSection[])
       .flatMap((section) => section.items as ResolvedSidebarLink[])
-      .find((item) => item.id === '/settings');
-    return (settings?.hub ?? []).map((link) => link.link!).filter((link) => link.startsWith('/whatsapp'));
+      .find((item) => item.id === '/settings/connections');
+    return (connections?.submenu ?? []).map((link) => link.link!).filter((link) => link.startsWith('/whatsapp'));
   }
 
   it('offers WhatsApp, with its two pages, before /init has answered', () => {
@@ -91,7 +91,6 @@ describe('the sidebar — plan features', () => {
     init.next({ features: {} });
     const items = (sidebar.sidebar() as SidebarSection[]).flatMap((s) => s.items as ResolvedSidebarLink[]);
     expect(items.map((i) => i.id)).toContain('/');
-    expect(items.find((i) => i.id === '/settings')?.hub?.map((l) => l.link)).toContain('/exports');
   });
 });
 
@@ -142,9 +141,25 @@ describe('the sidebar — reports and menus', () => {
 
     granted.set({ [PERM.invoicesView]: true, [PERM.testDefinitionsView]: true });
     expect(entry('/accounting')).toMatchObject({ link: '/accounting', hub: [expect.objectContaining({ link: '/invoices' })] });
-    expect(entry('/catalogue')?.hub?.map((link) => link.link)).toEqual(['/test-definitions']);
+    expect(entry('/catalogue')?.hub?.map((link) => link.link)).toEqual(['/test-definitions', '/microbiology']);
     // The screens themselves are no longer entries of their own.
     expect(entry('/invoices')).toBeUndefined();
     expect(entry('/test-definitions')).toBeUndefined();
+  });
+
+  it('Settings is its sections, each an entry whose submenu holds the screens the role may open', () => {
+    granted.set({ [PERM.branchesView]: true, [PERM.rolesView]: true, [PERM.instrumentsView]: true });
+    // One entry no longer: «الإعدادات», «الربط», «البيانات».
+    expect(entry('/settings')).toBeUndefined();
+    expect(entry('/settings/laboratory')).toMatchObject({ name: { ar: 'الإعدادات' }, icon: 'settings' });
+    expect(entry('/settings/laboratory')?.submenu?.map((link) => link.link)).toEqual(['/branches', '/roles']);
+    expect(entry('/settings/connections')?.submenu?.map((link) => link.link)).toEqual(['/instruments', '/instrument-connectors']);
+    // Nothing in «البيانات» this role may open (restoring old data has its permission; the licence and moving online are an offline server's): no entry.
+    expect(entry('/settings/data')).toBeUndefined();
+
+    // A section with nothing the role may open is not in the sidebar.
+    granted.set({});
+    expect(entry('/settings/laboratory')).toBeUndefined();
+    expect(entry('/settings/connections')).toBeUndefined();
   });
 });

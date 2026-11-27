@@ -10,17 +10,23 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { of, startWith } from 'rxjs';
 import { LocalizedPipe } from '@space/core-translate';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
-import { Alert, Badge, Btn, SaControl, Selection } from '@space/ui';
+import { Alert, Badge, Btn, Datepicker, SaControl, Selection } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../core/models/admin.models';
+import { COUNTRIES, COUNTRY_CODES, CountryCode, countryOf, sellsOnline } from '../../core/models/countries';
+import { ChoiceChips } from '../../shared/choice-chips/choice-chips';
 import { PlansApi } from './data-access/plans.api';
 import {
   featureCodes,
   FeatureGroup,
+  PLAN_HOSTINGS,
+  PLAN_LICENCE_EDITIONS,
+  PlanHosting,
+  PlanLicenceEdition,
   PlanLimitKey,
   PlanLimits,
   PlanPayload,
@@ -42,6 +48,13 @@ interface PlanFormValue {
   limits: Record<PlanLimitKey, number | null>;
   monthlyPrice: number;
   yearlyPrice: number;
+  hosting: PlanHosting;
+  oneTimePrice: number;
+  offerPrice: number | string | null;
+  offerEndsOn: string | null;
+  licenceEdition: PlanLicenceEdition;
+  maxDevices: number | string | null;
+  country: CountryCode;
   currency: string;
   isPublic: boolean;
   trialDays: number;
@@ -87,6 +100,8 @@ interface PlanFormValue {
     Badge,
     Alert,
     LocalizedPipe,
+    ChoiceChips,
+    Datepicker,
   ],
   providers: [
     provideFormStore<PlanRow | null, PlanRow>({
@@ -115,6 +130,15 @@ interface PlanFormValue {
           }),
           monthlyPrice: fb.control(0, Validators.min(0)),
           yearlyPrice: fb.control(0, Validators.min(0)),
+          // An offline package: bought once, with an offer below the official price while it lasts.
+          hosting: fb.control<PlanHosting>('online'),
+          oneTimePrice: fb.control(0, Validators.min(0)),
+          offerPrice: fb.control<number | string | null>(null, Validators.min(0)),
+          offerEndsOn: fb.control<string | null>(null),
+          licenceEdition: fb.control<PlanLicenceEdition>('offline-host'),
+          maxDevices: fb.control<number | string | null>(null, Validators.min(0)),
+          // Where it is sold — chosen once; its money follows it (the server writes `currency` from it).
+          country: fb.control<CountryCode>('EG'),
           currency: fb.control('EGP', Validators.required),
           isPublic: fb.control(true),
           trialDays: fb.control(14, Validators.min(0)),
@@ -141,6 +165,13 @@ interface PlanFormValue {
               },
               monthlyPrice: row.monthlyPrice ?? 0,
               yearlyPrice: row.yearlyPrice ?? 0,
+              hosting: row.hosting ?? 'online',
+              oneTimePrice: row.oneTimePrice ?? 0,
+              offerPrice: row.offerPrice ?? null,
+              offerEndsOn: row.offerEndsOn ?? null,
+              licenceEdition: row.licenceEdition ?? 'offline-host',
+              maxDevices: row.maxDevices ?? null,
+              country: countryOf(row.country),
               currency: row.currency ?? 'EGP',
               isPublic: row.isPublic ?? true,
               trialDays: row.trialDays ?? 14,
@@ -155,6 +186,13 @@ interface PlanFormValue {
               limits: { users: null, branches: null, visitsPerMonth: null, storageMb: null },
               monthlyPrice: 0,
               yearlyPrice: 0,
+              hosting: 'online',
+              oneTimePrice: 0,
+              offerPrice: null,
+              offerEndsOn: null,
+              licenceEdition: 'offline-host',
+              maxDevices: null,
+              country: 'EG',
               currency: 'EGP',
               isPublic: true,
               trialDays: 14,
@@ -178,17 +216,32 @@ interface PlanFormValue {
         const description =
           v.description?.ar || v.description?.en ? { description: v.description } : {};
 
+        // Offline: bought once — no month, no subscription trial; the server sets every feature.
+        const offline = v.hosting === 'offline';
+        const orNull = (raw: unknown) => (raw === null || raw === undefined || raw === '' ? null : Number(raw));
         const body: PlanPayload = {
           name: v.name,
           code: v.code.trim().toUpperCase(),
           ...description,
           features: v.features,
           limits,
-          monthlyPrice: Number(v.monthlyPrice) || 0,
+          monthlyPrice: offline ? 0 : Number(v.monthlyPrice) || 0,
           yearlyPrice: Number(v.yearlyPrice) || 0,
-          currency: v.currency.trim().toUpperCase(),
+          hosting: v.hosting,
+          ...(offline
+            ? {
+                oneTimePrice: Number(v.oneTimePrice) || 0,
+                offerPrice: orNull(v.offerPrice),
+                offerEndsOn: v.offerEndsOn || null,
+                licenceEdition: v.licenceEdition,
+                // One PC pairs with nothing.
+                maxDevices: v.licenceEdition === 'offline-host' ? orNull(v.maxDevices) : null,
+              }
+            : {}),
+          country: countryOf(v.country),
+          currency: COUNTRIES[countryOf(v.country)].currency,
           isPublic: v.isPublic,
-          trialDays: Number(v.trialDays) || 0,
+          trialDays: offline ? 0 : Number(v.trialDays) || 0,
           sortOrder: Number(v.sortOrder) || 0,
         };
 
@@ -204,10 +257,21 @@ export class PlanFormModal {
   protected readonly form = this.store.form;
   protected readonly isNew = inject<PlanModalData>(DIALOG_DATA).value === 'new';
   protected readonly limitKeys = PLAN_LIMIT_KEYS;
+  /** What an offline licence limits: its users and branches; visits and storage are the PC's own. */
+  protected readonly offlineLimitKeys: readonly PlanLimitKey[] = ['users', 'branches'];
+  protected readonly countries = COUNTRY_CODES;
+  protected readonly editions = PLAN_LICENCE_EDITIONS;
 
   private readonly api = inject(PlansApi);
   private readonly dialogRef = inject(DialogRef);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly country = signal<CountryCode>('EG');
+  /** Qatar sells nothing online (`countries.ts`): its packages are offline only. */
+  protected readonly hostings = computed<readonly PlanHosting[]>(() => (sellsOnline(this.country()) ? PLAN_HOSTINGS : ['offline']));
+  protected readonly hosting = signal<PlanHosting>('online');
+  protected readonly edition = signal<PlanLicenceEdition>('offline-host');
+  protected readonly offline = computed(() => this.hosting() === 'offline');
 
   protected readonly catalogue = signal<readonly FeatureGroup[]>([]);
   protected readonly catalogueLoading = signal(true);
@@ -244,6 +308,28 @@ export class PlanFormModal {
       .get('features')
       ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((codes: string[] | null) => this.granted.set(new Set(codes ?? [])));
+
+    // A country's money is its packages' currency; a country with nothing online makes the package offline.
+    const country = this.form.get('country')!;
+    country.valueChanges.pipe(startWith(country.value), takeUntilDestroyed(this.destroyRef)).subscribe((value: CountryCode) => {
+      const code = countryOf(value);
+      this.country.set(code);
+      this.form.get('currency')!.setValue(COUNTRIES[code].currency, { emitEvent: false });
+      if (!sellsOnline(code) && this.form.get('hosting')!.value !== 'offline') this.form.get('hosting')!.setValue('offline');
+    });
+
+    // Offline is every feature (the server writes them), so the picker and its 'at least one' rule go.
+    const hosting = this.form.get('hosting')!;
+    hosting.valueChanges.pipe(startWith(hosting.value), takeUntilDestroyed(this.destroyRef)).subscribe((value: PlanHosting) => {
+      this.hosting.set(value);
+      const features = this.form.get('features')!;
+      features.setValidators(value === 'offline' ? [] : [Validators.required]);
+      features.updateValueAndValidity({ emitEvent: false });
+    });
+    const edition = this.form.get('licenceEdition')!;
+    edition.valueChanges
+      .pipe(startWith(edition.value), takeUntilDestroyed(this.destroyRef))
+      .subscribe((value: PlanLicenceEdition) => this.edition.set(value));
   }
 
   protected has(code: string): boolean {

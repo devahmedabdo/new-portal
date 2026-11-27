@@ -26,7 +26,7 @@ import { map, startWith, tap } from 'rxjs';
 
 import { AuthService } from '../../core/auth/auth.service';
 import { PERM } from '../../core/permissions/perm-keys';
-import { MAX_INLINE_IMAGE_MB, inlineImagesAsPicked, storedImage } from '@space/lab-reports';
+import { MAX_INLINE_IMAGE_MB, inlineImagesAsPicked, storedImage } from '@lab-shared/reports';
 import { LabProfileApi } from './data-access/lab-profile.api';
 import {
   CustomFieldKind,

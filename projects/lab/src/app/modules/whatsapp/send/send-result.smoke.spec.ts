@@ -5,7 +5,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
-import { VisitReport, sampleReport } from '@space/lab-reports';
+import { VisitReport, sampleReport } from '@lab-shared/reports';
 import { ToastService } from '@space/ui';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { EMPTY, of, Subject } from 'rxjs';

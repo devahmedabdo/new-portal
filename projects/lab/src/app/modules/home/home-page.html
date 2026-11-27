@@ -6,7 +6,7 @@
       <p class="mt-0.5 text-sm text-ink-secondary">{{ labName() || t('lis.home.subtitle') }}</p>
     </div>
 
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2 min-w-0">
       @if (canDashboard()) {
         <div class="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-edge bg-panel p-1"
           role="group" [attr.aria-label]="t('lis.home.dash.period')">
@@ -50,8 +50,20 @@
     }
 
     @if (data(); as d) {
-      <!-- Refetch keeps the frame: the last figures stay, dimmed, until the next arrive. -->
-      <div class="grid gap-6 transition-opacity duration-300" [class.opacity-50]="loading()">
+      <!--
+        Refetch keeps the frame: the last figures stay, dimmed and not clickable,
+        under a spinner, until the next arrive — another period or branch reads
+        as loading, not as the same figures.
+      -->
+      <div class="relative" [attr.aria-busy]="loading()">
+      @if (loading()) {
+        <div class="pointer-events-none absolute inset-x-0 top-8 z-10 flex justify-center" data-home-refreshing>
+          <div class="rounded-full border border-edge bg-panel px-4 py-2 shadow-md">
+            <sa-loading [small]="true"></sa-loading>
+          </div>
+        </div>
+      }
+      <div class="grid gap-6 transition-opacity duration-300" [class.opacity-50]="loading()" [class.pointer-events-none]="loading()">
         <!-- ----- right now ------------------------------------------------------ -->
         @if (nowTiles().length) {
           <section [attr.aria-label]="t('lis.home.dash.now')">
@@ -361,8 +373,10 @@
           </p>
         }
       </div>
+      </div>
     } @else if (loading()) {
-      <div class="grid gap-3" aria-busy="true">
+      <!-- The first load: the dashboard's shape, pulsing, until its figures arrive. -->
+      <div class="grid gap-3" aria-busy="true" data-home-skeleton>
         <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           @for (placeholder of [1, 2, 3, 4, 5]; track placeholder) {
             <div class="h-[70px] animate-pulse rounded-2xl bg-panel-secondary"></div>
@@ -387,7 +401,14 @@
         </a>
       </div>
 
-      @if (pendingAlerts().length) {
+      @if (alertsLoading()) {
+        <!-- Not known yet: rows pulsing, rather than "nothing pending" before anyone has looked. -->
+        <ul class="grid gap-3 p-4" aria-busy="true" data-home-alerts-loading>
+          @for (placeholder of [1, 2, 3]; track placeholder) {
+            <li class="h-10 animate-pulse rounded-lg bg-panel-secondary"></li>
+          }
+        </ul>
+      } @else if (pendingAlerts().length) {
         <ul>
           @for (alert of pendingAlerts(); track alert._id) {
             <li class="border-b border-edge p-4 last:border-0">
@@ -408,23 +429,6 @@
       }
     </section>
 
-    <!-- ----- quick actions --------------------------------------------------------- -->
-    <!-- Guarded as a whole: a role that can create nothing gets no empty card. -->
-    <section class="rounded-2xl border border-edge bg-panel p-4" *appHasPerm="quickActionPerms">
-      <h2 class="mb-3 font-semibold text-ink">{{ t('lis.home.quickActions') }}</h2>
-      <div class="flex flex-col gap-2">
-        <!-- `?visit=new` and `?patient=new` are those pages' own deep links. -->
-        <sa-btn *appHasPerm="PERM.visitsCreate" icon="plus" variant="primary" color="success" classes="w-full"
-          routerLink="/visits/new" >
-          {{ t('lis.visits.add') }}
-        </sa-btn>
-        <sa-btn *appHasPerm="PERM.patientsCreate" icon="user-add" classes="w-full" routerLink="/patients" [queryParams]="{ patient: 'new' }">
-          {{ t('lis.patients.add') }}
-        </sa-btn>
-        <sa-btn *appHasPerm="PERM.resultsUpdate" icon="double-check" classes="w-full" routerLink="/results/verification">
-          {{ t('lis.home.awaitingVerification') }}
-        </sa-btn>
-      </div>
-    </section>
+
   </div>
 </ng-container>

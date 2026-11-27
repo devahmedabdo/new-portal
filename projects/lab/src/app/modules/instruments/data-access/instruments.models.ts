@@ -34,6 +34,8 @@ export const ASTM_LOW_LEVELS = ['e1381', 'none'] as const;
 export const ASTM_SAMPLE_FIELDS = ['O.3', 'O.4', 'P.3', 'P.4'] as const;
 export const HL7_SAMPLE_FIELDS = ['OBR.3', 'OBR.2', 'SPM.2', 'ORC.3', 'ORC.2', 'PID.3'] as const;
 export const HL7_VERSIONS = ['2.3', '2.3.1', '2.4', '2.5', '2.5.1'] as const;
+/** Which OBX field names the test — OBX-4 on analysers that leave OBX-3 empty (Wondfo Finecare). */
+export const HL7_CODE_FIELDS = ['OBX.3', 'OBX.4'] as const;
 
 export type InstrumentProtocol = (typeof INSTRUMENT_PROTOCOLS)[number];
 export type InstrumentTransport = (typeof INSTRUMENT_TRANSPORTS)[number];
@@ -52,6 +54,16 @@ export interface InstrumentTcp {
   role: (typeof TCP_ROLES)[number];
   host?: string | null;
   port?: number | null;
+  /**
+   * The analyser's own network settings, and the PC's address on that network
+   * (the "LIS IP" typed into the analyser) — shown as what to set on the
+   * analyser, and checked against the PC that holds it (D33). The connector
+   * reads none of them; in `client` role the form keeps `host` equal to `deviceIp`.
+   */
+  deviceIp?: string | null;
+  deviceMask?: string | null;
+  deviceGateway?: string | null;
+  lisIp?: string | null;
 }
 
 export interface InstrumentAstm {
@@ -65,6 +77,7 @@ export interface InstrumentHl7 {
   version: (typeof HL7_VERSIONS)[number];
   mllp: boolean;
   sampleIdField: (typeof HL7_SAMPLE_FIELDS)[number];
+  codeField: (typeof HL7_CODE_FIELDS)[number];
   codeComponent: number;
   ack: boolean;
 }
@@ -144,6 +157,40 @@ export interface MappingSuggestion {
   parameterName: string | null;
   unit: string | null;
   note: string | null;
+  /** The preset's conversion, only where this laboratory's parameter is in the unit it converts to. */
+  factor?: number | null;
+  decimals?: number | null;
+}
+
+/** A code the analyser has actually sent — `GET /instruments/:id/seen-codes`. */
+export interface SeenCode {
+  code: string;
+  count: number;
+  value: string | null;
+  /** The unit the analyser sent it in. */
+  unit: string | null;
+  /** The same result in other units, as the analyser wrote them. */
+  alternatives?: { value: string; unit: string }[];
+  /** The analyser writes the parameter's own unit too: that reading is entered as written, no factor. */
+  asWritten?: { value: string; unit: string } | null;
+  lastAt: string;
+  /** The code table maps it already. */
+  mapped: boolean;
+  parameter: ObjectId | null;
+  parameterName: string | null;
+  parameterUnit: string | null;
+  factor: number | null;
+  decimals: number | null;
+  note: string | null;
+}
+
+/** Whether two units are the same, as the server compares them (mIU/L is µIU/mL). */
+export function sameUnit(a: string | null | undefined, b: string | null | undefined): boolean {
+  const key = (unit: string | null | undefined) => {
+    const k = String(unit ?? '').trim().toLowerCase().replace(/\s+/g, '').replace(/[µμ]/g, 'u');
+    return k === 'miu/l' ? 'uiu/ml' : k;
+  };
+  return key(a) === key(b);
 }
 
 export interface ConnectorRow {
@@ -172,6 +219,7 @@ export const MESSAGE_STATUSES = [
   'not_ordered',
   'rejected',
   'error',
+  'unread',
   'logged',
   'answered',
   'unanswered',
@@ -187,12 +235,15 @@ export const ATTENTION_STATUSES: readonly MessageStatus[] = [
   'not_ordered',
   'rejected',
   'error',
+  'unread',
 ];
 
 export interface MessageRecord {
   code: string;
   value: string;
   unit?: string;
+  /** The same result in other units, as the analyser wrote them — the one in the parameter's unit is entered as written. */
+  alternatives?: { value: string; unit: string }[];
   flags?: string[];
   status?: string;
   completedAt?: string;
@@ -219,6 +270,8 @@ export interface InstrumentMessageRow {
   raw?: string | null;
   status: MessageStatus;
   outcome: MessageOutcome;
+  /** Values a person typed from this message, for codes the analyser could not enter. */
+  manualEntries?: { code: string; value: string; visitItem: ObjectId; testName?: string | null; by?: ObjectId | null; at: string }[];
   visit?: ObjectId | null;
   visitCode?: string | null;
   needsAttention: boolean;
@@ -245,6 +298,7 @@ export function statusColor(status: MessageStatus): 'success' | 'warning' | 'err
     case 'partial':
     case 'not_ordered':
     case 'unmatched_codes':
+    case 'unread':
       return 'warning';
     case 'unmatched_sample':
     case 'rejected':

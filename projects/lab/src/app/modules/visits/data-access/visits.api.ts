@@ -6,6 +6,7 @@ import {
   AddVisitTestsPayload,
   CollectSamplePayload,
   CollectVisitPayload,
+  RejectSamplesPayload,
   VisitItem,
   VisitPayload,
   VisitQuote,
@@ -75,6 +76,15 @@ export class VisitsApi extends LisResource<VisitRow, VisitPayload> {
    */
   collectVisit(visitId: ObjectId, payload: CollectVisitPayload = {}): Observable<VisitItem[]> {
     return this.api.post<VisitItem[]>(`${this.path}/${visitId}/collect`, payload);
+  }
+
+  /**
+   * Turns samples away — haemolysed, clotted, too little — to be drawn again:
+   * each goes back to `pending` and keeps the rejection. Answers with the
+   * visit's items. `400 sampleNotRejectable` when one was never drawn or has a result.
+   */
+  rejectSamples(visitId: ObjectId, payload: RejectSamplesPayload): Observable<VisitItem[]> {
+    return this.api.post<VisitItem[]>(`${this.path}/${visitId}/reject-samples`, payload);
   }
 
   /**

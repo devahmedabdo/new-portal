@@ -6,7 +6,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
-import { ageAt, dateOfBirthFor, isoDay } from '@space/lab-reports';
+import { ageAt, dateOfBirthFor, isoDay } from '@lab-shared/reports';
 import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 

@@ -104,7 +104,10 @@ class AstmSession {
       this.hooks.log(`ASTM: could not read a transmission — ${/** @type {Error} */ (error).message}`);
       return;
     }
-    if (parsed.samples.length) this.hooks.onResults(parsed.samples);
+    // A sample whose results could not be read goes too, as `unread`: the
+    // laboratory sees the raw records and fixes the reading settings.
+    if (parsed.unread.length) this.hooks.log(`ASTM: no result could be read from ${parsed.unread.length} sample(s) — sent as unread`);
+    if (parsed.samples.length || parsed.unread.length) this.hooks.onResults([...parsed.samples, ...parsed.unread]);
 
     const queries = parsed.queries.filter((q) => !q.cancel && q.sampleId);
     if (!queries.length) return;

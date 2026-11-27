@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { OverlayModule } from '@angular/cdk/overlay';
+import { ConnectedPosition, OverlayModule } from '@angular/cdk/overlay';
 import { DatePipe } from '@angular/common';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Router } from '@angular/router';
@@ -26,11 +26,21 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
         [notify]="notifications.unreadCount()" [attr.aria-label]="t('lis.notifications.title')"
         cdkOverlayOrigin #trigger="cdkOverlayOrigin" (clicked)="toggle()"></sa-btn>
 
+      <!--
+        Pushed back onto the screen, 8px from its edges. On a phone the bell
+        sits a little way in from the edge, and a panel hung from it ran off the
+        far side: the CDK only picks among the positions it is given, and
+        without push it settles for the one that shows the most — cut.
+      -->
       <ng-template cdkConnectedOverlay [cdkConnectedOverlayOrigin]="trigger"
-        [cdkConnectedOverlayOpen]="open()" (overlayOutsideClick)="open.set(false)">
-        <div class="w-96 max-w-[90vw] overflow-hidden rounded-xl border border-edge bg-panel shadow-xl">
+        [cdkConnectedOverlayOpen]="open()" [cdkConnectedOverlayPositions]="positions"
+        [cdkConnectedOverlayPush]="true" [cdkConnectedOverlayViewportMargin]="8"
+        (overlayOutsideClick)="open.set(false)">
+        <!-- 24rem, or the whole screen less those margins where that is narrower. -->
+        <div class="w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-edge bg-panel shadow-xl"
+          data-notifications-panel>
 
-          <header class="flex items-center justify-between gap-2 border-b border-edge px-4 py-3">
+          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-4 py-3">
             <span class="font-medium text-ink">{{ t('lis.notifications.title') }}</span>
             <span class="flex items-center gap-2">
               <sa-btn (clicked)="notifications.selectTab('unread')"
@@ -44,7 +54,8 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
             </span>
           </header>
 
-          <div class="max-h-96 overflow-y-auto">
+          <!-- Short of the screen's height too, so the footer stays on it on a phone held sideways. -->
+          <div class="max-h-[min(24rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain">
             @if (notifications.loading()) {
               <sa-loading></sa-loading>
             } @else {
@@ -55,7 +66,8 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
                   <sa-icon [icon]="iconOf(item)" [size]="20"
                     [class]="item.is_read ? 'text-ink-secondary' : 'text-brand'"></sa-icon>
                   <span class="min-w-0 flex-1">
-                    <span class="block text-sm text-ink">{{ t(item.key, item.params) }}</span>
+                    <!-- A file name or an address in the params is one long word: it wraps rather than runs out. -->
+                    <span class="block text-sm text-ink [overflow-wrap:anywhere]">{{ t(item.key, item.params) }}</span>
                     <span class="block text-xs text-ink-secondary">{{ item.createdAt | date:'short' }}</span>
                   </span>
                   @if (!item.is_read) {
@@ -70,7 +82,7 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
             }
           </div>
 
-          <footer class="flex items-center justify-between gap-2 border-t border-edge px-4 py-2">
+          <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-edge px-4 py-2">
             <sa-btn [disabled]="!notifications.unreadCount()" (clicked)="notifications.markAllRead()">
               {{ t('lis.notifications.markAllRead') }}
             </sa-btn>
@@ -94,6 +106,17 @@ export class Notifications {
 
   protected readonly open = signal(false);
 
+  /**
+   * Under the bell, lined up with whichever of its edges keeps the panel on
+   * the screen — the end on a desktop, where the bell is in the corner; on a
+   * phone neither fits and `push` moves it in. Never above: the bell is in the
+   * page header, and there is nothing above it to open into.
+   */
+  protected readonly positions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
+    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
+  ];
+
   protected toggle(): void {
     const next = !this.open();
     this.open.set(next);
@@ -103,6 +126,7 @@ export class Notifications {
   /** A rough icon from the key namespace — unknown keys keep the bell. */
   protected iconOf(item: AppNotification): string {
     if (item.data?.['kind'] === 'desktop-update') return 'cloud-download';
+    if (item.data?.['kind'] === 'release-note') return 'star';
     if (item.key.includes('export')) return 'xls';
     if (item.key.includes('critical') || item.key.includes('alert')) return 'circle-warning';
     if (item.key.includes('result')) return 'edit-table';
@@ -128,6 +152,13 @@ export class Notifications {
         const url = item.data['url'];
         window.open(typeof url === 'string' && url.startsWith('https://') ? url : DESKTOP_DOWNLOAD_URL, '_blank', 'noopener');
       }
+      return;
+    }
+
+    // What's new in an update (published from the portal): the Updates page.
+    if (item.data?.['kind'] === 'release-note') {
+      this.open.set(false);
+      void this.router.navigate(['/updates']);
       return;
     }
 

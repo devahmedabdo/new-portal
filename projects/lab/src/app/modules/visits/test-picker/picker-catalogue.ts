@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { CacheService } from '@space/core-http';
-import { ClinicalQuestionKey } from '@space/core-lab-catalogue';
+import { ClinicalQuestionKey } from '@lab-shared/catalogue';
 import { EMPTY, Observable, catchError, concat, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
 import { SampleType } from '../../../core/models/lis.enums';

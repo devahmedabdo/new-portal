@@ -4,6 +4,8 @@ import { Observable } from 'rxjs';
 import { AdminResource } from '../../../core/services/admin-resource';
 import { ObjectId } from '../../../core/models/admin.models';
 import {
+  CatalogueReplacePreview,
+  CatalogueReplaceSummary,
   ActivationKeyState,
   CreateActivationPayload,
   CreatedActivation,
@@ -66,6 +68,19 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
    */
   purgeData(id: ObjectId, payload: PurgeTenantDataPayload): Observable<PurgeTenantDataResult> {
     return this.api.post<PurgeTenantDataResult>(`${this.path}/${id}/purge-data`, payload);
+  }
+
+  /** What replacing a cloud customer's catalogue with the platform's would do. Writes nothing. */
+  catalogueReplacePreview(id: ObjectId): Observable<CatalogueReplacePreview> {
+    return this.api.get<CatalogueReplacePreview>(`${this.path}/${id}/catalogue/replace`);
+  }
+
+  /**
+   * Replaces a cloud customer's catalogue with the platform's, in place: ids,
+   * prices, visits and results kept. The body repeats the customer's code.
+   */
+  replaceCatalogue(id: ObjectId, code: string): Observable<CatalogueReplaceSummary> {
+    return this.api.post<CatalogueReplaceSummary>(`${this.path}/${id}/catalogue/replace`, { code });
   }
 
   /**

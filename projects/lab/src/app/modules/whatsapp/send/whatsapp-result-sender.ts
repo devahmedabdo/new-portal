@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import { ReportOutput, VisitReport } from '@space/lab-reports';
+import { ReportOutput, VisitReport } from '@lab-shared/reports';
 import { ConfirmService, ModalService } from '@space/ui-modal';
 import { firstValueFrom, of } from 'rxjs';
 

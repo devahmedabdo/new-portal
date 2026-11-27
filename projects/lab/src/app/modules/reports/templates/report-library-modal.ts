@@ -5,13 +5,14 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
 import { LocalizedPipe } from '@space/core-translate';
-import { ReportSheet, completeTemplate, sampleReport } from '@space/lab-reports';
+import { ReportSheet, completeTemplate, sampleReport } from '@lab-shared/reports';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Badge, Btn, Loading, Selection, ToastService } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/lis.models';
 import { ReportTemplatesApi } from '../data-access/reports.api';
 import { ReportDesignLibraryItem, ReportTemplateRow } from '../data-access/reports.models';
+import { PlatformLibraryRefresh } from '../../test-catalog/platform-library/platform-library-refresh';
 
 /**
  * The platform's ready report designs, and importing one.
@@ -27,7 +28,7 @@ import { ReportDesignLibraryItem, ReportTemplateRow } from '../data-access/repor
 @Component({
   selector: 'app-report-library-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, TranslocoDirective, ModalShell, Btn, Badge, Alert, Loading, Selection, LocalizedPipe, ReportSheet],
+  imports: [FormsModule, TranslocoDirective, ModalShell, Btn, Badge, Alert, Loading, Selection, LocalizedPipe, ReportSheet, PlatformLibraryRefresh],
   template: `
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="t('lis.reportTemplates.library.title')" size="xl" variant="top" [busy]="importing()">
@@ -40,6 +41,9 @@ import { ReportDesignLibraryItem, ReportTemplateRow } from '../data-access/repor
           </div>
         } @else {
           <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.reportTemplates.library.hint') }}</p>
+          <!-- A laboratory's own server: the platform's designs arrive by taking its library (nothing in the cloud). -->
+          <app-platform-library-refresh class="mb-3 block" (updated)="load()" />
+
 
           @if (error(); as message) {
             <sa-alert color="error" class="mb-3 block">{{ message }}</sa-alert>

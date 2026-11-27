@@ -189,6 +189,16 @@ test('the code is read from the configured component, else the first that says s
   assert.deepEqual(samples[0].records.map((r) => r.code), ['GLU', 'ALB']);
 });
 
+test('results whose test cannot be read come back as unread, raw text and all; an order with no results does not', () => {
+  const text = 'H|\\^&\rO|1|S1\rR|1|^^^|5.1\rO|2|S2\rL|1|N';
+  const { samples, unread } = parseTransmission(text, { codeComponent: 4 });
+  assert.deepEqual(samples, []);
+  assert.equal(unread.length, 1);
+  assert.equal(unread[0].sampleId, 'S1');
+  assert.deepEqual(unread[0].records, []);
+  assert.ok(unread[0].raw.includes('R|1|^^^|5.1'));
+});
+
 test('custom delimiters from the header are honoured', () => {
   const text = 'H!@#$\rO!1!S9\rR!1!###K#1!4.2!mmol/L\rL!1!N';
   const { samples } = parseTransmission(text, { codeComponent: 4 });

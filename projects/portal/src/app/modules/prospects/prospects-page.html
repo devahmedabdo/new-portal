@@ -1,0 +1,140 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="due" [label]="t('portal.prospects.fields.followUp')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="1" [label]="t('portal.prospects.dueToday')"></sa-option>
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="prospectState" [label]="t('portal.prospects.fields.state')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (state of states; track state) {
+              <sa-option [value]="state" [label]="t('portal.prospects.states.' + state)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="friendship" [label]="t('portal.prospects.fields.friendship')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (friendship of friendships; track friendship) {
+              <sa-option [value]="friendship" [label]="t('portal.prospects.friendships.' + friendship)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="country" [label]="t('portal.prospects.fields.country')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (country of countries; track country.code) {
+              <sa-option [value]="country.code" [label]="country.name | localized"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="channel" [label]="t('portal.prospects.fields.channel')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (channel of channels; track channel) {
+              <sa-option [value]="channel" [label]="t('portal.prospects.channels.' + channel)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="lostReason" [label]="t('portal.prospects.fields.lostReason')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (reason of reasons; track reason) {
+              <sa-option [value]="reason" [label]="t('portal.prospects.reasons.' + reason)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="role" [label]="t('portal.prospects.fields.role')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (role of roles; track role) {
+              <sa-option [value]="role" [label]="t('portal.prospects.roles.' + role)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+        <ng-template filterField="currentSystem" [label]="t('portal.prospects.fields.currentSystem')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (system of systems; track system) {
+              <sa-option [value]="system" [label]="t('portal.prospects.systems.' + system)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn toolbar-end icon="chart-up" routerLink="/prospects/analysis" data-prospect-analysis>{{ t('portal.prospects.analysis.title') }}</sa-btn>
+      <sa-btn toolbar-end variant="primary" color="success" icon="user-add" *appHasPerm="PERM.prospectsCreate" (clicked)="add()" data-prospect-add>
+        {{ t('portal.prospects.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3" data-prospect-row>
+        <span class="flex items-center gap-1.5 font-medium text-ink">
+          @if (profileHref(row.profileUrl); as href) {
+            <a class="hover:underline" [href]="href" target="_blank" rel="noopener" [attr.aria-label]="t('portal.prospects.openProfile')">{{ row.name }}</a>
+          } @else {
+            {{ row.name }}
+          }
+        </span>
+        <span class="block text-xs text-ink-secondary">
+          {{ row.labName || '—' }}
+          @if (row.role && row.role !== 'unknown') {
+            · {{ t('portal.prospects.roles.' + row.role) }}
+          }
+        </span>
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        {{ countryName(row.country) | localized }}
+        @if (row.city) {
+          <span class="block">{{ row.city }}</span>
+        }
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        <span class="block">{{ row.group || t('portal.prospects.channels.' + row.channel) }}</span>
+        @if (row.pitch) {
+          <span class="block text-ink-muted">{{ row.pitch }}</span>
+        }
+      </td>
+      <td class="px-4 py-3">
+        <sa-badge [color]="tone(row.prospectState)" [full_rounded]="true">{{ t('portal.prospects.states.' + row.prospectState) }}</sa-badge>
+        @if (row.prospectState === 'lost' && row.lostReason) {
+          <span class="mt-1 block text-xs text-ink-secondary">{{ t('portal.prospects.reasons.' + row.lostReason) }}</span>
+        }
+        @if (row.friendship) {
+          <span class="mt-1 block text-xs text-ink-muted" data-friendship>{{ t('portal.prospects.friendships.' + row.friendship) }}</span>
+        }
+      </td>
+      <td class="px-4 py-3 text-xs">
+        @if (row.nextFollowUpOn) {
+          <span [class]="due(row) ? 'font-semibold text-error-600 dark:text-error-400' : 'text-ink-secondary'" [attr.data-due]="due(row) || null">
+            {{ row.nextFollowUpOn }}
+          </span>
+        } @else {
+          <span class="text-ink-muted">—</span>
+        }
+      </td>
+      <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.createdAt | date: 'yyyy-MM-dd' }}</td>
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (profileHref(row.profileUrl); as href) {
+            <a [href]="href" target="_blank" rel="noopener" class="rounded p-1.5 text-ink-secondary hover:bg-panel-hover" [attr.aria-label]="t('portal.prospects.openProfile')" data-open-profile>
+              <sa-icon icon="link" [size]="18"></sa-icon>
+            </a>
+          }
+          @if (digits(row.phone)) {
+            <a [href]="'https://wa.me/' + digits(row.phone)" target="_blank" rel="noopener" class="rounded p-1.5 text-success-600 hover:bg-panel-hover dark:text-success-400" [attr.aria-label]="t('portal.prospects.whatsapp')">
+              <sa-icon icon="whatsapp" [size]="18"></sa-icon>
+            </a>
+          }
+          <sa-btn *appHasPerm="PERM.prospectsUpdate" variant="" icon="edit" [attr.aria-label]="t('common.edit')" (clicked)="prospectRoute.open(row._id)" data-prospect-edit></sa-btn>
+          <sa-btn *appHasPerm="PERM.prospectsDelete" variant="" color="error" icon="delete" [attr.aria-label]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

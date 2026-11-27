@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { backupEntry, loadServerConfig, paths } = require('./config');
+const { getHealth } = require('./local-http');
 const { MANIFEST, hashFile, runningFromBundle, verifyBundle } = require('./bundle');
 const { bundledMongod, bundledRuntime, ensureMongodRuns, mongoChangeProblem, runsBundledMongo } = require('./mongodb');
 const { installVersion, layout, pruneVersions, readState, record, relayVersion, switchTo } = require('./versions');
@@ -17,6 +18,11 @@ const { installVersion, layout, pruneVersions, readState, record, relayVersion, 
  *                           [--service=SpaceLabServer] [--health-timeout=180] [--no-backup]
  *   node update.js rollback [--install-root=<dir>] [--data-dir=<dir>] [--service=SpaceLabServer]
  *   node update.js status   [--install-root=<dir>]
+ *
+ * Every command also takes `--out=<file>` (the outcome as one JSON object, or
+ * `{ error }`) and `--log=<file>` (the progress, a line at a time): what the
+ * desktop app reads, since it runs this elevated and sees none of its output
+ * (D29). An updater from before them (1.1.0 and older) ignores both.
  *
  * Needs administrator rights (the program folder and the service). `apply`:
  *
@@ -138,9 +144,11 @@ async function waitHealthy({ dataDir, port, version, timeoutMs }) {
       const status = JSON.parse(fs.readFileSync(paths(dataDir).status, 'utf8'));
       if (status.version !== version) last = `status.json says version ${status.version ?? 'none'}`;
       else {
-        const response = await fetch(`http://127.0.0.1:${port}/health`, { signal: AbortSignal.timeout(5000) });
-        if (response.status === 200) return { ok: true };
-        last = `/health answered ${response.status}`;
+        // node:http, not fetch(): see local-http.js — a fetch() settled just before
+        // process.exit() aborts Node on Windows, which is how an update used to end.
+        const health = await getHealth(port);
+        if (health?.status === 200) return { ok: true };
+        last = health ? `/health answered ${health.status}` : 'no answer';
       }
     } catch (error) {
       last = /** @type {Error} */ (error).message;
@@ -180,10 +188,12 @@ function backupBeforeUpdate({ root, dataDir, label, folder = 'before-update' }) 
  *   trust?: { keys?: Record<string, string>, allowUnsigned?: boolean },
  *   healthTimeoutMs?: number, backup?: boolean, log?: (line: string) => void,
  *   fcv?: () => Promise<string>, mongodCheck?: typeof ensureMongodRuns,
+ *   firewall?: ((config: import('./config').ServerConfig) => string) | null,
  * }} options `fcv`: the data's compatibility version, read from the running server unless given (tests);
- *   `mongodCheck`: that the new version's mongod starts here (tests give a stand-in)
+ *   `mongodCheck`: that the new version's mongod starts here (tests give a stand-in);
+ *   `firewall`: lays a LAN host's rule down again once the new version is kept (the CLI: setup.js's)
  */
-async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined, fcv, mongodCheck = ensureMongodRuns }) {
+async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, healthTimeoutMs = 180_000, backup = true, log = () => undefined, fcv, mongodCheck = ensureMongodRuns, firewall = null }) {
   const { version } = await installVersion(bundleDir, root, trust);
   const before = readState(root);
   const from = before.current;
@@ -210,6 +220,10 @@ async function applyUpdate({ bundleDir, root, dataDir, controller, trust = {}, h
     record(root, { at: new Date().toISOString(), event: 'kept', version, from });
     const removed = await pruneVersions(root);
     log(`${version} is healthy${removed.length ? `; removed ${removed.join(', ')}` : ''}`);
+    // A LAN host's firewall rule laid down again, by port: one made before 1.1.4 named the program
+    // through `current`, which Windows never matched — every PC's connection dropped (setup.js).
+    const config = loadServerConfig(dataDir);
+    if (config.gateway.enabled && firewall) log(`firewall: ${firewall(config)}`);
     return { ok: true, from, to: version, backup: backupFile };
   }
 
@@ -296,52 +310,63 @@ function flags(/** @type {string[]} */ argv) {
   return values;
 }
 
-async function main() {
-  const [command, ...rest] = process.argv.slice(2);
+/**
+ * @param {string[]} argv
+ * @param {(line: string) => void} log
+ * @returns {Promise<{ code: number, result: object }>}
+ */
+async function main(argv, log) {
+  const [command, ...rest] = argv;
   const values = flags(rest);
   const root = path.resolve(values.get('install-root') ?? DEFAULT_ROOT);
   const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
   const controller = values.has('no-service') ? childController(root, dataDir) : serviceController(values.get('service') ?? SERVICE);
   const timeout = Number(values.get('health-timeout') ?? 180) * 1000;
-  const log = (/** @type {string} */ line) => console.log(line);
   switch (command) {
     case 'apply': {
       const bundle = values.get('bundle');
       if (!bundle) throw new Error('Missing --bundle=<folder>.');
       // Unsigned bundles only for a developer running this from a repository — never from a bundle.
       const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
-      const result = await applyUpdate({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, backup: !values.has('no-backup'), log });
-      console.log(JSON.stringify(result));
-      return result.ok ? 0 : 3;
+      const firewall = values.has('no-firewall') ? null : require('./setup').allowThroughFirewall;
+      const result = await applyUpdate({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, backup: !values.has('no-backup'), log, firewall });
+      return { code: result.ok ? 0 : 3, result };
     }
     case 'rollback': {
       const result = await rollback({ root, dataDir, controller, healthTimeoutMs: timeout });
-      console.log(JSON.stringify(result));
-      return result.ok ? 0 : 3;
+      return { code: result.ok ? 0 : 3, result };
     }
     case 'repair': {
       const bundle = values.get('bundle');
       if (!bundle) throw new Error('Missing --bundle=<folder> (the bundle of the installed version).');
       const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
       const result = await repair({ bundleDir: path.resolve(bundle), root, dataDir, controller, trust: { allowUnsigned }, healthTimeoutMs: timeout, log });
-      console.log(JSON.stringify(result));
-      return result.ok ? 0 : 3;
+      return { code: result.ok ? 0 : 3, result };
     }
     case 'status':
-      console.log(JSON.stringify(readState(root), null, 2));
-      return 0;
+      return { code: 0, result: readState(root) };
     default:
       throw new Error('Usage: node update.js apply|rollback|repair|status …');
   }
 }
 
 if (require.main === module) {
-  main().then(
-    (code) => process.exit(code),
-    (error) => {
-      console.error(JSON.stringify({ error: /** @type {Error} */ (error).message }));
-      process.exit(1);
-    },
+  const argv = process.argv.slice(2);
+  const values = flags(argv.slice(1));
+  const out = values.get('out');
+  const logFile = values.get('log');
+  const log = (/** @type {string} */ line) => {
+    console.log(line);
+    if (logFile) fs.appendFileSync(logFile, `${line}\n`);
+  };
+  const finish = (/** @type {object} */ result, /** @type {number} */ code) => {
+    if (out) fs.writeFileSync(out, JSON.stringify(result));
+    (code === 1 ? console.error : console.log)(argv[0] === 'status' ? JSON.stringify(result, null, 2) : JSON.stringify(result));
+    process.exit(code);
+  };
+  main(argv, log).then(
+    ({ code, result }) => finish(result, code),
+    (error) => finish({ error: /** @type {Error} */ (error).message }, 1),
   );
 }
 

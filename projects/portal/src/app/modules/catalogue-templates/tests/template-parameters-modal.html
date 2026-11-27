@@ -175,6 +175,10 @@
     </div>
 
     <div modalFooter class="flex items-center justify-end gap-2">
+      <!-- What a technician will meet with these columns: the laboratory's form, over a sample patient. -->
+      <sa-btn variant="edge" icon="play" (clicked)="tryEntry()" data-try-entry>
+        {{ t('portal.catalogue.tryEntry.action') }}
+      </sa-btn>
       <sa-btn (clicked)="close()">{{ t('common.back') }}</sa-btn>
     </div>
   </sa-modal-shell>

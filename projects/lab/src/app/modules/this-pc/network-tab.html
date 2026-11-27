@@ -1,6 +1,8 @@
 <ng-container *transloco="let t">
   <sa-card [title]="t('lis.thisPc.network.title')" [description]="t('lis.thisPc.network.hint')">
     <div class="grid gap-4">
+      <!-- A server installed for this PC only: how it starts serving the others (nothing to pair until then). -->
+      <app-this-pc-serve-network />
       @if (gateway(); as g) {
         <div class="grid gap-1 text-sm">
           @if (g.addresses?.length) {
@@ -44,12 +46,14 @@
         <p class="text-ink-secondary" data-no-devices>{{ t('lis.thisPc.network.noDevices') }}</p>
       }
 
-      <div class="flex flex-wrap items-center gap-3">
-        <sa-btn variant="primary" icon="plus" [loading]="working()" (clicked)="pairNew()">{{ t('lis.thisPc.network.pairNew') }}</sa-btn>
-        @if (message()) {
-          <span class="text-sm" data-network-message>{{ message() }}</span>
-        }
-      </div>
+      @if (gateway()?.enabled !== false) {
+        <div class="flex flex-wrap items-center gap-3">
+          <sa-btn variant="primary" icon="plus" [loading]="working()" (clicked)="pairNew()">{{ t('lis.thisPc.network.pairNew') }}</sa-btn>
+          @if (message()) {
+            <span class="text-sm" data-network-message>{{ message() }}</span>
+          }
+        </div>
+      }
     </div>
   </sa-card>
 </ng-container>

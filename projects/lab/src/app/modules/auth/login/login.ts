@@ -21,7 +21,7 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { LangService, LocalizedPipe } from '@space/core-translate';
+import { LangService, LocalizedPipe, LocalizedText } from '@space/core-translate';
 import { ApiService } from '../../../core/services/api.service';
 import { ApiError, ApiValidationError } from '@space/core-http';
 
@@ -49,23 +49,54 @@ export class Login {
   /** In the desktop app's window: the way to This PC without signing in. */
   protected readonly desktop = inject(DesktopService).present;
 
-  // loading = signal(false);
+  /**
+   * Which laboratory, without asking when it is known:
+   *  - a laboratory's own server names its one laboratory (`GET /auth/login-context`):
+   *    the field is filled and hidden, and the screen shows the laboratory;
+   *  - the desktop app on the cloud remembers the code this PC last signed in
+   *    with: filled and hidden, with "a different laboratory?" to type another.
+   * A browser on the cloud still asks — one address serves every laboratory.
+   */
+  protected readonly codeHidden = signal(false);
+  protected readonly laboratory = signal<{ code: string; name: LocalizedText | string; logo: string | null } | null>(null);
+  private offline = false;
+
   constructor() {
-    // this.check()
+    // The old screen kept every field here — the password's key included. Gone.
+    for (const key of ['password', 'username', 'rememberme']) {
+      try {
+        localStorage.removeItem(key);
+      } catch {
+        // Storage refused: nothing kept to remove.
+      }
+    }
+    const remembered = rememberedCode();
+    if (remembered) this.form.controls['serviceCode'].setValue(remembered);
+
+    this.api_s
+      .get<LoginContext>('auth/login-context')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (context) => {
+          if (context?.deployment === 'offline' && context.laboratory) {
+            this.offline = true;
+            this.laboratory.set(context.laboratory);
+            this.form.controls['serviceCode'].setValue(context.laboratory.code);
+            this.codeHidden.set(true);
+          } else if (this.desktop && remembered) {
+            this.codeHidden.set(true);
+          }
+        },
+        // A server from before the route: as before, unless this PC remembers its code.
+        error: () => this.codeHidden.set(this.desktop && !!remembered),
+      });
   }
   currentYear = new Date().getFullYear();
 
-  login_data: any = {
-    serviceCode: localStorage.getItem('serviceCode') || '',
-    username: localStorage.getItem('username') || '',
-    password: localStorage.getItem('password') || '',
-    rememberme: false,
-  };
-  cacheLoginData() {
-    console.log('saving');
-    Object.keys(this.form.value).forEach((key: any) => {
-      localStorage.setItem(key, this.login_data[key]);
-    });
+  /** "A different laboratory?": the field again, empty. */
+  protected otherLaboratory(): void {
+    this.form.controls['serviceCode'].setValue('');
+    this.codeHidden.set(false);
   }
   show(t: any = 'success') {}
   check() {
@@ -111,7 +142,11 @@ export class Login {
       .login({ serviceCode, username, password })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => void this.router.navigate(['/']),
+        next: () => {
+          // The desktop app on the cloud: the next sign-in on this PC needs no code.
+          if (this.desktop && !this.offline) rememberCode(serviceCode);
+          void this.router.navigate(['/']);
+        },
         error: (error: unknown) => {
           this.loading.set(false);
           // A 422 lands under its field; the banner keeps only what names none.
@@ -129,5 +164,31 @@ export class Login {
           );
         },
       });
+  }
+}
+
+/** `GET /auth/login-context`: the cloud, or which laboratory this server is. */
+interface LoginContext {
+  deployment: 'cloud' | 'offline';
+  laboratory?: { code: string; name: LocalizedText | string; logo: string | null } | null;
+}
+
+/** Where this PC keeps the code it last signed in with (the desktop app on the cloud). */
+const REMEMBERED_CODE = 'space-lab-service-code';
+
+function rememberedCode(): string {
+  try {
+    // The old screen's key, read once for a PC set up before.
+    return (localStorage.getItem(REMEMBERED_CODE) ?? localStorage.getItem('serviceCode') ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function rememberCode(code: string): void {
+  try {
+    localStorage.setItem(REMEMBERED_CODE, code.trim());
+  } catch {
+    // Storage refused: the field is asked again next time.
   }
 }

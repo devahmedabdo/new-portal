@@ -1,3 +1,4 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
 import { permissionGuard } from '@space/core-permissions';
 import { pageHead } from '@space/ui';
@@ -12,6 +13,7 @@ import { PERM } from './core/permissions/perm-keys';
 import { ANALYTICS_REPORTS, reportTitleKey } from './modules/analytics/analytics-catalog';
 import { Login } from './modules/auth/login/login';
 import { IconViewer } from './modules/icon/test';
+import { PatientSessionStore } from './modules/patient-access/data-access/patient-session';
 
 /**
  * Lab routes, grouped the way the work flows (API guide section 11).
@@ -66,6 +68,38 @@ export const routes: Routes = withMenuCrumbs([
         loadComponent: () => import('./modules/this-pc/this-pc-page').then((m) => m.ThisPcPage),
       },
     ],
+  },
+  {
+    // A PATIENT reading their own results online: no staff session, no shell,
+    // no guard — the lab API decides what a patient may read. Before the shell
+    // for the same reason as `auth`: `path: ''` would run `authGuard` here and
+    // send the patient to the staff login.
+    path: 'patient',
+    children: [
+      {
+        // The phone sign-in: `/patient?lab=<service code>`.
+        path: '',
+        loadComponent: () =>
+          import('./modules/patient-access/sign-in/patient-sign-in-page').then((m) => m.PatientSignInPage),
+      },
+      {
+        path: 'results',
+        loadComponent: () =>
+          import('./modules/patient-access/results/patient-results-page').then((m) => m.PatientResultsPage),
+      },
+    ],
+  },
+  {
+    // Where a laboratory's own host sends its patients (`almehwar.spacea.dev/results`, its
+    // website's "My results"): their results when signed in on this phone, else the sign-in.
+    path: 'results',
+    pathMatch: 'full',
+    redirectTo: () => (inject(PatientSessionStore).session() ? '/patient/results' : '/patient'),
+  },
+  {
+    // What the link in a result message and the QR on a report open: one visit. Short, for the QR.
+    path: 'r/:token',
+    loadComponent: () => import('./modules/patient-access/link/patient-link-page').then((m) => m.PatientLinkPage),
   },
   {
     // Setting up this PC — in the desktop app's SETTINGS window only, which
@@ -192,6 +226,13 @@ export const routes: Routes = withMenuCrumbs([
           import('./modules/results/verification-page').then((m) => m.VerificationPage),
       },
       {
+        // Cultures on the bench: day by day, from plating to the final result.
+        path: 'cultures',
+        canMatch: [permissionGuard(PERM.resultsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.cultures.title', link: ['/cultures'] }] }),
+        loadComponent: () => import('./modules/microbiology/cultures/cultures-page').then((m) => m.CulturesPage),
+      },
+      {
         path: 'critical-alerts',
         canMatch: [permissionGuard(PERM.criticalAlertsView)],
         data: pageHead({
@@ -306,6 +347,13 @@ export const routes: Routes = withMenuCrumbs([
           ),
       },
       {
+        // Organisms, antibiotics and panels — what a culture is entered from.
+        path: 'microbiology',
+        canMatch: [permissionGuard(PERM.testDefinitionsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.microbiology.title', link: ['/microbiology'] }] }),
+        loadComponent: () => import('./modules/microbiology/microbiology-page').then((m) => m.MicrobiologyPage),
+      },
+      {
         path: 'reference-profiles',
         canMatch: [permissionGuard(PERM.referenceProfilesView)],
         data: pageHead({
@@ -314,6 +362,19 @@ export const routes: Routes = withMenuCrumbs([
         loadComponent: () =>
           import('./modules/reference-profiles/reference-profiles-page').then(
             (m) => m.ReferenceProfilesPage,
+          ),
+      },
+      {
+        // The platform's corrections to reference intervals this lab already
+        // holds — the import never rewrites them, so they are taken here.
+        path: 'catalogue/reference-updates',
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.referenceUpdates.title', link: ['/catalogue/reference-updates'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/test-catalog/reference-updates/reference-updates-page').then(
+            (m) => m.ReferenceUpdatesPage,
           ),
       },
       {
@@ -587,6 +648,24 @@ export const routes: Routes = withMenuCrumbs([
           import('./modules/lab-profile/lab-profile-page').then((m) => m.LabProfilePage),
       },
       {
+        // The lab's own page on the internet, <service code>.spacea.dev.
+        path: 'lab-site',
+        canMatch: [permissionGuard(PERM.labProfileView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.labSite.title', link: ['/lab-site'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/lab-site/lab-site-page').then((m) => m.LabSitePage),
+      },
+      {
+        // The lab's patients reading their own results online: the switches, and their sign-in page.
+        path: 'online-results',
+        canMatch: [permissionGuard(PERM.labProfileView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.onlineResults.title', link: ['/online-results'] }] }),
+        loadComponent: () =>
+          import('./modules/patient-access/settings/online-results-page').then((m) => m.OnlineResultsPage),
+      },
+      {
         // A new laboratory's history, restored from its old system.
         path: 'data-restore',
         canMatch: [permissionGuard(PERM.dataRestoreView)],
@@ -690,6 +769,13 @@ export const routes: Routes = withMenuCrumbs([
         data: pageHead({ crumbs: [{ labelKey: 'lis.exports.title', link: ['/exports'] }] }),
         loadComponent: () =>
           import('./modules/exports/exports-page').then((m) => m.ExportsPage),
+      },
+
+      {
+        // The platform's release notes, every one there has been. Any signed-in user.
+        path: 'updates',
+        data: pageHead({ crumbs: [{ labelKey: 'lis.releaseNotes.pageTitle', link: ['/updates'] }] }),
+        loadComponent: () => import('./modules/updates/updates-page').then((m) => m.UpdatesPage),
       },
 
       { path: 'icon', component: IconViewer },

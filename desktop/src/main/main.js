@@ -16,18 +16,25 @@ const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 const { guardContents, hardenSession, isFromLab, isFromPage, webPreferences } = require('./security/harden');
 const { APP_ORIGIN, originOf } = require('./security/url-policy');
-const { dataUrl, startingPage, unreachablePage } = require('./pages');
+const { dataUrl, startingPage, unreachablePage, updatingServerPage } = require('./pages');
 const { grantAndStartScript, serviceSddl, serviceState, startService } = require('../../server/service-control');
 // Shared with the laboratory server: the client's half of pairing, and the pin.
 const { pairWithHost } = require('../../server/pairing-client');
 const { trustedKeys, verifyBundle } = require('../../server/bundle');
+const { canApply } = require('../../server/versions');
 const { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild } = require('./server-install');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
 const { activateInstalled, identify: identifyActivation, isActivationKey, platformApi } = require('./activation');
-const { INSTALLER_ARGS, Updater } = require('./updates');
+const { INSTALLER_ARGS, Updater, compareVersions } = require('./updates');
+const { cleanPrinters, describePrinters, printOptions, route } = require('./printing');
+const { installedServer, lastLogLine, serverUpdateAvailable, serverUpdateCommand, serverUpdateOutcome } = require('./server-update');
+const { ErrorReporter, watchProcess } = require('./error-reporter');
+const analyserNetwork = require('./analyser-network');
+const { backupsIn, locateFolder } = require('../../server/backup-targets');
+const { LinkError, driveClient, linkGoogleDrive } = require('./google-drive-link');
 
 /**
  * The laboratory's desktop app.
@@ -85,6 +92,25 @@ let tray = null;
 let offline = null;
 let quitting = false;
 let toldAboutTray = false;
+/**
+ * The laboratory server on this PC against the one this app carries (D29) —
+ * see server-update.js. `updating` while the installed server's updater runs:
+ * then nothing else may start the service or open the laboratory.
+ *
+ * @typedef {{
+ *   state: 'none' | 'available' | 'updating',
+ *   installed: string | null,
+ *   bundled: string | null,
+ *   error: { reason: string, message?: string } | null,
+ *   done: { from: string | null, to: string } | null,
+ * }} ServerUpdateStatus
+ */
+/** @type {ServerUpdateStatus} */
+let serverUpdate = { state: 'none', installed: null, bundled: null, error: null, done: null, needsFull: null };
+/** While admin.js restarts the server to serve the network: the same quiet as during an update. */
+let restartingServer = false;
+/** The service is being stopped and started on purpose: nothing else may start it, and it is no "problem". */
+const serverBusy = () => serverUpdate.state === 'updating' || restartingServer;
 
 const PACKAGED = app.isPackaged;
 
@@ -104,6 +130,20 @@ const updater = new Updater({
   keys: trustedKeys(),
   dir: path.join(app.getPath('userData'), 'updates'),
 });
+/**
+ * This app's own failures — its main process, a window that crashed, a helper
+ * process that died — kept on disk and sent to the platform's error reports
+ * (see error-reporter.js). Watching starts now, so a failure while starting
+ * is kept too; sending starts once the app is ready, and never in the self-test.
+ */
+const errorReporter = new ErrorReporter({
+  dir: path.join(app.getPath('userData'), 'errors'),
+  fetchImpl: (url, init) => net.fetch(url, init),
+  platform: platformApi({ packaged: PACKAGED }),
+  context: () => ({ version: app.getVersion(), profile: store.config?.deployment?.profile ?? 'none' }),
+});
+watchProcess(errorReporter, { app });
+
 const FIRST_UPDATE_CHECK_MS = 30_000;
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60_000;
 
@@ -209,6 +249,8 @@ const PROBE_EVERY_MS = 30_000;
  * One missed probe is not an outage: unreachable needs two in a row.
  */
 async function probeLab() {
+  // A server being updated (or restarted to serve the network) stops on purpose; a "server problem" balloon would say otherwise.
+  if (serverBusy()) return;
   const { profile, cloudUrl, host } = store.config.deployment;
   /** @type {{ ok: boolean, status?: number } | null} */
   let probe = null;
@@ -379,7 +421,8 @@ let bringingUp = null;
  * @returns {Promise<boolean>}
  */
 function bringUpLocalServer(window) {
-  if (SELF_TEST) return Promise.resolve(false);
+  // An update stops and starts the service itself: starting it in between would run the old version on the new files.
+  if (SELF_TEST || serverBusy()) return Promise.resolve(false);
   bringingUp ??= (async () => {
     const state = serviceState();
     if (state === 'missing' || state === 'unknown') return false;
@@ -424,7 +467,10 @@ async function openDashboard() {
   }
   createMainWindow();
   const window = /** @type {BrowserWindow} */ (mainWindow);
-  if (failure) {
+  if (serverUpdate.state === 'updating') {
+    // The laboratory opens again by itself when the update ends.
+    await showUpdatingServer(window);
+  } else if (failure) {
     await explain(failure, `http://127.0.0.1:${STANDALONE_PORT}/`)?.catch(() => undefined);
   } else if (
     ['standalone', 'host'].includes(String(store.config.deployment.profile)) &&
@@ -590,6 +636,7 @@ function updateTray() {
       ...(status?.instruments ?? []).map((i) => ({ label: `${i.name} — ${i.state}`, enabled: false })),
       { type: 'separator' },
       updateMenuItem(),
+      ...serverUpdateMenuItems(),
       { type: 'separator' },
       {
         label: t('خروج (يوقف استقبال النتائج)', 'Quit (stops receiving results)'),
@@ -619,6 +666,18 @@ function updateMenuItem() {
       return { label: t('يبحث عن تحديثات…', 'Looking for updates…'), enabled: false };
     default:
       return { label: t('البحث عن تحديثات', 'Check for updates'), click: () => void promptUpdate({ told: true }) };
+  }
+}
+
+/** The tray's server line (D29), on a server PC whose app carries a newer server. @returns {Electron.MenuItemConstructorOptions[]} */
+function serverUpdateMenuItems() {
+  switch (serverUpdate.state) {
+    case 'available':
+      return [{ label: t(`تحديث سيرفر المعمل إلى الإصدار ${serverUpdate.bundled}…`, `Update the laboratory server to ${serverUpdate.bundled}…`), click: () => void applyServerUpdate(null) }];
+    case 'updating':
+      return [{ label: t('يجري تحديث سيرفر المعمل…', 'Updating the laboratory server…'), enabled: false }];
+    default:
+      return [];
   }
 }
 
@@ -870,6 +929,53 @@ answer(
   { lab: true },
 );
 
+// ── Printing straight to a printer (D31) ──────────────────────────────────────
+// The printers on this PC, the one chosen for each kind of job, and a job sent
+// to it with no dialog. A printer's name is no secret, and what prints is the
+// page the lab window laid out itself: nothing is fetched or opened for it.
+
+/** This PC's printers, by the name the spooler knows and the name people know. */
+answer('printers:list', async (event) => describePrinters(await event.sender.getPrintersAsync()), { lab: true });
+
+/** The printer each kind of job goes to ('' = the print dialog), from the lab page. */
+answer(
+  'printers:save',
+  async (_event, input) => {
+    const before = structuredClone(store.config);
+    /** @type {import('./config/schema').Problem[]} */
+    const problems = [];
+    collect(problems, () => store.savePreferences({ printers: cleanPrinters(input) }));
+    await afterSave(before, 'unchanged');
+    return { ...publicSettings(), saveProblems: problems };
+  },
+  { lab: true },
+);
+
+/**
+ * Prints the lab window — the job `@space/core-print` has laid out and is
+ * showing for print — on the printer chosen for its kind, with no dialog.
+ * `{ printed: false, reason }` sends the page to its dialog instead: `ask`
+ * (none chosen), `missing` (the printer chosen is not installed any more),
+ * `failed` (the printer refused it), `unknown-kind`.
+ */
+answer(
+  'print:job',
+  async (event, job) => {
+    // Only the lab window has jobs; the settings page prints through its dialog.
+    if (!fromLab(event)) return { printed: false, reason: 'not-lab' };
+    const target = route(store.config.preferences.printers, job?.kind, await event.sender.getPrintersAsync());
+    if ('reason' in target) return { printed: false, ...target };
+    const printer = target.printer;
+    return new Promise((resolve) => {
+      event.sender.print(printOptions(printer, job?.page), (success, failureReason) => {
+        if (success) resolve({ printed: true, printer });
+        else resolve({ printed: false, reason: 'failed', printer, error: String(failureReason || '') });
+      });
+    });
+  },
+  { lab: true },
+);
+
 /**
  * What this PC is, from the lab page: the laboratory online at an address, or
  * this PC its server (on its own, or for the laboratory's network). Asks first
@@ -976,6 +1082,96 @@ let confirmDeploymentChange = async (from, to, asker) => {
 };
 
 answer('connector:status', () => connector?.status() ?? null, { lab: true });
+
+/**
+ * An analyser's network against THIS PC (D33): is the LIS IP one of its
+ * addresses, and is the port let in from the analyser. Read only, no rights.
+ */
+answer(
+  'analyser-network:check',
+  async (_event, raw) => {
+    const input = analyserNetwork.validateInput(raw);
+    if (!input.ok) return { ok: false, reason: 'invalid', problems: input.problems };
+    const adapter = typeof raw?.adapter === 'string' ? raw.adapter : null;
+    try {
+      return { ok: true, ...analyserNetwork.check(input.value, await analyserNetwork.readState(), { program: process.execPath, adapter }) };
+    } catch (error) {
+      return { ok: false, reason: 'failed', message: error instanceof Error ? error.message : String(error) };
+    }
+  },
+  { lab: true },
+);
+
+/**
+ * Adds what `check` found missing (D33): the firewall rule for the analyser's
+ * port from its address only, and the LIS IP on the adapter the person picked.
+ * The PC is read again here — never the page's word for what it has — and the
+ * work listed in this process's dialog, then Windows asks. Nothing already so
+ * is done again; a DHCP adapter is refused with the reason.
+ */
+answer(
+  'analyser-network:apply',
+  async (event, raw) => {
+    const input = analyserNetwork.validateInput(raw);
+    if (!input.ok) return { ok: false, reason: 'invalid', problems: input.problems };
+    const adapter = typeof raw?.adapter === 'string' ? raw.adapter : null;
+    const analyser = typeof raw?.name === 'string' ? raw.name.trim().slice(0, 80) : '';
+    /** @type {import('./analyser-network').NetworkState} */
+    let state;
+    try {
+      state = await analyserNetwork.readState();
+    } catch (error) {
+      return { ok: false, reason: 'failed', message: error instanceof Error ? error.message : String(error) };
+    }
+    const context = { program: process.execPath, adapter };
+    const plan = analyserNetwork.actionsFor(input.value, state, context);
+    if (!plan.ok) return plan;
+
+    const steps = plan.actions.map((action) =>
+      action.type === 'unblock'
+        ? t('• يوقف قواعد الحظر التي وضعها ويندوز لبرنامج Space Lab (توقَف ولا تُحذف).', '• Switches off the block rules Windows made for Space Lab (switched off, not deleted).')
+        : action.type === 'firewall'
+          ? t(`• يسمح جدار ويندوز الناري للجهاز ${action.deviceIp} بالاتصال على المنفذ ${action.port} (TCP)، على أي نوع شبكة.`, `• Windows Firewall lets ${action.deviceIp} in on port ${action.port} (TCP), on any kind of network.`)
+          : t(`• يضيف العنوان ${action.ip}/${action.prefix} إلى «${action.adapter}» مع الإبقاء على عناوينه الحالية.`, `• Adds ${action.ip}/${action.prefix} to “${action.adapter}”, keeping the addresses it has.`),
+    );
+    const owner = ownerOf(event);
+    /** @type {Electron.MessageBoxOptions} */
+    const question = {
+      type: 'question',
+      title: 'Space Lab',
+      noLink: true,
+      buttons: [t('نعم، اضبطه', 'Yes, set it up'), t('إلغاء', 'Cancel')],
+      defaultId: 0,
+      cancelId: 1,
+      message: analyser ? t(`ضبط هذا الكمبيوتر لجهاز «${analyser}»؟`, `Set this PC up for “${analyser}”?`) : t('ضبط هذا الكمبيوتر للجهاز؟', 'Set this PC up for the analyser?'),
+      detail: `${steps.join('\n')}\n\n${t('يطلب ويندوز موافقتك. لا يُحذف أي عنوان ولا يتغير الـ gateway.', 'Windows asks for your permission. No address is removed and no gateway changes.')}`,
+    };
+    const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+    if (response !== 0) return { ok: false, reason: 'cancelled' };
+
+    const out = path.join(app.getPath('temp'), `space-lab-network-${randomUUID()}.json`);
+    const code = await runElevated('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', analyserNetwork.applyScript(plan.actions, out)]);
+    const result = readOut(out, code);
+    if (!result.ok) return result;
+    let after = null;
+    try {
+      after = analyserNetwork.check(input.value, await analyserNetwork.readState(), context);
+    } catch {
+      // What it did is still known: the page reads the PC again.
+    }
+    const failed = ['unblock', 'firewall', 'address'].some((key) => result[key] === 'failed');
+    return {
+      ok: !failed,
+      ...(failed ? { reason: 'failed' } : {}),
+      unblock: result['unblock'] ?? null,
+      firewall: result['firewall'] ?? null,
+      address: result['address'] ?? null,
+      message: result['unblockError'] || result['firewallError'] || result['addressError'] || undefined,
+      check: after,
+    };
+  },
+  { lab: true },
+);
 
 /** Tries a server address and key without saving them. */
 answer('connector:test', async (_event, input) => {
@@ -1406,7 +1602,7 @@ function runElevated(file, args) {
 function readOut(out, code) {
   try {
     const result = JSON.parse(fs.readFileSync(out, 'utf8'));
-    return result.error ? { ok: false, reason: 'failed', message: result.error } : { ok: true, ...result };
+    return result.error ? { ok: false, reason: typeof result.reason === 'string' ? result.reason : 'failed', message: result.error } : { ok: true, ...result };
   } catch {
     return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
   } finally {
@@ -1541,6 +1737,335 @@ answer('host:admin', async (event, input) => {
   return { ...told, shown: 'dialog' };
 }, { lab: true });
 
+/** The first server version that can make itself the network's server (`admin.js lan`). */
+const SERVE_NETWORK_FROM = '1.1.3';
+
+/**
+ * Makes this PC's laboratory server the laboratory's NETWORK server — for a
+ * laboratory installed with one PC that adds another (admin.js `lan`): asks in
+ * this process's dialog, then Windows asks; the INSTALLED server's admin.js
+ * switches the gateway on, lets its port in on private networks and restarts
+ * the service, and this PC becomes the host. Refused by the server, with the
+ * reason, under a licence for one PC. An older server has no such command: it
+ * is updated first, from the app (D29).
+ */
+answer('host:serve-network', async (event) => {
+  if (!isServerPc()) return { ok: false, reason: 'not-server' };
+  const dataDir = serverDataDir();
+  const server = installedServer(dataDir);
+  if (!server) return { ok: false, reason: 'no-server' };
+  if (compareVersions(server.version, SERVE_NETWORK_FROM) < 0) return { ok: false, reason: 'update-server', message: server.version };
+  const owner = ownerOf(event);
+  /** @type {Electron.MessageBoxOptions} */
+  const question = {
+    type: 'question',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('نعم، يخدم أجهزة المعمل', 'Yes, serve the laboratory’s PCs'), t('إلغاء', 'Cancel')],
+    defaultId: 0,
+    cancelId: 1,
+    message: t('جعل هذا الكمبيوتر سيرفر المعمل لأجهزة الشبكة؟', 'Make this PC the laboratory’s server for the network?'),
+    detail: t(
+      'يطلب ويندوز موافقتك، ثم يُفتح منفذ السيرفر (8443) لأجهزة الشبكة الخاصة فقط، ويُعاد تشغيل السيرفر — يتوقف المعمل دقيقة تقريبًا. بعدها يُربط كل كمبيوتر برمز من «ربط جهاز جديد». لا تتغير البيانات ولا كلمات المرور.',
+      'Windows asks for your permission; then the server’s port (8443) is opened to private networks only, and the server restarts — the laboratory stops for about a minute. Then each PC is paired with a code from “Pair a new PC”. No data or password changes.',
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  const out = path.join(app.getPath('temp'), `space-lab-lan-${randomUUID()}.json`);
+  restartingServer = true;
+  let result;
+  try {
+    const code = await runElevated(server.node, [path.join(server.programDir, 'admin.js'), 'lan', `--data-dir=${dataDir}`, `--out=${out}`]);
+    result = readOut(out, code);
+  } finally {
+    restartingServer = false;
+  }
+  if (!result.ok) return result;
+  // The Paired PCs tab and the pairing itself are a host's.
+  if (store.config.deployment.profile !== 'host') {
+    try {
+      store.changeDeployment({ profile: 'host' });
+    } catch (error) {
+      if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+      throw error;
+    }
+  }
+  void probeLab();
+  return { ...result, settings: publicSettings() };
+}, { lab: true });
+
+/*
+ * The laboratory's backups (D34): This PC → Backups on the server PC — when,
+ * where else (a folder on a stick or a disk, the laboratory's Google Drive),
+ * and bringing one back. The settings are changed by the INSTALLED server's
+ * admin.js and a backup is brought back by its restore.js, both elevated
+ * (Windows asks); this process asks in its own dialog first where something
+ * is undone or goes off this PC. The page is handed no path it could not have
+ * chosen itself and no token: a folder it saves is one chosen in this
+ * process's dialog (or one already saved), and a backup it restores is named
+ * by an id this process gave out with the list.
+ */
+
+/** The first server version with backup settings, Google Drive and restore from This PC (D34). */
+const BACKUPS_FROM = '1.1.11';
+
+/** The folders chosen in this process's dialog since the app started — the only new folders a save may add. */
+const chosenBackupFolders = new Set();
+
+/** The backups the page was last shown, by the id it was given: what it may ask to restore. */
+const offeredBackups = new Map();
+
+/** This PC's server, when it can do D34 — else why not. */
+function backupServer() {
+  if (!isServerPc()) return { ok: false, reason: 'not-server' };
+  const dataDir = serverDataDir();
+  const server = installedServer(dataDir);
+  if (!server) return { ok: false, reason: 'no-server' };
+  if (compareVersions(server.version, BACKUPS_FROM) < 0) return { ok: false, reason: 'update-server', message: server.version };
+  return { ok: true, dataDir, server };
+}
+
+/** The server's own report on its backups (status.json, D34), and server.json's settings for what that report lacks. */
+function backupReport(dataDir) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir, 'status.json'), 'utf8')).backup ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs the installed server's admin.js elevated. `input`, when there is one,
+ * is handed over in a file only this user reads, named by `flag`.
+ *
+ * @param {{ dataDir: string, server: { node: string, programDir: string } }} target
+ * @param {string[]} args
+ * @param {{ flag: '--settings' | '--link', value: unknown }} [input]
+ */
+async function runServerAdmin(target, args, input) {
+  const file = input ? path.join(app.getPath('temp'), `space-lab-backup-${randomUUID()}.json`) : null;
+  const out = path.join(app.getPath('temp'), `space-lab-backup-${randomUUID()}.out.json`);
+  try {
+    if (file) fs.writeFileSync(file, JSON.stringify(input?.value), { mode: 0o600 });
+    const code = await runElevated(target.server.node, [path.join(target.server.programDir, 'admin.js'), ...args, `--data-dir=${target.dataDir}`, `--out=${out}`, ...(file ? [`${input?.flag}=${file}`] : [])]);
+    return readOut(out, code);
+  } finally {
+    // admin.js deletes it as it reads it; this is for a "no" to Windows, when it never ran.
+    if (file) fs.rmSync(file, { force: true });
+  }
+}
+
+answer('backup:status', () => {
+  const target = backupServer();
+  const dataDir = serverDataDir();
+  return { ok: target.ok, ...(target.ok ? {} : { reason: target.reason }), version: installedServer(dataDir)?.version ?? null, backup: backupReport(dataDir) };
+}, { lab: true });
+
+answer('backup:choose-folder', async (event) => {
+  const owner = ownerOf(event);
+  /** @type {Electron.OpenDialogOptions} */
+  const options = {
+    title: t('اختار فين تتحفظ النسخ الاحتياطية', 'Choose where the backups go'),
+    buttonLabel: t('اختيار', 'Choose'),
+    properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'],
+  };
+  const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  const chosen = picked.filePaths[0];
+  if (picked.canceled || !chosen) return { ok: false, reason: 'cancelled' };
+  if (!/^[A-Za-z]:\\/.test(chosen)) return { ok: false, reason: 'not-a-drive' };
+  // In a folder of their own there — on a stick's root as anywhere else.
+  const folder = path.basename(chosen).toLowerCase() === 'space lab backups' ? chosen : path.join(chosen, 'Space Lab backups');
+  const dataDir = serverDataDir();
+  // Not inside the server's own folders: that is no second place.
+  if (folder.toLowerCase().startsWith(path.dirname(dataDir).toLowerCase())) return { ok: false, reason: 'inside-server' };
+  chosenBackupFolders.add(folder.toLowerCase());
+  // The same disk as the data survives a deleted file, not a dead disk: the page says so.
+  return { ok: true, path: folder, sameDisk: path.parse(folder).root.toLowerCase() === path.parse(dataDir).root.toLowerCase() };
+}, { lab: true });
+
+answer('backup:save', async (_event, input) => {
+  const target = backupServer();
+  if (!target.ok) return target;
+  const saved = new Set((backupReport(target.dataDir)?.destinations ?? []).filter((d) => d.kind === 'folder').map((d) => String(d.path).toLowerCase()));
+  const destinations = Array.isArray(input?.destinations) ? input.destinations.slice(0, 5) : [];
+  for (const destination of destinations) {
+    if (destination?.kind === 'folder' && !saved.has(String(destination.path).toLowerCase()) && !chosenBackupFolders.has(String(destination.path).toLowerCase())) {
+      return { ok: false, reason: 'folder-not-chosen' };
+    }
+  }
+  const settings = {
+    enabled: input?.enabled === true,
+    every: String(input?.every ?? 'daily'),
+    time: String(input?.time ?? '02:30'),
+    weekday: Number(input?.weekday ?? 5),
+    keep: Number(input?.keep ?? 14),
+    destinations: destinations.map((/** @type {any} */ d) => (d?.kind === 'gdrive' ? { id: 'gdrive', kind: 'gdrive', keep: Number(d.keep ?? 14) } : { id: String(d?.id ?? ''), kind: 'folder', path: String(d?.path ?? ''), keep: Number(d?.keep ?? 14) })),
+  };
+  return runServerAdmin(target, ['backup-settings', ...(input?.now === true ? ['--now'] : [])], { flag: '--settings', value: settings });
+}, { lab: true });
+
+answer('backup:now', async () => {
+  const target = backupServer();
+  if (!target.ok) return target;
+  return runServerAdmin(target, ['backup-now']);
+}, { lab: true });
+
+answer('backup:link-drive', async (event) => {
+  const target = backupServer();
+  if (!target.ok) return target;
+  let link;
+  try {
+    const client = await driveClient(platformApi({ packaged: PACKAGED }));
+    if (!client) return { ok: false, reason: 'not-offered' };
+    link = await linkGoogleDrive({ client, openExternal: (url) => shell.openExternal(url) });
+  } catch (error) {
+    return { ok: false, reason: error instanceof LinkError ? error.reason : 'failed', message: /** @type {Error} */ (error).message };
+  } finally {
+    // Back from the browser: the app in front again.
+    const owner = ownerOf(event);
+    if (owner && !owner.isDestroyed()) {
+      if (owner.isMinimized()) owner.restore();
+      owner.focus();
+    }
+  }
+  const result = await runServerAdmin(target, ['backup-drive-link'], { flag: '--link', value: link });
+  // Never the token: the account, for the screen.
+  return result.ok ? { ok: true, account: typeof result.account === 'string' ? result.account : '' } : result;
+}, { lab: true });
+
+answer('backup:unlink-drive', async (event) => {
+  const target = backupServer();
+  if (!target.ok) return target;
+  const owner = ownerOf(event);
+  /** @type {Electron.MessageBoxOptions} */
+  const question = {
+    type: 'question',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('فك الربط', 'Unlink'), t('إلغاء', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    message: t('فك ربط جوجل درايف؟', 'Unlink Google Drive?'),
+    detail: t(
+      'السيرفر هيبطل يرفع نسخ على جوجل درايف. النسخ اللي اترفعت قبل كده بتفضل في الدرايف في فولدر «Space Lab backups»، ومحدش يقدر يفتحها من غير عبارة الاسترجاع.',
+      'The server stops uploading backups to Google Drive. The ones already there stay in its “Space Lab backups” folder, and nobody opens them without the recovery passphrase.',
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  return runServerAdmin(target, ['backup-drive-unlink']);
+}, { lab: true });
+
+/** One backup the page may be shown, given an id. */
+function offerBackup(entry) {
+  const id = randomUUID();
+  offeredBackups.set(id, entry);
+  return { id, source: entry.source, where: entry.where, name: entry.name, size: entry.size, at: entry.at };
+}
+
+answer('backup:list', () => {
+  offeredBackups.clear();
+  const dataDir = serverDataDir();
+  const report = backupReport(dataDir);
+  /** @type {ReturnType<typeof offerBackup>[]} */
+  const items = [];
+  // On this PC: the nightly ones, and those kept before an update, a move online or a removal.
+  const local = path.join(dataDir, 'backups');
+  for (const folder of [local, ...['before-update', 'before-move-online', 'before-uninstall'].map((name) => path.join(local, name))]) {
+    let names = [];
+    try {
+      names = fs.readdirSync(folder).filter((name) => name.endsWith('.slbackup'));
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      try {
+        const file = path.join(folder, name);
+        const stat = fs.statSync(file);
+        items.push(offerBackup({ source: 'local', where: folder === local ? '' : path.basename(folder), file, name, size: stat.size, at: stat.mtime.toISOString() }));
+      } catch {
+        // Gone since the listing.
+      }
+    }
+  }
+  // In each folder destination that is connected now.
+  for (const destination of report?.destinations ?? []) {
+    if (destination.kind !== 'folder') continue;
+    const dir = locateFolder({ id: destination.id, kind: 'folder', path: destination.path, keep: destination.keep });
+    if (!dir) continue;
+    for (const backup of backupsIn(dir)) items.push(offerBackup({ source: 'folder', where: dir, file: backup.file, name: backup.name, size: backup.size, at: backup.at }));
+  }
+  // On the Drive, as the server last listed it (the app holds no key to it).
+  for (const backup of report?.drive?.backups ?? []) {
+    if (typeof backup.id === 'string') items.push(offerBackup({ source: 'gdrive', where: report.drive.account ?? '', drive: backup.id, name: backup.name, size: backup.size, at: backup.at }));
+  }
+  items.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return { ok: true, items, driveListedAt: report?.drive?.listedAt ?? null };
+}, { lab: true });
+
+answer('backup:choose-file', async (event) => {
+  const owner = ownerOf(event);
+  /** @type {Electron.OpenDialogOptions} */
+  const options = { title: t('اختار ملف النسخة الاحتياطية', 'Choose the backup file'), properties: ['openFile', 'dontAddToRecent'], filters: [{ name: 'Space Lab backup', extensions: ['slbackup'] }] };
+  const picked = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
+  const file = picked.filePaths[0];
+  if (picked.canceled || !file) return { ok: false, reason: 'cancelled' };
+  try {
+    const stat = fs.statSync(file);
+    return { ok: true, item: offerBackup({ source: 'file', where: path.dirname(file), file, name: path.basename(file), size: stat.size, at: stat.mtime.toISOString() }) };
+  } catch {
+    return { ok: false, reason: 'unreadable' };
+  }
+}, { lab: true });
+
+answer('backup:restore', async (event, input) => {
+  const target = backupServer();
+  if (!target.ok) return target;
+  const entry = offeredBackups.get(String(input?.id ?? ''));
+  if (!entry) return { ok: false, reason: 'unknown-backup' };
+  const passphrase = String(input?.passphrase ?? '').trim();
+  if (passphrase.length < 8 || passphrase.length > 400 || /[\r\n]/.test(passphrase)) return { ok: false, reason: 'bad-passphrase' };
+  const owner = ownerOf(event);
+  const when = new Date(entry.at).toLocaleString(store.config.preferences.language === 'en' ? 'en-GB' : 'ar-EG');
+  /** @type {Electron.MessageBoxOptions} */
+  const question = {
+    type: 'warning',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('استرجاع', 'Restore'), t('إلغاء', 'Cancel')],
+    defaultId: 1,
+    cancelId: 1,
+    message: t(`استرجاع نسخة ${when}؟`, `Restore the backup of ${when}?`),
+    detail: t(
+      'يطلب ويندوز موافقتك. النسخة تتفك وتتراجع كلها الأول والمعمل شغال، وبعدين السيرفر يقف حوالي دقيقة ويرجع على بياناتها — على كل أجهزة المعمل. أي حاجة اتسجلت بعد وقت النسخة مش هتظهر. البيانات الحالية ما بتتمسحش: بتفضل محفوظة جنبها.',
+      'Windows asks for your permission. The backup is opened and checked in full first, with the laboratory running; then the server stops for about a minute and comes back on its data — on every PC of the laboratory. Anything recorded after the backup was made will not be there. The current data is not deleted: it is kept beside it.',
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  const secret = path.join(app.getPath('temp'), `space-lab-restore-${randomUUID()}.txt`);
+  const out = path.join(app.getPath('temp'), `space-lab-restore-${randomUUID()}.json`);
+  restartingServer = true;
+  let result;
+  try {
+    fs.writeFileSync(secret, passphrase, { mode: 0o600 });
+    const source = entry.source === 'gdrive' ? `--drive=${entry.drive}` : `--file=${entry.file}`;
+    const code = await runElevated(target.server.node, [path.join(target.server.programDir, 'restore.js'), 'bring-back', source, `--passphrase-file=${secret}`, `--data-dir=${target.dataDir}`, `--out=${out}`]);
+    result = readOut(out, code);
+  } finally {
+    restartingServer = false;
+    fs.rmSync(secret, { force: true });
+  }
+  if (!result.ok) return { ok: false, reason: result.reason === 'cancelled' ? 'cancelled' : 'failed', message: result.message };
+  // The laboratory is another one's data now: its page from the start (signed in again).
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const next = await dashboardUrl().catch(() => null);
+    if (next) setTimeout(() => void mainWindow?.loadURL(next).catch(() => undefined), 1500);
+  }
+  return { ok: true, documents: typeof result.documents === 'number' ? result.documents : null, laboratory: result.laboratory ?? null };
+}, { lab: true });
+
 answer('app:open-logs', () => shell.openPath(path.join(app.getPath('userData'), 'connector', 'logs')), { lab: true });
 answer('app:open-lab', () => openDashboard());
 /** The settings window — from the lab page, for what only it does: installing the server here. */
@@ -1668,6 +2193,245 @@ answer('update:check', () => updater.check(), { lab: true });
 answer('update:download', () => updater.download(), { lab: true });
 answer('update:install', (event) => installUpdate(ownerOf(event)), { lab: true });
 
+// ── the laboratory server this app carries (D29) ────────────────────────────
+
+/** The bundle the current offer was made from: checked when offered, and every file again by the updater. */
+let serverUpdateBundle = /** @type {string | null} */ (null);
+/** @type {Promise<import('./server-update').ServerUpdateOutcome | { ok: false, reason: 'up-to-date' }> | null} One update at a time. */
+let applyingServerUpdate = null;
+/** Server versions already announced in a Windows notification while this copy runs: once each. */
+const serverAnnounced = new Set();
+
+const isServerPc = () => ['standalone', 'host'].includes(String(store.config.deployment.profile));
+
+/** @param {Partial<ServerUpdateStatus>} patch */
+function setServerUpdate(patch) {
+  serverUpdate = { ...serverUpdate, ...patch };
+  tell('server-update:status', serverUpdate);
+  updateTray();
+}
+
+/**
+ * Looks again: the server installed here (a server PC only) and the one this
+ * app carries, whose signature is checked now — a bundle this copy does not
+ * trust is never offered. Leaves a running update alone.
+ *
+ * @returns {Promise<ServerUpdateStatus>}
+ */
+async function refreshServerUpdate() {
+  if (serverUpdate.state === 'updating') return serverUpdate;
+  const server = isServerPc() ? installedServer(serverDataDir()) : null;
+  /** @type {string | null} */
+  let bundled = null;
+  serverUpdateBundle = null;
+  const found = server ? bundledServerMedia() : null;
+  /** @type {string | null} why a light server the app carries cannot update this one */
+  let needsFull = null;
+  if (found) {
+    const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
+    if (checked.ok && typeof checked.manifest?.version === 'string') {
+      bundled = checked.manifest.version;
+      serverUpdateBundle = found.bundle;
+      // A LIGHT server (only what changed) is offered only where it can be
+      // applied: this server's updater assembles, and has the rest installed.
+      // The update itself checks every byte again (versions.js fillFromInstalled).
+      if (server && serverUpdateAvailable(server.version, bundled)) {
+        const root = path.dirname(path.dirname(server.programDir));
+        const fit = await canApply(found.bundle, checked.manifest, root).catch(() => ({ ok: false, reason: 'needs-full' }));
+        if (!fit.ok) {
+          needsFull = fit.reason ?? 'needs-full';
+          serverUpdateBundle = null;
+        }
+      }
+    }
+  }
+  setServerUpdate({
+    state: serverUpdateBundle && serverUpdateAvailable(server?.version, bundled) ? 'available' : 'none',
+    installed: server?.version ?? null,
+    bundled,
+    needsFull,
+  });
+  return serverUpdate;
+}
+
+/** @param {BrowserWindow} window */
+async function showUpdatingServer(window) {
+  const ar = store.config.preferences.language !== 'en';
+  await window.loadURL(dataUrl(updatingServerPage({ ar, from: serverUpdate.installed ?? '', to: serverUpdate.bundled ?? '' }))).catch(() => undefined);
+}
+
+/** @param {BrowserWindow | null} owner */
+async function confirmServerUpdate(owner) {
+  const { installed, bundled } = serverUpdate;
+  const host = store.config.deployment.profile === 'host';
+  /** @type {Electron.MessageBoxOptions} */
+  const options = {
+    type: 'question',
+    title: 'Space Lab',
+    noLink: true,
+    buttons: [t('حدّث الآن', 'Update now'), t('لاحقًا', 'Later')],
+    defaultId: 0,
+    cancelId: 1,
+    message: t(`تحديث سيرفر المعمل إلى الإصدار ${bundled}؟`, `Update the laboratory server to version ${bundled}?`),
+    detail: t(
+      `يعمل سيرفر المعمل على هذا الكمبيوتر بالإصدار ${installed}، ويحمل البرنامج الإصدار ${bundled} ومعه شاشات المعمل الجديدة. يطلب ويندوز موافقتك، ثم: نسخة احتياطية، ويتوقف السيرفر دقيقة تقريبًا${host ? ' ومعه الكمبيوترات المرتبطة به' : ''}، وإن لم يعمل الإصدار الجديد يعود السابق وحده. بضع دقائق في المجموع.`,
+      `The laboratory server on this PC runs version ${installed}; the app carries ${bundled}, with the laboratory's new screens. Windows asks for your permission, then: a backup, the server stops for about a minute${host ? ', and the PCs paired with it with it' : ''}, and if the new version does not start the previous one comes back by itself. A few minutes in all.`,
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
+  return response === 0;
+}
+
+/**
+ * Updates the laboratory server on this PC to the one this app carries: asks
+ * (unless `asked`), then runs the INSTALLED server's updater elevated — see
+ * server-update.js for why that one — while the window says what is
+ * happening, and opens the laboratory again on its new screens. One at a time.
+ *
+ * @param {BrowserWindow | null} owner
+ * @param {{ asked?: boolean }} [options]
+ */
+function applyServerUpdate(owner, { asked = false } = {}) {
+  applyingServerUpdate ??= runServerUpdate(owner, asked).finally(() => {
+    applyingServerUpdate = null;
+  });
+  return applyingServerUpdate;
+}
+
+/**
+ * @param {BrowserWindow | null} owner
+ * @param {boolean} asked
+ * @returns {Promise<import('./server-update').ServerUpdateOutcome | { ok: false, reason: 'up-to-date' }>}
+ */
+async function runServerUpdate(owner, asked) {
+  await refreshServerUpdate();
+  const server = installedServer(serverDataDir());
+  const bundle = serverUpdateBundle;
+  const to = serverUpdate.bundled;
+  if (serverUpdate.state !== 'available' || !server || !bundle || !to) return { ok: false, reason: 'up-to-date' };
+  if (!asked && !(await confirmServerUpdate(owner))) return { ok: false, reason: 'cancelled' };
+
+  const from = server.version;
+  const id = randomUUID();
+  const out = path.join(app.getPath('temp'), `space-lab-server-update-${id}.json`);
+  const log = path.join(app.getPath('temp'), `space-lab-server-update-${id}.log`);
+  setServerUpdate({ state: 'updating', error: null, done: null });
+  createMainWindow();
+  const window = /** @type {BrowserWindow} */ (mainWindow);
+  await showUpdatingServer(window);
+  window.show();
+  window.setProgressBar(2, { mode: 'indeterminate' });
+
+  const { file, args } = serverUpdateCommand({ node: server.node, programDir: server.programDir, bundle, out, log });
+  const code = await runElevated(file, args);
+  let written = null;
+  try {
+    written = JSON.parse(fs.readFileSync(out, 'utf8'));
+  } catch {
+    // An updater from before --out, or none ran (the person said no to Windows).
+  }
+  const lastLine = lastLogLine(log);
+  fs.rmSync(out, { force: true });
+  fs.rmSync(log, { force: true });
+  const installedAfter = installedServer(serverDataDir())?.version ?? null;
+  const outcome = serverUpdateOutcome({ written, code, installedAfter, from, to });
+
+  if (!window.isDestroyed()) window.setProgressBar(-1);
+  const failure = outcome.ok ? null : /** @type {{ reason: 'cancelled' | 'rolled-back' | 'failed', message?: string }} */ (outcome);
+  if (!failure) {
+    setServerUpdate({ state: 'none', installed: installedAfter ?? to, error: null, done: { from, to } });
+    // The new screens, all of them: servers before 1.1.2 let the window keep every file
+    // that keeps its name (the translations, the icons) for a year — see static-cache.js.
+    await session.defaultSession.clearCache().catch(() => undefined);
+  } else {
+    const message = failure.message || lastLine;
+    setServerUpdate({ state: 'none', error: failure.reason === 'cancelled' ? null : { reason: failure.reason, ...(message ? { message } : {}) } });
+    // Offered again: the bundle is still here, and the server still behind it.
+    await refreshServerUpdate();
+    if (failure.reason !== 'cancelled') {
+      errorReporter.capture(new Error(`Server update ${from} → ${to} failed: ${failure.reason}${message ? ` — ${message}` : ''}`.slice(0, 500)), 'server-update');
+    }
+  }
+  await openDashboard();
+  if (failure?.reason === 'cancelled') return outcome;
+  await tellServerUpdateOutcome(failure?.reason ?? null, from, to);
+  return outcome;
+}
+
+/**
+ * @param {'rolled-back' | 'failed' | null} failed null: it worked
+ * @param {string} from
+ * @param {string} to
+ */
+async function tellServerUpdateOutcome(failed, from, to) {
+  const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const why = failed ? serverUpdate.error?.message ?? '' : '';
+  const host = store.config.deployment.profile === 'host';
+  /** @type {Electron.MessageBoxOptions} */
+  const options = !failed
+    ? {
+        type: 'info',
+        title: 'Space Lab',
+        noLink: true,
+        message: t(`تم تحديث سيرفر المعمل إلى الإصدار ${to}.`, `The laboratory server is now version ${to}.`),
+        detail: [
+          t('أُخذت نسخة احتياطية قبل التحديث.', 'A backup was taken first.'),
+          host ? t('الكمبيوترات المرتبطة بالسيرفر تأخذ الشاشات الجديدة عند إعادة تحميلها.', 'PCs paired with this server get the new screens when they reload.') : '',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      }
+    : failed === 'rolled-back'
+      ? {
+          type: 'warning',
+          title: 'Space Lab',
+          noLink: true,
+          message: t(`لم يعمل الإصدار ${to}، فعاد سيرفر المعمل إلى الإصدار ${from}.`, `Version ${to} did not start, so the laboratory server went back to ${from}.`),
+          detail: t(`لم يُفقد شيء والمعمل يعمل كما كان.${why ? ` السبب: ${why}` : ''}`, `Nothing was lost and the laboratory works as before.${why ? ` Why: ${why}` : ''}`),
+        }
+      : {
+          type: 'warning',
+          title: 'Space Lab',
+          noLink: true,
+          message: t('لم يكتمل تحديث سيرفر المعمل.', 'The laboratory server update did not complete.'),
+          detail: t(
+            `السيرفر يعمل على الإصدار ${serverUpdate.installed ?? from}.${why ? ` السبب: ${why}.` : ''} يمكن المحاولة مرة أخرى من أيقونة Space Lab بجوار الساعة.`,
+            `The server runs version ${serverUpdate.installed ?? from}.${why ? ` Why: ${why}.` : ''} Try again from the Space Lab icon by the clock.`,
+          ),
+        };
+  if (owner) await dialog.showMessageBox(owner, options);
+  else await dialog.showMessageBox(options);
+}
+
+/**
+ * At start, on a server PC whose app carries a newer server: asks, in the
+ * app's own dialog — or, when the app started hidden with Windows, says so in
+ * a notification instead of a dialog nobody asked to see. "Later" leaves it in
+ * the tray (and This PC → Updates) and asks again at the next start.
+ *
+ * @param {{ ask: boolean }} options
+ */
+async function offerServerUpdate({ ask }) {
+  const status = await refreshServerUpdate().catch(() => null);
+  if (status?.state !== 'available' || !status.bundled) return;
+  if (ask) {
+    await applyServerUpdate(mainWindow && !mainWindow.isDestroyed() ? mainWindow : null);
+    return;
+  }
+  if (serverAnnounced.has(status.bundled) || !SystemNotification.isSupported()) return;
+  serverAnnounced.add(status.bundled);
+  const note = new SystemNotification({
+    title: t('تحديث لسيرفر المعمل', 'A laboratory server update'),
+    body: t(`الإصدار ${status.bundled} جاهز للتثبيت على هذا الكمبيوتر — اضغط للتحديث.`, `Version ${status.bundled} is ready to install on this PC — click to update.`),
+    icon: ICON,
+  });
+  note.on('click', () => void applyServerUpdate(null));
+  note.show();
+}
+
+answer('server-update:status', () => refreshServerUpdate(), { lab: true });
+answer('server-update:apply', (event) => applyServerUpdate(ownerOf(event)), { lab: true });
+
 // ── the app ─────────────────────────────────────────────────────────────────
 
 app.on('second-instance', () => void openDashboard());
@@ -1685,12 +2449,18 @@ app.whenReady().then(async () => {
   startConnector();
   // The self-test probes when it means to: never the internet on its own.
   if (SELF_TEST) return selfTest();
+  errorReporter.start();
   void probeLab();
   setInterval(() => void probeLab(), PROBE_EVERY_MS);
   setTimeout(() => void updater.check(), FIRST_UPDATE_CHECK_MS);
   setInterval(() => void updater.check(), UPDATE_CHECK_EVERY_MS);
-  if (process.argv.includes('--hidden') && store.config.preferences.startHidden) return;
+  if (process.argv.includes('--hidden') && store.config.preferences.startHidden) {
+    void offerServerUpdate({ ask: false });
+    return;
+  }
   await openDashboard();
+  // After the app has updated itself, the server it carries is newer than the one here (D29).
+  void offerServerUpdate({ ask: true });
 });
 
 async function selfTest() {

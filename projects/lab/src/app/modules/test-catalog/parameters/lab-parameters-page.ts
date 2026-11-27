@@ -58,7 +58,6 @@ import { LabParameterFormModal } from './lab-parameter-form-modal';
       limiter: true,
       search: { placeholder: 'lis.parameters.searchPlaceholder' },
       filter: { active: true, columns: ['valueType', 'inputType', 'status'] },
-      export: { path: LabParametersApi.PATH, title: 'lis.parameters.title' },
 
       emptyState: {
         empty: {

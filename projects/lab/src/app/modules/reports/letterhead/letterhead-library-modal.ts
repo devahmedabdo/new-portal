@@ -11,7 +11,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
 import { LocalizedPipe } from '@space/core-translate';
-import { ReportSheet, sampleReport } from '@space/lab-reports';
+import { ReportSheet, sampleReport } from '@lab-shared/reports';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Btn, Loading, ToastService } from '@space/ui';
 

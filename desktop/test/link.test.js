@@ -128,6 +128,40 @@ test('HL7 over MLLP: an ORU is acknowledged and sent on; a Mindray query gets QC
   }
 });
 
+test('an analyser that hangs up the moment it has sent — a Finecare sending its history — never brings the app down', async () => {
+  // It did: the connection the ANALYSER opened had no 'error' listener, so the
+  // reset (ECONNRESET, or ECONNABORTED on the ACK) became an uncaught exception
+  // in Electron's main process, whose modal error box then froze the connector
+  // — queue and heartbeat — until somebody clicked OK.
+  const port = await freePort();
+  const { service, calls } = connector([
+    base('6a0000000000000000000004', port, { protocol: 'hl7', hl7: { mllp: true, sampleIdField: 'OBR.3', codeComponent: 1, ack: true } }),
+  ]);
+  const uncaught = [];
+  const onUncaught = (error) => uncaught.push(error);
+  process.on('uncaughtException', onUncaught);
+  service.start();
+  try {
+    await until(() => service.status().instruments[0]?.state === 'listening');
+    for (let i = 1; i <= 5; i++) {
+      const message = `MSH|^~\\&|FineCarePlus|FS-113|POCT|PC|20261123||ORU^R01|${i}|P|2.4\rOBR|${i}||V-0007${i}\rOBX|${i}|NM||TSH|3.3${i}|mIU/L`;
+      const socket = net.connect(port, '127.0.0.1');
+      await new Promise((resolve) => socket.once('connect', resolve));
+      socket.write(Buffer.concat([Buffer.from([0x0b]), Buffer.from(message), Buffer.from([0x1c, 0x0d])]));
+      // Sent, read by the connector — then the analyser resets instead of reading the ACK.
+      await until(() => calls.filter((c) => c.route === 'results').flatMap((c) => c.body.messages).length === i);
+      socket.resetAndDestroy();
+    }
+    await tick(100);
+    assert.deepEqual(uncaught.map((e) => e.message), []);
+    // Still listening for the next one.
+    assert.equal(service.status().instruments[0].state, 'listening');
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    service.stop();
+  }
+});
+
 test('as the TCP client, the connector calls the analyser and calls again after a drop', async () => {
   const port = await freePort();
   const { service } = connector([

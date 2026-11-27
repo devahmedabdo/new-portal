@@ -25,6 +25,7 @@ import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { VisitsApi } from '../data-access/visits.api';
 import { VisitRow, visitPatient } from '../data-access/visits.models';
 import { VisitWorkspace } from '../workspace/visit-workspace';
+import { onLabChanges } from '../../../core/realtime/live-changes';
 
 /**
  * Visits (`/visits`) — the lab's worklist, split in two: the visits on one side,
@@ -78,7 +79,6 @@ import { VisitWorkspace } from '../workspace/visit-workspace';
 
       search: { placeholder: 'lis.visits.searchPlaceholder' },
       filter: { active: true, columns: ['createdAt', 'status', 'priority', 'patient'] },
-      export: { path: VisitsApi.PATH, title: 'lis.visits.title' },
 
       emptyState: {
         empty: {
@@ -104,6 +104,8 @@ export class VisitsPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly store = injectDataTable<VisitRow>();
+  /** Another PC added, cancelled, collected or billed a visit, or entered its results: the list follows, quietly. */
+  private readonly live = onLabChanges(['visits', 'results', 'payments'], () => this.store.revalidate());
 
   /** The visit open in the workspace, read from the URL on every change. */
   protected readonly selectedId = toSignal(

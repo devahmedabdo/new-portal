@@ -143,6 +143,9 @@ export class ApiService {
     return this.http
       .post<{ jobId: string }>(this.buildUrl(`${path}/export`), {}, {
         params: lisQueryParams(query),
+        // Excel has no time zones: the worker writes each date as THIS clock reads it.
+        // Without it a visit at 22:39 in Cairo came out 20:39, and after midnight, the day before.
+        headers: { 'x-time-zone': Intl.DateTimeFormat().resolvedOptions().timeZone },
       })
       .pipe(
         tap(({ jobId }) => this.trackExport(jobId)),

@@ -1,0 +1,70 @@
+<ng-container *transloco="let t">
+  @if (loading()) {
+    <sa-loading></sa-loading>
+  } @else if (failed()) {
+    <sa-alert color="error">
+      {{ t('common.loadError') }}
+      <sa-btn variant="link" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
+    </sa-alert>
+  } @else if (settings(); as s) {
+    <div class="flex max-w-3xl flex-col gap-4">
+      <p class="text-sm text-ink-secondary">{{ t('lis.onlineResults.intro') }}</p>
+
+      @if (!s.available) {
+        <!-- A laboratory's own server has no address on the internet: a link it printed would open nothing. -->
+        <sa-alert color="warning" data-online-results-unavailable>{{ t('lis.onlineResults.unavailable') }}</sa-alert>
+      } @else {
+        <section class="flex flex-col gap-4 rounded-lg border border-panel-active bg-panel-alt p-4">
+          <sa-selection type="switch" [ngModel]="s.enabled" (ngModelChange)="save('enabled', $event)"
+            [disabled]="!canEdit" [loading]="saving() === 'enabled'" data-online-results-enabled>
+            {{ t('lis.onlineResults.enabled') }}
+            <span selection-helper class="block text-xs font-normal text-ink-secondary">{{ t('lis.onlineResults.enabledHint') }}</span>
+          </sa-selection>
+
+          @if (s.enabled) {
+            <sa-selection type="switch" [ngModel]="s.printQr" (ngModelChange)="save('printQr', $event)"
+              [disabled]="!canEdit" [loading]="saving() === 'printQr'" data-online-results-qr>
+              {{ t('lis.onlineResults.printQr') }}
+              <span selection-helper class="block text-xs font-normal text-ink-secondary">{{ t('lis.onlineResults.printQrHint') }}</span>
+            </sa-selection>
+
+            <sa-selection type="switch" [ngModel]="s.withholdUnpaid" (ngModelChange)="save('withholdUnpaid', $event)"
+              [disabled]="!canEdit" [loading]="saving() === 'withholdUnpaid'" data-online-results-withhold>
+              {{ t('lis.onlineResults.withholdUnpaid') }}
+              <span selection-helper class="block text-xs font-normal text-ink-secondary">{{ t('lis.onlineResults.withholdUnpaidHint') }}</span>
+            </sa-selection>
+          }
+        </section>
+
+        @if (s.enabled) {
+          <section class="flex flex-col gap-2 rounded-lg border border-panel-active p-4" data-online-results-sign-in>
+            <h2 class="font-semibold text-ink">{{ t('lis.onlineResults.signInTitle') }}</h2>
+            <p class="text-sm text-ink-secondary">{{ t('lis.onlineResults.signInHint') }}</p>
+            @if (s.signInUrl; as url) {
+              <div class="flex flex-wrap items-center gap-2">
+                <bdi class="min-w-0 grow break-all rounded bg-panel-active px-2 py-1 font-mono text-sm select-all" dir="ltr" data-online-results-url>{{ url }}</bdi>
+                <sa-btn icon="copy" (clicked)="copy(url)" data-online-results-copy>{{ t('common.copy') }}</sa-btn>
+              </div>
+            }
+            @if (!s.signIn) {
+              <sa-alert color="warning" class="mt-1" data-online-results-no-whatsapp>
+                {{ t('lis.onlineResults.needsWhatsapp') }}
+                <a routerLink="/whatsapp" class="font-medium underline">{{ t('lis.onlineResults.openWhatsapp') }}</a>
+              </sa-alert>
+            }
+          </section>
+
+          <section class="rounded-lg border border-panel-active p-4 text-sm text-ink-secondary">
+            <h2 class="mb-1 font-semibold text-ink">{{ t('lis.onlineResults.howTitle') }}</h2>
+            <ul class="list-disc ps-5">
+              <li>{{ t('lis.onlineResults.howWhatsapp') }}</li>
+              <li>{{ t('lis.onlineResults.howSms') }}</li>
+              <li>{{ t('lis.onlineResults.howQr') }}</li>
+              <li>{{ t('lis.onlineResults.howPhone') }}</li>
+            </ul>
+          </section>
+        }
+      }
+    </div>
+  }
+</ng-container>

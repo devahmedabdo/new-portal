@@ -2,7 +2,7 @@ import { Component, provideZonelessChangeDetection, signal } from '@angular/core
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
-import { ClinicalAnswer, questionsAsked } from '@space/core-lab-catalogue';
+import { ClinicalAnswer, questionsAsked } from '@lab-shared/catalogue';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';

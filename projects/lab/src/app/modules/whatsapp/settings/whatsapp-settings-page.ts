@@ -43,6 +43,7 @@ import {
   isPendingDelivery,
   placeholderToken,
   renderResultMessage,
+  withResultLink,
   resultMessageDate,
   whatsappLinkState,
 } from '../data-access/whatsapp.models';
@@ -85,6 +86,8 @@ const SETTINGS_HOLDER = new InjectionToken<SettingsHolder>('WHATSAPP_SETTINGS_HO
 
 /** `{{visitCode}}` in the preview — the shape a visit code has. */
 const SAMPLE_VISIT_CODE = 'V-00001';
+/** What `{{resultLink}}` looks like in the preview — the patient's real one is made per visit. */
+const SAMPLE_RESULT_LINK = 'https://lab.spacea.dev/r/…';
 
 /**
  * `/whatsapp` — the lab's WhatsApp number and how results go out on it
@@ -250,12 +253,17 @@ export class WhatsappSettingsPage {
    * server writes `{{date}}`, and a made-up patient and visit.
    */
   protected readonly preview = computed(() =>
-    renderResultMessage(this.value().resultMessage, {
-      patientName: this.samplePatient(),
-      visitCode: SAMPLE_VISIT_CODE,
-      labName: localize(this.auth.tenantInfo()?.name, this.lang.lang()) || this.sampleLab(),
-      date: resultMessageDate(new Date()),
-    }).trim(),
+    withResultLink(
+      renderResultMessage(this.value().resultMessage, {
+        patientName: this.samplePatient(),
+        visitCode: SAMPLE_VISIT_CODE,
+        labName: localize(this.auth.tenantInfo()?.name, this.lang.lang()) || this.sampleLab(),
+        date: resultMessageDate(new Date()),
+        resultLink: SAMPLE_RESULT_LINK,
+      }),
+      this.value().resultMessage,
+      SAMPLE_RESULT_LINK,
+    ).trim(),
   );
 
   private readonly messageField = viewChild('messageField', { read: ElementRef });

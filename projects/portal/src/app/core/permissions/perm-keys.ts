@@ -38,6 +38,22 @@ export const PERM = {
   // each of their users' bells, which cannot be taken back (admin `/desktop-releases`).
   desktopReleasesView: 'desktop-releases:view',
   desktopReleasesCreate: 'desktop-releases:create',
+  // What's new for the laboratories. CREATE drafts AND publishes — publishing creates a row in every lab user's bell.
+  releaseNotesView: 'release-notes:view',
+  releaseNotesCreate: 'release-notes:create',
+  releaseNotesUpdate: 'release-notes:update',
+  releaseNotesDelete: 'release-notes:delete',
+  // What failed at the customers (the platform's error reports); update = resolve / ignore.
+  errorReportsView: 'error-reports:view',
+  errorReportsUpdate: 'error-reports:update',
+  // Demo requests from the landing (spacea.dev); update = follow one up.
+  siteLeadsView: 'site-leads:view',
+  siteLeadsUpdate: 'site-leads:update',
+  // The people we reach out to (`/prospects`); VIEW covers the sales analysis too.
+  prospectsView: 'prospects:view',
+  prospectsCreate: 'prospects:create',
+  prospectsUpdate: 'prospects:update',
+  prospectsDelete: 'prospects:delete',
 
   // ----- platform operators ---------------------------------------------------
   adminsView: 'admins:view',

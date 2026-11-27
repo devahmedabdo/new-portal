@@ -1,0 +1,799 @@
+<!--
+  Paper is white whatever the app's theme. The dark theme re-points
+  `--color-white` to a near-black and `--color-black` to #fff, so without these
+  two the sheet went dark on screen and the PDF drew every unstyled line of
+  results white on its white page. Pinned here, every `bg-white` / `text-black*`
+  / `border-black*` inside the sheet means paper and ink again.
+-->
+<div
+  style="--color-white: #fff; --color-black: #000; color-scheme: light"
+  [attr.lang]="lang()"
+  [attr.dir]="dir()"
+  class="bg-white text-start text-black"
+  [class.mx-auto]="paper()"
+  [class.shadow-md]="paper()"
+  [class.flex]="filled()"
+  [class.flex-col]="filled()"
+  [style.width.mm]="paper() ? paperSize().width : null"
+  [style.min-height.mm]="filledHeight()"
+  [style.padding]="paper() ? margins() : null"
+  [style.font-family]="font()"
+  [style.font-size.px]="look().body.fontSize"
+  [attr.data-mode]="mode()"
+>
+  <table class="w-full border-collapse" [class.grow]="filled()" [style.height]="filled() ? '100%' : null">
+    <!--
+      The top of every sheet: the letterhead's header and, under it, the patient
+      and visit block.
+
+      Both are in the `thead` because both have to be on EVERY page. A browser
+      repeats a `thead` on each printed sheet, and the PDF export captures
+      `page-head` and redraws it on each — so the second page of a long report
+      still says whose report it is. Where the template asks for the header once
+      only, `repeatDisplay()` makes this an ordinary row group and the block
+      prints once with it.
+    -->
+    <thead [style.display]="repeatDisplay()">
+      <tr>
+        <td class="p-0">
+          <div data-report-part="page-head">
+            @if (headerShown()) {
+              <header data-report-part="header">
+                <lab-letterhead-block [block]="head().header" [lab]="letterheadLab()" part="header"></lab-letterhead-block>
+              </header>
+            } @else if (headerReserved()) {
+              <!-- The paper already carries the letterhead; keep its room. -->
+              <div data-report-part="header-space" [style.height.px]="head().header.minHeight"></div>
+            }
+
+            <!--
+              Patient and visit. The template sizes and weights the labels and the
+              values apart, and can draw a line under each line of the block; a
+              size it leaves at 0 is not written at all, so the block goes on
+              inheriting the results' own size.
+            -->
+            <lab-report-patient-block [report]="report()" [body]="look().body" [lang]="lang()" />
+          </div>
+        </td>
+      </tr>
+    </thead>
+
+    <tbody>
+      <tr>
+        <td class="p-0 align-top font-medium" [style.height]="filled() ? '100%' : null">
+          <div data-report-part="body">
+            <!-- One table per category: its tests share one column header. -->
+            @for (group of groups(); track $index) {
+              <!--
+                The pictures stand in a COLUMN at the end of the table, not in a
+                row under it: a photograph belongs beside the readings it was
+                taken of. The column exists only where a table has a picture in
+                it, so a report of ordinary results is the width it always was.
+              -->
+              @let pictures = hasImages(group);
+              @let columns = columnsOf(group.body) + (pictures ? 1 : 0);
+              <!-- A full-page test starts a page, and so does the test after it: printing reads the
+                   CSS break, the PDF export `data-page-break`, and the screen shows a dashed line. -->
+              <section class="px-6 py-3" data-report-group
+                [class.break-before-page]="group.newPage"
+                [attr.data-page-break]="group.newPage ? '' : null"
+                [style.border-top]="group.newPage && mode() === 'screen' ? '2px dashed rgba(0, 0, 0, 0.25)' : null">
+                <table class="w-full border-collapse">
+                  <!-- In the head, so a printout repeats the category and its columns on every sheet
+                       the table runs onto — and a page can never end on the heading alone. -->
+                  <thead>
+                    <!--
+                      The heading over the table: the category, or — where the template says
+                      so — the one analysis it holds. Headed by the analysis it takes that
+                      analysis own size and alignment, because then this IS the name and the
+                      name row below is dropped.
+                    -->
+                    @if (group.heading) {
+                      @let headedByTest = group.body.tableHeading === 'test';
+                      <tr data-report-category [attr.data-report-heading]="group.body.tableHeading">
+                        @let headingPx = headedByTest ? group.body.testNameFontSize : group.body.categoryNameFontSize;
+                        <th class="px-0 pt-2 pb-1 text-start"
+                          [class.font-bold]="headedByTest || group.body.categoryNameBold"
+                          [class.font-normal]="!headedByTest && !group.body.categoryNameBold"
+                          [attr.colspan]="columns"
+                          [style.font-size]="headingPx ? headingPx + 'px' : null"
+                          [style.text-align]="headedByTest ? textAlignOf(group.body.testNameAlign) : null"
+                          [style.color]="group.body.categoryNameColor" [style.border-color]="group.body.categoryNameColor"
+                          [style]="headedByTest
+                            ? headingStyle(group.body.testNameItalic, group.body.testNameUnderline)
+                            : headingStyle(group.body.categoryNameItalic, group.body.categoryNameUnderline)">
+                          {{ headingOf(group) }}
+                        </th>
+                      </tr>
+                    }
+                    @if (group.body.showColumnHeader) {
+                    <tr data-report-columns [style.background-color]="group.body.headerBgColor" [style.color]="group.body.headerTextColor">
+                      <!-- Indented with its column: the headings above stay flush with the
+                           page, and every reading sits in from them. -->
+                      <th class="py-0.5 border pe-3 ps-6 text-start font-medium">{{ labels().test }}</th>
+                      <th class="px-3 py-0.5 border text-start font-medium">{{ labels().result }}</th>
+                      <th class="px-3 py-0.5 border text-start font-medium">{{ labels().unit }}</th>
+                      @if (group.body.showReferenceRange) {
+                        <th class="px-3 py-0.5 border text-start font-medium">{{ labels().range }}</th>
+                      }
+                      @if (group.body.showFlag) {
+                        <th class="px-3 py-0.5 border text-start font-medium">{{ labels().flag }}</th>
+                      }
+                      @if (pictures) {
+                        <!-- A share of the width rather than the picture's own, which on a
+                             photograph off an analyser would take the whole page. -->
+                        <th class="px-3 py-0.5 border text-start font-medium" style="width: 30%">{{ hasPictures(group) ? labels().images : labels().trend }}</th>
+                      }
+                    </tr>
+                    }
+                    @if (group.body.headerGap > 0) {
+                      <!-- Air between the column header and the first row; in the head, so it repeats with it. -->
+                      <tr data-report-header-gap aria-hidden="true">
+                        <td class="p-0" [attr.colspan]="columns" [style.height.px]="group.body.headerGap"></td>
+                      </tr>
+                    }
+                  </thead>
+
+                  <!-- One row group per test, kept on one sheet where it fits. -->
+                  @for (test of group.tests; track $index; let lastTest = $last) {
+                    @let body = bodyOf(test);
+                    @let subHeading =
+                      test.subCategory && test.subCategory !== group.tests[$index - 1]?.subCategory
+                        ? test.subCategory
+                        : null;
+                    <!-- The last analysis of its sub-category (the next one opens another heading)
+                         or of the table: nothing follows it to separate it from, so no line. -->
+                    @let endsSection = lastTest || (group.tests[$index + 1]?.subCategory ?? null) !== (test.subCategory ?? null);
+                    <!-- One value, and the template allows it: the test IS its row, so no name row above it. -->
+                    @let single = oneRow(test, body);
+                    <!--
+                      This analysis's own pictures, and where its cell opens: on
+                      the name row, or on the first reading where there is no
+                      name row. It then runs to the END of this row group — a
+                      cell can never span past its own `tbody` — so every
+                      full-width row under it stops one column short, and the
+                      rows above it still cross the whole table.
+
+                      Every analysis in a table WITH the column opens a cell,
+                      empty where it has no pictures: a row that simply stops a
+                      column early leaves the line under it stopping there too.
+                    -->
+                    @let pics = sideOf(test);
+                    @let picsOnName = pictures && showsNameRow(test, body);
+                    @let rowCols = pictures ? columns - 1 : columns;
+                    <!--
+                      An analysis a laboratory needs drawn its OWN way — a semen
+                      analysis as two tables, a histopathology report as prose —
+                      is handed to a component registered against its code. It
+                      draws into one full-width cell, so the results columns do
+                      not apply to it, and everything around it is unchanged:
+                      the letterhead repeats, the page breaks where the template
+                      says, the signatures still close the report.
+                    -->
+                    @let renderer = rendererOf(test);
+                    <!--
+                      The separator between analyses. When a comment or earlier results
+                      follow the rows, the last row draws no line (they print straight
+                      under it), so the line moves here — under the whole analysis — and
+                      the next analysis is still set apart from this one.
+                    -->
+                    <tbody class="break-inside-avoid" data-report-test [attr.data-report-one-row]="single ? '' : null"
+                      [style.border-bottom]="!renderer && !endsSection && hasTrailer(test, body) ? rowBorderOf(body) : null"
+                      [attr.data-report-pictures]="pics ? '' : null"
+                      [attr.data-report-custom]="renderer ? (test.code || '') : null">
+                      @if (renderer) {
+                        <tr data-report-rendered>
+                          <td class="p-0" [attr.colspan]="columns">
+                            <ng-container
+                              *ngComponentOutlet="renderer; inputs: rendererInputs(test, body)"
+                            ></ng-container>
+                          </td>
+                        </tr>
+                      } @else {
+                      <!--
+                        A heading for each sub-category inside the category's table — "Liver
+                        function" under Chemistry — printed wherever it changes, since the API
+                        sends a sub-category's tests together.
+
+                        Inside the test's OWN row group, not a group of its own: a heading that
+                        can be left alone at the foot of a page is worse than no heading, and
+                        this is the only place the existing `break-inside-avoid` covers it.
+                      -->
+                      @if (subHeading) {
+                        <tr data-report-subcategory data-keep-with-next>
+                          <td class="px-3 pt-4 pb-1 font-semibold" [attr.colspan]="columns"
+                            [style.font-size.px]="body.subCategoryFontSize || null"
+                            [style.color]="body.subCategoryColor"
+                            [style.border-bottom]="subCategoryBorderOf(body)">
+                            {{ subHeading }}
+                          </td>
+                        </tr>
+                      }
+                      @if (showsNameRow(test, body)) {
+                        <!-- `data-keep-with-next`: the PDF export never ends a page on this row. -->
+                        <!--
+                          The analysis's own name over its results. On the analyses a
+                          laboratory gives a page of their own it is the heading OF that
+                          page, so the template can size it and centre it; left alone it
+                          prints exactly as it always did.
+                        -->
+                        <tr data-report-test-name data-keep-with-next>
+                          <td class="px-3 pt-3 pb-1" [attr.colspan]="picsOnName ? columns - 1 : columns">
+                            <span class="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+                              [style.justify-content]="alignOf(body.testNameAlign)">
+                              <span class="font-semibold"
+                                [style.font-size.px]="body.testNameFontSize || null"
+                                [style]="headingStyle(body.testNameItalic, body.testNameUnderline)">{{ test.name }}</span>
+                              <ng-container *ngTemplateOutlet="badges; context: { $implicit: test, body: body }" />
+                            </span>
+                          </td>
+                          @if (picsOnName) {
+                            <ng-container *ngTemplateOutlet="picturesCell; context: { $implicit: pics, body: body }" />
+                          }
+                        </tr>
+                      }
+                      @if (body.layout === 'custom') {
+                        <!--
+                          The analysis's report as the laboratory WROTE it, with
+                          the readings filled in. One cell across the table, and
+                          through the sanitizer: the text is typed by a
+                          laboratory, not by this codebase.
+                        -->
+                        <tr data-report-written>
+                          <td class="px-3 py-1 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:font-semibold [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-1 [&_table]:w-full [&_td]:py-0.5 [&_ul]:list-disc [&_ul]:ps-5"
+                            [attr.colspan]="rowCols" [innerHTML]="writtenContent(test, body)"></td>
+                          @if (pictures && !picsOnName) {
+                            <ng-container *ngTemplateOutlet="picturesCell; context: { $implicit: pics, body: body }" />
+                          }
+                        </tr>
+                      } @else if (body.layout !== 'table') {
+                        <!--
+                          The readings arranged as the template asks instead of
+                          as rows: two columns for an analysis of twenty short
+                          answers, sentences for one that reads as prose. One
+                          cell across the table, so the columns do not apply —
+                          and everything around it (the name, the note, the
+                          interpretation, the pictures) is untouched.
+                        -->
+                        <tr data-report-readings [attr.data-report-layout]="body.layout">
+                          <td class="px-3 py-1" [attr.colspan]="rowCols">
+                            <div [class]="layoutClass(body.layout)">
+                              @for (parameter of test.parameters; track $index; let i = $index) {
+                                @if (parameter.section && parameter.section !== test.parameters[i - 1]?.section) {
+                                  <span class="block pt-2 font-semibold" data-report-section
+                                    [class.col-span-full]="body.layout === 'twoColumns'"
+                                    [style.font-size.px]="body.sectionFontSize || null"
+                                    [style.color]="body.sectionColor"
+                                    [style.border-bottom]="sectionBorderOf(body)"
+                                    [style]="headingStyle(body.sectionItalic, body.sectionUnderline)">
+                                    {{ parameter.section }}
+                                  </span>
+                                }
+                                <p data-report-reading>
+                                  <span class="text-black/60">{{ labelOf(test, parameter, body) }}@if (parameter.absolute) {&ngsp;({{ labels().relative }})}:</span>&ngsp;
+                                  <span [class.font-bold]="isCritical(parameter.flag)">{{ parameter.value }}</span>&ngsp;
+                                  @if (parameter.unit) {
+                                    <span class="text-black/60">{{ parameter.unit }}</span>&ngsp;
+                                  }
+                                  @if (group.body.showReferenceRange && rangeInline(parameter); as range) {
+                                    <span class="text-xs text-black/60" [style.font-size.px]="body.referenceFontSize || null" data-report-range>({{ range }})</span>&ngsp;
+                                  }
+                                  @if (group.body.showFlag && flagText(parameter.flag); as flag) {
+                                    <span class="text-xs font-semibold" [style.color]="flagColour(parameter.flag)">{{ flag }}</span>
+                                  }
+                                  @if (parameter.absolute; as pair) {
+                                    <span class="block ps-4" data-report-absolute>
+                                      <span class="text-black/60" data-report-pair-kind="absolute">{{ labels().absolute }}:</span>&ngsp;
+                                      <span [class.font-bold]="isCritical(pair.flag)">{{ pair.value }}</span>&ngsp;
+                                      @if (pair.unit) {
+                                        <span class="text-black/60">{{ pair.unit }}</span>
+                                      }
+                                    </span>
+                                  }
+                                  @if (parameter.comment) {
+                                    <span class="block text-xs text-black/60">{{ parameter.comment }}</span>
+                                  }
+                                </p>
+                              }
+                            </div>
+                          </td>
+                          @if (pictures && !picsOnName) {
+                            <ng-container *ngTemplateOutlet="picturesCell; context: { $implicit: pics, body: body }" />
+                          }
+                        </tr>
+                      } @else {
+                      @for (parameter of test.parameters; track $index; let i = $index) {
+                        <!-- A heading wherever the section changes: the API sends a section's rows together. -->
+                        @if (!single && parameter.section && parameter.section !== test.parameters[i - 1]?.section) {
+                          <tr data-report-section data-keep-with-next>
+                            <!-- Only the FIRST one can be above the pictures cell. -->
+                            <td class="px-3 pt-3 pb-1 font-semibold" [attr.colspan]="picsOnName || i > 0 ? rowCols : columns"
+                              [style.font-size.px]="body.sectionFontSize || null"
+                              [style.color]="body.sectionColor"
+                              [style.border-bottom]="sectionBorderOf(body)"
+                              [style]="headingStyle(body.sectionItalic, body.sectionUnderline)">
+                              {{ parameter.section }}
+                            </td>
+                          </tr>
+                        }
+                        <!-- No line under the LAST row when earlier results or a comment follow:
+                             those belong to the analysis and print straight under it. Nor under
+                             the last analysis of a table or of a sub-category: what follows is the
+                             end of the table or the next heading, and a line there separates nothing. -->
+                        <tr data-report-value [style.background-color]="rowBackground(body, parameter, i)"
+                          [style.border-bottom]="$last && (endsSection || hasTrailer(test, body)) ? null : rowBorderOf(body)">
+                          <td class="py-1 pe-3 ps-6" [class.font-semibold]="single" data-report-label>
+                            {{ labelOf(test, parameter, body) }}
+                            @if (parameter.absolute) {
+                              <span class="text-xs font-normal text-black/60" data-report-pair-kind="relative">({{ labels().relative }})</span>
+                            }
+                            @if (single) {
+                              <!-- What a name row would have carried, under the name instead. -->
+                              <span class="flex flex-wrap items-baseline gap-x-3 font-normal">
+                                <ng-container *ngTemplateOutlet="badges; context: { $implicit: test, body: body }" />
+                              </span>
+                            }
+                            @if (parameter.comment) {
+                              <span class="block text-xs text-black/60">{{ parameter.comment }}</span>
+                            }
+                            <!--
+                              A paired reading — the absolute count of this one — prints on a SECOND
+                              LINE of these same cells, never as a row of its own: a percentage and
+                              the count it is a percentage of are one measurement, read across. The
+                              name is not repeated on it; each line says which half it is instead,
+                              since a unit alone (10³/µL beside %) is not something a patient reads.
+                            -->
+                            @if (parameter.absolute; as pair) {
+                              <!-- A full-height line with small text in it, so it stays level with the value beside it. -->
+                              <span class="block" data-report-absolute>
+                                <span class="text-xs font-normal text-black/60" data-report-pair-kind="absolute">({{ labels().absolute }})</span>
+                              </span>
+                              @if (pair.comment) {
+                                <span class="block text-xs text-black/60">{{ pair.comment }}</span>
+                              }
+                            }
+                          </td>
+                          <td class="px-3 py-1" [class.font-bold]="isCritical(parameter.flag)">
+                            {{ parameter.value }}
+                            @if (parameter.absolute; as pair) {
+                              <span class="block" data-report-absolute
+                                [class.font-bold]="isCritical(pair.flag)">{{ pair.value }}</span>
+                            }
+                          </td>
+                          <td class="px-3 py-1">
+                            {{ parameter.unit || '—' }}
+                            @if (parameter.absolute; as pair) {
+                              <span class="block" data-report-absolute>{{ pair.unit || '—' }}</span>
+                            }
+                          </td>
+                          @if (group.body.showReferenceRange) {
+                            <!-- Its own size, and one line per band: see `referenceFontSize`. -->
+                            <td class="px-3 py-1" [style.font-size.px]="body.referenceFontSize || null" data-report-range>
+                              @for (line of rangeLines(parameter); track $index) {
+                                <span class="block" data-report-range-line>{{ line }}</span>
+                              } @empty {
+                                —
+                              }
+                              @if (parameter.absolute; as pair) {
+                                <span class="block" data-report-absolute>{{ rangeInline(pair) || '—' }}</span>
+                              }
+                            </td>
+                          }
+                          @if (group.body.showFlag) {
+                            <td class="px-3 py-1 font-semibold" [style.color]="flagColour(parameter.flag)">
+                              {{ flagText(parameter.flag) }}
+                              @if (parameter.absolute; as pair) {
+                                <span class="block" data-report-absolute
+                                  [style.color]="flagColour(pair.flag)">{{ flagText(pair.flag) }}</span>
+                              }
+                            </td>
+                          }
+                          @if (pictures && !picsOnName && i === 0) {
+                            <ng-container *ngTemplateOutlet="picturesCell; context: { $implicit: pics, body: body }" />
+                          }
+                        </tr>
+                      }
+                      }
+                      @if (preliminaryOf(test); as preliminary) {
+                        <!--
+                          A culture still on the bench, reported before its result:
+                          a band that cannot be mistaken for a final report, and
+                          one sentence for where it stood at its latest reading.
+                        -->
+                        <tr data-report-preliminary>
+                          <td class="px-3 pt-2 pb-2" [attr.colspan]="rowCols">
+                            <div class="rounded-sm border-2 border-dashed border-black/60 px-3 py-2">
+                              <div class="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
+                                <span class="text-[0.85em] font-bold uppercase tracking-wider" data-report-preliminary-label>{{ preliminary.label }}</span>
+                                <span class="text-[0.8em] italic text-black/60">{{ preliminary.follow }}</span>
+                              </div>
+                              <p class="font-semibold" data-report-preliminary-text>{{ preliminary.text }}</p>
+                            </div>
+                          </td>
+                        </tr>
+                      }
+                      @if (cultureOf(test, body); as culture) {
+                        <!--
+                          A culture, laid out for the reader who acts on it: a
+                          doctor choosing a drug (`body.cultureLayout`).
+
+                          Rows and never one block, so a long panel breaks between
+                          drugs — the PDF export slices at row boundaries — and the
+                          headings are kept with what follows them.
+                        -->
+                        <tr data-report-culture-growth data-keep-with-next>
+                          <td class="px-3 pt-2 pb-1" [attr.colspan]="rowCols">
+                            <span class="text-black/60">{{ culture.words.culture }}:</span>&ngsp;
+                            <span class="font-bold" [attr.data-report-culture-result]="culture.growth">{{ culture.words.growth[culture.growth] }}</span>
+                            @if (culture.isolated) {
+                              <span class="text-black/60"> · {{ culture.isolated }}</span>
+                            }
+                          </td>
+                        </tr>
+
+                        @if (culture.layout === 'table') {
+                          <!-- A row per antibiotic, a column per organism: two organisms compared drug by drug. -->
+                          @for (panel of culture.panels; track $index; let n = $index) {
+                            <tr data-report-culture-organism data-keep-with-next>
+                              <td class="px-3 py-0.5" [attr.colspan]="rowCols">
+                                <span class="ps-2">
+                                  @if (culture.panels.length > 1) {<span class="text-black/60">{{ n + 1 }}.</span>&ngsp;}
+                                  <span class="font-semibold italic">{{ panel.organism }}</span>
+                                  @if (panel.count) {&ngsp;<span class="text-black/60">— {{ culture.words.count }}: <span dir="ltr">{{ panel.count }}</span></span>}
+                                </span>
+                                @if (panel.note) {<span class="block ps-2 text-xs text-black/60">{{ panel.note }}</span>}
+                              </td>
+                            </tr>
+                          }
+                          @if (culture.rows.length) {
+                            <tr data-report-antibiogram-head data-keep-with-next>
+                              <td class="px-3 pt-2 pb-0" [attr.colspan]="rowCols">
+                                <div class="grid gap-x-3 border-b border-black/30 pb-1 font-semibold" [style.grid-template-columns]="culture.tableColumns">
+                                  <span>{{ culture.words.antibiotic }}</span>
+                                  @for (panel of culture.panels; track $index; let n = $index) {
+                                    <span class="truncate italic" [title]="panel.organism">
+                                      {{ culture.panels.length > 1 ? (n + 1) + '. ' : '' }}{{ panel.organism }}
+                                    </span>
+                                  }
+                                </div>
+                              </td>
+                            </tr>
+                            @for (row of culture.rows; track row.name) {
+                              <tr data-report-antibiogram-row>
+                                <td class="px-3 py-0" [attr.colspan]="rowCols">
+                                  <div class="grid gap-x-3" [style.grid-template-columns]="culture.tableColumns">
+                                    <span class="py-0.5">{{ row.name }}</span>
+                                    @for (answer of row.results; track $index; let n = $index) {
+                                      <span class="px-1.5 py-0.5" [class.font-bold]="answer === 'R'" [attr.data-report-susceptibility]="answer"
+                                        [style.background-color]="answer ? culture.wash[answer] : null">
+                                        @if (answer) {
+                                          {{ culture.mark[answer] }} {{ culture.words.result[answer] }}
+                                          @if (culture.mic && row.mics[n]; as mic) {<span class="text-xs text-black/60"> (MIC {{ mic }})</span>}
+                                        } @else {
+                                          —
+                                        }
+                                      </span>
+                                    }
+                                  </div>
+                                </td>
+                              </tr>
+                            }
+                          }
+                        } @else {
+                          <!--
+                            A panel per organism: its name, then its antibiotics in
+                            three columns — ✓ Sensitive, ~ Intermediate, ✗ Resistant —
+                            or one line each (`lists`). The drugs that work are read
+                            down one column; the marks keep the columns apart on a
+                            black-and-white printer.
+                          -->
+                          @for (panel of culture.panels; track $index; let n = $index) {
+                            <tr data-report-culture-organism data-keep-with-next>
+                              <td class="px-3 pt-2 pb-0" [attr.colspan]="rowCols">
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-4 border-s-4 border-black/70 bg-black/[0.04] px-2 py-1">
+                                  <span>
+                                    @if (culture.panels.length > 1) {<span class="font-semibold text-black/60">{{ n + 1 }}</span>&ngsp;}
+                                    <span class="font-semibold italic">{{ panel.organism }}</span>
+                                  </span>
+                                  @if (panel.count) {
+                                    <span class="text-black/70">{{ culture.words.count }}: <span class="font-semibold" dir="ltr">{{ panel.count }}</span></span>
+                                  }
+                                </div>
+                                @if (panel.note) {<p class="px-2 pt-1 text-xs text-black/60">{{ panel.note }}</p>}
+                              </td>
+                            </tr>
+                            @if (!panel.columns.length) {
+                              <tr data-report-culture-untested>
+                                <td class="px-3 py-1" [attr.colspan]="rowCols"><span class="ps-3 text-black/60">{{ culture.words.notTested }}</span></td>
+                              </tr>
+                            } @else if (culture.layout === 'lists') {
+                              @for (line of panel.lists; track line.answer) {
+                                <tr data-report-culture-list [attr.data-report-susceptibility]="line.answer">
+                                  <td class="px-3 py-0.5" [attr.colspan]="rowCols">
+                                    <span class="ps-3">
+                                      <span class="font-semibold" [style.color]="culture.ink[line.answer]">{{ culture.mark[line.answer] }} {{ culture.words.list[line.answer] }}:</span>&ngsp;
+                                      <span dir="ltr">{{ line.text }}</span>
+                                    </span>
+                                  </td>
+                                </tr>
+                              }
+                            } @else {
+                              <tr data-report-culture-columns data-keep-with-next>
+                                <td class="px-3 pt-1 pb-0" [attr.colspan]="rowCols">
+                                  <div class="grid gap-x-1" [style.grid-template-columns]="panel.grid">
+                                    @for (answer of panel.columns; track answer) {
+                                      <span class="border-b-2 px-2 py-0.5 text-[0.8em] font-bold uppercase tracking-wide"
+                                        [style.color]="culture.ink[answer]" [style.border-color]="culture.ink[answer]"
+                                        [style.background-color]="culture.wash[answer]" [attr.data-report-susceptibility]="answer">
+                                        {{ culture.mark[answer] }} {{ culture.words.heading[answer] }}
+                                      </span>
+                                    }
+                                  </div>
+                                </td>
+                              </tr>
+                              @for (row of panel.rows; track $index; let last = $last) {
+                                <tr data-report-culture-row>
+                                  <td class="px-3 py-0" [attr.colspan]="rowCols">
+                                    <div class="grid gap-x-1" [style.grid-template-columns]="panel.grid">
+                                      @for (drug of row; track $index; let c = $index) {
+                                        <span class="px-2 py-0.5" [class.pb-1]="last" [style.background-color]="culture.wash[panel.columns[c]]"
+                                          [attr.data-report-drug]="drug ? panel.columns[c] : null">
+                                          @if (drug) {
+                                            {{ drug.name }}
+                                            @if (drug.mic) {<span class="text-[0.75em] text-black/60"> MIC {{ drug.mic }}</span>}
+                                          }
+                                        </span>
+                                      }
+                                    </div>
+                                  </td>
+                                </tr>
+                              }
+                            }
+                          }
+                        }
+                      }
+                      @for (earlier of printedPrevious(test); track $index; let lastEarlier = $last) {
+                        <!--
+                          The patient's earlier result for this analysis, one line per visit,
+                          straight under the rows: no border and no gap, so it reads as part
+                          of the analysis rather than as something printed after it. A visit
+                          whose readings came only for a trend chart prints no line.
+                        -->
+                        <tr data-report-previous>
+                          <!-- Indented past the parameter names (ps-6), so it reads as under the analysis;
+                               the last line keeps some air before whatever follows. -->
+                          <!-- Italic, and the readings in extra-bold: an earlier result reads at a glance. -->
+                          <td class="pt-0 pe-3 ps-10 text-xs italic text-black/80" [class.pb-2]="lastEarlier"
+                            [class.pb-0]="!lastEarlier" [attr.colspan]="rowCols" data-report-previous-line>
+                            <span class="font-bold">{{ labels().previous }}
+                              {{ earlier.date | date: dates().date : undefined : 'en-US' }}:</span>&ngsp;
+                            @for (reading of printedReadings(earlier); track $index; let last = $last) {
+                              <span class="whitespace-nowrap" data-report-previous-reading>
+                                @if (printedReadings(earlier).length > 1) {
+                                  <span class="text-black/60">{{ reading.label }}</span>&ngsp;
+                                }
+                                <span class="font-extrabold text-black" data-report-previous-value>{{ reading.value }}</span>
+                                @if (reading.unit) {&ngsp;<span class="text-black/60">{{ reading.unit }}</span>}
+                                @if (flagText(reading.flag); as flag) {&ngsp;<span class="font-semibold" [style.color]="flagColour(reading.flag)">{{ flag }}</span>}
+                              </span>
+                              @if (!last) {<span class="text-black/40"> · </span>}
+                            }
+                          </td>
+                        </tr>
+                      }
+                      @if (commentOf(test, body); as comment) {
+                        <!-- The laboratory's note on this analysis. It answers to no column,
+                             so it spans them all rather than sitting under one — and sits
+                             straight under the analysis, with no gap above it. -->
+                        <tr data-report-comment>
+                          <td class="pt-0 pb-2 pe-3 ps-10 whitespace-pre-line" [attr.colspan]="rowCols">
+                            <span class="font-semibold">{{ labels().comments }}:</span>
+                            <span class="block">{{ comment }}</span>
+                          </td>
+                        </tr>
+                      }
+                      @for (line of test.interpretations ?? []; track $index) {
+                        <!-- What the analysis says of its own numbers, decided when the result was
+                             verified and stored with it. The laboratory's words, printed as written:
+                             the title in bold and the text after it ON THE SAME LINE —
+                             "Thrombocytopenia: Thrombocytopenia is present…" — joined by a colon
+                             unless the title ends with one already. -->
+                        <tr data-report-interpretation>
+                          <td class="px-3 pt-2 pb-1" [attr.colspan]="rowCols">
+                            @if (line.title) {
+                              <span class="font-bold" data-interpretation-title>{{ line.title }}@if (line.text && !line.title.trim().endsWith(':')) {:}</span>&ngsp;
+                            }
+                            @if (line.text) {
+                              <span class="whitespace-pre-line" data-interpretation-text>{{ line.text }}</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                      @if (signedBy(test, body); as by) {
+                        <tr data-report-test-meta>
+                          <td class="px-3 pt-1 pb-2 text-xs text-black/60" [attr.colspan]="rowCols">
+                            <span class="flex flex-wrap gap-x-6">
+                              @if (by.performedBy) {
+                                <span>{{ labels().performedBy }}: {{ by.performedBy }}</span>
+                              }
+                              @if (by.verifiedBy) {
+                                <span>{{ labels().verifiedBy }}: {{ by.verifiedBy }}</span>
+                              }
+                            </span>
+                          </td>
+                        </tr>
+                      }
+                      }
+                    </tbody>
+                  }
+                </table>
+              </section>
+            }
+
+            @if (!filled()) {
+              <!--
+                The PDF capture paginates THIS div and reads nothing outside it,
+                so on that path the signatures travel inside the body, in
+                ordinary flow after the last analysis.
+              -->
+              <ng-container [ngTemplateOutlet]="signatureBlock"></ng-container>
+            }
+          </div>
+        </td>
+      </tr>
+
+      @if (filled() && (endSignatures().length || endStamp())) {
+        <!--
+          Who signs, and the stamp — a row of their OWN on a stretched sheet.
+
+          The results row above takes the page's slack, so the row after it
+          lands at the foot of the page, directly over the letterhead's footer,
+          and the results keep the whole page above it. Being a row, it adds
+          only its own height: the earlier attempt stretched the body div to
+          `height: 100%` and pushed the block down inside it, which on a CBC
+          overflowed the page by a hair and printed a second page carrying
+          nothing but the signature.
+
+          A row rather than the `tfoot`, where it would otherwise belong,
+          because the footer repeats on every page and a signature is given
+          once.
+        -->
+        <tr>
+          <td class="p-0">
+            <ng-container [ngTemplateOutlet]="signatureBlock"></ng-container>
+          </td>
+        </tr>
+      }
+    </tbody>
+
+    <!-- After tbody, so a footer that prints once lands at the end. The
+         signature row sits between the two. -->
+    @if (footerShown() || footerReserved()) {
+      <tfoot [style.display]="repeatDisplay()">
+        <tr>
+          <td class="p-0">
+            @if (footerShown()) {
+              <!--
+                Where the footer is pinned (below), this copy only HOLDS its
+                room on paper: invisible, the same content at the same width,
+                so exactly as tall as the one drawn — the results stop above it
+                on every page. On screen it is the footer, as always.
+              -->
+              <footer data-report-part="footer" [class]="pinFooter() ? 'print:invisible' : ''">
+                <lab-letterhead-block [block]="head().footer" [lab]="letterheadLab()" part="footer"></lab-letterhead-block>
+              </footer>
+            } @else {
+              <div data-report-part="footer-space" [style.height.px]="head().footer.minHeight"></div>
+            }
+          </td>
+        </tr>
+      </tfoot>
+    }
+  </table>
+
+  @if (pinFooter() && footerShown()) {
+    <!--
+      The footer as it prints: pinned to the foot of EVERY sheet, the last one
+      included.
+
+      A repeated `tfoot` prints where its page's rows END, so on the last page
+      of a long report — whose results stop halfway down — the footer stood in
+      the middle of the paper; stretching the sheet to one page only ever fixed
+      the FIRST. A fixed element prints on each sheet at the place it names, so
+      it lands on the bottom line of every page. Only under `print`: on a
+      screen, fixed is the browser window's foot.
+    -->
+    <div class="hidden print:fixed print:inset-x-0 print:bottom-0 print:block" data-report-part="footer-pinned">
+      <lab-letterhead-block [block]="head().footer" [lab]="letterheadLab()" part="footer"></lab-letterhead-block>
+    </div>
+  }
+</div>
+
+<!--
+  An analysis's pictures — urine sediment, an analyser's histogram — as the last
+  column of its table, one under the other.
+
+  One cell for the whole analysis: `rowspan` is clamped to the row group, and a
+  test is a row group of its own, so PICTURE_ROWSPAN spans it to the end
+  whatever rows it turns out to have. A count worked out in the component would
+  be a second copy of this template's own shape, and the two would drift.
+-->
+<ng-template #picturesCell let-side let-body="body">
+  <td class="px-3 py-1 align-top" data-report-images [attr.rowspan]="PICTURE_ROWSPAN">
+    @for (trend of side?.trends ?? []; track trend.code) {
+      <!--
+        A reading's history beside it: earlier values grey, today's black and
+        larger with its number, the normal band a light wash behind. One ink,
+        so a photocopy reads the same; a value outside the range is SEEN outside
+        the band. Hovering a point on screen names its date.
+      -->
+      <figure labReportTrend [trend]="trend" [lang]="lang()"
+        class="mb-2 break-inside-avoid last:mb-0" data-report-trend [attr.data-code]="trend.code"></figure>
+    }
+    @for (image of side?.images ?? []; track $index) {
+      <!-- `break-inside-avoid`: a photograph split across two sheets is worth
+           less than one that moved to the next. -->
+      <figure class="mb-2 break-inside-avoid last:mb-0" data-report-image>
+        <img [src]="image.src" alt="" class="block w-full object-contain"
+          [style.max-height.mm]="body.imageMaxHeight" />
+        @if (image.caption) {
+          <figcaption class="mt-1 text-xs text-black/60">{{ image.caption }}</figcaption>
+        }
+      </figure>
+    }
+  </td>
+</ng-template>
+
+<!-- A test's badges — amended, specimen, method — on its name row, or under its name on a one-row test. -->
+<ng-template #badges let-test let-body="body">
+  @if (test.isAmended) {
+    <span class="rounded px-2 py-0.5 text-xs" [style.background-color]="body.criticalColor" data-report-amended>
+      {{ labels().amended }}
+    </span>
+  }
+  @if (body.showSampleType && test.sampleType) {
+    <span class="text-xs text-black/60">{{ labels().specimen }}: {{ sampleType(test.sampleType) }}</span>
+  }
+  @if (body.showMethod && test.method) {
+    <span class="text-xs text-black/60">{{ labels().method }}: {{ test.method }}</span>
+  }
+</ng-template>
+
+<!--
+  Who signs, and the stamp.
+
+  One definition, drawn in one of two places: a row under the results on a
+  stretched sheet, where it lands at the foot of the page, and inside the body
+  itself for the PDF capture, which paginates that div and would not see a block
+  outside it. Both are above the letterhead's footer.
+
+  Only what the letterhead does not already print: a letterhead with a
+  `signatures` or `stamp` element signs EVERY page from its footer, and the
+  same signature a second time after the last analysis is the page of nothing
+  but a signature this was moved there to stop.
+-->
+<ng-template #signatureBlock>
+  @if (endSignatures().length || endStamp()) {
+    <section
+      data-report-signatures
+      class="flex break-inside-avoid flex-wrap items-end justify-end gap-8 px-6 pt-4 pb-6"
+    >
+      @for (signature of endSignatures(); track $index) {
+        <div class="min-w-40 text-center">
+          @if (signature.mode === 'image' && signature.image) {
+            <img [src]="signature.image" alt="" class="mx-auto max-h-16 max-w-48 object-contain" />
+          } @else if (signature.text) {
+            <p class="font-serif text-base italic">{{ signature.text }}</p>
+          }
+          <p class="mt-1 border-t border-black/40 pt-1 text-xs font-semibold">{{ signature.name }}</p>
+          @if (signature.title) {
+            <p class="text-xs text-black/60">{{ signature.title }}</p>
+          }
+        </div>
+      }
+      @if (endStamp()) {
+        <img [src]="endStamp()" alt="" class="max-h-24 max-w-24 object-contain" />
+      }
+    </section>
+  }
+</ng-template>

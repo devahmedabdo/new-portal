@@ -1,0 +1,170 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4" data-analyser-network>
+    <!-- ── what to type into the analyser ─────────────────────────────────── -->
+    <section class="rounded-xl border border-edge p-4" data-network-analyser>
+      <div class="mb-1 flex items-center gap-2">
+        <sa-icon icon="settings" [size]="18"></sa-icon>
+        <h3 class="font-medium">{{ t('lis.instruments.network.onAnalyser') }}</h3>
+      </div>
+      <p class="mb-3 text-sm text-ink-secondary">{{ t('lis.instruments.network.onAnalyserHint.' + settings().role) }}</p>
+
+      <dl class="grid gap-2 text-sm sm:grid-cols-2">
+        @for (row of analyserRows(); track row.key) {
+          <div class="flex items-center justify-between gap-3 rounded-lg bg-panel-secondary px-3 py-2" [attr.data-network-row]="row.key">
+            <dt class="text-ink-secondary">{{ t('lis.instruments.network.rows.' + row.key) }}</dt>
+            <dd class="font-medium">
+              @if (row.value) {
+                <bdi class="font-mono" dir="ltr">{{ row.value }}</bdi>
+              } @else {
+                <span class="text-ink-secondary">—</span>
+              }
+            </dd>
+          </div>
+        }
+      </dl>
+
+      @for (problem of problems(); track problem.field) {
+        <sa-alert class="mt-3" [color]="problem.code === 'gateway-outside' ? 'warning' : 'error'" [attr.data-network-problem]="problem.field">
+          {{ t('lis.instruments.network.problems.' + problem.code, { field: t('lis.instruments.network.fields.' + problem.field) }) }}
+        </sa-alert>
+      }
+    </section>
+
+    <!-- ── this PC ─────────────────────────────────────────────────────────── -->
+    @if (!inDesktop) {
+      <p class="flex items-start gap-2 text-sm text-ink-secondary" data-network-browser>
+        <sa-icon icon="circle-info" [size]="18"></sa-icon>
+        <span>{{ t('lis.instruments.network.inBrowser') }}</span>
+      </p>
+    } @else if (!canCheckPc) {
+      <sa-alert color="warning" data-network-old-shell>{{ t('lis.instruments.network.oldShell') }}</sa-alert>
+    } @else {
+      <section class="rounded-xl border border-edge p-4" data-network-pc>
+        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <sa-icon icon="network" [size]="18"></sa-icon>
+            <h3 class="font-medium">{{ t('lis.instruments.network.thisPc') }}</h3>
+          </div>
+          <sa-btn size="sm" variant="link" icon="reload" [loading]="checking()" [disabled]="!ready()" (clicked)="check()" data-network-recheck>
+            {{ t('lis.instruments.network.checkAgain') }}
+          </sa-btn>
+        </div>
+        <p class="mb-3 text-sm text-ink-secondary">{{ t('lis.instruments.network.thisPcHint') }}</p>
+
+        @if (instrumentId() && !line()) {
+          <sa-alert color="warning" class="mb-3" data-network-not-held>{{ t('lis.instruments.network.notHeld') }}</sa-alert>
+        }
+
+        @if (!ready()) {
+          <p class="text-sm text-ink-secondary" data-network-incomplete>{{ t('lis.instruments.network.incomplete') }}</p>
+        } @else if (checking() && !result()) {
+          <p class="text-sm text-ink-secondary">{{ t('lis.instruments.network.reading') }}</p>
+        } @else if (result(); as r) {
+          @if (!r.ok) {
+            <sa-alert color="error" data-network-read-failed>{{ t('lis.instruments.network.readFailed') }} <bdi dir="ltr">{{ r.message }}</bdi></sa-alert>
+          } @else {
+            <ul class="grid gap-2 text-sm" data-network-checks>
+              <!-- 1. an address on the analyser's network -->
+              @if (address(); as a) {
+                <li class="flex items-start gap-2 rounded-lg px-3 py-2"
+                  [class]="a.ok ? 'bg-success-50 dark:bg-success-500/10' : 'bg-warning-50 dark:bg-warning-500/10'" data-check="address">
+                  <sa-icon [icon]="a.ok ? 'circle-check' : 'circle-warning'" [size]="18"
+                    [class]="a.ok ? 'text-success-600 dark:text-success-400' : 'text-warning-600 dark:text-warning-400'"></sa-icon>
+                  <div class="grid min-w-0 flex-1 gap-2">
+                    @if (a.ok) {
+                      <span>{{ t('lis.instruments.network.address.ok', { adapter: a.adapter }) }} <bdi class="font-mono" dir="ltr">{{ settings().lisIp }}</bdi></span>
+                    } @else if (a.otherOnNetwork; as other) {
+                      <span>{{ t('lis.instruments.network.address.other', { adapter: other.adapter }) }} <bdi class="font-mono" dir="ltr">{{ other.ip }}</bdi></span>
+                      <div>
+                        <sa-btn size="sm" icon="check-mark" (clicked)="useLisIp.emit(other.ip)" data-network-use-ip>{{ t('lis.instruments.network.address.useIt', { ip: other.ip }) }}</sa-btn>
+                      </div>
+                    } @else {
+                      <span>{{ t('lis.instruments.network.address.missing') }} <bdi class="font-mono" dir="ltr">{{ settings().lisIp }}</bdi></span>
+                      <sa-select [ngModel]="adapter()" (ngModelChange)="pickAdapter($event)" [label]="t('lis.instruments.network.address.adapter')"
+                        [hint]="pickedAdapter()?.dhcp ? t('lis.instruments.network.address.dhcpHint') : t('lis.instruments.network.address.adapterHint')" data-network-adapter>
+                        <sa-option value="" [label]="t('lis.instruments.network.address.pick')"></sa-option>
+                        @for (option of adapters(); track option.alias) {
+                          <sa-option [value]="option.alias"
+                            [label]="option.alias + ' — ' + (option.addresses.join('، ') || t('lis.instruments.network.address.noAddress')) + (option.status === 'Up' ? '' : ' (' + option.status + ')')"></sa-option>
+                        }
+                      </sa-select>
+                    }
+                  </div>
+                </li>
+              }
+
+              <!-- 2. the firewall, on that network's type -->
+              @if (firewall(); as f) {
+                <li class="flex items-start gap-2 rounded-lg px-3 py-2"
+                  [class]="f.ok ? 'bg-success-50 dark:bg-success-500/10' : 'bg-warning-50 dark:bg-warning-500/10'" data-check="firewall">
+                  <sa-icon [icon]="f.ok ? 'circle-check' : 'circle-warning'" [size]="18"
+                    [class]="f.ok ? 'text-success-600 dark:text-success-400' : 'text-warning-600 dark:text-warning-400'"></sa-icon>
+                  <span class="min-w-0 flex-1">
+                    @switch (f.how) {
+                      @case ('rule') { {{ t('lis.instruments.network.firewall.rule', { rule: f.rule, network: t('lis.instruments.network.networks.' + f.network) }) }} }
+                      @case ('off') { {{ t('lis.instruments.network.firewall.off', { network: t('lis.instruments.network.networks.' + f.network) }) }} }
+                      @case ('not-needed') { {{ t('lis.instruments.network.firewall.notNeeded') }} }
+                      @case ('blocked') {
+                        @if (f.blockedByOther.length) {
+                          {{ t('lis.instruments.network.firewall.blockedByOther', { rules: f.blockedByOther.join('، ') }) }}
+                        } @else {
+                          {{ t('lis.instruments.network.firewall.blockedByApp', { network: t('lis.instruments.network.networks.' + f.network) }) }}
+                        }
+                      }
+                      @case ('unknown') { {{ t('lis.instruments.network.firewall.unknown') }} }
+                      @default {
+                        {{ t('lis.instruments.network.firewall.missing', { port: settings().port, network: t('lis.instruments.network.networks.' + f.network) }) }}
+                        <bdi class="font-mono" dir="ltr">{{ settings().deviceIp }}</bdi>
+                      }
+                    }
+                  </span>
+                </li>
+              }
+
+              <!-- 3. the connector listening (or dialing) — live from this PC's connector -->
+              @if (line(); as l) {
+                @let up = l.state === 'listening' || l.state === 'connected';
+                <li class="flex items-start gap-2 rounded-lg px-3 py-2"
+                  [class]="up ? 'bg-success-50 dark:bg-success-500/10' : 'bg-warning-50 dark:bg-warning-500/10'" data-check="connector">
+                  <sa-icon [icon]="up ? 'circle-check' : 'circle-warning'" [size]="18"
+                    [class]="up ? 'text-success-600 dark:text-success-400' : 'text-warning-600 dark:text-warning-400'"></sa-icon>
+                  <span class="min-w-0 flex-1">
+                    {{ t('lis.instruments.network.connector.' + l.state + '.' + settings().role, { port: settings().port, ip: settings().deviceIp }) }}
+                    @if (l.error) {
+                      <span class="block text-xs text-error-600 dark:text-error-400"><bdi dir="ltr">{{ l.error }}</bdi></span>
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+
+            @if (fixable()) {
+              <div class="mt-4 flex flex-wrap items-center gap-3">
+                <sa-btn variant="primary" icon="setting-done" [loading]="applying()" (clicked)="apply()" data-network-apply>
+                  {{ t('lis.instruments.network.apply') }}
+                </sa-btn>
+                <span class="text-xs text-ink-secondary">{{ t('lis.instruments.network.applyHint') }}</span>
+              </div>
+            }
+          }
+        }
+
+        @if (outcome(); as o) {
+          <sa-alert class="mt-3" [color]="o.ok ? 'success' : o.reason === 'cancelled' ? 'warning' : 'error'" data-network-outcome>
+            @if (o.ok) {
+              {{ t('lis.instruments.network.outcome.done') }}
+            } @else {
+              {{ t('lis.instruments.network.outcome.' + (o.reason ?? 'failed')) }}
+              @if (o.rules?.length) {
+                <bdi dir="ltr">{{ o.rules!.join(', ') }}</bdi>
+              }
+              @if (o.message) {
+                <span class="mt-1 block text-xs"><bdi dir="ltr">{{ o.message }}</bdi></span>
+              }
+            }
+          </sa-alert>
+        }
+      </section>
+    }
+  </div>
+</ng-container>

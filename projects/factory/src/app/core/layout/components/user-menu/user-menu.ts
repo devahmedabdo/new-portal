@@ -149,7 +149,12 @@ export class UserMenu {
   /** Flips once the image fails, so the initial takes over for good. */
   protected readonly avatarFailed = signal(false);
 
-  protected readonly isDark = computed(() => this.theme.mode() === 'dark');
+  /** "Dark" covers `system` resolving to dark, so the switch agrees with what is on screen. */
+  protected readonly isDark = computed(
+    () =>
+      this.theme.mode() === 'dark' ||
+      (this.theme.mode() === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches === true),
+  );
 
   /** What tapping the language row switches TO, so the row says where it goes. */
   protected readonly otherLangLabel = computed(() =>

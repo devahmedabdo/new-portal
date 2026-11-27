@@ -8,7 +8,7 @@ import {
   importPayload,
   outstandingTests,
   summaryLines,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { LocalizedPipe } from '@space/core-translate';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Badge, Btn, Loading, Selection, ToastService } from '@space/ui';
@@ -30,7 +30,7 @@ export interface TenantCatalogueData {
  *
  * The same screen a laboratory uses to pull it in from its own side
  * (the dashboard's `CatalogueImportModal`), and the same rules — both call
- * `@space/core-lab-catalogue` for what can be imported, the request body, the
+ * `@lab-shared/catalogue` for what can be imported, the request body, the
  * summary lines and drift.
  *
  * The import COPIES. Everything a lab takes is its own outright — it can rename
@@ -220,7 +220,7 @@ export class TenantCatalogueModal {
   /** Server default is true — imported tests land on the lab's default list. */
   protected readonly addToPriceList = signal(true);
 
-  // The shared rules (`@space/core-lab-catalogue`), the same the dashboard uses.
+  // The shared rules (`@lab-shared/catalogue`), the same the dashboard uses.
   protected readonly outstandingCount = computed(() => outstandingTests(this.status()));
   protected readonly ready = computed(() =>
     canImport({ all: this.importAll(), categories: [...this.picked()] }),

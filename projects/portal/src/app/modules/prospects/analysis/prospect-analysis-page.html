@@ -1,0 +1,233 @@
+<ng-container *transloco="let t">
+  <div class="mb-4 flex flex-wrap items-end gap-3">
+    <app-choice-chips
+      [formControl]="period"
+      [options]="periods"
+      labelPrefix="portal.prospects.analysis.periods."
+      [label]="t('portal.prospects.analysis.period')"
+      data-analysis-period
+    />
+    <sa-btn class="ms-auto" icon="users" routerLink="/prospects">{{ t('portal.prospects.title') }}</sa-btn>
+  </div>
+
+  @if (failed()) {
+    <sa-alert color="error" class="mb-4">
+      {{ t('portal.prospects.analysis.failed') }}
+      <sa-btn variant="" (clicked)="retry()">{{ t('common.retry') }}</sa-btn>
+    </sa-alert>
+  }
+
+  @if (stats(); as s) {
+    <div class="grid gap-4" [class.opacity-60]="loading()" data-analysis>
+      <!-- The figures. A rate sits under its count, of the step it is a rate of. -->
+      <section class="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="total">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.total') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.total }}</strong>
+          <span class="block text-xs text-ink-muted">{{ t('portal.prospects.analysis.kpi.messagedOf', { n: s.messaged }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="seen">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.seen') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.seen }}</strong>
+          <span class="block text-xs text-ink-muted">{{ percent(s.seen, s.messaged) === null ? '—' : t('portal.prospects.analysis.kpi.ofMessaged', { p: percent(s.seen, s.messaged) }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="replied">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.replied') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.replied }}</strong>
+          <span class="block text-xs text-ink-muted">{{ percent(s.replied, s.messaged) === null ? '—' : t('portal.prospects.analysis.kpi.ofMessaged', { p: percent(s.replied, s.messaged) }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="interested">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.interested') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.interested }}</strong>
+          <span class="block text-xs text-ink-muted">{{ percent(s.interested, s.replied) === null ? '—' : t('portal.prospects.analysis.kpi.ofReplied', { p: percent(s.interested, s.replied) }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="won">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.won') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.won }}</strong>
+          <span class="block text-xs text-ink-muted">{{ percent(s.won, s.messaged) === null ? '—' : t('portal.prospects.analysis.kpi.ofMessaged', { p: percent(s.won, s.messaged) }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="lost">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.lost') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">{{ s.lost }}</strong>
+          <span class="block text-xs text-ink-muted">{{ t('portal.prospects.analysis.kpi.noReply', { n: s.noReply }) }}</span>
+        </div>
+        <div class="rounded-lg border border-edge bg-panel p-4" data-kpi="replyTime">
+          <span class="block text-xs text-ink-secondary">{{ t('portal.prospects.analysis.kpi.replyTime') }}</span>
+          <strong class="mt-1 block text-2xl text-ink">
+            @if (replyTime(); as r) {
+              {{ t('portal.prospects.analysis.units.' + r.unit, { n: r.value }) }}
+            } @else {
+              —
+            }
+          </strong>
+          <span class="block text-xs text-ink-muted">{{ t('portal.prospects.analysis.kpi.replyTimeHint') }}</span>
+        </div>
+      </section>
+
+      <!-- What the numbers say. -->
+      <section class="rounded-lg border border-edge bg-panel p-4" data-insights>
+        <h3 class="mb-2 text-sm font-medium text-ink">{{ t('portal.prospects.analysis.insightsTitle') }}</h3>
+        <ul class="grid gap-1.5 text-sm text-ink">
+          @for (i of insights(); track i.kind) {
+            <li class="flex gap-2" [attr.data-insight]="i.kind">
+              <span class="mt-2 size-1.5 shrink-0 rounded-full bg-primary-500"></span>
+              @switch (i.kind) {
+                @case ('tooFew') {
+                  <span class="text-ink-secondary">{{ t('portal.prospects.analysis.insights.tooFew') }}</span>
+                }
+                @case ('topReason') {
+                  <span>{{ t('portal.prospects.analysis.insights.topReason', { reason: t('portal.prospects.reasons.' + i.reason), share: i.share, count: i.count }) }}</span>
+                }
+                @case ('bestPitch') {
+                  <span>{{ t('portal.prospects.analysis.insights.bestPitch', { key: i.key, rate: i.rate, n: i.messaged }) }}</span>
+                }
+                @case ('bestGroup') {
+                  <span>{{ t('portal.prospects.analysis.insights.bestGroup', { key: i.key, rate: i.rate, n: i.messaged }) }}</span>
+                }
+                @case ('unseen') {
+                  <span>{{ t('portal.prospects.analysis.insights.unseen', { count: i.count, share: i.share }) }}</span>
+                }
+                @case ('friendship') {
+                  <span>{{ t('portal.prospects.analysis.insights.friendship', { friend: i.friend, notFriend: i.notFriend }) }}</span>
+                }
+                @case ('unanswered') {
+                  <span>{{ t('portal.prospects.analysis.insights.unanswered', { count: i.count, share: i.share }) }}</span>
+                }
+              }
+            </li>
+          } @empty {
+            <li class="text-ink-secondary">{{ t('portal.prospects.analysis.insights.none') }}</li>
+          }
+        </ul>
+      </section>
+
+      <div class="grid gap-4 lg:grid-cols-2">
+        <!-- From a message to a subscription: each bar is a share of everybody messaged. -->
+        <section class="rounded-lg border border-edge bg-panel p-4" data-funnel>
+          <h3 class="mb-3 text-sm font-medium text-ink">{{ t('portal.prospects.analysis.funnelTitle') }}</h3>
+          <div class="grid gap-3">
+            @for (step of funnel(); track step.key) {
+              <div class="grid gap-1" [attr.data-step]="step.key" [title]="t('portal.prospects.analysis.funnel.' + step.key) + ': ' + step.count">
+                <div class="flex items-baseline justify-between gap-2 text-sm">
+                  <span class="text-ink-secondary">{{ t('portal.prospects.analysis.funnel.' + step.key) }}</span>
+                  <span class="text-ink">
+                    <strong>{{ step.count }}</strong>
+                    @if (step.ofPrevious !== null) {
+                      <span class="text-xs text-ink-muted">· {{ t('portal.prospects.analysis.ofPrevious', { p: step.ofPrevious }) }}</span>
+                    }
+                  </span>
+                </div>
+                <div class="h-2 overflow-hidden rounded bg-primary-50 dark:bg-primary-950">
+                  <div class="h-full rounded bg-primary-500 transition-[width] duration-500" [style.width.%]="step.ofMessaged ?? 0"></div>
+                </div>
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Why they said no — of the refusals, biggest first. -->
+        <section class="rounded-lg border border-edge bg-panel p-4" data-reasons>
+          <h3 class="mb-3 text-sm font-medium text-ink">{{ t('portal.prospects.analysis.reasonsTitle') }}</h3>
+          <div class="grid gap-3">
+            @for (r of s.lostReasons; track r.key) {
+              <div class="grid gap-1" [attr.data-reason]="r.key" [title]="(r.key ? t('portal.prospects.reasons.' + r.key) : t('portal.prospects.analysis.none')) + ': ' + r.count">
+                <div class="flex items-baseline justify-between gap-2 text-sm">
+                  <span class="text-ink-secondary">{{ r.key ? t('portal.prospects.reasons.' + r.key) : t('portal.prospects.analysis.none') }}</span>
+                  <span class="text-ink"><strong>{{ r.count }}</strong> <span class="text-xs text-ink-muted">· {{ percent(r.count, s.lost) }}%</span></span>
+                </div>
+                <div class="h-2 overflow-hidden rounded bg-primary-50 dark:bg-primary-950">
+                  <div class="h-full rounded bg-primary-500" [style.width.%]="width(r.count, reasonMax())"></div>
+                </div>
+              </div>
+            } @empty {
+              <p class="text-sm text-ink-secondary">{{ t('portal.prospects.analysis.noRefusals') }}</p>
+            }
+          </div>
+        </section>
+      </div>
+
+      <!-- The days' work: how many were added each day (the hover tells how many of them replied). -->
+      @if (days().length > 1) {
+        <section class="rounded-lg border border-edge bg-panel p-4" data-days>
+          <h3 class="mb-3 text-sm font-medium text-ink">{{ t('portal.prospects.analysis.daysTitle') }}</h3>
+          <div class="flex h-32 items-end gap-0.5" dir="ltr">
+            @for (d of days(); track d.day) {
+              <div
+                class="group relative flex h-full flex-1 items-end"
+                [title]="t('portal.prospects.analysis.dayTip', { day: d.day, added: d.added, replied: d.replied })"
+              >
+                <div class="w-full rounded-t bg-primary-500 group-hover:bg-primary-600" [style.height.%]="width(d.added, dayMax())" [class.min-h-0.5]="d.added > 0"></div>
+              </div>
+            }
+          </div>
+          <div class="mt-1 flex justify-between text-[11px] text-ink-muted" dir="ltr">
+            <span>{{ days()[0].day }}</span>
+            <span>{{ t('portal.prospects.analysis.dayMax', { n: dayMax() }) }}</span>
+            <span>{{ days()[days().length - 1].day }}</span>
+          </div>
+        </section>
+      }
+
+      <!-- The same, split: which group, message, country… answers best. -->
+      <div class="grid gap-4 lg:grid-cols-2">
+        @for (b of breakdowns; track b.field) {
+          <section class="overflow-hidden rounded-lg border border-edge bg-panel" [attr.data-breakdown]="b.field">
+            <h3 class="border-b border-edge px-4 py-3 text-sm font-medium text-ink">{{ t('portal.prospects.analysis.by.' + b.field) }}</h3>
+            @if (rows(b.field).length) {
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-xs text-ink-secondary">
+                    <tr>
+                      <th class="px-4 py-2 text-start font-normal">{{ t('portal.prospects.analysis.cols.name') }}</th>
+                      <th class="px-2 py-2 text-end font-normal">{{ t('portal.prospects.analysis.cols.messaged') }}</th>
+                      <th class="px-2 py-2 text-end font-normal">{{ t('portal.prospects.analysis.cols.seen') }}</th>
+                      <th class="px-2 py-2 text-end font-normal">{{ t('portal.prospects.analysis.cols.replied') }}</th>
+                      <th class="px-2 py-2 text-end font-normal">{{ t('portal.prospects.analysis.cols.interested') }}</th>
+                      <th class="px-4 py-2 text-end font-normal">{{ t('portal.prospects.analysis.cols.won') }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of rows(b.field); track row.key) {
+                      <tr class="border-t border-edge">
+                        <td class="px-4 py-2 text-ink">
+                          @if (row.key === null) {
+                            <span class="text-ink-muted">{{ t('portal.prospects.analysis.none') }}</span>
+                          } @else if (b.words === 'country') {
+                            {{ countryName(row.key) | localized }}
+                          } @else if (b.words) {
+                            {{ t('portal.prospects.' + b.words + '.' + row.key) }}
+                          } @else {
+                            {{ row.key }}
+                          }
+                        </td>
+                        <td class="px-2 py-2 text-end text-ink">{{ row.messaged }}</td>
+                        <td class="px-2 py-2 text-end text-ink">
+                          {{ row.seen }}
+                          @if (percent(row.seen, row.messaged) !== null) {
+                            <span class="text-xs text-ink-muted">({{ percent(row.seen, row.messaged) }}%)</span>
+                          }
+                        </td>
+                        <td class="px-2 py-2 text-end text-ink">
+                          {{ row.replied }}
+                          @if (percent(row.replied, row.messaged) !== null) {
+                            <span class="text-xs text-ink-muted">({{ percent(row.replied, row.messaged) }}%)</span>
+                          }
+                        </td>
+                        <td class="px-2 py-2 text-end text-ink">{{ row.interested }}</td>
+                        <td class="px-4 py-2 text-end text-ink">{{ row.won }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <p class="px-4 py-3 text-sm text-ink-secondary">{{ t('portal.prospects.analysis.noData') }}</p>
+            }
+          </section>
+        }
+      </div>
+    </div>
+  } @else if (loading()) {
+    <p class="text-sm text-ink-secondary">{{ t('common.loading') }}</p>
+  }
+</ng-container>

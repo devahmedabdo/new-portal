@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AuthService } from '../auth/auth.service';
 import { authTokenInterceptor, refreshEndsSession } from './auth-token.interceptor';
+import { patientCall } from './patient-call';
 
 /**
  * The refresh-on-401 flow, against a stubbed session.
@@ -52,6 +53,24 @@ describe('authTokenInterceptor', () => {
     first.flush(null, { status: 401, statusText: 'Unauthorized' });
     return seen;
   }
+
+  it('leaves a patient’s request alone: its own token, never the staff one, and no refresh', () => {
+    let error: unknown;
+    http
+      .get('/patient-access/me/visits', { headers: { Authorization: 'Bearer patient' }, context: patientCall() })
+      .subscribe({ error: (e) => (error = e) });
+    const sent = backend.expectOne('/patient-access/me/visits');
+    expect(sent.request.headers.get('Authorization')).toBe('Bearer patient');
+    sent.flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(auth.refresh).not.toHaveBeenCalled();
+    expect((error as HttpErrorResponse).status).toBe(401);
+
+    // And a public patient route goes with no token at all, though a staff session is open.
+    http.get('/patient-access/links/x', { context: patientCall() }).subscribe();
+    const open = backend.expectOne('/patient-access/links/x');
+    expect(open.request.headers.has('Authorization')).toBe(false);
+    open.flush({});
+  });
 
   it('refreshes once and retries with the new token', () => {
     const seen = expired('/visits');

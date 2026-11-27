@@ -24,7 +24,7 @@ const MAX_RAW = 64 * 1024;
 
 /**
  * @typedef {{ field: string, repeat: string, component: string, escape: string }} Delimiters
- * @typedef {{ code: string, value: string, unit?: string, flags?: string[], status?: string, completedAt?: string, comment?: string }} ResultRecord
+ * @typedef {{ code: string, value: string, unit?: string, flags?: string[], status?: string, completedAt?: string, comment?: string, alternatives?: { value: string, unit: string }[] }} ResultRecord
  * @typedef {{ kind: 'result' | 'qc', sampleId: string, records: ResultRecord[], raw: string }} ParsedSample
  * @typedef {{ sampleId: string, specimenField: string, raw: string, cancel: boolean }} ParsedQuery
  * @typedef {{ sampleIdField?: string, codeComponent?: number }} AstmSettings
@@ -127,7 +127,8 @@ function querySampleId(field, d) {
  * Reads one transmission.
  * @param {string} text
  * @param {AstmSettings} [settings]
- * @returns {{ samples: ParsedSample[], queries: ParsedQuery[], delimiters: Delimiters, header: string[] }}
+ * @returns {{ samples: ParsedSample[], unread: ParsedSample[], queries: ParsedQuery[], delimiters: Delimiters, header: string[] }}
+ *   `unread`: samples that carried R records none of which named a test where the settings look
  */
 function parseTransmission(text, settings = {}) {
   const lines = linesOf(text);
@@ -145,7 +146,10 @@ function parseTransmission(text, settings = {}) {
   /** @type {string[] | null} */
   let patient = null;
   let patientLine = '';
-  /** @type {{ sample: ParsedSample, lines: string[] } | null} */
+  /** Samples that carried result records none of which could be read — sent as `unread`. */
+  /** @type {ParsedSample[]} */
+  const unread = [];
+  /** @type {{ sample: ParsedSample, lines: string[], hadResult?: boolean } | null} */
   let current = null;
   /** @type {ResultRecord | null} */
   let lastRecord = null;
@@ -160,7 +164,8 @@ function parseTransmission(text, settings = {}) {
     if (current) {
       const raw = [headerLine, patientLine, ...current.lines, `L${d.field}1${d.field}N`].filter(Boolean).join('\r');
       current.sample.raw = raw.length > MAX_RAW ? raw.slice(0, MAX_RAW) : raw;
-      samples.push(current.sample);
+      if (current.sample.records.length) samples.push(current.sample);
+      else if (current.hadResult) unread.push(current.sample);
     }
     current = null;
     lastRecord = null;
@@ -192,6 +197,7 @@ function parseTransmission(text, settings = {}) {
           current = { sample: { kind: 'result', sampleId: sampleIdOf(null), records: [], raw: '' }, lines: [] };
         }
         current.lines.push(line);
+        current.hadResult = true;
         const record = resultRecord(parts, d, codeComponent);
         if (record) current.sample.records.push(record);
         lastRecord = record;
@@ -228,7 +234,7 @@ function parseTransmission(text, settings = {}) {
     }
   }
   close();
-  return { samples: samples.filter((s) => s.records.length > 0), queries, delimiters: d, header };
+  return { samples, unread, queries, delimiters: d, header };
 }
 
 /**

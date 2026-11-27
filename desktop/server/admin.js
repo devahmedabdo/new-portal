@@ -4,16 +4,20 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { loadServerConfig, paths } = require('./config');
+const { loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
 const { readableFingerprint, spkiFingerprint } = require('./cert');
 const { PairingStore } = require('./pairing');
+const { BACKUP_COMMANDS, backupAdmin } = require('./backup-admin');
 
 /**
- * The LAN host's administration: pairing codes and paired PCs.
+ * The LAN host's administration: pairing codes and paired PCs — and making a
+ * server installed for one PC the laboratory's network server.
  *
  *   node admin.js pair    [--label=<who it is for>] [--data-dir=…] [--out=<file>]
  *   node admin.js devices [--data-dir=…] [--out=<file>]
  *   node admin.js revoke  --device=<id> [--data-dir=…] [--out=<file>]
+ *   node admin.js lan     [--data-dir=…] [--out=<file>]   (tests: --lab-root=… --no-firewall --no-service)
+ *   node admin.js backup-settings | backup-now | backup-drive-link | backup-drive-unlink   (D34, backup-admin.js)
  *
  * It reads and writes the server's `secrets\pairing` folder, which only
  * Administrators and the service may touch — so it needs administrator rights,
@@ -34,6 +38,78 @@ function flags(argv) {
   return values;
 }
 
+/** How long `lan` waits for the restarted server to report its gateway. */
+const LAN_WAIT_MS = 120_000;
+
+/**
+ * Makes a server installed for ONE PC the laboratory's network server — what
+ * `setup --lan` does at installation, for a laboratory that adds a second PC
+ * later. Until now there was no way to: setup.js starts its own MongoDB on the
+ * running server's data and wants the owner's password and the recovery
+ * passphrase, so a laboratory that grew had to remove and reinstall its server.
+ *
+ * It changes nothing but the gateway: switched on, on its port (8443 unless
+ * server.json says otherwise), serving the installed version's lab build
+ * through `current`; that port let in by Windows Firewall on PRIVATE networks;
+ * the service restarted, so the supervisor starts the gateway with a
+ * certificate for this PC's addresses. No password, no database, no data.
+ *
+ * Only under a licence for the network (`offline-host`, usable): under a
+ * one-PC licence the gateway would let no PC pair (supervisor `maxDevices`),
+ * so it is refused here with the reason, before anything changes.
+ *
+ * @param {{ dataDir: string, values: Map<string, string>, waitMs?: number }} input
+ */
+async function serveNetwork({ dataDir, values, waitMs = LAN_WAIT_MS }) {
+  const config = loadServerConfig(dataDir);
+  const where = paths(dataDir);
+  if (config.gateway.enabled) {
+    // Already a host: the firewall rule is laid down again — the repair for one bound to the
+    // program's path through `current`, which Windows never matched (setup.js firewallRuleArgs).
+    const firewall = values.has('no-firewall') ? 'skipped' : require('./setup').allowThroughFirewall(config);
+    return { enabled: true, already: true, port: config.gateway.port, firewall };
+  }
+
+  let status = null;
+  try {
+    status = JSON.parse(fs.readFileSync(where.status, 'utf8'));
+  } catch {
+    // Not running, or never ran: the licence cannot be read.
+  }
+  const license = status?.license ?? null;
+  if (license?.edition !== 'offline-host' || !['valid', 'grace'].includes(String(license?.state))) {
+    throw Object.assign(new Error(`licence: this laboratory's licence is for this PC only (${license?.edition ?? 'unknown'}, ${license?.state ?? 'unknown'}) — the platform changes it to a server for the laboratory's PCs, then Licence → Check for an update.`), { reason: 'licence' });
+  }
+
+  config.gateway = {
+    ...config.gateway,
+    enabled: true,
+    // The installed version's build, through `current` (server/versions.js): an update moves it along.
+    labRoot: values.get('lab-root') || path.join(path.dirname(config.programDir), 'lab'),
+  };
+  const problems = validateServerConfig(config);
+  if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
+  writeServerConfig(dataDir, config);
+  // Required here, not at the top: pair/devices/revoke need neither, and setup.js brings MongoDB's code with it.
+  const firewall = values.has('no-firewall') ? 'skipped' : require('./setup').allowThroughFirewall(config);
+  if (values.has('no-service')) return { enabled: true, port: config.gateway.port, firewall };
+
+  const { serviceController } = require('./update');
+  const service = serviceController(values.get('service') || undefined);
+  await service.stop();
+  await service.start();
+  for (const end = Date.now() + waitMs; Date.now() < end; ) {
+    try {
+      const now = JSON.parse(fs.readFileSync(where.status, 'utf8'));
+      if (now.gateway?.enabled && now.state === 'running') return { enabled: true, port: config.gateway.port, firewall, addresses: now.gateway.addresses ?? [] };
+    } catch {
+      // Being rewritten: look again.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  return { enabled: true, port: config.gateway.port, firewall, addresses: [], slow: true };
+}
+
 /**
  * @param {string[]} argv
  * @param {{ audit?: (action: 'revoked', details: Record<string, unknown>) => Promise<void> }} [hooks]
@@ -42,6 +118,9 @@ async function admin(argv, hooks = {}) {
   const [command, ...rest] = argv;
   const values = flags(rest);
   const dataDir = values.get('data-dir') || path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
+  if (command === 'lan') return serveNetwork({ dataDir, values });
+  // The backups' settings (D34): any server, LAN host or not.
+  if (BACKUP_COMMANDS.includes(command)) return backupAdmin(command, { dataDir, values });
   const config = loadServerConfig(dataDir);
   const where = paths(dataDir);
   if (!config.gateway.enabled) throw new Error('This server is not set up as a LAN host (setup --lan).');
@@ -66,7 +145,7 @@ async function admin(argv, hooks = {}) {
       return { revoked: id };
     }
     default:
-      throw new Error('Usage: admin.js pair | devices | revoke --device=<id>');
+      throw new Error(`Usage: admin.js pair | devices | revoke --device=<id> | lan | ${BACKUP_COMMANDS.join(' | ')}`);
   }
 }
 
@@ -109,9 +188,10 @@ if (require.main === module) {
     audit: (_action, details) =>
       auditRevocation(dataDir, String(details.deviceId)).catch((error) => console.error(`audit: ${error.message} (the PC was removed all the same)`)),
   }).then(write, (error) => {
-    write({ error: error.message });
+    // `reason` when the refusal has a name the app words itself (`licence`).
+    write({ error: error.message, ...(error.reason ? { reason: error.reason } : {}) });
     process.exitCode = 1;
   });
 }
 
-module.exports = { admin };
+module.exports = { admin, serveNetwork };

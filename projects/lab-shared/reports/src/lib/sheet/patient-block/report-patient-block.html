@@ -1,0 +1,110 @@
+<!--
+  A grid: every line a fixed label column and a value column, so the
+  values start at one edge instead of wherever each label happens to
+  end; the visit's barcode, when printed beside the block, takes a column
+  of its own.
+-->
+<section data-report-patient [style]="blockStyle()" [attr.dir]="dir()"
+  [attr.data-bordered]="bordered() || null" class="flex items-start gap-6" [class]="blockClass()">
+  @if (bordered()) {
+  <!--
+    A border round every label and every value: the same lines, as a table of
+    two label–value pairs a row, in the order the grid below reads.
+  -->
+  <table class="min-w-0 flex-1 border-collapse" data-report-patient-table>
+    <tbody>
+      @for (row of entryRows(); track $index) {
+      <tr>
+        @for (entry of row; track entry.key) {
+        <!-- Centred down the cell: a label wrapped over two lines keeps its value beside it. -->
+        <th scope="row" class="px-2 py-1 text-start align-middle font-normal whitespace-nowrap text-black/60"
+          [style]="labelCellStyle()">{{ entry.label }}@if (entry.second) {<span class="block text-[0.8em]" data-report-label-second>{{ entry.second }}</span>}</th>
+        <td class="px-2 py-1 align-middle" [class.whitespace-nowrap]="entry.key === 'visitCode'" [style]="valueCellStyle()" [attr.data-report-visit-code]="entry.key === 'visitCode' || null"
+          [attr.data-report-sex-age]="entry.key === 'sexAge' || null"
+          [attr.data-report-referred-by]="entry.key === 'referringDoctor' || null">
+          @if (entry.key === 'visitCode' && valueBars(); as symbol) {
+            <span class="inline-flex items-center gap-2" dir="ltr">
+              {{ entry.value }}
+              <ng-container *ngTemplateOutlet="inlineBars; context: { $implicit: symbol }" />
+            </span>
+          } @else {
+            {{ entry.value }}
+          }
+        </td>
+        }
+        @if (row.length === 1) {
+        <!-- An odd last line: the empty half keeps its borders, so the table stays a rectangle. -->
+        <td colspan="2" [style]="valueCellStyle()"></td>
+        }
+      </tr>
+      }
+    </tbody>
+  </table>
+  } @else {
+  <div class="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-1">
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patient' }" /> {{ report().patient.name }}</p>
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()" data-report-visit-code><ng-container *ngTemplateOutlet="label; context: { $implicit: 'visitCode' }" />
+      @if (valueBars(); as symbol) {
+        <!-- The number and its bars on one line, read left to right in either language. -->
+        <span class="inline-flex items-center gap-2 whitespace-nowrap" dir="ltr">
+          {{ report().visit.code }}
+          <ng-container *ngTemplateOutlet="inlineBars; context: { $implicit: symbol }" />
+        </span>
+      } @else {
+        <!-- Never broken at its hyphen: V-00055 is one number. -->
+        <bdi class="whitespace-nowrap" data-report-visit-code-value>{{ report().visit.code }}</bdi>
+      }
+    </p>
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patientCode' }" /> {{ report().patient.code }}</p>
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'date' }" /> {{ report().visit.createdAt | date: dates().dateTime : undefined : 'en-US' }}</p>
+    <!-- Sex and age on ONE line — together they are what a reference range is chosen by. -->
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " data-report-age data-report-sex-age [style]="patientRowStyle()"><span class="text-black/60" [style]="patientLabelStyle()">{{ labels().sex }} / {{ labels().age }}:@if (secondLabels(); as other) {<span class="block text-[0.8em]" data-report-label-second>{{ other.sex }} / {{ other.age }}</span>}</span> {{ sex(report().patient.gender) }} / {{ age() || '—' }}</p>
+    <!-- Always: no referring doctor prints OP, never an absent line. -->
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()" data-report-referred-by><ng-container *ngTemplateOutlet="label; context: { $implicit: 'referringDoctor' }" /> {{ referredBy() }}</p>
+    @if (report().patient.insuranceCard) {
+      <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'insuranceCard' }" /> {{ report().patient.insuranceCard }}</p>
+    }
+  </div>
+  }
+  @if (sideBars(); as symbol) {
+    <!-- Read left to right in either language, as a code and a barcode are. -->
+    <figure class="m-0 shrink-0 text-center" dir="ltr" data-report-barcode data-placement="side">
+      <svg [attr.viewBox]="'0 0 ' + symbol.width + ' 100'" preserveAspectRatio="none"
+        shape-rendering="crispEdges" role="img" [attr.aria-label]="report().visit.code"
+        style="display: block; width: 40mm; height: 11mm">
+        @for (bar of symbol.bars; track $index) {
+          <rect [attr.x]="bar.x" y="0" [attr.width]="bar.width" height="100" fill="#000" />
+        }
+      </svg>
+      <figcaption class="mt-0.5 font-mono text-xs tracking-wider">{{ report().visit.code }}</figcaption>
+    </figure>
+  }
+  @if (qr(); as code) {
+    <!-- The patient's own link to these results: scanned, it opens them on a phone. -->
+    <figure class="m-0 shrink-0 text-center" data-report-qr>
+      <svg [attr.viewBox]="'0 0 ' + code.size + ' ' + code.size" shape-rendering="crispEdges" role="img"
+        [attr.aria-label]="labels().resultsOnline" style="display: block; width: 18mm; height: 18mm; margin: 0 auto">
+        <rect x="0" y="0" [attr.width]="code.size" [attr.height]="code.size" fill="#fff" />
+        <path [attr.d]="code.path" fill="#000" />
+      </svg>
+      <figcaption class="mt-0.5 text-[9px] leading-tight whitespace-nowrap">{{ labels().resultsOnline }}</figcaption>
+    </figure>
+  }
+</section>
+
+<!-- The visit number's bars in its own line, as tall as the line's text. -->
+<ng-template #inlineBars let-symbol>
+  <svg [attr.viewBox]="'0 0 ' + symbol.width + ' 100'" preserveAspectRatio="none"
+    shape-rendering="crispEdges" role="img" [attr.aria-label]="report().visit.code"
+    data-report-barcode data-placement="value"
+    [style.width.mm]="symbol.widthMm" style="display: block; height: 1.7em; flex: none">
+    @for (bar of symbol.bars; track $index) {
+      <rect [attr.x]="bar.x" y="0" [attr.width]="bar.width" height="100" fill="#000" />
+    }
+  </svg>
+</ng-template>
+
+<!-- One label: in the block's language, and — under `both` — again beneath it in the other. -->
+<ng-template #label let-key>
+  <span class="text-black/60" [style]="patientLabelStyle()">{{ $any(labels())[key] }}:@if (secondLabels(); as other) {<span class="block text-[0.8em]" data-report-label-second>{{ $any(other)[key] }}</span>}</span>
+</ng-template>

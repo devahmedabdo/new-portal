@@ -170,7 +170,7 @@ describe('the lab profile page', () => {
 
 /**
  * A large logo is taken and made small enough to store (`inlineImagesAsPicked`
- * in `@space/lab-reports`) instead of being refused at the picker; the save
+ * in `@lab-shared/reports`) instead of being refused at the picker; the save
  * waits for that rather than sending the file half-way.
  */
 describe('a logo picked straight off a phone or a scanner', () => {

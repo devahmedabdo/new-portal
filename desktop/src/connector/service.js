@@ -249,7 +249,10 @@ class ConnectorService extends EventEmitter {
       })),
     );
     for (const s of keep) {
-      this.log(`${entry.instrument.name}: ${s.kind === 'qc' ? 'QC' : 'sample'} ${s.sampleId || '(no barcode)'} — ${s.records.length} result(s) received`);
+      this.log(
+        `${entry.instrument.name}: ${s.kind === 'qc' ? 'QC' : 'sample'} ${s.sampleId || '(no barcode)'} — ` +
+          (s.records.length ? `${s.records.length} result(s) received` : 'no result could be read; sent as unread, raw text and all'),
+      );
     }
     this.changed();
     this.scheduleFlush(0);

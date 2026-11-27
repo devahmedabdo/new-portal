@@ -4,6 +4,9 @@
 // rather than a list of packages, because a package missing from a list fails
 // silently: its components simply render without the classes they ask for.
 @source "../../../node_modules/@space";
+// The laboratory code this app shares with the portal / lab app lives in this workspace (projects/lab-shared):
+// named here too, so its templates' classes are generated whatever Tailwind detects on its own.
+@source "../../lab-shared";
 
 @import "tokens";
 @import "normalize";

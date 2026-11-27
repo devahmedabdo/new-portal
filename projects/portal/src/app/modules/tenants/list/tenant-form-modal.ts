@@ -25,6 +25,8 @@ import { ModalShell } from '@space/ui-modal';
 import { Alert, Option, SaControl, Select } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../../core/models/admin.models';
+import { COUNTRY_CODES, CountryCode, countryOf, sellsOnline } from '../../../core/models/countries';
+import { ChoiceChips } from '../../../shared/choice-chips/choice-chips';
 import { TenantsApi } from '../data-access/tenants.api';
 import { ProvisionResult, TENANT_TYPES, TenantRow, TenantType } from '../data-access/tenants.models';
 
@@ -39,6 +41,7 @@ interface TenantFormValue {
   name: LocalizedText;
   code: string;
   type: TenantType;
+  country: CountryCode;
   phone: string;
   email: string;
   address: string;
@@ -76,6 +79,7 @@ interface TenantFormValue {
     Select,
     Option,
     Alert,
+    ChoiceChips,
   ],
   providers: [
     provideFormStore<TenantRow | null, TenantRow | ProvisionResult>({
@@ -102,6 +106,10 @@ interface TenantFormValue {
           ]),
           // A fixed list, so literal options rather than a server-fed select.
           type: fb.control<TenantType>('lab', Validators.required),
+          // Which packages it is offered, in which money (`core/models/countries.ts`).
+          country: fb.control<CountryCode>('EG', Validators.required),
+          // Not edited: read so an online customer is never offered a country we may not host.
+          hosting: fb.control<string>(''),
           phone: fb.control(''),
           email: fb.control('', Validators.email),
           address: fb.control(''),
@@ -125,6 +133,8 @@ interface TenantFormValue {
               name: row.name,
               code: row.code,
               type: row.type ?? 'lab',
+              country: countryOf(row.country),
+              hosting: row.hosting ?? '',
               phone: row.phone ?? '',
               email: row.email ?? '',
               address: row.address ?? '',
@@ -138,6 +148,8 @@ interface TenantFormValue {
               name: { ar: '', en: '' },
               code: '',
               type: 'lab',
+              country: 'EG',
+              hosting: '',
               phone: '',
               email: '',
               address: '',
@@ -161,17 +173,18 @@ interface TenantFormValue {
         if (v.id) {
           // The kind IS editable, unlike the code: a customer entered as the
           // wrong kind is a correction.
-          return api.update(v.id, { name: v.name, type: v.type, ...optional });
+          return api.update(v.id, { name: v.name, type: v.type, country: v.country, ...optional });
         }
 
         if (inject<TenantModalData>(DIALOG_DATA).value === 'reserve') {
-          return api.reserve({ name: v.name, code: v.code.trim().toLowerCase(), type: v.type, ...optional });
+          return api.reserve({ name: v.name, code: v.code.trim().toLowerCase(), type: v.type, country: v.country, ...optional });
         }
 
         return api.provision({
           name: v.name,
           code: v.code.trim().toLowerCase(),
           type: v.type,
+          country: v.country,
           ...optional,
           owner: {
             username: v.ownerUsername.trim().toLowerCase(),
@@ -193,6 +206,13 @@ export class TenantFormModal {
   protected readonly isReserve = inject<TenantModalData>(DIALOG_DATA).value === 'reserve';
   protected readonly types = TENANT_TYPES;
 
+  /**
+   * The countries this customer may be in. One on OUR servers (provisioned, or online already) never
+   * in a country whose health data may not leave it — Qatar's is reserved for its own server.
+   */
+  private readonly hostedHere = signal(!this.isReserve);
+  protected readonly countries = computed(() => (this.hostedHere() ? COUNTRY_CODES.filter(sellsOnline) : COUNTRY_CODES));
+
   /** System tenants are locked server-side; the modal renders them read-only. */
   private readonly locked = signal(false);
   protected readonly editable = computed(() => !this.locked());
@@ -208,6 +228,11 @@ export class TenantFormModal {
       .pipe(takeUntilDestroyed(this.destroyRef))
       // A truthy result tells the list behind this modal a save landed.
       .subscribe(() => this.dialogRef.close(true));
+
+    effect(() => {
+      if (this.store.status() !== 'loaded') return;
+      this.hostedHere.set(!this.isReserve && this.form.getRawValue()['hosting'] !== 'offline');
+    });
 
     // Once the record is in, a system tenant locks the whole form — the server
     // rejects the write anyway, so this only saves the round trip.

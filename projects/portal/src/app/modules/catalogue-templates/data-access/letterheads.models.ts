@@ -1,4 +1,4 @@
-import type { Letterhead } from '@space/lab-reports';
+import type { Letterhead } from '@lab-shared/reports';
 
 import { LocalizedText, SoftDeletable } from '../../../core/models/admin.models';
 

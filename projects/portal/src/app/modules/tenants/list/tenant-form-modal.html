@@ -43,6 +43,17 @@
         }
       </sa-select>
 
+      <!-- Its packages and their money. Qatar only for a laboratory on its own server. -->
+      <app-choice-chips
+        class="sm:col-span-2"
+        formControlName="country"
+        [options]="countries()"
+        labelPrefix="portal.countries."
+        [label]="t('portal.countries.label')"
+        [hint]="isReserve ? t('portal.tenants.fields.countryHint') : t('portal.tenants.fields.countryOnlineHint')"
+        data-tenant-country
+      />
+
       <sa-control
         formControlName="email"
         type="email"

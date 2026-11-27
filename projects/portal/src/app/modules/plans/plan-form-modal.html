@@ -5,6 +5,38 @@
     variant="top"
   >
     <form appForm [formGroup]="form">
+      <!--
+        Where it runs, chosen once: a package with subscribers cannot become a
+        licence (or the other way) under them.
+      -->
+      @if (isNew) {
+        <!-- Where it is sold, chosen once: its subscribers bought it in that money. -->
+        <app-choice-chips
+          class="mb-4"
+          formControlName="country"
+          [options]="countries"
+          labelPrefix="portal.countries."
+          [label]="t('portal.countries.label')"
+          [hint]="t('portal.plans.countryHint')"
+          data-plan-country-choice
+        />
+        <app-choice-chips
+          class="mb-4"
+          formControlName="hosting"
+          [options]="hostings()"
+          labelPrefix="portal.plans.hosting."
+          [label]="t('portal.plans.fields.hosting')"
+          [tooltip]="t('portal.plans.hostingHint')"
+          data-plan-hosting-choice
+        />
+      } @else {
+        <p class="mb-4 flex items-center gap-2 text-sm text-ink-secondary">
+          {{ t('portal.plans.fields.hosting') }}:
+          <sa-badge [color]="offline() ? 'secondary' : 'primary'" [full_rounded]="true">{{ t('portal.plans.hosting.' + hosting()) }}</sa-badge>
+          <sa-badge color="neutral" [full_rounded]="true" data-plan-country>{{ t('portal.countries.' + country()) }}</sa-badge>
+        </p>
+      }
+
       <div formGroupName="name" class="grid gap-4 sm:grid-cols-2">
         <sa-control
           formControlName="ar"
@@ -31,7 +63,9 @@
         <sa-control
           formControlName="currency"
           [required]="true"
+          [readonly]="true"
           [label]="t('portal.plans.fields.currency')"
+          [hint]="t('portal.plans.fields.currencyHint')"
         ></sa-control>
 
         <sa-control
@@ -55,8 +89,65 @@
 
       <!-- ----- pricing ------------------------------------------------------ -->
       <h4 class="mt-6 mb-1 text-sm font-medium text-ink">{{ t('portal.plans.pricingTitle') }}</h4>
-      <p class="mb-3 text-xs text-ink-secondary">{{ t('portal.plans.pricingHint') }}</p>
+      <p class="mb-3 text-xs text-ink-secondary">{{ offline() ? t('portal.plans.offlinePricingHint') : t('portal.plans.pricingHint') }}</p>
 
+      @if (offline()) {
+        <!-- Bought once. The offer is what is charged while it lasts; the official price stays the price. -->
+        <div class="grid gap-4 sm:grid-cols-2" data-offline-pricing>
+          <sa-control
+            formControlName="oneTimePrice"
+            type="number"
+            [min]="0"
+            [required]="true"
+            [label]="t('portal.plans.fields.oneTimePrice')"
+          ></sa-control>
+          <sa-control
+            formControlName="yearlyPrice"
+            type="number"
+            [min]="0"
+            [label]="t('portal.plans.fields.spaceLinkPrice')"
+            [hint]="t('portal.plans.fields.spaceLinkHint')"
+          ></sa-control>
+          <sa-control
+            formControlName="offerPrice"
+            type="number"
+            [min]="0"
+            [label]="t('portal.plans.fields.offerPrice')"
+            [hint]="t('portal.plans.fields.offerPriceHint')"
+            data-offer-price
+          ></sa-control>
+          <sa-datepicker
+            formControlName="offerEndsOn"
+            [range]="false"
+            format="yyyy-MM-dd"
+            [can_clear]="true"
+            [label]="t('portal.plans.fields.offerEndsOn')"
+            [hint]="t('portal.plans.fields.offerEndsOnHint')"
+          ></sa-datepicker>
+        </div>
+
+        <h4 class="mt-6 mb-3 text-sm font-medium text-ink">{{ t('portal.plans.licenceTitle') }}</h4>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <app-choice-chips
+            formControlName="licenceEdition"
+            [options]="editions"
+            labelPrefix="portal.plans.editions."
+            [label]="t('portal.plans.fields.licenceEdition')"
+            data-plan-edition
+          />
+          @if (edition() === 'offline-host') {
+            <sa-control
+              formControlName="maxDevices"
+              type="number"
+              [min]="0"
+              [label]="t('portal.plans.fields.maxDevices')"
+              [hint]="t('portal.plans.fields.maxDevicesHint')"
+              [placeholder]="t('portal.plans.limits.unlimited')"
+              data-plan-devices
+            ></sa-control>
+          }
+        </div>
+      } @else {
       <div class="grid gap-4 sm:grid-cols-3">
         <sa-control
           formControlName="monthlyPrice"
@@ -78,6 +169,7 @@
           [hint]="t('portal.plans.fields.trialDaysHint')"
         ></sa-control>
       </div>
+      }
 
       <!-- ----- quotas ------------------------------------------------------- -->
       <h4 class="mt-6 mb-1 text-sm font-medium text-ink">{{ t('portal.plans.limitsTitle') }}</h4>
@@ -88,7 +180,7 @@
       <p class="mb-3 text-xs text-ink-secondary">{{ t('portal.plans.limitsHint') }}</p>
 
       <div formGroupName="limits" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        @for (key of limitKeys; track key) {
+        @for (key of offline() ? offlineLimitKeys : limitKeys; track key) {
           <sa-control
             [formControlName]="key"
             type="number"
@@ -100,6 +192,10 @@
       </div>
 
       <!-- ----- features ----------------------------------------------------- -->
+      @if (offline()) {
+        <!-- An offline licence has every feature; WhatsApp after the first year is the Space Link plan's, a licence term. -->
+        <p class="mt-6 rounded-lg border border-edge p-3 text-sm text-ink-secondary" data-offline-features>{{ t('portal.plans.offlineFeatures') }}</p>
+      } @else {
       <div class="mt-6 mb-2 flex items-center justify-between">
         <div>
           <h4 class="text-sm font-medium text-ink">{{ t('portal.plans.fields.features') }}</h4>
@@ -154,6 +250,7 @@
             }
           </div>
         </section>
+      }
       }
 
       <!-- ----- visibility --------------------------------------------------- -->

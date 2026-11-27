@@ -51,6 +51,8 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   serverAccounts: (/** @type {'list' | 'reset' | 'add'} */ action, /** @type {string} */ username = '') => invoke('server:accounts', { action, username }),
   pair: (/** @type {string} */ url, /** @type {string} */ code) => invoke('host:pair', { url, code }),
   hostAdmin: (/** @type {'pair' | 'revoke'} */ action, /** @type {string} */ deviceId = '') => invoke('host:admin', { action, deviceId }),
+  /** A server installed for one PC becomes the network's (admin.js lan): the shell asks, then Windows. Added without a version bump. */
+  serveNetwork: () => invoke('host:serve-network'),
   openLogs: () => invoke('app:open-logs'),
   /** The settings window: installing the laboratory server on this PC lives there. */
   openSettings: () => invoke('app:open-settings'),
@@ -62,4 +64,38 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   /** Asks in the shell's own dialog, then closes the app for the installer. */
   installUpdate: () => invoke('update:install'),
   onUpdate: listen('update:status'),
+  // Printing straight to a printer chosen on this PC (D31). Added the same way:
+  // a page that finds them missing prints through the dialog, as in a browser.
+  printers: () => invoke('printers:list'),
+  /** The printer each kind of job goes to: `{ report, labels }`, '' = the print dialog. */
+  savePrinters: (/** @type {{ report?: string, labels?: string }} */ printers) => invoke('printers:save', printers),
+  /** Prints this window's job — laid out and showing for print — on its kind's printer, with no dialog. */
+  print: (/** @type {{ kind: string, title?: string, page?: { size?: string, orientation?: string } }} */ job) => invoke('print:job', job),
+  // The laboratory server this app carries, on a server PC (D29). Added the same way.
+  serverUpdateStatus: () => invoke('server-update:status'),
+  /** Asks in the shell's own dialog, then Windows asks; the window shows the update and opens the laboratory after it. */
+  updateServer: () => invoke('server-update:apply'),
+  onServerUpdate: listen('server-update:status'),
+  // An analyser's network against this PC (D33). Added the same way: a page
+  // that finds them missing shows what to set, and no button.
+  /** Is the LIS IP one of this PC's addresses, and is the port let in from the analyser. Read only. */
+  analyserNetwork: (/** @type {{ role: string, port: number, deviceIp: string, mask?: string, gateway?: string, lisIp: string }} */ input) => invoke('analyser-network:check', input),
+  /** Adds what is missing — the shell lists it in its own dialog, then Windows asks. */
+  setUpAnalyserNetwork: (/** @type {{ role: string, port: number, deviceIp: string, mask?: string, gateway?: string, lisIp: string, adapter?: string, name?: string }} */ input) => invoke('analyser-network:apply', input),
+  // The laboratory's backups on the server PC (D34). Added the same way: a page
+  // that finds them missing shows no Backups tab. No token and no passphrase
+  // ever comes back; a folder is one chosen in the shell's dialog, a backup an
+  // id from its list.
+  backups: () => invoke('backup:status'),
+  /** When, how many, and where else; `now` also asks for a backup. Windows asks. */
+  saveBackups: (/** @type {{ enabled: boolean, every: string, time: string, weekday: number, keep: number, destinations: unknown[], now?: boolean }} */ input) => invoke('backup:save', input),
+  backUpNow: () => invoke('backup:now'),
+  chooseBackupFolder: () => invoke('backup:choose-folder'),
+  /** The person signs in to Google in their browser; the server keeps the link. */
+  linkGoogleDrive: () => invoke('backup:link-drive'),
+  unlinkGoogleDrive: () => invoke('backup:unlink-drive'),
+  restorableBackups: () => invoke('backup:list'),
+  chooseBackupFile: () => invoke('backup:choose-file'),
+  /** The shell asks in its own dialog, then Windows; the passphrase goes no further than the server. */
+  restoreBackup: (/** @type {{ id: string, passphrase: string }} */ input) => invoke('backup:restore', input),
 });

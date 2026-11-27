@@ -34,7 +34,7 @@ import {
   ClinicalQuestionKey,
   TUBES,
   TubeCode,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { ApiError } from '@space/core-http';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalService, ModalShell } from '@space/ui-modal';
@@ -45,7 +45,7 @@ import {
   interpretationRulesArray,
   interpretationRulesPayload,
   TestInterpretationRule,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { LocalizedPipe } from '@space/core-translate';
 
 import { LookupItem, LocalizedText, ObjectId } from '../../../core/models/admin.models';
@@ -110,9 +110,12 @@ interface TestFormValue {
   sampleVolume: number | null;
   turnaroundTime: number | null;
   method: LocalizedText;
+  description: LocalizedText;
   defaultPrice: number | null;
   order: number | null;
   reportComment: string;
+  acceptsImages: boolean;
+  isCulture: boolean;
   isActive: boolean;
   parameters: PendingRow[];
 }
@@ -122,7 +125,7 @@ interface TestFormValue {
  *
  * On CREATE the form carries a parameters section with the same three ways to
  * add one a laboratory has on its own test form (both follow
- * `@space/core-lab-catalogue`): link an existing master, define a new one, or
+ * `@lab-shared/catalogue`): link an existing master, define a new one, or
  * create one from this test. The rows ride along in the create body.
  *
  * On EDIT the parameters are no longer form data: `PATCH` on the test strips
@@ -225,15 +228,17 @@ interface TestFormValue {
                     [hint]="t('portal.catalogue.tests.fields.orderHint')"></sa-control>
                 </div>
 
-                <div formGroupName="method" class="grid gap-4 sm:grid-cols-2">
-                  <sa-control formControlName="ar" [label]="t('portal.catalogue.tests.fields.methodAr')"></sa-control>
-                  <sa-control formControlName="en" [label]="t('portal.catalogue.tests.fields.methodEn')"></sa-control>
+                <!-- Copied to a laboratory on import: a urine sediment takes pictures with its result, a sugar does not. -->
+                <div data-template-accepts-images>
+                  <sa-selection type="switch" formControlName="acceptsImages">{{ t('portal.catalogue.tests.fields.acceptsImages') }}</sa-selection>
+                  <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.tests.fields.acceptsImagesHint') }}</p>
                 </div>
 
-                <!-- Copied to a laboratory on import, where result entry starts the note from it. -->
-                <sa-control type="textarea" [rows]="3" formControlName="reportComment"
-                  [label]="t('portal.catalogue.tests.fields.reportComment')"
-                  [hint]="t('portal.catalogue.tests.fields.reportCommentHint')"></sa-control>
+                <!-- Copied to a laboratory on import: a urine culture is entered and printed as one. -->
+                <div data-template-is-culture>
+                  <sa-selection type="switch" formControlName="isCulture">{{ t('portal.catalogue.tests.fields.isCulture') }}</sa-selection>
+                  <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.tests.fields.isCultureHint') }}</p>
+                </div>
 
                 <!-- Copied to a laboratory on import: what its reception asks when the test is ordered. -->
                 <sa-select formControlName="clinicalQuestions" [multiple]="true" [show_search]="true"
@@ -255,6 +260,29 @@ interface TestFormValue {
                 @if (!isNew) {
                   <sa-alert color="neutral">{{ t('portal.catalogue.editNote') }}</sa-alert>
                 }
+              </div>
+            </tab>
+
+            <!-- What is said about the analysis: what it is, how it is run, the note it starts with. -->
+            <tab [label]="t('portal.catalogue.tests.tabs.moreInfo')">
+              <div class="grid gap-4 pt-4" data-template-more-info>
+                <!-- What it measures and what it is for, in both languages; copied on import. -->
+                <div formGroupName="description" class="grid gap-4 sm:grid-cols-2">
+                  <sa-control type="textarea" [rows]="3" formControlName="ar" data-template-description-ar
+                    [label]="t('portal.catalogue.tests.fields.descriptionAr')"></sa-control>
+                  <sa-control type="textarea" [rows]="3" formControlName="en" data-template-description-en
+                    [label]="t('portal.catalogue.tests.fields.descriptionEn')"></sa-control>
+                </div>
+
+                <div formGroupName="method" class="grid gap-4 sm:grid-cols-2">
+                  <sa-control formControlName="ar" [label]="t('portal.catalogue.tests.fields.methodAr')"></sa-control>
+                  <sa-control formControlName="en" [label]="t('portal.catalogue.tests.fields.methodEn')"></sa-control>
+                </div>
+
+                <!-- Copied to a laboratory on import, where result entry starts the note from it. -->
+                <sa-control type="textarea" [rows]="3" formControlName="reportComment"
+                  [label]="t('portal.catalogue.tests.fields.reportComment')"
+                  [hint]="t('portal.catalogue.tests.fields.reportCommentHint')"></sa-control>
               </div>
             </tab>
 
@@ -461,10 +489,15 @@ interface TestFormValue {
           sampleVolume: fb.control<number | null>(null),
           turnaroundTime: fb.control<number | null>(null),
           method: fb.group({ ar: fb.control(''), en: fb.control('') }),
+          // What the analysis is and what it is for; copied to a laboratory on import.
+          description: fb.group({ ar: fb.control(''), en: fb.control('') }),
           defaultPrice: fb.control<number | null>(null),
           order: fb.control<number | null>(0, Validators.min(0)),
           // Where result entry starts this test's note at an importing lab.
           reportComment: fb.control(''),
+          // Its results take pictures at an importing lab (a urine sediment).
+          acceptsImages: fb.control(false),
+          isCulture: fb.control(false),
           isActive: fb.control(true),
           parameters: fb.array<FormGroup>([]),
         });
@@ -497,9 +530,12 @@ interface TestFormValue {
               sampleVolume: row.sampleVolume ?? null,
               turnaroundTime: row.turnaroundTime ?? null,
               method: row.method ?? { ar: '', en: '' },
+              description: { ar: row.description?.ar ?? '', en: row.description?.en ?? '' },
               defaultPrice: row.defaultPrice ?? null,
               order: row.order ?? 0,
               reportComment: row.reportComment ?? '',
+              acceptsImages: row.acceptsImages === true,
+              isCulture: row.isCulture === true,
               isActive: row.isActive !== false,
             }
           : {
@@ -513,9 +549,12 @@ interface TestFormValue {
               sampleVolume: null,
               turnaroundTime: null,
               method: { ar: '', en: '' },
+              description: { ar: '', en: '' },
               defaultPrice: null,
               order: 0,
               reportComment: '',
+              acceptsImages: false,
+              isCulture: false,
               isActive: true,
             },
       submit: (value) => {
@@ -535,9 +574,13 @@ interface TestFormValue {
           ...(num(v.sampleVolume) !== undefined ? { sampleVolume: num(v.sampleVolume) } : {}),
           ...(num(v.turnaroundTime) !== undefined ? { turnaroundTime: num(v.turnaroundTime) } : {}),
           ...(v.method?.ar || v.method?.en ? { method: v.method } : {}),
+          // Both halves on every save: `''` is how one is cleared.
+          description: { ar: (v.description?.ar ?? '').trim(), en: (v.description?.en ?? '').trim() },
           ...(num(v.defaultPrice) !== undefined ? { defaultPrice: num(v.defaultPrice) } : {}),
           order: num(v.order) ?? 0,
           reportComment: v.reportComment?.trim() ?? '',
+          acceptsImages: v.acceptsImages === true,
+          isCulture: v.isCulture === true,
           isActive: v.isActive,
         };
 

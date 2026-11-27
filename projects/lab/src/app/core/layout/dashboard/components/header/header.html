@@ -9,6 +9,10 @@
 
     <!-- Pushed to the end on desktop, where nothing precedes it. -->
     <div class="flex min-w-0 grow items-center gap-2 md:justify-end">
+      <!-- Buttons at the start of a desktop's bar; one + beside the bell below that. -->
+      <app-quick-actions class="shrink-0 lg:me-auto"></app-quick-actions>
+      <!-- Which branch this device works in: new records start on it. -->
+      <app-branch-chip class="shrink-0"></app-branch-chip>
       <app-notifications class="shrink-0"></app-notifications>
       <user-actions class="shrink-0"></user-actions>
     </div>

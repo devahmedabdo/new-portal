@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
@@ -14,6 +14,7 @@ import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { TenantsApi } from '../data-access/tenants.api';
 import { activationOf, TenantRow, TenantStats } from '../data-access/tenants.models';
 import { PurgeTenantDataModal } from './purge-tenant-data-modal';
+import { ReplaceCatalogueModal } from './replace-catalogue-modal';
 import { ResetOwnerPasswordModal } from './reset-owner-password-modal';
 import { TenantCatalogueModal } from './tenant-catalogue-modal';
 import { TenantFormModal } from '../list/tenant-form-modal';
@@ -57,6 +58,7 @@ export class TenantDetailPage {
   private readonly router = inject(Router);
   private readonly modals = inject(ModalService);
   private readonly confirm = inject(ConfirmService);
+  private readonly licencePanel = viewChild(TenantLicencePanel);
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   /*
@@ -196,6 +198,20 @@ export class TenantDetailPage {
       });
   }
 
+  /** The platform's catalogue in place of this customer's — previewed, then confirmed by its code. */
+  protected replaceCatalogue(): void {
+    const tenant = this.tenant();
+    if (!tenant) return;
+    const ref = this.modals.open(
+      ReplaceCatalogueModal,
+      { data: { tenantId: this.tenantId, code: tenant.code, name: tenant.name } },
+      'center',
+    );
+    ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((replaced) => {
+      if (replaced) this.loadStats();
+    });
+  }
+
   /** Wipe the customer's data and keep its account; the counts behind change. */
   protected purgeData(): void {
     const tenant = this.tenant();
@@ -247,5 +263,14 @@ export class TenantDetailPage {
         },
         error: () => this.busy.set(false),
       });
+  }
+
+  /**
+   * A package was set. A customer on its own server takes its features from its
+   * LICENCE, so the new package changes nothing there until the licence does —
+   * the licence panel offers the new terms, filled from the package.
+   */
+  protected planSet(tenant: TenantRow): void {
+    if (tenant.hosting === 'offline') this.licencePanel()?.offerPackageTerms();
   }
 }

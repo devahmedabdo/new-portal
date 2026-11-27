@@ -13,7 +13,9 @@ they live in `D:\Front-End\space-libs` and arrive here as linked `@space/*` pack
 | `projects/fitness` | None — offline PWA | `ng serve fitness` (4304) | One person on their phone: meals, calorie and macro targets, the exercise library |
 | `projects/party` | Party API — `http://localhost:5004` | `ng serve party` (4305) | Friends watching one video together: a room by code, play/pause for everyone |
 
-**`party` is a watch party** (`apps/party` on the backend; contract in its `FRONTEND.md`). No
+**`party` is NOT on the server any more** — removed 2026-11-25 at the owner's request, with its site,
+certificate and database, to leave the 2 GB box to the laboratories; the code stays, and
+`tools/deploy-lab.sh --party` would install it again. **`party` is a watch party** (`apps/party` on the backend; contract in its `FRONTEND.md`). No
 accounts: a name and a `memberId` kept on the device. The ROOM is the truth and every player only
 shows it — a click moves the room (optimistically) and the player is then brought to where the
 room is, the same path a remote click takes (`party/room-session.ts`); "now" is worked out from
@@ -22,6 +24,14 @@ the room's one stored fact and the measured server clock (`party/sync.ts`). Both
 through the room. A `blob:` address can never be a room's video — it exists only in the tab that
 made it — and both entry points explain how to find the stream behind one (`party/blob-help.ts`).
 
+**`site/` is not an Angular project either**: the product landing for `spacea.dev` (Vite +
+three.js, its own `package.json`; started 2026-11-25). All copy lives in `index.html` for search
+engines and share previews; the 3D hero loads on idle and never blocks the page. Each laboratory's own page at
+`<serviceCode>.spacea.dev` is the lab app's *Lab website* (`/lab-site`), rendered to static HTML by
+`libs/shared/src/lab-site` (everything the lab typed escaped — it is served on our domain); the landing,
+the factory's move to `factory.spacea.dev` and the labs' hosts go live with `tools/deploy-site.sh`. Read
+`site/README.md`.
+
 **`desktop/` is not an Angular project.** It is the laboratory's Electron app: the lab dashboard in
 a window (the lab's address online, or the bundled `dist/lab/browser` served on 127.0.0.1 offline)
 plus the **analyser connector** in the main process — serial/TCP lines, ASTM E1381/E1394 and HL7
@@ -29,7 +39,13 @@ plus the **analyser connector** in the main process — serial/TCP lines, ASTM E
 with a connector key. Its own `package.json` and `node_modules` (Electron and serialport stay out
 of the workspace), its own tests (`npm test` in `desktop/`, plain `node --test`), and an analyser
 simulator (`tools/simulate.js`). The connector only PARSES: barcode → visit, code → parameter and
-unit conversion happen on the server, so a mapping fix needs no reinstall. Read `desktop/README.md`
+unit conversion happen on the server, so a mapping fix needs no reinstall. WHERE it reads — the tube's
+field, the OBX field and component that name the test (`hl7.codeField` is OBX.3 or OBX.4) — is a
+server-sent setting as well, tried on a real message in the analyser form's *Reading results* tab
+(`modules/instruments/reading/`: a browser copy of the connector's readers, held to it by
+`reading-cases.json`, which `ng test lab` and the desktop's `test/reading-cases.test.js` BOTH run —
+change a reading rule in both, with a case). A message it can read no result from is sent anyway, as
+`unread`, raw text and all, so a new analyser is a setting, not a release. Read `desktop/README.md`
 and the lab backend's `apps/lab/src/modules/instruments/FRONTEND.md` before touching either side.
 The desktop editions — online, standalone, LAN host and client — with their decisions, open
 questions and phase plan are in `desktop/docs/ARCHITECTURE.md` (installing, licensing, updating,
@@ -38,12 +54,33 @@ shell's configuration, its security boundary (the lab window may show only its l
 origin, and its ONE bridge — `window.spaceDesktop`, D21 — is answered only for that origin's main
 frame and never returns a secret), or anything the offline server will run. The lab app's side of
 that bridge is `core/desktop/desktop.ts` (`DesktopService`, `desktopGuard`) and the *This PC* screens
-in `modules/this-pc` — connector, laboratory server, paired PCs, what this PC is — which exist only
-where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`. The
+in `modules/this-pc` — connector, laboratory server, paired PCs, what this PC is, its printers — which exist only
+where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`.
+**Printing with no dialog (D31)** goes through the same bridge: a print job that passes `kind`
+(`report`, `labels`) to `@space/core-print` is handed to the lab app's `PRINT_DISPATCHER`
+(`core/desktop/desktop-printing.ts`), which prints on the printer that PC chose on *This PC →
+Printing*; no kind, no printer chosen, or a browser → the dialog, as before. A new kind of job
+is added in three places: the job's `kind`, `PRINT_KINDS` in `desktop.ts`, and `printing.js` in the shell.
+**An analyser's network (D33)** too: the analyser form's connection tab
+(`modules/instruments/network/`) shows what to type into the analyser and, through the bridge's
+`analyserNetwork` / `setUpAnalyserNetwork` (`src/main/analyser-network.js`), checks the PC that holds
+it and adds what is missing in one elevated step. Its validation is mirrored in `network-settings.ts`
+— change a rule in both. Read the firewall through `HNetCfg.FwPolicy2`, never `Get-NetFirewallRule`:
+unelevated, that returns no rules at all, and every check would say "missing". The
 shell's settings window is the lab app as well (D22): `modules/setup` at `/setup` (first run,
 installing the server, pairing), shown from the lab build BUNDLED with the desktop app on
 `space-lab://app/` and reached through that window's own bridge, `window.desktop` (`SetupService`,
 `setupGuard`). A change there ships with the desktop app: `ng build lab`, then `npm run bundle:lab`.
+
+**An offline server's backups follow the laboratory's schedule and go to its other places** (D34,
+server 1.1.11): *This PC → Backups* sets how often (6 h / 12 h / daily / weekly from a time), how
+many to keep, and where else — folders on the PC's drives (a USB stick is found again under another
+letter by its marker file) and the laboratory's own Google Drive — and brings one back in one step.
+A backup is DUE when a scheduled time passed since the last good one (`server/backup-schedule.js`),
+never only at the minute: before D34 a PC switched off at night was never backed up. The Drive's
+OAuth client comes from the platform (`GET /desktop/google-drive`, env `GOOGLE_DRIVE_CLIENT_ID` /
+`_SECRET` on the admin API) — never in the app; its refresh token lives in the server's secrets,
+never in the page. A new main-process `require` of a server file goes into `build.files`.
 
 **An offline server bundle runs its own code as V8 bytecode, and only as released** (D26).
 `tools/bytecode.js` compiles the lab API's `dist`, `server/` and `src/shared` with the BUNDLE'S
@@ -67,6 +104,23 @@ lab app's Licence page (*Check for an update*, or the server by itself every 12 
 the platform — `src/shared/platform.js` is the one place the platform's address lives.
 Keep every release's `<bundle>-symbols` folder and never ship it: it is the only way a laboratory's
 `main.jsc:1:620` becomes a file and a line (`tools/decode-stack.js`).
+
+**Patients read their own results online** (2026-11-27; lab API `/patient-access`, contract in
+its `FRONTEND.md`; lab app `modules/patient-access`). Three ways in: the LINK in the WhatsApp result
+message (`{{resultLink}}`, else appended), the QR the report prints beside the patient block
+(`access.qr` in the report payload — a server-made SVG path), and the phone sign-in with a code
+sent on the lab's WhatsApp. **They live on the LAB's own host**, `<code>.spacea.dev` (where its
+website is): nginx there serves the lab app's `/r/`, `/results`, `/patient` and proxies only
+`/api/patient-access/*` + `/api/client-errors` (`tools/deploy-site.sh`); the app reads the lab off the
+host (`labFromHost`, whose reserved names mirror the server's `RESERVED_SITE_CODES`). A code that
+cannot be a host falls back to `lab.spacea.dev/patient?lab=<code>`. **The patient IS the phone number
+within one lab**: signed in, it sees every patient registered with that number, matched however
+reception typed it (`patient-phone.ts`); a link or a QR opens ONE visit only. Never let the code
+request say whether a number is registered. A `patient` token is its own principal (no role, refused
+by every staff strategy) and the lab app sends it with `patientCall()` (`core/http/patient-call.ts`),
+which keeps the staff token and the refresh off it. **Cloud only**: an offline server offers no link
+and prints no QR. Staff side: *Connections → Patients' results online* (`/online-results`), and the
+report page's *Patient link* for SMS. Routes `/patient` and `/r/:token` sit BEFORE the shell.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
@@ -195,9 +249,47 @@ with `file:../space-libs/dist/<lib>`, so `node_modules/@space/ui` is a symlink i
   Keep it that way rather than listing packages: a package missing from a list does not fail, its
   components just render without the classes they ask for.
 - **The library templates' translation keys ship with each package** as `i18n-keys.json`, and
-  factory's `library-translations.spec.ts` checks them against its bundles. It currently reports
-  141 `reportDesign.*` keys, all from `@space/lab-reports`, which factory never renders: the check
-  reads every installed package, not the ones an app uses.
+  factory's `library-translations.spec.ts` checks them against its bundles. (It used to report 141
+  `reportDesign.*` keys from `@space/lab-reports`, which factory never renders; that package now
+  lives in `projects/lab-shared`, below, and is no longer installed.)
+
+### The laboratory's own shared code: `projects/lab-shared`
+
+**What only the lab app and the portal share lives HERE, not in `space-libs`** (the owner,
+2026-11-18: "the shared things of the lab and the portal in a library in this workspace — a step
+toward separating the workspaces for the factory, the convoys and so on; the UI libraries, the
+control and the select, are what stays a general library"). `space-libs` keeps what any app may
+use; `lab-shared` keeps what is a laboratory's, and goes with the lab apps when the workspaces split.
+
+| Import | Folder | Was |
+|---|---|---|
+| `@lab-shared/models` | `projects/lab-shared/models` | the lab app's `lis.*`, parameter and reference-profile types (re-exported there) |
+| `@lab-shared/catalogue` | `projects/lab-shared/catalogue` | `@space/core-lab-catalogue` |
+| `@lab-shared/reports` | `projects/lab-shared/reports` | `@space/lab-reports` |
+| `@lab-shared/results` | `projects/lab-shared/results` | the lab app's result entry modal, `result-sheet/`, culture entry (2026-11-18) |
+
+- **The result entry form is `ResultEntryModal` from `@lab-shared/results`**, and what stands
+  behind it is a `RESULT_ENTRY_BACKEND` each app provides, with no default, in the dialog's
+  `providers` where it opens the form: the lab app's `provideLabResultEntry()`, the portal's over a
+  sample patient. NOT in `app.config.ts` — a root provider pulls the form into the initial bundle
+  (~230 kB) and `ng build lab` fails its 1.30 MB budget. The lab's model files RE-EXPORT the
+  shared types, so one type has one declaration: change it in `lab-shared`, never by
+  redeclaring it in the app.
+- **The portal TRIES the form** (template tests → ▶ *Try entry*): a sample patient, then
+  `ResultEntryModal` over `GET /catalogue-templates/tests/:id/entry-sheet` with a backend that has
+  no `enter` — a trial, with no Save. The server builds that sheet with the lab API's own
+  `effectiveParameters` / `resolveReference` / `entrySheet` (`libs/shared`); a rule changed in one
+  copy only would make the trial show intervals no laboratory gets.
+
+- **Read from SOURCE, never built**: `tsconfig.json`'s `paths` maps each entry to its
+  `src/public-api.ts`, so the app compiles it — no watch, no `dist/`, no `prebundle.exclude`, no
+  `file:` link. A change shows in `ng serve` at once.
+- Import an entry by its name only, never a path into it — the same rule as `@space/*`.
+- **Tailwind**: `@source "../../lab-shared"` in the lab's and the portal's `styles.scss`. Without
+  it the designer and the report sheet render without their classes, and nothing errors.
+- **Tests**: `ng test lab-shared` (every entry's specs).
+- A new entry: a folder with `src/public-api.ts`, and a line in `tsconfig.json`'s `paths`.
+- Its translation keys live in the lab's and the portal's own bundles, like the apps' own.
 
 ## The API contract
 
@@ -441,10 +533,14 @@ anyway; do not work around it client-side.
   laboratory would be given the library's is worse than no preview. A laboratory imports a
   letterhead on its own with `POST /report-templates/letterhead-library/:id/import`, which
   REPLACES its letterhead for every template it has, so the screen warns first.
+  **The signatures and the stamp can be letterhead elements** (`signatures`, `stamp`): placed in
+  the footer they print on every page, and `ReportSheet` then leaves them out of the block after
+  the last analysis (`endSignatures` / `endStamp`) — unless that footer is not drawn (letterhead
+  paper), and never where the template's `showSignatures` / `showStamp` is off.
 - **The portal previews with a SAMPLE laboratory, because it has none.** Any portal screen
   drawing something a lab owns feeds `PLATFORM_SAMPLE_LAB` to `sampleReport()` and
   `PLATFORM_SAMPLE_CUSTOM_FIELDS` to `<lab-letterhead-designer [customFields]>` (both from
-  `@space/lab-reports`, with the pictures drawn as inline SVG data URLs so a preview needs no
+  `@lab-shared/reports`, with the pictures drawn as inline SVG data URLs so a preview needs no
   network). Leaving them out fails quietly in two ways: a `logo` element prints nothing at all
   without a `lab.logo`, and the designer **drops the `customField` element type entirely** when
   it is handed no fields — so a platform letterhead could not place a QR code at all.
@@ -458,7 +554,7 @@ anyway; do not work around it client-side.
   unique, and what formulas and imports read; `reportKey` is the abbreviation the REPORT prints
   in place of the name (`PLT`), kept exactly as typed and not unique. Both apps' parameter forms
   offer both. A new parameter's code is SUGGESTED from its name by `suggestParameterCode()` in
-  `@space/core-lab-catalogue` (a table of the analytes labs abbreviate by convention, then
+  `@lab-shared/catalogue` (a table of the analytes labs abbreviate by convention, then
   initials, then three letters), and "create a parameter from this test" uses the same rule —
   it used to take the test's code, which is how a laboratory's catalogue filled with readings
   called `TD-00001`.
@@ -491,11 +587,26 @@ anyway; do not work around it client-side.
   bundles and its groupings to the server's.
 - **The lab's sidebar is short; screens live on MENU PAGES.** Daily work (patients, visits, results…)
   has its own entries; everything else is one entry per menu page — Reports (`/analytics`), Accounting,
-  Catalogue, Settings — whose page shows its screens as cards (`shared/menu-page`). A new screen goes
-  into `core/navigation/menus.ts` (with its gates and a line of description), not into
-  `sidebar.config.ts`: the card, the sidebar entry's visibility and highlight, and the menu crumb
-  first in the screen's trail (`withMenuCrumbs`) all follow from that one entry.
-  `core/navigation/menus.spec.ts` holds every card to a real route.
+  Catalogue — whose page shows its screens as cards (`shared/menu-page`). **Settings is the exception**
+  (the owner, 2026-11-24): each of its SECTIONS is a sidebar entry with a submenu of its screens —
+  «الإعدادات» (lab profile, branches, users, roles), «الربط», «البيانات» — built by
+  `menuSectionEntries()` from the same menu (a section's `entryName` and `icon`); its page stays, as
+  the first crumb. A new screen goes into `core/navigation/menus.ts` (with its gates and a line of
+  description), not into `sidebar.config.ts`: the card, the sidebar entry or submenu line, its
+  visibility and highlight, and the menu crumb first in the screen's trail (`withMenuCrumbs`) all
+  follow from that one entry. `core/navigation/menus.spec.ts` holds every card to a real route.
+- **Every app provides `provideChunkErrorRecovery()` (`@space/ui`) beside `provideRouter`.** A deploy
+  swaps the hashed build, so a tab opened before it fails to load any screen it had not opened yet
+  — the click did nothing. This catches that failure, says so, and reloads onto the page asked for
+  after 5 s (once: a second failure within 30 s shows an error instead of looping). A new app that
+  skips it silently brings the dead click back.
+- **The lab app and the portal report their screens' errors with `provideErrorReporting()`**
+  (`@space/ui`), to their own API's `POST /client-errors`, and they surface in the portal's *Error reports*
+  (`/errors`) beside the servers' own 500s, laboratories' own servers and the desktop app — one row
+  per error, counted in the sidebar. It replaces Angular's `ErrorHandler` (still logging to the
+  console) and skips HTTP answers and chunk failures, so a screen never needs to report anything by
+  hand. Never put a form value into an error message: the server scrubs ids, e-mails and numbers,
+  but a message is still the thing an operator reads.
 - **Permissions gate the UI only.** `PERM.*` constants in each app's `core/permissions/perm-keys.ts`
   are the only place raw permission strings appear; the server re-checks every call.
 - **Bilingual by default.** Names are `{ ar, en }` objects rendered with `| localized`; screen

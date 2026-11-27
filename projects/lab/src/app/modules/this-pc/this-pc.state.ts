@@ -9,9 +9,11 @@ import {
   LabConnection,
   MovedSummary,
   ServerStatus,
+  ServerUpdateStatus,
   SpaceDesktop,
   UpdateStatus,
   canUpdate,
+  canUpdateServer,
 } from '../../core/desktop/desktop';
 
 const SERVER_POLL_MS = 10_000;
@@ -46,10 +48,13 @@ export class ThisPcState {
   /** This app's own update (D27) — null on a shell from before, which cannot update itself. */
   readonly update = signal<UpdateStatus | null>(null);
   readonly selfUpdating = canUpdate(this.bridge);
-  /** Something to do on the Updates tab: a release found, or downloaded and waiting. */
+  /** The laboratory server the shell carries against this PC's (D29) — null without a shell that can say. */
+  readonly serverUpdate = signal<ServerUpdateStatus | null>(null);
+  readonly serverUpdating = canUpdateServer(this.bridge);
+  /** Something to do on the Updates tab: a release found, or downloaded and waiting — or a newer server to install. */
   readonly updateWaiting = computed(() => {
     const state = this.update()?.state;
-    return state === 'available' || state === 'ready';
+    return state === 'available' || state === 'ready' || (this.isServer() && this.serverUpdate()?.state === 'available');
   });
   /** The shell refused to answer — this page is not where it should be. */
   readonly unreachable = signal(false);
@@ -63,11 +68,13 @@ export class ThisPcState {
     const stopStatus = this.bridge.onStatus((status) => this.status.set(status));
     const stopConnection = this.bridge.onConnection((connection) => this.connection.set(connection));
     const stopUpdate = canUpdate(this.bridge) ? this.bridge.onUpdate((status) => this.update.set(status)) : () => undefined;
+    const stopServerUpdate = canUpdateServer(this.bridge) ? this.bridge.onServerUpdate((status) => this.serverUpdate.set(status)) : () => undefined;
     const timer = setInterval(() => void this.pollServer(), SERVER_POLL_MS);
     inject(DestroyRef).onDestroy(() => {
       stopStatus();
       stopConnection();
       stopUpdate();
+      stopServerUpdate();
       clearInterval(timer);
     });
     void this.load();
@@ -80,6 +87,7 @@ export class ThisPcState {
       this.status.set(status);
       this.connection.set(connection);
       if (canUpdate(this.bridge)) this.update.set(await this.bridge.updateStatus());
+      if (canUpdateServer(this.bridge) && this.isServer()) this.serverUpdate.set(await this.bridge.serverUpdateStatus());
       await this.pollServer();
     } catch {
       this.unreachable.set(true);

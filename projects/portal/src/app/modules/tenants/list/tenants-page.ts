@@ -20,6 +20,7 @@ import {
 import { PERM } from '../../../core/permissions/perm-keys';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { TenantsApi } from '../data-access/tenants.api';
+import { COUNTRY_CODES, countryOf } from '../../../core/models/countries';
 import { activationOf, TENANT_TYPES, TenantRow } from '../data-access/tenants.models';
 import { TenantFormModal } from './tenant-form-modal';
 
@@ -73,7 +74,7 @@ import { TenantFormModal } from './tenant-form-modal';
       search: { placeholder: 'portal.tenants.searchPlaceholder' },
       // Each of these is in the server's `allowed_filter_fields`; a key that is
       // not would be dropped and every row would come back unfiltered.
-      filter: { active: true, columns: ['type', 'isActive', 'status'] },
+      filter: { active: true, columns: ['type', 'country', 'isActive', 'status'] },
 
       emptyState: {
         empty: {
@@ -104,6 +105,8 @@ export class TenantsPage {
   protected readonly PERM = PERM;
   protected readonly activationOf = activationOf;
   protected readonly types = TENANT_TYPES;
+  protected readonly countries = COUNTRY_CODES;
+  protected readonly countryOf = countryOf;
 
   private readonly api = inject(TenantsApi);
   private readonly store = injectDataTable<TenantRow>();

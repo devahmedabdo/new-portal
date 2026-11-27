@@ -68,7 +68,6 @@ import { UserBranchesModal } from './user-branches-modal';
       limiter: true,
       search: { placeholder: 'lis.users.searchPlaceholder' },
       filter: { active: true, columns: ['status'] },
-      export: { path: UsersApi.PATH, title: 'lis.users.title' },
 
       bulkActions: {
         actions: [

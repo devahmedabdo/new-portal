@@ -62,6 +62,49 @@
                 [hint]="t('lis.parameters.fields.optionsHint')"></sa-control>
             }
 
+            <!--
+              Where a NEW result starts — "Yellow" — picked the way the result
+              itself is: from the list above for a fixed list, with its
+              suggestions for a combo. None on a calculated parameter.
+            -->
+            @switch (defaultKind()) {
+              @case ('list') {
+                <sa-select formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('lis.parameters.fields.defaultValue')"
+                  [hint]="t('lis.parameters.fields.defaultValueHint')">
+                  <sa-option value="" [label]="t('lis.parameters.fields.noDefault')"></sa-option>
+                  @for (option of optionList(); track option) {
+                    <sa-option [value]="option" [label]="option"></sa-option>
+                  }
+                </sa-select>
+              }
+              @case ('boolean') {
+                <sa-select formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('lis.parameters.fields.defaultValue')"
+                  [hint]="t('lis.parameters.fields.defaultValueHint')">
+                  <sa-option value="" [label]="t('lis.parameters.fields.noDefault')"></sa-option>
+                  <sa-option value="yes" [label]="t('lis.results.yes')"></sa-option>
+                  <sa-option value="no" [label]="t('lis.results.no')"></sa-option>
+                </sa-select>
+              }
+              @case ('combo') {
+                <sa-combobox formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [options]="optionList()"
+                  [label]="t('lis.parameters.fields.defaultValue')"
+                  [hint]="t('lis.parameters.fields.defaultValueHint')"></sa-combobox>
+              }
+              @case ('number') {
+                <sa-control type="number" formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('lis.parameters.fields.defaultValue')"
+                  [hint]="t('lis.parameters.fields.defaultValueHint')"></sa-control>
+              }
+              @case ('text') {
+                <sa-control formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('lis.parameters.fields.defaultValue')"
+                  [hint]="t('lis.parameters.fields.defaultValueHint')"></sa-control>
+              }
+            }
+
             <!-- NOT the reference interval — see the hint. -->
             <sa-alert color="primary" class="sm:col-span-2">{{ t('lis.parameters.fields.entryHint') }}</sa-alert>
             <sa-control type="number" formControlName="entryMin"

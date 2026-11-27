@@ -16,11 +16,16 @@
  *  - CONNECTOR — where the analysers' results go, and the connector's key. The
  *    key is a secret: the store keeps it encrypted on disk and never hands it
  *    to a window.
- *  - PREFERENCES — language, start with Windows, start hidden. Saved freely.
+ *  - PREFERENCES — language, start with Windows, start hidden, and the printer
+ *    each kind of job goes to (D31; '' = the print dialog). Saved freely.
  *
  * Everything here is pure: no file system, no Electron. `store.js` does the IO.
  */
 
+const { noPrinters, printerProblems, PRINT_KINDS } = require('../printing');
+
+// Not bumped for `preferences.printers`: a file without it reads as "no printer
+// chosen", and an older version drops the field it does not know.
 const SCHEMA_VERSION = 2;
 
 /**
@@ -38,7 +43,7 @@ const SCHEMA_VERSION = 2;
  *   secret: stored encrypted, never shown to a window.
  * @typedef {{ profile: Profile | null, cloudUrl: string, host: HostPairing }} Deployment
  * @typedef {{ serverUrl: string, key: string }} ConnectorSettings
- * @typedef {{ language: 'ar' | 'en', openAtLogin: boolean, startHidden: boolean }} Preferences
+ * @typedef {{ language: 'ar' | 'en', openAtLogin: boolean, startHidden: boolean, printers: import('../printing').Printers }} Preferences
  * @typedef {{ schemaVersion: number, deployment: Deployment, connector: ConnectorSettings, preferences: Preferences }} Config
  * @typedef {{ path: string, code: string }} Problem
  */
@@ -59,7 +64,7 @@ function defaults() {
     schemaVersion: SCHEMA_VERSION,
     deployment: { profile: null, cloudUrl: '', host: { url: '', fingerprint: '', deviceId: '', token: '' } },
     connector: { serverUrl: '', key: '' },
-    preferences: { language: 'ar', openAtLogin: false, startHidden: false },
+    preferences: { language: 'ar', openAtLogin: false, startHidden: false, printers: noPrinters() },
   };
 }
 
@@ -125,8 +130,26 @@ function fromStored(stored, key, hostToken = '') {
       language: preferences.language ?? base.preferences.language,
       openAtLogin: preferences.openAtLogin ?? base.preferences.openAtLogin,
       startHidden: preferences.startHidden ?? base.preferences.startHidden,
+      printers: storedPrinters(preferences.printers),
     },
   };
+}
+
+/**
+ * The known kinds only, a missing one as '' — but a WRONG value kept, so
+ * `validate` names it instead of it quietly becoming "ask".
+ *
+ * @param {unknown} stored
+ * @returns {import('../printing').Printers}
+ */
+function storedPrinters(stored) {
+  const printers = noPrinters();
+  if (!stored || typeof stored !== 'object') return printers;
+  for (const kind of PRINT_KINDS) {
+    const value = /** @type {Record<string, unknown>} */ (stored)[kind];
+    if (value !== undefined) printers[kind] = /** @type {string} */ (value);
+  }
+  return printers;
 }
 
 /**
@@ -180,6 +203,7 @@ function validate(config, { packaged }) {
   if (language !== 'ar' && language !== 'en') add('preferences.language', 'invalid');
   if (typeof openAtLogin !== 'boolean') add('preferences.openAtLogin', 'invalid');
   if (typeof startHidden !== 'boolean') add('preferences.startHidden', 'invalid');
+  for (const problem of printerProblems(config.preferences.printers)) add(problem.path, problem.code);
 
   return problems;
 }

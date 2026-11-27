@@ -53,3 +53,7 @@ Thumbs.db
 # Nested git repositories with their own history (convoys, fitness). They sit
 # beside the projects but are not part of this workspace.
 /Repos/
+
+# The landing (site/): its own dependencies and build.
+/site/node_modules
+/site/dist

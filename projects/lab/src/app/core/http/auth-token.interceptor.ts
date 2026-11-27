@@ -9,6 +9,7 @@ import { inject } from '@angular/core';
 import { ApiError } from '@space/core-http';
 import { Observable, Subject, catchError, switchMap, take, throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { PATIENT_CALL } from './patient-call';
 
 /**
  * Attaches the bearer token and runs the refresh-on-401 retry from the API
@@ -55,6 +56,8 @@ let refreshing = false;
 const outcome$ = new Subject<RefreshOutcome>();
 
 export const authTokenInterceptor: HttpInterceptorFn = (req, next) => {
+  // A patient's request carries the patient's own token, or none (`PATIENT_CALL`).
+  if (req.context.get(PATIENT_CALL)) return next(req);
   const auth = inject(AuthService);
 
   const isAuthCall = AUTH_PATHS.some((path) => req.url.includes(path));

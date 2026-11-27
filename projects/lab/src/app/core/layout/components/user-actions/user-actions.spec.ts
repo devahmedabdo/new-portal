@@ -4,6 +4,7 @@ import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/translo
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
+import { ThemeService } from '@space/core-bootstrap';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { AuthService } from '../../../auth/auth.service';
 import { UserActions } from './user-actions';
@@ -48,5 +49,24 @@ describe('the user menu', () => {
     const host = render().nativeElement as HTMLElement;
     expect(host.querySelector('img')).toBeNull();
     expect(host.querySelector('[data-avatar]')?.textContent?.trim()).toMatch(/^[مM]$/);
+  });
+
+  // A first open on a PC in dark mode: the theme is `system`, the page dark — and the switch used to
+  // read the mode alone, so it showed off, and the first tap set "dark" and changed nothing.
+  it('the dark switch agrees with the screen when the theme follows the system', () => {
+    const original = globalThis.matchMedia;
+    globalThis.matchMedia = ((query: string) => ({ matches: query.includes('dark'), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof matchMedia;
+    try {
+      const fixture = render();
+      const theme = TestBed.inject(ThemeService);
+      theme.initialize({ mode: 'system' });
+      const menu = fixture.componentInstance as unknown as { isDark(): boolean; toggleTheme(): void };
+      expect(menu.isDark()).toBe(true);
+      menu.toggleTheme();
+      expect(theme.mode()).toBe('light');
+      expect(menu.isDark()).toBe(false);
+    } finally {
+      globalThis.matchMedia = original;
+    }
   });
 });

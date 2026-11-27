@@ -46,6 +46,13 @@
       </div>
     </sa-card>
 
+    <!-- A server for this PC only (the Paired PCs tab is a host's): how the laboratory's other PCs join it. -->
+    @if (!state.isHost() && state.server()?.gateway?.enabled === false) {
+      <sa-card [title]="t('lis.thisPc.serveNetwork.title')" [description]="t('lis.thisPc.serveNetwork.hint')" data-serve-network-card>
+        <app-this-pc-serve-network />
+      </sa-card>
+    }
+
     <sa-card [title]="t('lis.thisPc.server.removeTitle')" [description]="t('lis.thisPc.server.removeHint')">
       <div class="flex flex-wrap items-center gap-3">
         <sa-btn icon="delete" color="error" [loading]="removing()" (clicked)="remove()">{{ t('lis.thisPc.server.remove') }}</sa-btn>

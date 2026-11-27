@@ -22,6 +22,7 @@ import { StatusBadge } from '../../shared/status-badge/status-badge';
 import { CriticalAlertsApi } from '../results/data-access/results.api';
 import { CriticalAlertRow } from '../results/data-access/results.models';
 import { AcknowledgeAlertModal } from './acknowledge-alert-modal';
+import { onLabChanges } from '../../core/realtime/live-changes';
 
 /**
  * Critical alerts (`/critical-alerts`) — API guide section 5.7.
@@ -88,12 +89,21 @@ export class CriticalAlertsPage {
   protected readonly statuses = ALERT_STATUSES;
 
   private readonly store = injectDataTable<CriticalAlertRow>();
+  /** A critical value entered, or an alert handled, on another PC: the list follows. */
+  private readonly live = onLabChanges(['alerts', 'results'], () => this.store.revalidate());
   private readonly modalService = inject(ModalService);
   private readonly system = inject(SystemInitService);
 
   /** Only a pending alert can still be acknowledged or marked failed. */
   protected isPending(alert: CriticalAlertRow): boolean {
     return alert.status === 'pending';
+  }
+
+  /** Who reported a handled alert — the member of staff, by name, else by username; null if unknown. */
+  protected reporter(alert: CriticalAlertRow): { ar: string; en: string } | string | null {
+    const by = alert.acknowledgedBy;
+    if (!by || typeof by === 'string') return null;
+    return by.name ?? by.username ?? null;
   }
 
   /** The embedded name for a populated reference, or a dash. */

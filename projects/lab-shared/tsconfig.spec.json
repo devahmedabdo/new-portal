@@ -1,0 +1,9 @@
+/* The specs of every entry of lab-shared (catalogue, reports…), run by `ng test lab-shared`. */
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "outDir": "../../out-tsc/lab-shared-spec",
+    "types": ["vitest/globals"]
+  },
+  "include": ["**/src/**/*.d.ts", "**/src/**/*.spec.ts"]
+}

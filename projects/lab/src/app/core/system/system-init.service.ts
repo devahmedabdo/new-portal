@@ -41,6 +41,12 @@ export class SystemInitService {
   /** Everything still awaiting notification — the alert badge and widget. */
   readonly pendingAlerts = signal<CriticalAlertRow[]>([]);
   readonly pendingAlertsCount = computed(() => this.pendingAlerts().length);
+  /**
+   * True while the pending alerts are being read. Until they arrive, "nothing
+   * pending" is not known — the home page shows a placeholder rather than
+   * the reassurance it would give for an empty list.
+   */
+  readonly alertsLoading = signal(false);
 
   /** The lab this session belongs to (name + logo for the chrome). */
   readonly tenant = computed(() => this.auth.tenantInfo());
@@ -83,9 +89,16 @@ export class SystemInitService {
   /** Re-read the pending alerts (after an acknowledgement, or on demand). */
   refreshAlerts(): void {
     if (!this.permissions.has(PERM.criticalAlertsView)) return;
+    this.alertsLoading.set(true);
     this.alertsApi.pending().subscribe({
-      next: (alerts) => this.pendingAlerts.set(alerts ?? []),
-      error: () => this.pendingAlerts.set([]),
+      next: (alerts) => {
+        this.pendingAlerts.set(alerts ?? []);
+        this.alertsLoading.set(false);
+      },
+      error: () => {
+        this.pendingAlerts.set([]);
+        this.alertsLoading.set(false);
+      },
     });
   }
 

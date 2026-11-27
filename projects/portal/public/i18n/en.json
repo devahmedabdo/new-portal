@@ -233,7 +233,9 @@
         "customField": "Lab's own field",
         "text": "Text",
         "divider": "Line",
-        "spacer": "Gap"
+        "spacer": "Gap",
+        "signatures": "Signatures",
+        "stamp": "Lab stamp"
       },
       "field": "Detail",
       "customField": "Field",
@@ -261,6 +263,8 @@
       "color": "Colour",
       "clearColor": "Use the block's colour",
       "logoHint": "The logo of the laboratory that imports the design. The preview here shows a sample one.",
+      "signaturesHint": "The lab's signatures marked to show on reports. Placed in the footer, they print on every page inside the footer itself, and not again after the last analysis.",
+      "stampHint": "The stamp from the lab profile. In the footer it prints on every page, and not again after the last analysis.",
       "fieldRequired": "Pick the detail to print.",
       "imageRequired": "Pick a picture."
     },
@@ -288,7 +292,7 @@
       "showPerformedBy": "Performed by",
       "showVerifiedBy": "Verified by",
       "signatures": "Signatures and stamp",
-      "signaturesHint": "Who signs, and the stamp image, come from the lab profile.",
+      "signaturesHint": "Who signs, and the stamp image, come from the lab profile. To sign every page, add \"Signatures\" and \"Lab stamp\" to the letterhead's footer.",
       "layout": "Layout",
       "fullPage": "Full page",
       "fullPageHint": "Each test printed with this template starts on a new page, and the test after it starts on another — in print and in the PDF.",
@@ -411,7 +415,18 @@
       },
       "patientBorder": "Borders round every label and value",
       "patientBorderHint": "Prints the patient details as a table, with a border round each label and each value, in place of the line under them.",
-      "patientAlign": "Alignment"
+      "patientAlign": "Alignment",
+      "cultureLayout": "Culture sensitivities",
+      "cultureLayouts": {
+        "panels": "Panels — Sensitive / Intermediate / Resistant columns",
+        "panelsHint": "Each organism a panel, its antibiotics in three columns: ✓ Sensitive, ~ Intermediate, ✗ Resistant. The drugs that work are read down one column.",
+        "table": "Table — a row per antibiotic, a column per organism",
+        "tableHint": "One row per antibiotic, one column per organism: for comparing two organisms drug by drug.",
+        "lists": "Lists — one line per answer",
+        "listsHint": "\"Sensitive to: …\", \"Resistant to: …\" — the shortest, for a report that must fit one page."
+      },
+      "cultureMic": "Print the MIC",
+      "cultureMicHint": "Beside an answer, where the bench measured one."
     },
     "page": {
       "paper": "Paper",
@@ -522,7 +537,9 @@
         "ownerPassword": "Administrator password",
         "ownerPasswordHint": "At least 8 characters. Hand it over through a channel you trust.",
         "type": "Kind",
-        "typeHint": "What the customer runs — it decides which library and modules it gets. Unlike the code, it can be changed later."
+        "typeHint": "What the customer runs — it decides which library and modules it gets. Unlike the code, it can be changed later.",
+        "countryHint": "Only its country’s packages are offered to it, in its money.",
+        "countryOnlineHint": "Only its country’s packages are offered to it, in its money. Qatar is not here: a Qatari laboratory is reserved for its own server."
       },
       "resetOwner": {
         "action": "Reset a user password",
@@ -641,7 +658,8 @@
           "users": "Users",
           "branches": "Branches",
           "graceDays": "Grace days",
-          "note": "Note"
+          "note": "Note",
+          "package": "Package"
         },
         "noLimitHint": "Empty: no limit.",
         "expiresHint": "The licence works through the end of this day.",
@@ -653,7 +671,12 @@
         "noFeatures": "Tick at least one feature.",
         "graceHint": "Full use for this many days after the last day, with a warning.",
         "noteHint": "Kept with the record here; not in the licence.",
-        "fromPackage": "Filled in from the customer’s package: its features, limits and end date."
+        "fromPackage": "Filled in from the customer’s package: its features, limits and end date.",
+        "packageChangedTitle": "This customer runs on its own server",
+        "packageChangedMessage": "An offline customer’s features come from its licence, not its package — the new package changes nothing there until the licence does. Change the licence terms to the new package now? Its server takes them by itself when it is online.",
+        "packageChangedConfirm": "Change the licence terms",
+        "packageHint": "Fills the terms below; you can still change them before issuing.",
+        "packageCustom": "Custom — terms by hand"
       },
       "activation": {
         "title": "Activation key (serial key)",
@@ -681,6 +704,24 @@
         "resetMessage": "The same key may then activate one more server PC. The licence it already gave cannot be taken back: an offline server cannot be reached, so it runs to its end date.",
         "revokeTitle": "Revoke the activation key?",
         "revokeMessage": "The key stops working at once. A licence it already gave keeps running to its end date."
+      },
+      "replaceCatalogue": {
+        "action": "Replace with the platform catalogue",
+        "title": "Replace the catalogue with the platform’s",
+        "warning": "This customer’s catalogue becomes the platform’s: every analysis it took from the platform takes the platform’s current version in its place, what it lacks is imported, and its own analyses are deleted or switched off.",
+        "update": "Analyses that take the platform’s version, in place: {{count}}",
+        "revive": "{{count}} of them were deleted or switched off, and come back",
+        "add": "Platform analyses imported: {{count}}",
+        "remove": "Its own analyses never ordered, deleted (restorable from deleted records): {{count}}",
+        "deactivate": "Its own analyses with visits, switched off and kept with their history: {{count}}",
+        "removeList": "Deleted:",
+        "deactivateList": "Switched off:",
+        "more": "and {{count}} more",
+        "keeps": "Kept as they are: prices and price lists, visits and results, and the ids of analyses and parameters. Reference intervals arrive from the platform unvalidated. The current catalogue is backed up on the server first.",
+        "typeCode": "To confirm, type the customer code: {{ code }}",
+        "confirm": "Replace the catalogue",
+        "previewFailed": "What would change could not be worked out — nothing was changed.",
+        "done": "Done: {{updated}} analyses took the platform’s version, {{added}} imported, {{removed}} deleted or switched off"
       }
     },
     "admins": {
@@ -838,7 +879,8 @@
       "clearAll": "Clear all",
       "period": {
         "monthly": "Monthly",
-        "yearly": "Yearly"
+        "yearly": "Yearly",
+        "once": "once"
       },
       "visibility": {
         "public": "Public",
@@ -872,8 +914,36 @@
         "isPublic": "Offer to new subscribers",
         "isPublicHint": "Retiring only hides it from the upgrade screen. Existing subscribers keep working.",
         "sortOrder": "Sort order",
-        "sortOrderHint": "Lower comes first on the upgrade screen."
-      }
+        "sortOrderHint": "Lower comes first on the upgrade screen.",
+        "hosting": "Runs on",
+        "oneTimePrice": "Official price (once)",
+        "spaceLinkPrice": "Space Link a year",
+        "spaceLinkHint": "From the second year — the first is included",
+        "offerPrice": "Offer price",
+        "offerPriceHint": "Below the official one — empty: no offer",
+        "offerEndsOn": "The offer ends on",
+        "offerEndsOnHint": "Its last day — empty: until you take it off",
+        "licenceEdition": "Licence",
+        "maxDevices": "PCs paired with the server",
+        "maxDevicesHint": "The server not among them — empty: no limit",
+        "currencyHint": "The country’s money — it follows the country"
+      },
+      "hosting": {
+        "online": "Online",
+        "offline": "Offline"
+      },
+      "hostingHint": "Online: a subscription on our servers, by the month or the year. Offline: a licence for the laboratory's own server, bought once and issued from the customer's licences — never subscribed to, never on a laboratory's upgrade screen. It cannot change after saving.",
+      "offlinePricingHint": "Bought once. The official price stays the price; the offer is what is paid while it lasts.",
+      "licenceTitle": "The licence",
+      "offlineFeatures": "An offline licence has every feature. WhatsApp after the first year is the Space Link plan’s, set when the licence is issued.",
+      "offerUntil": "Offer until {{day}}",
+      "offerOpen": "Offer — no end date",
+      "spaceLinkYearly": "Space Link {{price}} {{currency}} a year from the second year",
+      "editions": {
+        "offline-standalone": "One PC",
+        "offline-host": "A server for the lab’s PCs"
+      },
+      "countryHint": "Offered to this country’s customers only, in its money. It cannot change after saving. Qatar is offline only: its health data may not be kept outside it."
     },
     "subscriptionInvoices": {
       "title": "Subscription invoices",
@@ -1030,7 +1100,13 @@
           "orderHint": "Where it prints within its category — lowest first. Copied on import.",
           "reportComment": "Default note on the report",
           "reportCommentHint": "Copied to a laboratory on import, where result entry starts the test’s note from it.",
-          "deletedAt": "Deleted on"
+          "deletedAt": "Deleted on",
+          "acceptsImages": "Pictures with the result",
+          "acceptsImagesHint": "For an analysis read under a microscope or on a gel — a urine sediment. A laboratory that imports it can attach pictures to its results, printed under it on the report. Leave it off for a number such as a fasting sugar.",
+          "isCulture": "Culture and sensitivity",
+          "isCultureHint": "For a culture — urine, stool, a swab. A laboratory that imports it enters its result as the growth, the organisms and an S / I / R per antibiotic, printed as an antibiogram.",
+          "descriptionAr": "Description (Arabic)",
+          "descriptionEn": "Description (English)"
         },
         "parametersTitle": "Parameters",
         "pendingHint": "Linked when the test is created, in this order.",
@@ -1051,7 +1127,8 @@
         },
         "tabs": {
           "details": "Details",
-          "parameters": "Parameters and sections"
+          "parameters": "Parameters and sections",
+          "moreInfo": "Additional information"
         },
         "noDeletedTitle": "Nothing deleted",
         "noDeletedHint": "Deleted analyses appear here, and come back with their parameters, sections and rules.",
@@ -1112,7 +1189,12 @@
           "flag": "It means",
           "reviewNote": "Review note",
           "reportKey": "Key on the report",
-          "reportKeyHint": "Printed on the report instead of the name — e.g. PLT. Leave empty to print the name."
+          "reportKeyHint": "Printed on the report instead of the name — e.g. PLT. Leave empty to print the name.",
+          "defaultValue": "Default value",
+          "defaultValueHint": "A new result starts here in every laboratory that imports it; the technician changes it when it differs",
+          "noDefault": "None",
+          "defaultYes": "Yes",
+          "defaultNo": "No"
         },
         "description": "Every measurable thing the platform ships, defined once. Template tests link their columns here, and a laboratory import copies them.",
         "searchPlaceholder": "Search parameters",
@@ -1154,7 +1236,8 @@
           "textarea": "Paragraph",
           "select": "Pick-list",
           "radio": "Radio buttons",
-          "boolean": "Yes / No"
+          "boolean": "Yes / No",
+          "combo": "Text with suggestions"
         },
         "flag": {
           "normal": "Normal",
@@ -1261,7 +1344,40 @@
         },
         "printSample": "Print a sample"
       },
-      "duplicate": "Make a copy"
+      "duplicate": "Make a copy",
+      "deleted": {
+        "deletedAt": "Deleted on",
+        "searchPlaceholder": "Search by name or code",
+        "restoreTitle": "Restore the selected?",
+        "restoreMessage": "It goes back to the list as it was, and into future imports.",
+        "restored": "Restored",
+        "purgeTitle": "Delete for ever?",
+        "purgeMessage": "It is removed for good and its code is freed. Laboratories that imported it keep their copy. Refused while something still uses it.",
+        "purged": "Deleted for ever",
+        "noneTitle": "No deleted records",
+        "noneHint": "What is deleted from the list lands here, to restore or delete for good.",
+        "noMatch": "Nothing matches the search"
+      },
+      "tryEntry": {
+        "action": "Try entry",
+        "title": "Try the entry form",
+        "hint": "The result entry form as a laboratory will see it for this analysis. Pick a sample patient: the reference intervals are chosen for them as a laboratory chooses them, and nothing is saved.",
+        "gender": "Gender",
+        "female": "Female",
+        "male": "Male",
+        "age": "Age",
+        "unit": "Unit",
+        "units": {
+          "year": "years",
+          "month": "months",
+          "day": "days"
+        },
+        "pregnant": "Pregnant",
+        "trimester": "Trimester",
+        "trimesterAny": "Not given",
+        "trimesterN": "Trimester {{n}}",
+        "open": "Open the form"
+      }
     },
     "system": {
       "title": "Servers status",
@@ -1442,6 +1558,452 @@
         "sentAt": "Sent",
         "customers": "Laboratories",
         "users": "Users"
+      }
+    },
+    "releaseNotes": {
+      "title": "Release notes",
+      "description": "Write what is new in each update and publish it to every laboratory: each user sees it once when they next open the app, in their bell, and on the Updates page.",
+      "add": "New release note",
+      "edit": "Edit release note",
+      "searchPlaceholder": "Search by title",
+      "emptyTitle": "No release notes yet",
+      "emptyHint": "Write what was added, improved or fixed in the update, then publish it to every laboratory.",
+      "noMatch": "No matching notes",
+      "audience": "Publishing now reaches {{customers}} laboratories and {{users}} users (online laboratories only).",
+      "reached": "Reached {{customers}} laboratories, {{users}} users",
+      "itemsTitle": "What is new",
+      "itemsHint": "One line per change, in Arabic and English, in the order it should appear.",
+      "noItems": "No lines yet. Add at least one before publishing.",
+      "addItem": "Add a line",
+      "removeItem": "Remove the line",
+      "editingPublished": "This note is published: laboratories read it live, so any edit shows to them at once (with no new notification).",
+      "saved": "Release note saved",
+      "publish": "Publish",
+      "publishTitle": "Publish this release note to every laboratory?",
+      "publishMessage": "Every user of every laboratory gets a notification and sees the note once when they open the app. Publishing cannot be undone.",
+      "publishEmpty": "This note has no lines and will not be published. Add at least one line first.",
+      "published": "Published: reached {{users}} users in {{customers}} laboratories",
+      "deleteTitle": "Delete this release note?",
+      "deleteMessage": "The draft will be deleted.",
+      "deletePublished": "This note is published: it will disappear from every laboratory's Updates page.",
+      "deleted": "Release note deleted",
+      "fields": {
+        "title": "Title",
+        "titleAr": "Title (Arabic)",
+        "titleEn": "Title (English)",
+        "titlePlaceholderAr": "مثال: تحديث نوفمبر",
+        "titlePlaceholderEn": "e.g. November update",
+        "summaryAr": "Intro line, Arabic (optional)",
+        "summaryEn": "Intro line, English (optional)",
+        "items": "Lines",
+        "state": "State",
+        "publishedAt": "Published",
+        "reach": "Reach",
+        "kind": "Kind",
+        "textAr": "Text (Arabic)",
+        "textEn": "Text (English)"
+      },
+      "state": {
+        "draft": "Draft",
+        "published": "Published"
+      },
+      "kind": {
+        "new": "New",
+        "improved": "Improved",
+        "fixed": "Fixed"
+      }
+    },
+    "errors": {
+      "title": "Error reports",
+      "description": "What failed at the customers — their screens, the cloud servers, laboratories’ own servers and the desktop app — one row per error however often it happened.",
+      "detailTitle": "Error details",
+      "searchPlaceholder": "Search the error, where it happened or the customer…",
+      "emptyTitle": "No errors",
+      "emptyHint": "Whatever fails at a customer shows up here by itself, and the open ones are counted beside the menu entry.",
+      "noMatch": "No errors match",
+      "loadFailed": "The error could not be loaded.",
+      "latest": "Latest occurrences",
+      "noEvents": "No occurrences kept — the last 90 days are.",
+      "reopened": "Back {{count}}×",
+      "close": "Close",
+      "fields": {
+        "title": "Error",
+        "app": "App",
+        "count": "Times",
+        "tenants": "Customers",
+        "firstSeen": "First seen",
+        "lastSeen": "Last seen",
+        "state": "State",
+        "deployment": "Runs"
+      },
+      "states": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "ignored": "Ignored"
+      },
+      "apps": {
+        "lab-api": "Lab server",
+        "admin-api": "Platform server",
+        "lab-web": "Lab screens",
+        "portal-web": "Portal screens",
+        "desktop": "Desktop app"
+      },
+      "deployments": {
+        "cloud": "Cloud",
+        "offline": "Offline"
+      },
+      "actions": {
+        "details": "Details",
+        "resolve": "Resolved",
+        "ignore": "Ignore",
+        "reopen": "Reopen"
+      }
+    },
+    "leads": {
+      "title": "Demo requests",
+      "description": "Who asked for a demo on the Space Lab page, and where they stand with us.",
+      "searchPlaceholder": "Search by name, lab, phone or city…",
+      "emptyTitle": "No requests yet",
+      "emptyHint": "Requests from the «Request a demo» form on spacea.dev appear here.",
+      "noMatch": "No requests match",
+      "follow": "Follow up",
+      "fields": {
+        "lab": "Lab",
+        "name": "Name",
+        "phone": "Phone",
+        "city": "City",
+        "edition": "Edition",
+        "note": "What they wrote",
+        "createdAt": "Date",
+        "state": "State",
+        "followUp": "Follow-up notes"
+      },
+      "states": {
+        "new": "New",
+        "contacted": "Contacted",
+        "demo": "Demo given",
+        "won": "Won",
+        "lost": "Lost"
+      },
+      "editions": {
+        "online": "Online",
+        "offline": "On their computer",
+        "unsure": "Not sure"
+      }
+    },
+    "prospects": {
+      "title": "Prospects",
+      "description": "Who you reached out to — from laboratories’ groups and elsewhere — where each stands, and why those who said no did.",
+      "searchPlaceholder": "Search by name, laboratory, number or group — or paste a Facebook link…",
+      "emptyTitle": "No prospects yet",
+      "emptyHint": "Add who you messaged today: their profile link, name, and the group you found them in.",
+      "noMatch": "Nobody matches the search",
+      "noMatchHint": "If you pasted a Facebook link and nobody shows, they are not saved yet — add them with that link from the button.",
+      "add": "Add prospect",
+      "edit": "Edit prospect",
+      "addAnother": "Open a new form after saving, with the same group and message",
+      "saved": "Saved",
+      "deleted": "Deleted",
+      "deleteTitle": "Delete this prospect?",
+      "deleteMessage": "They leave the list and the analysis.",
+      "openProfile": "Open their profile",
+      "whatsapp": "WhatsApp",
+      "dueToday": "Due today",
+      "alreadySaved": "Saved already: {{name}} — {{state}}",
+      "profileUrlHint": "Paste their profile link as you copied it from the group.",
+      "phoneHint": "If they gave you their number.",
+      "groupHint": "The group or page you found them in — type it the same way each time so the analysis adds them up.",
+      "pitchHint": "A short name for the message you sent (“message 1”, “the report”), to compare which one gets answers.",
+      "followUpHint": "The day you will write to them again — it shows under “Due today”.",
+      "lostDetailHint": "In their words: the price that suits them, the feature they need…",
+      "fields": {
+        "name": "Name",
+        "profileUrl": "Profile link",
+        "labName": "Laboratory",
+        "role": "Who they are",
+        "phone": "Number",
+        "country": "Country",
+        "city": "City",
+        "channel": "Found through",
+        "group": "Group",
+        "pitch": "Message",
+        "currentSystem": "Runs on today",
+        "currentSystemName": "Which program",
+        "branches": "Branches",
+        "edition": "Edition that suits them",
+        "state": "Status",
+        "lostReason": "Why they said no",
+        "lostDetail": "Details",
+        "note": "Notes",
+        "nextFollowUpOn": "Next follow-up",
+        "followUp": "Follow-up",
+        "createdAt": "Added",
+        "friendship": "Facebook friendship"
+      },
+      "states": {
+        "new": "Not messaged yet",
+        "messaged": "Sent — not seen yet",
+        "seen": "Seen — no reply yet",
+        "replied": "Replied",
+        "interested": "Interested / demo",
+        "trial": "On trial",
+        "won": "Subscribed",
+        "lost": "Said no",
+        "no_reply": "No reply"
+      },
+      "reasons": {
+        "price": "The price does not suit them",
+        "not_ready": "Not ready to move now",
+        "happy_with_current": "Happy with their current program",
+        "locked_in": "Under contract with another vendor",
+        "no_need": "Too small to need a program",
+        "data_trust": "Worried about their data / online",
+        "internet": "Unreliable internet",
+        "missing_feature": "Needs a feature we lack",
+        "devices": "Their analysers are not supported",
+        "decision_maker": "Not theirs to decide",
+        "timing": "Not the right time",
+        "competitor": "Chose another program",
+        "other": "Another reason"
+      },
+      "roles": {
+        "owner": "Owner",
+        "doctor": "Doctor / chemist",
+        "manager": "Manager",
+        "staff": "Staff",
+        "other": "Other",
+        "unknown": "Unknown"
+      },
+      "channels": {
+        "facebook_group": "Facebook group",
+        "facebook_page": "Facebook page",
+        "facebook_ad": "Facebook ad",
+        "whatsapp": "WhatsApp",
+        "referral": "Referral",
+        "site": "The website",
+        "other": "Other"
+      },
+      "systems": {
+        "unknown": "Unknown",
+        "none": "Nothing",
+        "paper": "Paper and ledgers",
+        "excel": "Excel",
+        "software": "Another program"
+      },
+      "editions": {
+        "online": "Online",
+        "offline": "On their PC",
+        "unsure": "Not sure"
+      },
+      "analysis": {
+        "title": "Sales analysis",
+        "description": "Of those added in the period: how many replied, were interested, subscribed — and why the rest said no.",
+        "period": "Period",
+        "periods": {
+          "7d": "Last 7 days",
+          "30d": "Last 30 days",
+          "90d": "Last 90 days",
+          "month": "This month",
+          "all": "All time"
+        },
+        "failed": "The analysis could not be loaded.",
+        "none": "Not set",
+        "noData": "No data in this period.",
+        "noRefusals": "Nobody said no in this period.",
+        "kpi": {
+          "total": "Added",
+          "messagedOf": "{{n}} of them messaged",
+          "replied": "Replied",
+          "interested": "Interested",
+          "won": "Subscribed",
+          "lost": "Said no",
+          "noReply": "and {{n}} never replied",
+          "replyTime": "Time to reply",
+          "replyTimeHint": "The median, message to reply",
+          "ofMessaged": "{{p}}% of those messaged",
+          "ofReplied": "{{p}}% of those who replied",
+          "seen": "Saw the message"
+        },
+        "units": {
+          "minutes": "{{n}} min",
+          "hours": "{{n}} h",
+          "days": "{{n}} days"
+        },
+        "insightsTitle": "What the numbers say",
+        "insights": {
+          "tooFew": "Fewer than 5 messages in this period — add more before comparing.",
+          "none": "Nothing to note yet.",
+          "topReason": "Most common reason to say no: “{{reason}}” — {{share}}% of refusals ({{count}}).",
+          "bestPitch": "The message answered most: “{{key}}” — {{rate}}% of {{n}} sent.",
+          "bestGroup": "The group that answers most: “{{key}}” — {{rate}}% of {{n}} messaged.",
+          "unanswered": "{{count}} have not replied ({{share}}% of those messaged) — check their follow-ups.",
+          "unseen": "{{count}} haven't seen the message yet ({{share}}% of those messaged) — it is most likely in their Message requests.",
+          "friendship": "Friends saw the message {{friend}}% of the time; non-friends {{notFriend}}%."
+        },
+        "funnelTitle": "From a message to a subscription",
+        "funnel": {
+          "messaged": "Messaged",
+          "replied": "Replied",
+          "interested": "Interested",
+          "won": "Subscribed",
+          "seen": "Saw the message"
+        },
+        "ofPrevious": "{{p}}% of the step before",
+        "reasonsTitle": "Why they said no",
+        "daysTitle": "Day by day",
+        "dayTip": "{{day}}: {{added}} added, {{replied}} of them replied",
+        "dayMax": "Busiest day: {{n}}",
+        "by": {
+          "group": "By group",
+          "pitch": "By message",
+          "country": "By country",
+          "role": "By who they are",
+          "currentSystem": "By what they run on",
+          "channel": "By source",
+          "edition": "By edition",
+          "friendship": "By Facebook friendship"
+        },
+        "cols": {
+          "name": "Name",
+          "messaged": "Messaged",
+          "replied": "Replied",
+          "interested": "Interested",
+          "won": "Subscribed",
+          "seen": "Saw it"
+        }
+      },
+      "friendships": {
+        "friend": "Friend",
+        "requested": "Friend request sent",
+        "not_friend": "Not a friend"
+      },
+      "friendshipHint": "A message from someone who isn't their friend lands in their Message requests, which many never open — so they may never see it. Tap a choice again to clear it.",
+      "messageRequestsHint": "Not seen, and not your friend: it is most likely waiting in their Message requests. Send them a friend request — once accepted, your conversation usually shows in their inbox."
+    },
+    "countries": {
+      "label": "Country",
+      "EG": "Egypt",
+      "IQ": "Iraq",
+      "QA": "Qatar"
+    }
+  },
+  "lis": {
+    "results": {
+      "amend": "Amend results",
+      "amendHint": "Re-entering amends the result and clears any prior verification.",
+      "amendVerified": {
+        "action": "Amend verified result",
+        "hint": "This result is verified. Saving your changes returns it to awaiting verification, and the reason you write is kept with it for whoever verifies it again.",
+        "reason": "Reason for the amendment",
+        "tooLong": "{{max}} characters at most."
+      },
+      "analyserFlags": "Analyser flags",
+      "awaiting": "Waiting for {{codes}}",
+      "cannotCalculate": "Cannot be calculated from these values",
+      "choose": "Choose…",
+      "defaults": {
+        "clear": "Clear the defaults",
+        "filled": "{{count}} fields start at their default — change only the ones that differ."
+      },
+      "enter": "Enter results",
+      "enteredByAnalyser": "These values were sent by the analyser {{name}}. Saving here records the result as entered by you.",
+      "fields": {
+        "normalRange": "Normal range",
+        "notes": "Notes"
+      },
+      "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
+      "images": {
+        "add": "Add a picture",
+        "caption": "Caption",
+        "captionHint": "Printed under the picture — for example: pus cells, ×400.",
+        "closed": "This analysis no longer takes new pictures. Those already here are kept, and can still be removed.",
+        "hint": "Printed under the analysis on the report — urine sediment, an analyser histogram, a gel. Scaled down before upload.",
+        "title": "Attached pictures",
+        "withSave": "Goes up with the save"
+      },
+      "judgedFor": "Intervals for",
+      "no": "No",
+      "noInterval": "No interval covers this patient",
+      "noParameters": "This test has no parameters defined.",
+      "previous": {
+        "none": "The patient has no earlier verified results for this analysis.",
+        "noneForField": "No earlier value",
+        "print": "Print with previous results",
+        "show": "Previous results"
+      },
+      "saved": "Results saved",
+      "savedCritical": "Saved — a critical value needs notification",
+      "yes": "Yes",
+      "context": {
+        "male": "Male",
+        "female": "Female",
+        "years": "{{n}} years",
+        "months": "{{n}} months",
+        "days": "{{n}} days",
+        "pregnant": "Pregnant",
+        "trimester": "trimester {{n}}"
+      },
+      "problem": {
+        "not-a-number": "Enter a number",
+        "below-entry-minimum": "Below what can be entered ({{min}}) — check for a typing slip",
+        "above-entry-maximum": "Above what can be entered ({{max}}) — check for a typing slip",
+        "not-an-option": "Pick one of the listed values",
+        "required": "Required"
+      },
+      "custom": {
+        "unit": "Custom unit",
+        "range": "Custom reference range",
+        "unitLabel": "Unit, for this result only",
+        "from": "From",
+        "to": "To",
+        "text": "Range as printed",
+        "textOptional": "Range as printed (optional)",
+        "short": "custom, this result only",
+        "unitWithoutRange": "Without a custom range this reading is not flagged: the test’s range is in another unit.",
+        "problem": {
+          "unit-required": "Type the unit, or turn the custom unit off.",
+          "unit-too-long": "The unit is too long (30 characters at most).",
+          "range-empty": "Type a bound or the range as printed, or turn the custom range off.",
+          "range-not-a-number": "The bounds must be numbers.",
+          "range-reversed": "“From” must not be above “To”."
+        },
+        "marker": "custom"
+      },
+      "trial": {
+        "hint": "A trial: this is the entry form as a laboratory sees it, for this sample patient. Nothing you type is saved.",
+        "close": "Close"
+      }
+    },
+    "culture": {
+      "title": "Culture and sensitivity",
+      "hint": "Choose what grew. For a growth, name each organism (up to three); its usual antibiotics are filled in, and each is one press — S, I or R. One left unanswered was not tested and is not printed.",
+      "growthLabel": "Culture result",
+      "growth": {
+        "no_growth": "No growth",
+        "growth": "Growth",
+        "normal_flora": "Normal flora",
+        "contaminated": "Contaminated"
+      },
+      "organismN": "Organism {{n}}",
+      "removeOrganism": "Remove this organism",
+      "organism": "Organism",
+      "otherOrganism": "Another — type its name",
+      "organismName": "Organism, as printed",
+      "count": "Colony count",
+      "panel": "Antibiotic panel",
+      "panelHint": "The antibiotics this organism is tested against. Changing the panel keeps the answers already given.",
+      "mic": "MIC",
+      "addAntibiotic": "Add an antibiotic…",
+      "addOrganism": "Add an organism",
+      "answer": {
+        "S": "Sensitive",
+        "I": "Intermediate",
+        "R": "Resistant"
+      },
+      "problem": {
+        "growth-required": "Choose the culture result before saving.",
+        "organism-required": "A growth names at least one organism.",
+        "organism-name-required": "Name every organism, or remove it."
       }
     }
   }

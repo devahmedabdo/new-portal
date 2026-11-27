@@ -2002,7 +2002,9 @@
         "customField": "Lab's own field",
         "text": "Text",
         "divider": "Line",
-        "spacer": "Gap"
+        "spacer": "Gap",
+        "signatures": "Signatures",
+        "stamp": "Lab stamp"
       },
       "field": "Detail",
       "customField": "Field",
@@ -2030,6 +2032,8 @@
       "color": "Colour",
       "clearColor": "Use the block's colour",
       "logoHint": "The logo saved in the lab profile.",
+      "signaturesHint": "The lab's signatures marked to show on reports. Placed in the footer, they print on every page inside the footer itself, and not again after the last analysis.",
+      "stampHint": "The stamp from the lab profile. In the footer it prints on every page, and not again after the last analysis.",
       "fieldRequired": "Pick the detail to print.",
       "imageRequired": "Pick a picture."
     },
@@ -2057,7 +2061,7 @@
       "showPerformedBy": "Performed by",
       "showVerifiedBy": "Verified by",
       "signatures": "Signatures and stamp",
-      "signaturesHint": "Who signs, and the stamp image, come from the lab profile.",
+      "signaturesHint": "Who signs, and the stamp image, come from the lab profile. To sign every page, add \"Signatures\" and \"Lab stamp\" to the letterhead's footer.",
       "layout": "Layout",
       "fullPage": "Full page",
       "fullPageHint": "Each test printed with this template starts on a new page, and the test after it starts on another — in print and in the PDF.",
@@ -2180,7 +2184,18 @@
       },
       "patientBorder": "Borders round every label and value",
       "patientBorderHint": "Prints the patient details as a table, with a border round each label and each value, in place of the line under them.",
-      "patientAlign": "Alignment"
+      "patientAlign": "Alignment",
+      "cultureLayout": "Culture sensitivities",
+      "cultureLayouts": {
+        "panels": "Panels — Sensitive / Intermediate / Resistant columns",
+        "panelsHint": "Each organism a panel, its antibiotics in three columns: ✓ Sensitive, ~ Intermediate, ✗ Resistant. The drugs that work are read down one column.",
+        "table": "Table — a row per antibiotic, a column per organism",
+        "tableHint": "One row per antibiotic, one column per organism: for comparing two organisms drug by drug.",
+        "lists": "Lists — one line per answer",
+        "listsHint": "\"Sensitive to: …\", \"Resistant to: …\" — the shortest, for a report that must fit one page."
+      },
+      "cultureMic": "Print the MIC",
+      "cultureMicHint": "Beside an answer, where the bench measured one."
     },
     "page": {
       "paper": "Paper",
@@ -2574,7 +2589,11 @@
           "awaitingResult": "Awaiting result",
           "awaitingVerification": "Awaiting verification",
           "verified": "Verified"
-        }
+        },
+        "due": "Due {{amount}}",
+        "paid": "Paid",
+        "progressLine": "{{verified}} of {{total}} verified",
+        "verifyAllCritical": "Some of these results carry a CRITICAL value. Make sure each one was reviewed before signing them all."
       },
       "edit": "Edit visit",
       "saved": "Visit saved",
@@ -2639,6 +2658,29 @@
         "done": "Visit cancelled",
         "banner": "This visit was cancelled on {{date}}.",
         "by": "by {{name}}"
+      },
+      "rejectSamples": {
+        "action": "Reject the sample",
+        "title": "Reject a sample",
+        "hint": "A rejected sample is drawn again: its tests go back to waiting for a sample, and the visit keeps the reason. Rejecting a tube rejects every test drawn into it.",
+        "reason": "Why",
+        "note": "Note (optional)",
+        "noteRequired": "What happened",
+        "submit": "Reject ({{count}})",
+        "done": "Sample rejected — draw it again",
+        "badge": "Redraw: {{reason}}",
+        "redraw": "redraw — {{reason}}",
+        "reasons": {
+          "hemolyzed": "Haemolysed",
+          "clotted": "Clotted",
+          "insufficient": "Insufficient",
+          "wrong_container": "Wrong tube",
+          "mislabeled": "Label mismatch",
+          "lipemic": "Lipaemic",
+          "contaminated": "Contaminated",
+          "delayed": "Arrived too late",
+          "other": "Other"
+        }
       }
     },
     "results": {
@@ -2654,7 +2696,8 @@
         "withSave": "Goes up with the save",
         "add": "Add a picture",
         "caption": "Caption",
-        "captionHint": "Printed under the picture — for example: pus cells, ×400."
+        "captionHint": "Printed under the picture — for example: pus cells, ×400.",
+        "closed": "This analysis no longer takes new pictures. Those already here are kept, and can still be removed."
       },
       "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
       "noParameters": "This test has no parameters defined.",
@@ -2772,6 +2815,20 @@
           "range-reversed": "“From” must not be above “To”."
         },
         "marker": "custom"
+      },
+      "amendVerified": {
+        "action": "Amend verified result",
+        "hint": "This result is verified. Saving your changes returns it to awaiting verification, and the reason you write is kept with it for whoever verifies it again.",
+        "reason": "Reason for the amendment",
+        "tooLong": "{{max}} characters at most."
+      },
+      "defaults": {
+        "filled": "{{count}} fields start at their default — change only the ones that differ.",
+        "clear": "Clear the defaults"
+      },
+      "trial": {
+        "hint": "A trial: this is the entry form as a laboratory sees it, for this sample patient. Nothing you type is saved.",
+        "close": "Close"
       }
     },
     "alerts": {
@@ -2856,7 +2913,8 @@
       "hours": "{{count}}h",
       "tabs": {
         "details": "Details",
-        "parameters": "Parameters"
+        "parameters": "Parameters",
+        "moreInfo": "Additional information"
       },
       "referenceRanges": "Reference ranges",
       "rangesHint": "Reference ranges decide every result flag, and crossing a critical bound raises an alert.",
@@ -2898,7 +2956,13 @@
         "clinicalQuestions": "Clinical questions",
         "clinicalQuestionsHint": "Asked at reception when this test is ordered — each question once per visit, however many of its tests ask it.",
         "reportComment": "Default note on the report",
-        "reportCommentHint": "Result entry starts this test’s note from here; the technician edits it per patient, and the report prints what was saved."
+        "reportCommentHint": "Result entry starts this test’s note from here; the technician edits it per patient, and the report prints what was saved.",
+        "acceptsImages": "Pictures with the result",
+        "acceptsImagesHint": "For an analysis read under a microscope or on a gel — a urine sediment. Its result entry then offers pictures, which print under it on the report. Leave it off for a number such as a fasting sugar.",
+        "isCulture": "Culture and sensitivity",
+        "isCultureHint": "For a culture — urine, stool, a swab. Its result is the growth, the organisms grown and an S / I / R for each antibiotic, entered on a form of its own and printed as an antibiogram. Its parameters, if it has any (a Gram stain), are entered beside it.",
+        "descriptionAr": "Description (Arabic)",
+        "descriptionEn": "Description (English)"
       },
       "parametersHint": "An analysis picks its parameters from the Parameters catalogue. Units, entry rules and reference values belong to the parameter — change them there, and every analysis that measures it follows.",
       "pickParameter": "Add a parameter",
@@ -2997,6 +3061,19 @@
       "searchPrices": "Search the prices…",
       "showing": "Showing {{shown}} of {{total}}",
       "priceSaved": "Price updated"
+    },
+    "platformLibrary": {
+      "takenAt": "The platform library (analyses and report designs) on this server since {{at}}.",
+      "never": "This server has not taken the platform library yet.",
+      "refresh": "Update the library from the platform",
+      "updated": "The library is updated.",
+      "current": "The library is up to date.",
+      "failed": {
+        "unreachable": "The platform could not be reached: this PC is not on the internet now.",
+        "not-licensed": "The platform has not licensed this server yet.",
+        "not-configured": "This server does not know the platform’s address.",
+        "failed": "The library was not updated: {{why}}"
+      }
     },
     "reportTemplates": {
       "title": "Report templates",
@@ -3388,7 +3465,8 @@
       "empty": "No notifications",
       "markAllRead": "Mark all read",
       "loadMore": "Load more",
-      "desktopUpdate": "A new version of the Space Lab desktop app is available: {{version}}. Open it to update."
+      "desktopUpdate": "A new version of the Space Lab desktop app is available: {{version}}. Open it to update.",
+      "releaseNote": "A new update is out. Open it to see what's new."
     },
     "ageUnit": {
       "day": "days",
@@ -3607,7 +3685,10 @@
         "formulaHint": "Parameter codes, numbers, + − × ÷ and brackets — e.g. (HCT / RBC) * 10",
         "precision": "Result decimals",
         "when": "When the answer is",
-        "flag": "It means"
+        "flag": "It means",
+        "defaultValue": "Default value",
+        "defaultValueHint": "A new result starts here; the technician changes it when it differs",
+        "noDefault": "None"
       },
       "inputType": {
         "number": "Number",
@@ -3615,7 +3696,8 @@
         "textarea": "Paragraph",
         "select": "Pick-list",
         "radio": "Radio buttons",
-        "boolean": "Yes / No"
+        "boolean": "Yes / No",
+        "combo": "Text with suggestions"
       },
       "noDeletedHint": "Deleted parameters appear here, and come back as the same record the analyses point at.",
       "restoreTitle": "Restore this parameter?",
@@ -3649,7 +3731,8 @@
         "priced": "Priced",
         "outdated": "Changed on the platform",
         "deprecated": "Retired on the platform"
-      }
+      },
+      "reviewUpdates": "Review platform updates"
     },
     "labProfile": {
       "title": "Lab profile",
@@ -3891,7 +3974,8 @@
       },
       "kind": {
         "result": "Visit result",
-        "test": "Test message"
+        "test": "Test message",
+        "sign_in": "Patient sign-in code"
       },
       "settings": {
         "hint": "Link the lab's own WhatsApp number once; results are then sent from it to patients, with the report PDF attached.",
@@ -3982,7 +4066,8 @@
           "patientName": "Patient name",
           "visitCode": "Visit code",
           "labName": "Lab name",
-          "date": "Visit date"
+          "date": "Visit date",
+          "resultLink": "Results link"
         },
         "restoreDefault": "Restore the default wording",
         "preview": {
@@ -4535,7 +4620,8 @@
       "sections": {
         "general": "Analyser",
         "connection": "Connection",
-        "protocol": "Protocol"
+        "protocol": "Protocol",
+        "reading": "Reading results"
       },
       "fields": {
         "name": "Name",
@@ -4570,14 +4656,17 @@
         "sampleIdField": "Sample ID field",
         "codeComponent": "Assay code component",
         "astmCodeComponentHint": "The component of R.3: ^^^WBC^1 → 4",
-        "hl7CodeComponentHint": "The component of OBX-3: 6690-2^WBC^LN → 2",
+        "hl7CodeComponentHint": "Component of the code field: 6690-2^WBC^LN → 2",
         "hl7Version": "HL7 version",
         "mllp": "MLLP framing",
         "ack": "Send acknowledgements (ACK)",
         "link": "Link",
         "state": "State",
         "mappings": "Codes",
-        "lastMessage": "Last message"
+        "lastMessage": "Last message",
+        "codeField": "Test code field",
+        "codeFieldHint": "Usually OBX-3. Some analysers write it in OBX-4.",
+        "sampleIdFieldHint": "Where the analyser writes the tube's barcode."
       },
       "discipline": {
         "hematology": "Haematology",
@@ -4659,7 +4748,21 @@
         "valueMap": "Value map",
         "flags": "Options",
         "active": "Active",
-        "inOrders": "In orders"
+        "inOrders": "In orders",
+        "seenTitle": "The analyser sent {{count}} code(s) that are not mapped",
+        "seenHint": "From the analyser's own messages. Add them to the table, check the parameter and the factor, then save.",
+        "seenAddAll": "Add all",
+        "seenAdd": "Add",
+        "seenLast": "Last value",
+        "seenCount": "Times",
+        "seenParameter": "Suggested parameter",
+        "seenNoParameter": "No parameter with this code — pick one after adding",
+        "seenFactor": "Conversion factor from {{from}} to {{to}}",
+        "seenAdded": "{{count}} code(s) added — check them, then save",
+        "unitDiffers": "Different unit",
+        "unitDiffersHint": "The analyser sends {{from}}, the parameter is {{to}} — enter the conversion factor",
+        "seenAsWritten": "As on the analyser",
+        "seenAsWrittenHint": "The analyser also writes the result in the parameter's unit ({{value}} {{unit}}): it is entered as written, with no conversion and no rounding."
       },
       "connector": {
         "add": "Add connector",
@@ -4719,7 +4822,14 @@
         "emptyTitle": "No messages",
         "emptyHint": "Messages appear here once a connector sends results.",
         "noMatch": "No matching messages",
-        "searchPlaceholder": "Search by barcode or visit code"
+        "searchPlaceholder": "Search by barcode or visit code",
+        "unreadTitle": "No result could be read from this message",
+        "unreadHint": "The analyser writes its tests somewhere the reading settings do not look. Set them on this very message — the change reaches the connector by itself — then send again from the analyser.",
+        "fixReading": "Set the analyser's reading",
+        "manualValue": "Value",
+        "enterManually": "Enter",
+        "enteredManually": "Entered by hand: {{value}}",
+        "manualRefused": "This value is not accepted for the parameter — type a number within its entry limits."
       },
       "status": {
         "applied": "Applied",
@@ -4733,7 +4843,8 @@
         "answered": "Answered",
         "unanswered": "No orders",
         "resolved": "Resolved",
-        "dismissed": "Dismissed"
+        "dismissed": "Dismissed",
+        "unread": "Unread"
       },
       "kind": {
         "result": "Result",
@@ -4757,6 +4868,143 @@
         "applied": "Entered",
         "unmapped": "Unmapped code",
         "notOrdered": "Not ordered on the visit"
+      },
+      "reading": {
+        "intro": "Where the analyser writes the sample and the test in its messages. These settings reach the connector within seconds of saving, so a new analyser needs no program update.",
+        "title": "Try the reading on a real message",
+        "hint": "What the settings on screen read from the message — before you save.",
+        "source": "Message",
+        "paste": "Paste a message…",
+        "pasteLabel": "Message text",
+        "pastePlaceholder": "Paste the analyser's message as the message log or the capture tool shows it",
+        "noMessages": "Nothing has arrived from this analyser yet. Send a result from it, or paste a message.",
+        "empty": "Pick a message or paste one to see what will be read from it.",
+        "unknown": "This text is neither an HL7 nor an ASTM message.",
+        "looksLike": "This is an {{protocol}} message; the analyser is set to {{current}}.",
+        "switchTo": "Set it to {{protocol}}",
+        "read": "{{count}} result(s) read",
+        "nothingRead": "No result is read with these settings",
+        "sample": "Sample",
+        "none": "none",
+        "codeIn": "The analyser names its tests in {{field}}: {{codes}}",
+        "readFrom": "Read the code from {{field}}",
+        "sampleIn": "{{field}} is empty in this message; {{other}} holds {{value}}",
+        "useField": "Use {{other}}",
+        "mapping": "Mapping",
+        "mapped": "Mapped",
+        "notMapped": "Not mapped",
+        "mapAfter": "Map the unmapped codes from the analyser's codes, in the analysers list.",
+        "someUnread": "and {{count}} sample(s) whose results could not be read",
+        "blank": "empty",
+        "numbersIn": "{{current}} holds only numbers, and {{field}} the test names: {{codes}}"
+      },
+      "network": {
+        "onAnalyser": "Set this on the analyser",
+        "onAnalyserHint": {
+          "server": "The analyser connects to this PC: it sends its results to the LIS address and port below.",
+          "client": "This PC connects to the analyser: the analyser waits on the port below."
+        },
+        "rows": {
+          "deviceIp": "Analyser IP",
+          "mask": "Subnet mask",
+          "gateway": "Gateway",
+          "lisIp": "LIS / Host IP",
+          "lisPort": "LIS / Host port",
+          "listenPort": "Analyser port",
+          "protocol": "Protocol"
+        },
+        "fields": {
+          "deviceIp": "Analyser IP",
+          "deviceIpHint": "The fixed address set in the analyser’s network settings",
+          "mask": "Subnet mask",
+          "gateway": "Analyser gateway",
+          "gatewayHint": "As set on the analyser — it does not affect the link to this PC",
+          "lisIp": "PC address (LIS IP)",
+          "lisIpHint": {
+            "server": "This PC’s address on the analyser’s network — set on the analyser as the LIS address",
+            "client": "This PC’s address on the analyser’s network"
+          },
+          "port": "Port"
+        },
+        "problems": {
+          "required": "{{field}}: required.",
+          "ip": "{{field}}: not a valid IP address (for example 192.168.8.50).",
+          "not-private": "{{field}}: an internet address — a laboratory analyser is on a local network (192.168.x.x or 10.x.x.x).",
+          "mask": "Not a valid subnet mask (usually 255.255.255.0).",
+          "port": "The port is between 1024 and 65535.",
+          "same-as-device": "The PC’s address is the analyser’s — each needs its own.",
+          "other-network": "With this subnet mask the PC and the analyser are on different networks — neither will reach the other.",
+          "gateway-outside": "The gateway is outside the analyser’s network — most likely a typing mistake."
+        },
+        "inBrowser": "Checking this PC, and the button that sets it up, are in the Space Lab app on the PC the analyser is connected to.",
+        "oldShell": "This PC’s Space Lab app predates the network check — update it from This PC → Updates.",
+        "thisPc": "This PC",
+        "thisPcHint": "What this PC needs for the analyser to reach it — read from Windows itself.",
+        "checkAgain": "Check again",
+        "notHeld": "This PC’s connector does not hold this analyser: save it with this PC’s connector chosen under General, or open these settings on the PC it is connected to.",
+        "incomplete": "Enter the analyser IP, the PC address and the port to check this PC.",
+        "reading": "Reading the network settings…",
+        "readFailed": "Could not read the network settings:",
+        "address": {
+          "ok": "The address is on “{{adapter}}”:",
+          "missing": "This PC does not have the address",
+          "other": "This PC is already on the analyser’s network under another address, on “{{adapter}}”:",
+          "useIt": "Use {{ip}}",
+          "adapter": "Network adapter to add the address to",
+          "adapterHint": "The adapter cabled to the analyser, or to the router it is on. Its addresses are kept.",
+          "dhcpHint": "This adapter takes its address from DHCP — that stays, and the address is added beside it.",
+          "pick": "Choose the network adapter",
+          "noAddress": "no address"
+        },
+        "networks": {
+          "public": "Public",
+          "private": "Private",
+          "domain": "Domain"
+        },
+        "firewall": {
+          "rule": "Windows Firewall lets the analyser in on {{network}} networks through the rule “{{rule}}”.",
+          "off": "Windows Firewall is off on {{network}} networks — nothing is needed.",
+          "notNeeded": "No port to open: this PC connects to the analyser.",
+          "blockedByApp": "Windows blocks Space Lab on {{network}} networks — the button switches that off.",
+          "blockedByOther": "A firewall rule Space Lab does not change keeps the analyser out: {{rules}} — ask whoever manages this PC.",
+          "unknown": "Could not read the firewall — the button adds a rule for the port anyway.",
+          "missing": "Windows Firewall does not let port {{port}} in on {{network}} networks from the analyser"
+        },
+        "connector": {
+          "listening": {
+            "server": "The connector is listening on port {{port}} — waiting for the analyser.",
+            "client": "The connector is ready to dial the analyser."
+          },
+          "connected": {
+            "server": "The analyser is connected on port {{port}}.",
+            "client": "Connected to the analyser at {{ip}}:{{port}}."
+          },
+          "disconnected": {
+            "server": "The analyser is not connected now.",
+            "client": "The connector cannot reach the analyser at {{ip}}:{{port}} — it keeps trying."
+          },
+          "error": {
+            "server": "The connector could not open port {{port}}:",
+            "client": "The connector could not reach the analyser:"
+          },
+          "unknown": {
+            "server": "No link state yet.",
+            "client": "No link state yet."
+          }
+        },
+        "apply": "Set up this PC",
+        "applyHint": "It shows what will change first, then Windows asks for your permission.",
+        "outcome": {
+          "done": "This PC is set up.",
+          "cancelled": "Nothing changed — cancelled.",
+          "failed": "Setting it up did not finish.",
+          "invalid": "The settings entered are not valid.",
+          "pick-adapter": "Choose the network adapter to add the address to.",
+          "unknown-adapter": "The adapter chosen is no longer there — check again.",
+          "blocked-by-other": "A rule Space Lab does not change keeps the analyser out:",
+          "other-address": "This PC is on the analyser’s network under another address — use it instead of adding a second.",
+          "nothing-to-do": "This PC is already set up."
+        }
       }
     },
     "license": {
@@ -4966,7 +5214,9 @@
         "server": "Laboratory server",
         "network": "Paired PCs",
         "settings": "Settings",
-        "updates": "Updates"
+        "updates": "Updates",
+        "printing": "Printing",
+        "backups": "Backups"
       },
       "recovery": {
         "backup": "The settings file could not be read, so the last good copy was restored. Check the settings and save.",
@@ -5087,6 +5337,20 @@
         "removeFailed": "Not removed: {{why}}",
         "damaged": "The laboratory server will not start: its program files no longer match the release they were installed from ({{file}}). Repair the installation from that release (OPERATIONS.md, “Repairing”); the laboratory’s data is not touched."
       },
+      "serveNetwork": {
+        "title": "The laboratory’s other PCs",
+        "hint": "So that other PCs of the laboratory open this server over the network.",
+        "onePc": "This server serves this PC only so far, and its licence allows other PCs on the network. Make it the server for the laboratory’s PCs, then pair each PC with a code from “Pair a new PC”.",
+        "button": "Serve the laboratory’s other PCs",
+        "oldShell": "Update Space Lab on this PC first (This PC → Updates): the new version has this option.",
+        "licenceOnePc": "This laboratory’s licence is for one PC, so no other PC can pair with it. To add PCs, the supplier changes the licence to “Server for the laboratory’s PCs”; then press “Check for an update” on the Licence page.",
+        "done": "This server now serves the laboratory’s PCs. Pair each one with a code from “Pair a new PC” on the Paired PCs tab.",
+        "refused": {
+          "licence": "The server refused: its licence is for one PC. Change the licence to “Server for the laboratory’s PCs”, then “Check for an update” on the Licence page.",
+          "update-server": "The laboratory server on this PC (version {{why}}) is older than this option. Update it first from This PC → Updates.",
+          "failed": "It did not complete: {{why}}"
+        }
+      },
       "network": {
         "title": "Paired PCs",
         "hint": "The lab’s PCs that open this server over the network. Pairing or removing one needs Windows administrator rights.",
@@ -5163,12 +5427,165 @@
         "retry": "Try again",
         "legacy": "This copy of Space Lab is from before automatic updates and cannot update itself. Install the new version once, by hand — later versions will arrive here.",
         "legacyDownload": "Download the new version",
+        "server": {
+          "title": "Laboratory server",
+          "hint": "Every version of Space Lab carries the laboratory server with it. Once the app has updated, the server's update is offered here, and installed only when you choose.",
+          "installed": "The laboratory server on this PC: version {{version}}",
+          "available": "Laboratory server {{version}} is ready to install, with the laboratory's new screens.",
+          "availableHint": "Windows asks for your permission; then a backup is taken, and the server stops for about a minute and comes back on the new version. If the new version does not start, the previous one comes back by itself. A few minutes in all.",
+          "update": "Update the laboratory server",
+          "updating": "Updating the laboratory server…",
+          "upToDate": "The laboratory server is up to date.",
+          "done": "The laboratory server was updated from version {{from}} to {{to}}.",
+          "rolledBack": "Version {{version}} did not start, so the server went back to its previous version; nothing was lost. Why: {{why}}",
+          "failed": "The laboratory server update did not complete: {{why}}. You can try again.",
+          "needsFull": "Updating the laboratory server to {{version}} needs the full installer",
+          "needsFullHint": "This is a light release that carries only what changed, and the server on this PC does not have the rest of its files. Install the full release once; light ones will do after it."
+        },
         "errors": {
           "checkUnreachable": "Could not reach the update server. This PC keeps working on its version; it will look again later.",
           "refused": "A release was found but it is not signed by Space Lab, so it was not downloaded ({{why}}). Tell support.",
           "downloadStopped": "The download stopped. What arrived is kept; trying again carries on from there.",
           "mismatch": "The download did not match the signed release and was deleted. Try again.",
           "failed": "The update did not go through: {{why}}"
+        }
+      },
+      "printing": {
+        "title": "This PC’s printers",
+        "hint": "Choose the printer each kind of job prints on, and it goes straight there instead of asking every time. A kind left on “Ask every time” opens the print dialog, as now. The choice is this PC’s own: every PC in the laboratory chooses its printers.",
+        "kinds": {
+          "report": "Result reports",
+          "labels": "Sample labels (barcode)"
+        },
+        "hints": {
+          "report": "The patient’s report, on the paper its template sets — usually the office printer.",
+          "labels": "Tube labels when samples are drawn, at this PC’s label size — on the label printer."
+        },
+        "ask": "Ask every time (print dialog)",
+        "missingOption": "{{printer}} — not on this PC",
+        "missingHint": "“{{printer}}” is no longer installed on this PC, so this kind opens the print dialog until you choose another.",
+        "none": "No printer is installed on this PC. Add one in Windows settings, then open this page again.",
+        "loadFailed": "This PC’s printers could not be read.",
+        "test": "Print a test page",
+        "oldShell": "The desktop app on this PC is too old to choose printers. Update it from the Updates tab.",
+        "sent": "Sent to {{printer}}",
+        "missing": "{{printer}} is not on this PC. Choose a printer under This PC → Printing.",
+        "failed": "{{printer}} did not accept the job, so the print dialog opened.",
+        "sheet": {
+          "title": "Test page",
+          "body": "If this page reached you, the printer is set for “{{kind}}”.",
+          "printer": "Printer",
+          "at": "Printed at"
+        }
+      },
+      "backups": {
+        "title": "Backups",
+        "hint": "A full copy of the laboratory's data, encrypted: nobody opens it without the recovery passphrase.",
+        "last": "Last backup",
+        "lastFailed": "Failed: {{why}}",
+        "next": "Next backup",
+        "running": "Being made now",
+        "requested": "Within a minute",
+        "off": "Off",
+        "places": "Places",
+        "placesHint": "This PC and the other places",
+        "now": "Back up now",
+        "asked": "A backup was asked for; the server makes it within a minute.",
+        "whenTitle": "When",
+        "whenHint": "If the PC is off at the time, the backup is made as soon as it is on.",
+        "enabled": "Automatic backups",
+        "every": "How often",
+        "everyOptions": {
+          "6h": "Every 6 hours",
+          "12h": "Every 12 hours",
+          "daily": "Every day",
+          "weekly": "Every week"
+        },
+        "at": "At",
+        "from": "Starting at",
+        "weekday": "Day",
+        "weekdays": {
+          "0": "Sunday",
+          "1": "Monday",
+          "2": "Tuesday",
+          "3": "Wednesday",
+          "4": "Thursday",
+          "5": "Friday",
+          "6": "Saturday"
+        },
+        "keep": "Copies kept on this PC",
+        "keepHint": "Older ones are removed automatically.",
+        "whereTitle": "Where else",
+        "whereHint": "A backup on the same disk does not survive the disk failing or the PC being stolen. Add another place: a USB stick, an external disk, or the laboratory's Google Drive.",
+        "thisPc": "This PC",
+        "thisPcHint": "Always, in the server's data folder.",
+        "drive": "Google Drive — {{account}}",
+        "round": {
+          "ok": "Newest copy arrived {{at}} · {{count}} kept there",
+          "waiting": "No copy yet; one goes with the next backup.",
+          "not-connected": "Not connected. Plug the stick or disk in and the copy goes by itself.",
+          "not-linked": "Google Drive is not linked.",
+          "relink": "The access ended. Link Google Drive again.",
+          "full": "Google Drive is full.",
+          "unreachable": "No internet; the copy goes up when it is back.",
+          "failed": "Not copied: {{why}}"
+        },
+        "keepThere": "Kept there",
+        "relink": "Link again",
+        "unlink": "Unlink",
+        "remove": "Remove",
+        "sameDisk": "This place is on the data's own disk: it guards against a deleted file, not against a dead disk. A USB stick or an external disk is better.",
+        "addFolder": "Add a USB stick, a disk or a folder",
+        "folderAdded": "Added. Press Save to start copying there.",
+        "linkDrive": "Link Google Drive",
+        "linking": "Sign in to Google in the browser that opened, then come back here.",
+        "linked": "{{account}} is linked. The first copy goes up within a minute.",
+        "unlinked": "Google Drive was unlinked.",
+        "saveFirst": "Save the changes first.",
+        "saved": "Saved. The server takes the new settings within a minute.",
+        "savedAndAsked": "Saved, and a backup was asked for.",
+        "restoreTitle": "Restore a backup",
+        "restoreHint": "From this PC, a stick or a disk, Google Drive, or a file you choose.",
+        "loading": "Loading…",
+        "noneToRestore": "No backups here yet.",
+        "choose": "Choose",
+        "chooseFile": "Choose a backup file…",
+        "refresh": "Refresh the list",
+        "chosen": "Backup of {{at}} — {{where}}",
+        "restoreWarning": "The server stops for about a minute and comes back on this backup's data, on every PC of the laboratory. Anything recorded after it will not be there. The current data is not deleted: it is kept beside it.",
+        "passphrase": "Recovery passphrase",
+        "passphraseHint": "The one printed on the recovery sheet at activation.",
+        "restore": "Restore",
+        "restoring": "Restoring; this can take a few minutes…",
+        "restored": "Restored. The laboratory opens again.",
+        "sources": {
+          "local": "On this PC",
+          "before-update": "On this PC, before an update",
+          "before-move-online": "On this PC, before moving online",
+          "before-uninstall": "On this PC, before the server was removed",
+          "folder": "{{where}}",
+          "file": "File: {{where}}",
+          "gdrive": "Google Drive — {{account}}"
+        },
+        "unavailable": {
+          "update-server": "This PC's laboratory server is version {{version}}. Update it from the Updates tab for the backup settings and restoring.",
+          "other": "The backup settings are not available on this PC."
+        },
+        "refused": {
+          "folder-not-chosen": "Choose the place with the Add button.",
+          "update-server": "Update the laboratory's server first, from the Updates tab.",
+          "not-server": "This PC is not the laboratory's server.",
+          "no-server": "No server is installed on this PC.",
+          "not-offered": "Linking Google Drive is not available yet.",
+          "unreachable": "Could not connect. Check the internet.",
+          "timeout": "The Google sign-in did not finish in time.",
+          "refused": "Google refused the link: {{why}}",
+          "bad-passphrase": "Type the whole recovery passphrase.",
+          "unknown-backup": "Refresh the list and choose the backup again.",
+          "inside-server": "Choose a place outside the server's own folder.",
+          "not-a-drive": "Choose a place on one of this PC's drives (C:, D: or the stick).",
+          "invalid": "The settings were refused: {{why}}",
+          "failed": "Not done: {{why}}"
         }
       }
     },
@@ -5516,11 +5933,362 @@
         "description": "The laboratory and its users, its connections and messages, its data and licence."
       },
       "nothing": "Nothing here is open to your role."
+    },
+    "culture": {
+      "title": "Culture and sensitivity",
+      "hint": "Choose what grew. For a growth, name each organism (up to three); its usual antibiotics are filled in, and each is one press — S, I or R. One left unanswered was not tested and is not printed.",
+      "growthLabel": "Culture result",
+      "growth": {
+        "no_growth": "No growth",
+        "growth": "Growth",
+        "normal_flora": "Normal flora",
+        "contaminated": "Contaminated"
+      },
+      "organismN": "Organism {{n}}",
+      "removeOrganism": "Remove this organism",
+      "organism": "Organism",
+      "otherOrganism": "Another — type its name",
+      "organismName": "Organism, as printed",
+      "count": "Colony count",
+      "panel": "Antibiotic panel",
+      "panelHint": "The antibiotics this organism is tested against. Changing the panel keeps the answers already given.",
+      "mic": "MIC",
+      "addAntibiotic": "Add an antibiotic…",
+      "addOrganism": "Add an organism",
+      "answer": {
+        "S": "Sensitive",
+        "I": "Intermediate",
+        "R": "Resistant"
+      },
+      "problem": {
+        "growth-required": "Choose the culture result before saving.",
+        "organism-required": "A growth names at least one organism.",
+        "organism-name-required": "Name every organism, or remove it."
+      }
+    },
+    "microbiology": {
+      "title": "Cultures & sensitivities",
+      "hint": "The organisms your laboratory reports, the antibiotics it tests, and the panels they are tested in. A culture is entered from these lists; results keep the names they were entered with.",
+      "standard": "The standard lists — save them to make them yours",
+      "restore": "Restore the standard lists",
+      "restoreTitle": "Restore the standard lists?",
+      "restoreMessage": "Your lists are replaced on screen by the standard ones. Nothing is saved until you press Save.",
+      "saved": "Lists saved",
+      "organisms": "Organisms",
+      "antibiotics": "Antibiotics",
+      "panels": "Panels",
+      "panelsHint": "A panel is the set of antibiotics an organism is usually tested against. An organism names its panel; the result form starts from it.",
+      "code": "Code",
+      "name": "Name",
+      "group": "Group",
+      "groups": {
+        "gram_negative": "Gram-negative",
+        "gram_positive": "Gram-positive",
+        "fungus": "Fungus",
+        "other": "Other"
+      },
+      "panel": "Panel",
+      "family": "Class",
+      "panelAntibiotics": "Its antibiotics",
+      "addOrganism": "Add an organism",
+      "addAntibiotic": "Add an antibiotic",
+      "addPanel": "Add a panel"
+    },
+    "cultures": {
+      "title": "Cultures in progress",
+      "hint": "Every culture drawn and not yet reported, with the day it is on. Add each day's reading — plated, nothing yet, growth, sensitivity set — print a preliminary report, and enter the final result when it is ready.",
+      "search": "Patient, visit or test",
+      "filter": {
+        "all": "All",
+        "overdue": "Late",
+        "due_today": "Due today",
+        "not_started": "Not plated yet"
+      },
+      "state": {
+        "on_track": "On time",
+        "due_today": "Due today",
+        "overdue": "Late"
+      },
+      "dayOf": "Day {{day}} of {{days}}",
+      "dayN": "Day {{day}}",
+      "due": "Due",
+      "notStarted": "Not plated yet",
+      "noReading": "No reading yet",
+      "read": "Today's reading",
+      "final": "Final result",
+      "preliminary": "Preliminary report",
+      "none": "No culture is on the bench.",
+      "noneMatch": "No culture matches.",
+      "stage": {
+        "plated": "Plated",
+        "no_growth_yet": "No growth yet",
+        "growth": "Growth",
+        "sensitivity_set": "Sensitivity set",
+        "note": "Remark"
+      },
+      "reading": {
+        "title": "Culture reading",
+        "today": "Today's reading",
+        "note": "Note",
+        "noteHint": "What was seen — media, colonies, Gram stain. A remark needs one.",
+        "save": "Save the reading",
+        "saved": "Reading saved"
+      }
+    },
+    "releaseNotes": {
+      "whatsNew": "What's new",
+      "pageTitle": "Updates",
+      "allUpdates": "All updates",
+      "gotIt": "Got it",
+      "empty": "No updates have been published yet.",
+      "loadFailed": "The updates could not be loaded.",
+      "retry": "Try again",
+      "kind": {
+        "new": "New",
+        "improved": "Improved",
+        "fixed": "Fixed"
+      }
+    },
+    "referenceUpdates": {
+      "title": "Platform updates",
+      "intro": "Importing the catalogue gives the lab its own copy, and no later import changes it. These are the reference values the platform corrected after you imported them: your copy beside the platform’s, to take what you want. The ones that matter most are those the platform splits by sex and age while your copy has one row for every patient — so your report prints every group to every patient.",
+      "loadFailed": "The platform updates could not be loaded.",
+      "none": "Your copy matches the platform — nothing to update.",
+      "noMatch": "Nothing matches the search.",
+      "filter": {
+        "groups": "Split by sex and age ({{count}})",
+        "all": "All differences ({{count}})"
+      },
+      "search": "Search by name or code",
+      "selectShown": "Select everything shown",
+      "takeSelected": "Take the platform’s for {{count}} selected",
+      "takeOne": "Take the platform’s",
+      "badge": {
+        "groups": "Split by sex and age on the platform",
+        "changedHere": "Changed here after the platform",
+        "validated": "Validated in your lab"
+      },
+      "unitDiffers": "Your unit is {{lab}} and the platform’s is {{platform}} — the platform’s numbers are in its unit, so they cannot be taken here. If yours is only mistyped, correct it on the Parameters screen and come back.",
+      "side": {
+        "lab": "Yours now",
+        "platform": "The platform’s"
+      },
+      "changedOn": "Last changed {{date}}",
+      "critical": "Critical: {{limits}}",
+      "noRows": "No reference values",
+      "showMore": "Show more ({{shown}} of {{total}})",
+      "confirmTitle": "Take the platform’s reference values",
+      "confirmMessage": "The selected parameters’ reference values will be replaced with the platform’s, arriving unvalidated like any import. Results already entered keep the range they were saved with until they are saved again.",
+      "confirm": "Take them",
+      "takenTitle": "Updated",
+      "taken": "Updated the reference values of {{count}} parameters."
+    },
+    "plan": {
+      "changedTitle": "Your lab’s plan changed",
+      "changed": "What your lab may use has changed; the menus now show what the plan includes."
+    },
+    "branch": {
+      "thisDevice": "This device’s branch",
+      "hint": "New visits, expenses and supplier bills are recorded on it by themselves; it stays saved on this device.",
+      "choose": "Choose this device’s branch"
+    },
+    "labSite": {
+      "title": "Lab website",
+      "hint": "Your laboratory’s own page on the internet. Its name and logo come from Lab profile and its branches from Branches — arrange the page’s sections here, write what they say, save, then publish.",
+      "saved": "Draft saved. What is online does not change until you publish.",
+      "published": "Your lab website is published.",
+      "unpublishedToast": "The website is taken down. Its content is kept for the next publish.",
+      "publish": "Publish website",
+      "republish": "Update the published website",
+      "unpublish": "Take it down",
+      "publishedAt": "Last published:",
+      "saveFirst": "Save your changes first, then publish — publishing takes the last saved version.",
+      "offlineHint": "This computer is not on the internet itself: publishing sends the page to the Space Lab platform, which shows it at your lab’s address.",
+      "codeUnusable": "Your lab’s code cannot be an internet address. Contact Space Lab to change it.",
+      "state": {
+        "draft": "Draft",
+        "published": "Published",
+        "unpublished": "Taken down"
+      },
+      "sections": {
+        "basics": "Top of the page",
+        "contact": "Contact",
+        "body": "Page sections"
+      },
+      "bodyHint": "The page’s sections, in the order they show. Add what you need, order them with the arrows, delete what you do not. An empty section does not show.",
+      "types": {
+        "text": "Text",
+        "cards": "Cards",
+        "tests": "Chosen tests",
+        "packages": "Packages & offers",
+        "faq": "Questions",
+        "branches": "Branches"
+      },
+      "newSection": {
+        "text": "About us",
+        "cards": "Why choose us",
+        "tests": "Popular tests",
+        "packages": "Check-up packages",
+        "faq": "Frequently asked questions",
+        "branches": "Our branches"
+      },
+      "addSection": "Add a section",
+      "moveUp": "Up",
+      "moveDown": "Down",
+      "removeSection": "Delete section",
+      "noSections": "No sections yet — add one below.",
+      "addCard": "Card",
+      "addPackage": "Package",
+      "addQuestion": "Question",
+      "removeItem": "Delete",
+      "testsChosen": "{{count}} of {{max}} chosen",
+      "searchTests": "Search for a test to add…",
+      "noTests": "No test by that name.",
+      "fields": {
+        "lang": "Website language",
+        "tagline": "A line under the lab’s name",
+        "taglinePlaceholder": "e.g. Accurate results the same day",
+        "accent": "Website colour",
+        "cover": "Cover photo",
+        "coverHint": "A photo of the lab or reception, at the top of the page. Without one, the logo shows on the website’s colour.",
+        "phone": "Phone",
+        "whatsapp": "WhatsApp",
+        "whatsappHint": "International form, e.g. 2010xxxxxxxx",
+        "email": "Email",
+        "hours": "Opening hours",
+        "hoursPlaceholder": "e.g. Daily 8 am – 10 pm",
+        "mapUrl": "Link on the map",
+        "mapUrlHint": "From Google Maps: Share → Copy link (starts with https)",
+        "facebook": "Facebook page",
+        "instagram": "Instagram",
+        "homeVisits": "We collect samples at home",
+        "homeVisitsNote": "Home visit details",
+        "homeVisitsPlaceholder": "e.g. Daily 8–12 within the city",
+        "sectionTitle": "Section title",
+        "body": "Text",
+        "bodyHint": "A blank line starts a new paragraph.",
+        "image": "A picture beside the text (optional)",
+        "icon": "Icon",
+        "cardTitle": "Title",
+        "cardText": "Short description",
+        "packageName": "Package name",
+        "packageIncludes": "What it includes",
+        "packageIncludesHint": "One test per line.",
+        "price": "Price",
+        "oldPrice": "Price before discount (optional)",
+        "question": "Question",
+        "answer": "Answer",
+        "showBranch": "Shown on the website",
+        "branchHours": "Branch hours",
+        "showPrices": "Show their prices"
+      },
+      "icons": {
+        "flask": "Tests",
+        "drop": "Blood",
+        "doc": "Report",
+        "wa": "WhatsApp",
+        "home": "Home",
+        "clock": "Time",
+        "shield": "Safety & quality",
+        "heart": "Health",
+        "star": "Excellence",
+        "bolt": "Speed",
+        "baby": "Children",
+        "check": "Tick"
+      },
+      "contactHint": "Left empty, the page takes the lab’s phone and WhatsApp from Lab profile.",
+      "addPhone": "Another phone",
+      "branchesHint": "Every active branch. Hide those you do not want, and add their hours and map link.",
+      "noBranches": "No active branches.",
+      "preview": "Website preview",
+      "previewHint": "This is how the page will look — it follows your typing.",
+      "previewing": "Updating the preview…",
+      "refresh": "Refresh"
+    },
+    "onlineResults": {
+      "title": "Patients’ results online",
+      "intro": "A patient sees and downloads their results on their phone: from the link that comes with the result, by scanning the code on the report, or by signing in with their phone to see every visit.",
+      "unavailable": "Your laboratory runs on its own server, which has no address on the internet for patients to reach. Results online are offered on the cloud edition.",
+      "enabled": "Let patients see their results online",
+      "enabledHint": "Off: no link, no QR and no phone sign-in — and the links already sent stop opening.",
+      "printQr": "Print the QR code on reports",
+      "printQrHint": "Beside the patient’s details, on paper and in the PDF. It opens the visit’s results directly.",
+      "withholdUnpaid": "Hold back the results of unpaid visits",
+      "withholdUnpaidHint": "The patient sees the results are ready; they show once what is owed is paid.",
+      "signInTitle": "Your patients’ sign-in page",
+      "signInHint": "Put it on your lab’s page, on the receipt and in your messages. The patient signs in with their number and gets a code on WhatsApp.",
+      "needsWhatsapp": "Signing in by phone needs the lab’s WhatsApp linked and on. Links and QR codes work without it.",
+      "openWhatsapp": "WhatsApp settings",
+      "howTitle": "How a patient reaches their results",
+      "howWhatsapp": "The WhatsApp result message carries the visit’s link by itself.",
+      "howSms": "To send it by SMS: open the visit’s report → “Patient link” → Copy.",
+      "howQr": "The QR on the printed report opens that visit’s results.",
+      "howPhone": "Signed in with their phone, a patient sees all their visits — and anyone registered with the same number — picks the dates and downloads the reports.",
+      "saved": "Saved",
+      "copied": "Link copied",
+      "copyFailed": "Could not copy — select the link and copy it by hand.",
+      "patientLink": "Patient link",
+      "patientLinkHint": "Opens this visit’s results on the patient’s phone. Send it by SMS, or however you like."
     }
   },
   "notification": {
     "export": {
       "ready": "Export {{filename}} is ready ({{total}} rows)"
+    }
+  },
+  "patientAccess": {
+    "title": "My results",
+    "subtitle": "Your test results online",
+    "signOut": "Sign out",
+    "signIn": {
+      "title": "Your results online",
+      "intro": "Sign in with the phone number registered at the lab — a code will reach you on WhatsApp.",
+      "labCode": "Lab code",
+      "labCodeHint": "It is in the lab’s web address, or ask the lab.",
+      "continue": "Continue",
+      "unavailable": "This lab is not sending sign-in codes right now. Open the link that came with your result, or scan the code printed on your report.",
+      "phone": "Phone number",
+      "phoneHint": "The number you gave the lab — with WhatsApp on it.",
+      "sendCode": "Send the code on WhatsApp",
+      "codeSent": "If {{to}} is registered at the lab, a 6-digit code will reach it on WhatsApp within a minute.",
+      "code": "Code",
+      "submit": "Sign in",
+      "changeNumber": "Change the number",
+      "resend": "Send a new code",
+      "resendIn": "A new code in {{seconds}} s",
+      "noCode": "Nothing arrived? Check the number, or ask the lab to register it.",
+      "linkHint": "Have the result link or the printed report? Open the link, or scan its code, to see that visit straight away."
+    },
+    "results": {
+      "title": "My results",
+      "family": "Everyone the lab registered with this number.",
+      "dates": "Dates",
+      "allDates": "All dates",
+      "none": "No visits yet.",
+      "noneInDates": "No visits in these dates.",
+      "tests": "{{ready}} of {{total}} tests ready",
+      "truncated": "The 200 newest visits are shown. Pick dates to see older ones."
+    },
+    "state": {
+      "ready": "Ready",
+      "partial": "Partly ready",
+      "withheld": "Awaiting payment",
+      "waiting": "In progress"
+    },
+    "report": {
+      "readyCount": "Tests ready: {{count}}",
+      "download": "Download the PDF report",
+      "downloadFailed": "The file could not be made. Try again.",
+      "normal": "Normal",
+      "seePdf": "Download the report to read this result in full.",
+      "disclaimer": "These are the results as the lab verified them. Discuss them with your doctor.",
+      "withheld": "This visit’s results are ready. They show here once what is owed is paid at the lab.",
+      "notReady": "This visit’s results are not ready yet. Come back to this page later."
+    },
+    "link": {
+      "allTitle": "Want all your earlier results?",
+      "all": "All my results",
+      "askLab": "Ask the lab for each visit’s link, or scan the code on each report."
     }
   }
 }

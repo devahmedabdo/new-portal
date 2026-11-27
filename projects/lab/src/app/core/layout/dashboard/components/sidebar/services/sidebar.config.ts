@@ -1,6 +1,6 @@
 import { PERM } from '../../../../../../core/permissions/perm-keys';
 import { ANALYTICS_REPORTS } from '../../../../../../modules/analytics/analytics-catalog';
-import { MENUS, menuEntry } from '../../../../../navigation/menus';
+import { MENUS, menuEntry, menuSectionEntries } from '../../../../../navigation/menus';
 import { SidebarLink, SidebarSection } from '../interfaces/sidebar.interface';
 
 /** Every report, as the screens the Reports entry stands for — each gated by everything it needs. */
@@ -13,8 +13,9 @@ const REPORT_LINKS: SidebarLink[] = ANALYTICS_REPORTS.map((report) => ({
 
 /**
  * Lab navigation, short: the day's work — reception and the bench — one link
- * each, then one entry per MENU PAGE (reports, accounting, the catalogue,
- * settings), whose page lists its screens as cards.
+ * each, then one entry per MENU PAGE (reports, accounting, the catalogue),
+ * whose page lists its screens as cards, and Settings' sections, each an entry
+ * whose submenu lists its screens (the owner, 2026-11-24).
  *
  * Every entry carries the permission that gates its screen, so a role
  * without `visits:view` simply never sees the visits link. An entry the PLAN
@@ -70,6 +71,12 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
             link: '/results/verification',
             permission: PERM.resultsUpdate,
           },
+          {
+            id: '/cultures',
+            name: { ar: 'المزارع الجارية', en: 'Cultures in progress' },
+            link: '/cultures',
+            permission: PERM.resultsView,
+          },
         ],
       },
       {
@@ -100,7 +107,9 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
       },
       menuEntry(MENUS.accounting),
       menuEntry(MENUS.catalogue),
-      menuEntry(MENUS.settings),
+      // Settings is its sections, each an entry with a submenu of its screens:
+      // «الإعدادات» (the lab, branches, users, roles), «الربط», «البيانات».
+      ...menuSectionEntries(MENUS.settings),
       // The audit log (`/logs`, سجل النشاط) is off the menus for now, at the
       // owner's request; its page and route are unchanged. To bring it back,
       // add it to the Settings menu (`core/navigation/menus.ts`): { id: '/logs',

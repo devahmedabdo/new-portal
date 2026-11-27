@@ -7,7 +7,7 @@ import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
-import { dateOfBirthFor, isoDay } from '@space/lab-reports';
+import { dateOfBirthFor, isoDay } from '@lab-shared/reports';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
 import { ConfirmService } from '@space/ui-modal';
 import { Observable, of } from 'rxjs';
@@ -331,6 +331,24 @@ describe('the price on the visit form', () => {
     TestBed.inject(HttpTestingController).match(
       (req) => req.method === 'POST' && req.url.endsWith('/visits/quote'),
     );
+
+  it('opens the account card with the price list — "default" while empty — then the insurance company', async () => {
+    const { harness, host } = await newVisit();
+    await settle(harness);
+    const account = host.querySelector('[data-visit-billing]')!;
+    const pricing = account.querySelector('[data-billing-pricing]')!;
+    expect(pricing).not.toBeNull();
+    // First in the card, ahead of the discount and the payments.
+    expect(account.querySelector('[data-billing-pricing], [data-billing-discount], [data-billing-payments]')).toBe(pricing);
+    const fields = [...pricing.querySelectorAll('sa-select')].map((el) =>
+      el.hasAttribute('data-billing-price-list') ? 'priceList' : el.hasAttribute('data-billing-insurance') ? 'insurance' : '?',
+    );
+    expect(fields).toEqual(['priceList', 'insurance']);
+    expect(pricing.querySelector('[data-billing-price-list]')!.textContent).toContain('lis.priceLists.default');
+    // And no longer on the order card, which keeps the branch.
+    expect(host.querySelectorAll('sa-select[api="price-lists"]')).toHaveLength(1);
+    expect(host.querySelectorAll('sa-select[api="insurance-companies"]')).toHaveLength(1);
+  });
 
   it('quotes the basket on the server and shows what the patient pays', async () => {
     const { harness, page, host } = await newVisit();

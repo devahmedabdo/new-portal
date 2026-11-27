@@ -49,9 +49,13 @@ const values = new Map(process.argv.slice(2).map((arg) => {
 function report() {
   const manifest = path.join(target, 'server', 'manifest.json');
   if (!fs.existsSync(manifest)) return 'the installer will carry NO laboratory server (media must be chosen to install one)';
-  const { version, mongodb } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const { version, mongodb, files } = JSON.parse(fs.readFileSync(manifest, 'utf8'));
   const winsw = fs.existsSync(path.join(target, 'SpaceLabServer-WinSW.exe'));
-  return `the installer will carry the laboratory server ${version}${mongodb ? ` with MongoDB ${mongodb}` : ''}${winsw ? '' : ' — WITHOUT its service program (SpaceLabServer-WinSW.exe): installing it will be refused'}`;
+  // A LIGHT server (tools/light-bundle.js) carries only what changed since an earlier release.
+  const named = Object.keys(files ?? {}).length;
+  const carried = fs.readdirSync(path.join(target, 'server'), { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length - 2;
+  const light = carried < named;
+  return `the installer will carry the laboratory server ${version}${light ? ` LIGHT (${carried} of ${named} files: it updates a server that has the rest, and installs none)` : mongodb ? ` with MongoDB ${mongodb}` : ''}${winsw ? '' : ' — WITHOUT its service program (SpaceLabServer-WinSW.exe): installing it will be refused'}`;
 }
 
 (async () => {
@@ -73,7 +77,8 @@ function report() {
     process.exit(1);
   }
   const source = path.resolve(bundle);
-  const checked = await verifyBundle(source, { keys: trustedKeys() });
+  // A light bundle passes too: every file it carries checked, the ones it leaves out for the server to have.
+  const checked = await verifyBundle(source, { keys: trustedKeys(), allowMissing: true });
   if (!checked.ok) {
     console.error(`Refused: the bundle does not verify with the keys this app trusts (${checked.reason}${'detail' in checked && checked.detail ? `: ${checked.detail}` : ''}).`);
     process.exit(1);
@@ -102,7 +107,7 @@ function report() {
   fs.cpSync(source, path.join(target, 'server'), { recursive: true });
   fs.copyFileSync(path.resolve(winsw), path.join(target, 'SpaceLabServer-WinSW.exe'));
   // Copied, then checked again: what the installer packs is what was verified.
-  const again = await verifyBundle(path.join(target, 'server'), { keys: trustedKeys() });
+  const again = await verifyBundle(path.join(target, 'server'), { keys: trustedKeys(), allowMissing: true });
   if (!again.ok) {
     fs.rmSync(target, { recursive: true, force: true });
     console.error(`Refused after copying (${again.reason}): nothing was kept.`);

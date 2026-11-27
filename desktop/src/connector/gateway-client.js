@@ -36,6 +36,7 @@ class GatewayClient {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     /** @type {Response} */
     let response;
+    let text = '';
     try {
       response = await this.fetch(`${this.serverUrl}/instrument-gateway/${route}`, {
         method,
@@ -49,12 +50,14 @@ class GatewayClient {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
+      // The body too, within the same time: a reply whose body never ends would
+      // otherwise hold the queue (and the heartbeat behind it) for good.
+      text = await response.text();
     } catch (error) {
       throw new GatewayUnreachable(controller.signal.aborted ? 'the server did not answer in time' : /** @type {Error} */ (error).message);
     } finally {
       clearTimeout(timer);
     }
-    const text = await response.text();
     /** @type {any} */
     let json = null;
     try {

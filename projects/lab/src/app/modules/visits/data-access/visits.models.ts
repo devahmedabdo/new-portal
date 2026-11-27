@@ -1,6 +1,7 @@
-import { ClinicalAnswer, TubeCode } from '@space/core-lab-catalogue';
+import { ClinicalAnswer, TubeCode } from '@lab-shared/catalogue';
 
 import { EntityMeta, LocalizedText, ObjectId, UserStamp } from '../../../core/models/lis.models';
+import type { CultureLogEntry, ResultCulture } from '../../microbiology/data-access/microbiology.models';
 import {
   CyclePhase,
   DiscountType,
@@ -257,6 +258,8 @@ export interface VisitItemResult {
   /** Typed by a person, or sent by an analyser — which one. */
   entrySource?: ResultEntrySource | null;
   performedAt?: string | null;
+  /** A culture's growth and sensitivities, on an analysis that is a culture. */
+  culture?: ResultCulture | null;
 }
 
 /**
@@ -271,6 +274,59 @@ export interface VisitItem {
   price: number;
   sample?: VisitItemSample | null;
   result?: VisitItemResult | null;
+  /**
+   * Samples turned away, oldest first — a rejection sends the item back to
+   * `pending`, to be drawn again, and is kept here to say why.
+   */
+  rejections?: SampleRejection[];
+  /** A culture's readings on the bench, oldest first — before its result is entered. */
+  cultureLog?: CultureLogEntry[];
+}
+
+/** Why a drawn sample could not be used — the server's `SampleRejectionReason`. */
+export const SAMPLE_REJECTION_REASONS = [
+  'hemolyzed',
+  'clotted',
+  'insufficient',
+  'wrong_container',
+  'mislabeled',
+  'lipemic',
+  'contaminated',
+  'delayed',
+  'other',
+] as const;
+export type SampleRejectionReason = (typeof SAMPLE_REJECTION_REASONS)[number];
+
+/** One sample turned away. `rejectedBy` arrives populated. */
+export interface SampleRejection {
+  reason: SampleRejectionReason;
+  note?: string | null;
+  rejectedAt: string;
+  rejectedBy?: ObjectId | UserStamp | null;
+  collectedAt?: string | null;
+  barcode?: string | null;
+}
+
+/** `POST /visits/:id/reject-samples` — `other` says what in `note`. */
+export interface RejectSamplesPayload {
+  items: ObjectId[];
+  reason: SampleRejectionReason;
+  note?: string;
+}
+
+/**
+ * Whether this test's sample can be turned away: drawn, and nothing read from
+ * it yet — the server's rule. A result entered on a sample is corrected by
+ * amending it, not by pretending the sample never came.
+ */
+export function canRejectSample(item: VisitItem): boolean {
+  return (item.status === 'sample_collected' || item.status === 'in_progress') && !item.result;
+}
+
+/** The latest rejection of a test now waiting for its sample again, or null. */
+export function awaitingRecollection(item: VisitItem): SampleRejection | null {
+  if (item.status !== 'pending') return null;
+  return item.rejections?.at(-1) ?? null;
 }
 
 /** `PATCH /visits/items/:itemId/collect` — only valid while `pending`. */

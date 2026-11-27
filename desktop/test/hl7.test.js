@@ -170,3 +170,52 @@ test('a Mindray query asks the server, then sends QCK and DSR', async () => {
   assert.ok(written[0].toString('utf8').includes('QCK^Q02'));
   assert.ok(written[1].toString('utf8').includes('DSP|29||3^^^'));
 });
+
+// Wondfo Finecare FIA Meter Plus, exactly as one sent a prolactin over TCP
+// (2026-11-23): the test named in OBX-4 with OBX-3 empty, the unit written
+// into the value as well, the sample number in OBR-3.
+const FINECARE = Buffer.from(
+  '0b4d53487c5e7e5c267c46696e6543617265506c75737ce9a39ee6b58be285a1506c75735e30303a31383a46383a45363a46363a43355e46532d3131337c504f43547c504f43545f5345525645525e5e50437c32303236313132333139323830327c7c4f52555e5230315e4f52555f5230317c3230323631313233303030317c507c322e347c7c7c7c307c43484e7c555446380d5049447c3230323631313233303030317c7c7c7c7c7c32303236313132337c4f0d4f42527c3230323631313233303030317c4632343631363930' +
+    '417c317c7c7c7c32303236313132333137323933327c32303236313132333137323933327c7c7c7c7c7c7c536572756d2f506c61736d610d4f42587c3230323631313233303030317c4e4d7c7c50524c7c3e3230302e30206e672f6d4c7c6e672f6d4c7c2d7c7c7c7c7c7c3231312e38317c32303236313132333137323933320d4453437c317c460d1c0d',
+  'hex',
+);
+
+test('a Finecare result: the code from OBX-4, the unit taken out of the value, acknowledged', () => {
+  const { session, written, results } = hl7Session({ codeComponent: 1, sampleIdField: 'OBR.3' });
+  session.receive(FINECARE);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].sampleId, '1');
+  assert.deepEqual(results[0].records, [
+    { code: 'PRL', value: '>200.0', unit: 'ng/mL', completedAt: new Date(2026, 10, 23, 17, 29, 32).toISOString() },
+  ]);
+  assert.equal(written.length, 1);
+  assert.ok(written[0].toString('utf8').includes('MSA|AA|202611230001'));
+});
+
+test('a unit is taken out of a value only after a number', () => {
+  const oru = (value, unit) =>
+    `MSH|^~\\&|X|Y|||20261123||ORU^R01|1|P|2.4\rOBR|1||S-1\rOBX|1|ST|GLU||${value}|${unit}|||||F`;
+  const value = (v, u) => resultsOf(parseHl7(oru(v, u)))[0].records[0].value;
+  assert.equal(value('12.5ng/mL', 'ng/mL'), '12.5');
+  assert.equal(value('6.1 %', '%'), '6.1');
+  assert.equal(value('NORMAL', 'L'), 'NORMAL');
+  assert.equal(value('7.20', 'mmol/L'), '7.20');
+});
+
+test('codeField OBX.4 reads the test from OBX-4, even when OBX-3 says something else', () => {
+  const oru = 'MSH|^~\\&|X|Y|||20261123||ORU^R01|1|P|2.4\rOBR|1||S-1\rOBX|1|NM|7|GLU|5.4|mmol/L|||||F';
+  assert.deepEqual(resultsOf(parseHl7(oru))[0].records.map((r) => r.code), ['7']);
+  assert.deepEqual(resultsOf(parseHl7(oru), { codeField: 'OBX.4' })[0].records.map((r) => r.code), ['GLU']);
+});
+
+test('a message nothing can be read from is sent anyway, as unread: its raw text, the tube, no records — and acknowledged', () => {
+  const { session, written, results } = hl7Session({ codeComponent: 1, sampleIdField: 'OBR.3' });
+  const oru = 'MSH|^~\\&|X|Y|||20261123||ORU^R01|42|P|2.4\rOBR|1||V-00071\rOBX|1|NM|||5.4|mmol/L|||||F';
+  session.receive(mllp(oru));
+  assert.equal(results.length, 1);
+  assert.deepEqual(results[0].records, []);
+  assert.equal(results[0].kind, 'result');
+  assert.equal(results[0].sampleId, 'V-00071');
+  assert.ok(results[0].raw.startsWith('MSH|') && results[0].raw.includes('OBX|1|NM|||5.4'));
+  assert.ok(written[0].toString('utf8').includes('MSA|AA|42'));
+});

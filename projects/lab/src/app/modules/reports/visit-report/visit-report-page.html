@@ -62,6 +62,23 @@
         {{ t('lis.reports.exportPdf') }}
       </sa-btn>
       <!--
+        The patient's own link to these results — the one the QR prints and the
+        WhatsApp message carries — to send any other way (an SMS from the lab's
+        phone). Only where the lab offers results online, in the cloud.
+      -->
+      @if (report()?.access?.url; as link) {
+        <sa-popup [width]="320" data-patient-link>
+          <sa-btn popup-trigger icon="qr-code" variant="edge" data-patient-link-trigger>
+            {{ t('lis.onlineResults.patientLink') }}
+          </sa-btn>
+          <div class="flex flex-col gap-2 p-3">
+            <p class="text-xs text-ink-secondary">{{ t('lis.onlineResults.patientLinkHint') }}</p>
+            <bdi dir="ltr" class="block break-all rounded bg-panel-active px-2 py-1 font-mono text-xs select-all" data-patient-link-url>{{ link }}</bdi>
+            <sa-btn icon="copy" (clicked)="copyPatientLink(link)" data-patient-link-copy>{{ t('common.copy') }}</sa-btn>
+          </div>
+        </sa-popup>
+      }
+      <!--
         Completed / delivered: straight to the dialog. Any other status asks
         first — the report holds only verified results. Never for a cancelled
         visit, which the server refuses.

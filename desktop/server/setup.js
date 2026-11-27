@@ -56,26 +56,39 @@ function runNode(node, script, args, { cwd, env }) {
   });
 }
 
+/** The gateway's firewall rule, by name — uninstall.js removes it by the same one. */
+const FIREWALL_RULE = 'Space Lab Server (LAN)';
+
 /**
- * Lets the gateway's port in on PRIVATE networks only (a laboratory's LAN,
- * not a café's Wi-Fi), for this server's Node only. Replaces an older rule of
- * the same name, so it can be run again. Needs administrator rights, which the
- * installer has; returns what happened.
+ * The rule that lets the gateway's port in on PRIVATE networks only (a
+ * laboratory's LAN, not a café's Wi-Fi): by PORT, never by program. It named
+ * this server's Node once — as `…\Server\current\node\node.exe`, through the
+ * junction an update repoints — and Windows matches a rule's program against
+ * the process's REAL path (`…\versions\1.1.3\node\node.exe`), so the rule never
+ * matched: every PC's connection was dropped unanswered ("the server did not
+ * answer", 2026-11-17). Naming the version's own folder instead would break at
+ * the next update. The port is the gateway's alone.
+ *
+ * @param {number} port
+ * @returns {string[]} netsh's arguments
+ */
+const firewallRuleArgs = (port) => ['advfirewall', 'firewall', 'add', 'rule', `name=${FIREWALL_RULE}`, 'dir=in', 'action=allow', 'protocol=TCP', `localport=${port}`, 'profile=private'];
+
+/**
+ * Lets the gateway's port in (`firewallRuleArgs`). Replaces an older rule of
+ * the same name — the program-bound one included — so it can be run again.
+ * Needs administrator rights, which the installer and admin.js have; returns
+ * what happened.
  *
  * @param {import('./config').ServerConfig} config
  */
 function allowThroughFirewall(config) {
   if (process.platform !== 'win32') return 'not Windows — add a rule for the gateway port by hand';
-  const name = 'Space Lab Server (LAN)';
-  spawnSync('netsh', ['advfirewall', 'firewall', 'delete', 'rule', `name=${name}`], { windowsHide: true });
-  const result = spawnSync(
-    'netsh',
-    ['advfirewall', 'firewall', 'add', 'rule', `name=${name}`, 'dir=in', 'action=allow', 'protocol=TCP', `localport=${config.gateway.port}`, 'profile=private', `program=${config.node}`],
-    { encoding: 'utf8', windowsHide: true },
-  );
+  spawnSync('netsh', ['advfirewall', 'firewall', 'delete', 'rule', `name=${FIREWALL_RULE}`], { windowsHide: true });
+  const result = spawnSync('netsh', firewallRuleArgs(config.gateway.port), { encoding: 'utf8', windowsHide: true });
   return result.status === 0
     ? `port ${config.gateway.port} allowed on private networks`
-    : `could not add the rule (${(result.stdout || result.stderr).trim()}) — run the setup as administrator, or allow TCP ${config.gateway.port} for ${config.node} by hand`;
+    : `could not add the rule (${(result.stdout || result.stderr).trim()}) — run this as administrator, or allow TCP ${config.gateway.port} in on private networks by hand`;
 }
 
 async function setup(argv, log = console.log) {
@@ -195,4 +208,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { setup };
+module.exports = { setup, allowThroughFirewall, firewallRuleArgs, FIREWALL_RULE };

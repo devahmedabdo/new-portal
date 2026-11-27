@@ -31,6 +31,13 @@ export interface MenuSection {
   id: string;
   name: Localized;
   links: MenuLink[];
+  /**
+   * For a menu whose sections are sidebar entries of their own (Settings —
+   * `menuSectionEntries`): the entry's icon, and its name when the sidebar says
+   * it shorter than the page's heading does.
+   */
+  icon?: string;
+  entryName?: Localized;
 }
 
 export type MenuId = 'accounting' | 'catalogue' | 'settings';
@@ -225,6 +232,25 @@ const CATALOGUE: MenuDefinition = {
           icon: 'scale',
           permission: PERM.referenceProfilesView,
         },
+        {
+          id: '/catalogue/reference-updates',
+          name: { ar: 'تحديثات المنصة', en: 'Platform updates' },
+          description: {
+            ar: 'القيم المرجعية التي صحّحتها المنصة بعد استيرادها — قارنها بنسختك وخذ ما تريد.',
+            en: 'Reference values the platform corrected after you imported them — compare and take them.',
+          },
+          link: '/catalogue/reference-updates',
+          icon: 'cloud-download',
+          permission: PERM.catalogueView,
+        },
+        {
+          id: '/microbiology',
+          name: { ar: 'المزارع والحساسية', en: 'Cultures & sensitivities' },
+          description: { ar: 'الميكروبات والمضادات الحيوية ومجموعاتها، لإدخال المزارع.', en: 'Organisms, antibiotics and their panels, for entering cultures.' },
+          link: '/microbiology',
+          icon: 'flask',
+          permission: PERM.testDefinitionsView,
+        },
       ],
     },
     {
@@ -277,6 +303,9 @@ const SETTINGS: MenuDefinition = {
     {
       id: 'laboratory',
       name: { ar: 'المعمل والمستخدمون', en: 'The laboratory and its users' },
+      // In the sidebar: «الإعدادات», opening onto the lab, its branches, users and roles.
+      entryName: { ar: 'الإعدادات', en: 'Settings' },
+      icon: 'settings',
       links: [
         {
           id: '/lab-profile',
@@ -284,6 +313,17 @@ const SETTINGS: MenuDefinition = {
           description: { ar: 'اسم المعمل وشعاره وبيانات الاتصال كما تطبعها التقارير.', en: 'The lab’s name, logo and contact details, as reports print them.' },
           link: '/lab-profile',
           icon: 'certificate',
+          permission: PERM.labProfileView,
+        },
+        {
+          id: '/lab-site',
+          name: { ar: 'موقع المعمل', en: 'Lab website' },
+          description: {
+            ar: 'صفحة باسم معملك على الإنترنت: الخدمات والفروع والتحاليل والتواصل.',
+            en: 'Your laboratory’s own page on the internet: services, branches, tests and contacts.',
+          },
+          link: '/lab-site',
+          icon: 'website',
           permission: PERM.labProfileView,
         },
         {
@@ -315,6 +355,8 @@ const SETTINGS: MenuDefinition = {
     {
       id: 'connections',
       name: { ar: 'الربط والرسائل', en: 'Connections and messages' },
+      entryName: { ar: 'الربط', en: 'Connections' },
+      icon: 'link',
       links: [
         {
           // Two gates: the PLAN must include WhatsApp, and the role must see it.
@@ -334,6 +376,18 @@ const SETTINGS: MenuDefinition = {
           icon: 'logs',
           permission: PERM.whatsappView,
           feature: FEATURE.whatsapp,
+        },
+        {
+          // No plan gate: the link and the QR work without WhatsApp; only the phone sign-in needs it.
+          id: '/online-results',
+          name: { ar: 'نتائج المرضى أونلاين', en: 'Patients’ results online' },
+          description: {
+            ar: 'رابط وكود QR لكل زيارة، ودخول المريض برقم هاتفه ليرى نتائجه ويحمّلها.',
+            en: 'A link and a QR code for every visit, and the patient signing in with their phone to see and download their results.',
+          },
+          link: '/online-results',
+          icon: 'qr-code',
+          permission: PERM.labProfileView,
         },
         {
           id: '/instruments',
@@ -379,6 +433,8 @@ const SETTINGS: MenuDefinition = {
     {
       id: 'data',
       name: { ar: 'البيانات والترخيص', en: 'Data and licence' },
+      entryName: { ar: 'البيانات', en: 'Data' },
+      icon: 'database',
       links: [
         {
           id: '/data-restore',
@@ -387,13 +443,6 @@ const SETTINGS: MenuDefinition = {
           link: '/data-restore',
           icon: 'history',
           permission: PERM.dataRestoreView,
-        },
-        {
-          id: '/exports',
-          name: { ar: 'ملفات التصدير', en: 'Exports' },
-          description: { ar: 'الملفات المصدّرة من القوائم، جاهزة للتنزيل.', en: 'Files exported from lists, ready to download.' },
-          link: '/exports',
-          icon: 'xls',
         },
         {
           // An offline laboratory's own server only.
@@ -432,13 +481,32 @@ export function menuLinks(menu: MenuDefinition): MenuLink[] {
  * `/price-lists/new`) — since those screens have no entry of their own.
  */
 export function menuLitAt(url: string, entry: SidebarLink): boolean {
-  if (!entry.hub) return false;
+  // A submenu's entry too: lit while one of its screens, or a sub-page of one, is open.
+  const links = entry.hub ?? entry.submenu;
+  if (!links) return false;
   const path = url.split(/[?#]/)[0];
   const under = (link?: string) => !!link && link !== '/' && (path === link || path.startsWith(`${link}/`));
-  return under(entry.link) || entry.hub.some((link) => under(link.link));
+  return under(entry.link) || links.some((link) => under(link.link));
 }
 
 /** The sidebar's one entry for a menu: opens its page, shown while the user may open anything on it. */
 export function menuEntry(menu: MenuDefinition): SidebarLink {
   return { id: menu.path, name: menu.name, link: menu.path, icon: menu.icon, hub: menuLinks(menu) };
+}
+
+/**
+ * A menu's SECTIONS as sidebar entries of their own, each opening a submenu of
+ * its screens — how Settings is shown (the owner, 2026-11-24: «الإعدادات» with
+ * branches, roles…, «الربط» with its screens). The submenus are the page's own
+ * links, gates and all: a card added to the menu is in the sidebar too, and an
+ * entry with nothing the user may open is not there at all. The menu's page
+ * stays, as the first crumb of every screen on it.
+ */
+export function menuSectionEntries(menu: MenuDefinition): SidebarLink[] {
+  return menu.sections.map((section) => ({
+    id: `${menu.path}/${section.id}`,
+    name: section.entryName ?? section.name,
+    icon: section.icon ?? menu.icon,
+    submenu: section.links,
+  }));
 }

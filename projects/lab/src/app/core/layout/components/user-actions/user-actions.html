@@ -14,6 +14,11 @@
     <span class="block truncate text-xs text-ink-secondary">{{ tenantName() }}</span>
   </div>
 
+  <!-- Every release note the platform has published (the Updates page). -->
+  <menu-item icon="star" [divider]="true" data-whats-new-link (clicked)="whatsNew(menu)">
+    {{ t('lis.releaseNotes.whatsNew') }}
+  </menu-item>
+
   <!--
     The row toggles as a whole, so the switch is display-only — letting it
     handle its own click too would fire the toggle twice.

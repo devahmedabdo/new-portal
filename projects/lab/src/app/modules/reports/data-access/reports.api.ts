@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import type { Letterhead, VisitReport } from '@space/lab-reports';
+import type { Letterhead, VisitReport } from '@lab-shared/reports';
 import { Observable } from 'rxjs';
 
 import { ObjectId } from '../../../core/models/lis.models';
@@ -89,9 +89,10 @@ export class ReportsApi {
    * profile and the letterhead. What hides when printing is the template's
    * `print` block — the old `printMode` query flag is no longer sent.
    */
-  visitReport(visitId: ObjectId, previous = 0): Observable<VisitReport> {
+  visitReport(visitId: ObjectId, previous = 0, preliminary: ObjectId | null = null): Observable<VisitReport> {
     // `previous`: how many of the patient's earlier results each analysis carries.
-    const query = previous > 0 ? `?previous=${previous}` : '';
+    // `preliminary`: a culture still on the bench, reported from its readings alone.
+    const query = preliminary ? `?preliminary=${preliminary}` : previous > 0 ? `?previous=${previous}` : '';
     return this.api.get<VisitReport>(`${ReportsApi.PATH}/visits/${visitId}${query}`);
   }
 }

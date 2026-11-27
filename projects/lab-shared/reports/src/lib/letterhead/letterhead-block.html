@@ -1,0 +1,196 @@
+<div
+  class="flex flex-col justify-center gap-2"
+  [style.background-color]="block().bgColor"
+  [style.color]="block().textColor"
+  [style.min-height.px]="block().minHeight"
+  [style.padding]="block().paddingY + 'px ' + block().paddingX + 'px'"
+  [style.font-size.px]="block().fontSize"
+  [style.border-bottom]="part() === 'header' ? border(block().borderWidth, block().borderColor) : null"
+  [style.border-top]="part() === 'footer' ? border(block().borderWidth, block().borderColor) : null"
+>
+  @for (row of block().rows; track $index) {
+    <!--
+      The two OUTER tracks are equal, which is the only way the centre one
+      lands in the middle of the paper.
+
+      It was `auto minmax(0, 1fr) auto`: the sides took their content's width
+      and the centre took whatever was left, so a long address on the left
+      pushed the laboratory's name off to the right — a letterhead that
+      drifted depending on what was written beside it.
+
+      `minmax(0, …)` on the sides is what stops the same thing happening
+      again: without the zero minimum a side track still grows to fit its
+      longest word, and a long line on one side would widen that track alone.
+      With it, a long side wraps and the middle stays put.
+    -->
+    <div
+      class="grid items-center gap-4"
+      style="grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr)"
+      [style.background-color]="row.bgColor || null"
+      [style.color]="row.textColor || null"
+      [style.border-bottom]="row.divider ? '1px solid currentColor' : null"
+      [style.padding-bottom.px]="row.divider ? 6 : null"
+    >
+      <div class="flex min-w-0 flex-col gap-0.5" [class]="itemsClass(row.startAlign)">
+        <ng-container *ngTemplateOutlet="elements; context: { $implicit: row.start }"></ng-container>
+      </div>
+      <div class="flex min-w-0 flex-col gap-0.5" [class]="itemsClass(row.centerAlign)">
+        <ng-container *ngTemplateOutlet="elements; context: { $implicit: row.center }"></ng-container>
+      </div>
+      <div class="flex min-w-0 flex-col gap-0.5" [class]="itemsClass(row.endAlign)">
+        <ng-container *ngTemplateOutlet="elements; context: { $implicit: row.end }"></ng-container>
+      </div>
+    </div>
+  }
+</div>
+
+<ng-template #elements let-list>
+  @for (element of list; track $index) {
+    @switch (element.type) {
+      @case ('logo') {
+        @if (lab()?.logo; as logo) {
+          <img [src]="logo" alt="" class="max-w-48 object-contain" [style.max-height.px]="element.height || 72" />
+        }
+      }
+      @case ('image') {
+        @if (element.image) {
+          <img [src]="element.image" alt="" class="max-w-48 object-contain" [style.max-height.px]="element.height || 72" />
+        }
+      }
+      @case ('labField') {
+        @if (fieldText(element); as text) {
+          @let icon = contactIcon(element);
+          <!--
+            A means of contact prints its icon beside it, so a letterhead reads
+            as contact details rather than as four unlabelled lines.
+
+            With an icon the line becomes a FLEX ROW centred on its cross axis:
+            an inline SVG sits on the text baseline, which on a chip with a
+            background pushes the whole line down by the chip's padding. Without
+            one it stays an ordinary paragraph, so nothing that has no icon
+            changes at all.
+          -->
+          <p
+            class="leading-snug {{ icon ? 'flex items-center gap-1.5' : '' }}"
+            [attr.dir]="element.field === 'nameAr' ? 'rtl' : null"
+            [style.font-size.px]="element.fontSize || null"
+            [style.font-weight]="element.bold ? 600 : null"
+            [style.font-style]="element.italic ? 'italic' : null"
+            [style.color]="element.color || null"
+          >
+            @if (icon && element.iconPlacement !== 'after') {
+              <ng-container *ngTemplateOutlet="contactChip; context: { $implicit: element, icon: icon }" />
+            }
+            <span>
+              @if (element.label) {
+                <span class="opacity-75">{{ element.label }} </span>
+              }{{ text }}
+            </span>
+            @if (icon && element.iconPlacement === 'after') {
+              <ng-container *ngTemplateOutlet="contactChip; context: { $implicit: element, icon: icon }" />
+            }
+          </p>
+        }
+      }
+      @case ('customField') {
+        @if (customField(element); as field) {
+          @if (field.kind === 'image') {
+            @if (field.image; as image) {
+              <img [src]="image" alt="" class="max-w-48 object-contain" [style.max-height.px]="element.height || 72" />
+            }
+          } @else {
+            <p
+              class="leading-snug"
+              [style.font-size.px]="element.fontSize || null"
+              [style.font-weight]="element.bold ? 600 : null"
+              [style.font-style]="element.italic ? 'italic' : null"
+              [style.color]="element.color || null"
+            >
+              @if (element.label) {
+                <span class="opacity-75">{{ element.label }} </span>
+              }{{ field.text }}
+            </p>
+          }
+        }
+      }
+      @case ('text') {
+        @if (element.html) {
+          <div
+            class="leading-snug [&_a]:underline [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:ps-5 [&_p]:my-0.5 [&_ul]:list-disc [&_ul]:ps-5"
+            [style.font-size.px]="element.fontSize || null"
+            [style.font-weight]="element.bold ? 600 : null"
+            [style.font-style]="element.italic ? 'italic' : null"
+            [style.color]="element.color || null"
+            [innerHTML]="element.html"
+          ></div>
+        }
+      }
+      @case ('signatures') {
+        <!--
+          The lab's signatures, side by side — in the footer, on every page.
+
+          Kept to the element's own height and a small name under it, because a
+          footer prints on each sheet and whatever it is taller by comes off
+          every page's results. `lab()` is the sheet's, which carries only the
+          signatures this template prints: none where it turns them off.
+        -->
+        @if (lab()?.signatures?.length) {
+          <div class="flex flex-wrap items-end gap-x-5 gap-y-1" [style.color]="element.color || null" data-letterhead-signatures>
+            @for (signature of lab()!.signatures; track $index) {
+              <!-- A typed signature that IS the signer's name says it once: a line saved on every page. -->
+              @let typed = signature.mode !== 'image' && signature.text ? signature.text : '';
+              <div class="text-center leading-tight" data-letterhead-signature>
+                @if (signature.mode === 'image' && signature.image) {
+                  <img [src]="signature.image" alt="" class="mx-auto max-w-40 object-contain" [style.max-height.px]="element.height || 36" />
+                } @else if (typed) {
+                  <p class="font-serif italic" [style.font-size.px]="(element.fontSize || block().fontSize) + 2">{{ typed }}</p>
+                }
+                @if (!typed || typed.trim() !== signature.name.trim()) {
+                  <p
+                    [style.font-size.px]="element.fontSize || null"
+                    [style.font-weight]="element.bold ? 600 : null"
+                    [style.font-style]="element.italic ? 'italic' : null"
+                  >{{ signature.name }}</p>
+                }
+                @if (signature.title) {
+                  <p class="opacity-75" [style.font-size.px]="element.fontSize || null">{{ signature.title }}</p>
+                }
+              </div>
+            }
+          </div>
+        }
+      }
+      @case ('stamp') {
+        @if (lab()?.stamp; as stamp) {
+          <img [src]="stamp" alt="" class="max-w-32 object-contain" [style.max-height.px]="element.height || 56" data-letterhead-stamp />
+        }
+      }
+      @case ('divider') {
+        <hr class="my-1 w-full self-stretch border-0 border-t border-solid"
+          [style.border-top-width.px]="element.height || 1"
+          [style.border-top-color]="element.color || 'currentColor'" />
+      }
+      @case ('spacer') {
+        <div class="w-full" [style.height.px]="element.height || 8"></div>
+      }
+    }
+  }
+</ng-template>
+
+<!--
+  A contact icon, on its own or as a round chip.
+
+  With a background it becomes a disc: the icon centred in a circle, which is
+  how a letterhead sets its contact details off from its name. The padding is
+  derived from the icon's own size rather than fixed, so a 10px icon and a 20px
+  one both come out round and proportionate.
+-->
+<ng-template #contactChip let-element let-icon="icon">
+  @let size = element.iconSize || element.fontSize || 14;
+  <span class="inline-flex shrink-0 items-center justify-center rounded-full"
+    [style.background-color]="element.iconBgColor || null"
+    [style.padding.px]="element.iconBgColor ? Math.round(size * 0.45) : null"
+    [style.color]="element.iconColor || null">
+    <sa-icon class="flex" [icon]="icon" [size]="size"></sa-icon>
+  </span>
+</ng-template>

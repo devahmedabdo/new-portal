@@ -339,3 +339,36 @@ describe('a unit or a range typed for one result', () => {
     expect(urea).toMatchObject({ unit: 'mg/dL', customUnit: false, customRange: false });
   });
 });
+
+/** A culture is signed like any result — so the verifier reads what grew and every S / I / R first. */
+describe('a culture in the verification review', () => {
+  it('shows what grew, each organism with its count, and an answer per antibiotic', async () => {
+    const { fixture, host } = render();
+    await answer(fixture, {
+      ...RESULT_ROW,
+      items: [],
+      culture: {
+        growth: 'growth',
+        isolates: [
+          {
+            organism: { code: 'ECOLI', name: 'Escherichia coli' },
+            count: '>100,000 CFU/mL',
+            antibiotics: [
+              { name: 'Nitrofurantoin', result: 'S' },
+              { name: 'Ciprofloxacin', result: 'R', mic: '>4' },
+            ],
+          },
+        ],
+      },
+    });
+    const culture = host.querySelector('[data-review-culture]')!;
+    expect(culture.textContent).toContain('lis.culture.growth.growth');
+    expect(culture.querySelector('[data-review-isolate]')!.textContent).toContain('Escherichia coli');
+    expect(culture.textContent).toContain('>100,000 CFU/mL');
+    const answers = [...culture.querySelectorAll('[data-review-susceptibility]')].map((el) => el.getAttribute('data-review-susceptibility'));
+    expect(answers).toEqual(['S', 'R']);
+    expect(culture.textContent).toContain('MIC >4');
+    // No parameters of its own is not "nothing entered".
+    expect(host.textContent).not.toContain('lis.results.noParameters');
+  });
+});

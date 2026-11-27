@@ -8,7 +8,7 @@ import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/translo
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { EMPTY, of, Subject } from 'rxjs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { PlansApi } from '../../plans/data-access/plans.api';
 import { FeatureGroup } from '../../plans/data-access/plans.models';
@@ -140,6 +140,67 @@ describe('issuing a licence from an activation request', () => {
     expect(form.controls['featureSource'].value).toBe('package');
     expect(form.controls['users'].value).toBe(5);
     expect(text(fixture)).toContain('portal.tenants.licence.fromPackage');
+  });
+
+  it('an offline package fills the terms: the edition, the PCs paired, no end, every feature — and its price is said', () => {
+    // The packages are the portal's own (Packages, hosting offline), from GET /plans.
+    const offline3 = {
+      _id: 'p3',
+      code: 'OFFLINE-3',
+      name: { ar: 'أوفلاين — 3 أجهزة على شبكة المعمل', en: 'Offline — three PCs' },
+      hosting: 'offline',
+      licenceEdition: 'offline-host',
+      maxDevices: 2,
+      oneTimePrice: 5250,
+      offerPrice: 4250,
+      offerEndsOn: null,
+      yearlyPrice: 1800,
+      limits: { branches: 1 },
+      features: [],
+      monthlyPrice: 0,
+      currency: 'EGP',
+      isPublic: true,
+      trialDays: 0,
+      sortOrder: 13,
+      status: 'active',
+    };
+    configure({}, data, [{ provide: PlansApi, useValue: { featureCatalogue: () => of([]), offlinePackages: () => of([offline3]) } }]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const page = fixture.componentInstance as unknown as Modal & {
+      package: { setValue(v: string): void };
+      packages(): readonly { id: string }[];
+    };
+    expect(page.packages().map((p) => p.id)).toEqual(['plan:OFFLINE-3', 'trial', 'no-yearly-plan']);
+    page.package.setValue('plan:OFFLINE-3');
+    fixture.detectChanges();
+    const form = page.form;
+    expect(form.controls['edition'].value).toBe('offline-host');
+    expect(form.controls['maxDevices'].value).toBe(2); // three PCs: the server and two paired with it
+    expect(form.controls['branches'].value).toBe(1);
+    expect(form.controls['noEnd'].value).toBe(true);
+    expect(form.controls['featureSource'].value).toBe('all');
+    // The offer is what is said, beside the official price it is taken from.
+    const price = fixture.nativeElement.querySelector('[data-package-price]')?.textContent ?? '';
+    expect(price).toContain('4,250');
+    expect(price).toContain('5,250');
+
+    page.package.setValue('trial');
+    fixture.detectChanges();
+    expect(form.controls['noEnd'].value).toBe(false);
+    expect(form.controls['expires'].value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('offers the customer’s own country’s packages — Egypt’s for one that says none', () => {
+    const offlinePackages = vi.fn((_country: string) => of([]));
+    configure({}, { ...data, country: 'IQ' }, [{ provide: PlansApi, useValue: { featureCatalogue: () => of([]), offlinePackages } }]);
+    TestBed.createComponent(IssueLicenceModal).detectChanges();
+    expect(offlinePackages).toHaveBeenCalledWith('IQ');
+
+    offlinePackages.mockClear();
+    configure({}, data, [{ provide: PlansApi, useValue: { featureCatalogue: () => of([]), offlinePackages } }]);
+    TestBed.createComponent(IssueLicenceModal).detectChanges();
+    expect(offlinePackages).toHaveBeenCalledWith('EG');
   });
 
   it('reads the request, and says what is wrong with one in words', () => {
@@ -315,7 +376,7 @@ describe('changing a running laboratory’s terms: a feature added, no request',
   ];
   const CURRENT: OfflineLicence = { ...LICENCE, features: ['labs.core'], limits: { maxDevices: 3, users: 8 }, graceDays: 10 };
   const data: IssueLicenceData = { tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: CURRENT };
-  const plans = { provide: PlansApi, useValue: { featureCatalogue: () => of(CATALOGUE) } };
+  const plans = { provide: PlansApi, useValue: { featureCatalogue: () => of(CATALOGUE), offlinePackages: () => of([]) } };
   type Modal = {
     form: { valid: boolean; hasError(code: string): boolean; controls: Record<string, { setValue(v: unknown): void; value: unknown }> };
     store: { save(): void };
@@ -326,6 +387,22 @@ describe('changing a running laboratory’s terms: a feature added, no request',
     const fixture = panel({ ...OVERVIEW, licences: [LICENCE] });
     expect(fixture.nativeElement.querySelector('[data-reissue]')).not.toBeNull();
     expect(text(fixture)).toContain('portal.tenants.licence.reissue');
+  });
+
+  it('opens on a licence the API lists with no limits at all — one PC, any number of users', () => {
+    // Mongoose drops an empty `limits` when it saves: such a row came back without one, and
+    // reading `limits.maxDevices` off it threw — the form never opened.
+    const { limits: _none, ...unlimited } = { ...LICENCE, edition: 'offline-standalone' as const };
+    configure({}, { ...data, current: unlimited }, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    expect(() => fixture.detectChanges()).not.toThrow();
+    const form = (fixture.componentInstance as unknown as Modal).form;
+    expect(form.controls['edition'].value).toBe('offline-standalone');
+    expect(form.controls['maxDevices'].value).toBeNull();
+    expect(form.controls['users'].value).toBeNull();
+    // …and the list draws the row too.
+    const list = panel({ ...OVERVIEW, licences: [unlimited, { ...unlimited, _id: 'l2', licenseId: 'uuid-2', edition: 'offline-host' }] });
+    expect(text(list)).toContain('portal.tenants.licence.noLimit');
   });
 
   it('starts from the current licence’s terms, asks for no request, and ticks its features', () => {
@@ -397,5 +474,39 @@ describe('changing a running laboratory’s terms: a feature added, no request',
     expect(form.controls['noEnd'].value).toBe(true);
     expect(fixture.nativeElement.querySelector('sa-datepicker')).toBeNull();
     expect(form.valid).toBe(true);
+  });
+  it('after the package changed: the window takes the PACKAGE’s features and limits, keeps the edition and PCs', () => {
+    configure({}, { ...data, takePackage: true }, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const form = (fixture.componentInstance as unknown as Modal).form;
+    expect(form.controls['featureSource'].value).toBe('package');
+    expect(form.controls['features'].value).toEqual(['patients', 'visits']);
+    expect(form.controls['users'].value).toBe(5);
+    expect(form.controls['expires'].value).toBe('2027-10-15');
+    expect(form.controls['edition'].value).toBe('offline-host');
+    expect(form.controls['maxDevices'].value).toBe(3);
+    expect(form.controls['graceDays'].value).toBe(10);
+  });
+
+  it('after the package changed: asks, then opens the new terms filled from the package — only once there is a licence', async () => {
+    const opened: IssueLicenceData[] = [];
+    let asked = 0;
+    const extra = [
+      { provide: ModalService, useValue: { open: (_c: unknown, config: { data: IssueLicenceData }) => (opened.push(config.data), { closed: of(undefined) }) } },
+      { provide: ConfirmService, useValue: { ask: async () => (asked++, true) } },
+    ];
+
+    const none = panel(OVERVIEW, null, extra);
+    none.componentInstance.offerPackageTerms();
+    await none.whenStable();
+    expect(asked).toBe(0);
+
+    const fixture = panel({ ...OVERVIEW, licences: [CURRENT] }, null, extra);
+    fixture.componentInstance.offerPackageTerms();
+    await fixture.whenStable();
+    expect(asked).toBe(1);
+    expect(opened).toHaveLength(1);
+    expect(opened[0]).toMatchObject({ mode: 'reissue', takePackage: true, current: CURRENT });
   });
 });

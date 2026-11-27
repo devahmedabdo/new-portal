@@ -4,14 +4,18 @@ import { ViewportService } from '@space/core-bootstrap';
 import { Btn } from '@space/ui';
 
 import { AuthService } from '../../../../auth/auth.service';
+import { BranchChip } from '../../../components/branch-chip/branch-chip';
 import { Logo } from '../../../components/logo/logo';
 import { Notifications } from '../../../components/notifications/notifications';
+import { QuickActions } from '../../../components/quick-actions/quick-actions';
 import { UserActions } from '../../../components/user-actions/user-actions';
 import { SidebarServices } from '../sidebar/services/sidebar';
 
 /**
  * The top bar, laid out like the factory app's: a rounded-bottom card inset
- * from the page edges, carrying the bell and the user menu and nothing else.
+ * from the page edges, carrying the quick actions (a new visit, patient or
+ * expense — `QuickActions`, a menu on narrow screens), the bell and the user
+ * menu.
  *
  * Dark mode and language live inside the user menu, where a set-once
  * preference belongs, rather than as permanent buttons here.
@@ -22,7 +26,7 @@ import { SidebarServices } from '../sidebar/services/sidebar';
  */
 @Component({
   selector: 'app-header',
-  imports: [Btn, Logo, Notifications, UserActions, TranslocoDirective],
+  imports: [Btn, Logo, QuickActions, BranchChip, Notifications, UserActions, TranslocoDirective],
   templateUrl: './header.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

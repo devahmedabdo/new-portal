@@ -4,8 +4,8 @@ import { FormArray, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Vali
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
-import { Alert, Badge, Btn, Option, SaControl, Select, Selection, ToastService } from '@space/ui';
-import { distinctUntilChanged, filter, map, switchMap } from 'rxjs';
+import { Alert, Badge, Btn, Icon, Option, SaControl, Select, Selection, ToastService } from '@space/ui';
+import { catchError, distinctUntilChanged, filter, map, of, switchMap } from 'rxjs';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { InstrumentsApi } from './data-access/instruments.api';
@@ -15,7 +15,12 @@ import {
   InstrumentRow,
   MappingSuggestion,
   parseValueMap,
+  sameUnit,
+  SeenCode,
 } from './data-access/instruments.models';
+
+/** A code as the code table compares it: trimmed, upper-cased, inner spaces collapsed. */
+const codeKey = (code: unknown) => String(code ?? '').trim().toUpperCase().replace(/\s+/g, ' ');
 
 /** One row of the code table — see `group()` for its controls. */
 type MappingGroup = FormGroup;
@@ -35,6 +40,12 @@ const optionalNumber = (value: unknown): number | null => {
  * haemoglobin. The table is saved whole. "Suggest from the preset" adds the
  * codes the analyser usually sends, matched to this laboratory's parameters by
  * code; a code the platform has no parameter for is listed, not added.
+ *
+ * Above the table, the codes the analyser has actually SENT and the table
+ * does not map — from its own message log, each with its last value and unit
+ * and the parameter it most likely is. That is how an analyser whose preset
+ * knows few codes (or which has none) gets its table: run each test once, then
+ * add what arrived, with a click.
  */
 @Component({
   selector: 'app-instrument-mappings-page',
@@ -52,6 +63,7 @@ const optionalNumber = (value: unknown): number | null => {
     Btn,
     Badge,
     Alert,
+    Icon,
   ],
 })
 export class InstrumentMappingsPage {
@@ -70,6 +82,8 @@ export class InstrumentMappingsPage {
   protected readonly suggesting = signal(false);
   /** Suggested codes this laboratory has no parameter for — shown, not added. */
   protected readonly unmatched = signal<MappingSuggestion[]>([]);
+  /** The codes the analyser has sent — `GET /instruments/:id/seen-codes`. */
+  protected readonly seen = signal<SeenCode[]>([]);
   /** Parameter names by id, for the saved values the picker's window does not hold. */
   protected readonly labels = signal<ReadonlyMap<string, string>>(new Map());
 
@@ -96,6 +110,7 @@ export class InstrumentMappingsPage {
           this.unmatched.set([]);
           this.loading.set(false);
           this.loadLabels(row.mappings ?? []);
+          this.loadSeen(row._id);
         },
         error: () => this.loading.set(false),
       });
@@ -130,6 +145,52 @@ export class InstrumentMappingsPage {
     this.labels.set(next);
   }
 
+  private loadSeen(id: string): void {
+    // A server from before this list answers 404: the section simply is not there.
+    this.api
+      .seenCodes(id)
+      .pipe(catchError(() => of([] as SeenCode[])))
+      .subscribe((codes) => this.seen.set(codes));
+  }
+
+  /** What the analyser sent that the table — as it is on screen, unsaved rows included — does not map. */
+  protected pendingSeen(): SeenCode[] {
+    const taken = new Set(this.rows.controls.map((row) => codeKey(row.controls['code'].value)));
+    return this.seen().filter((code) => !code.mapped && !taken.has(codeKey(code.code)));
+  }
+
+  /** The analyser's unit and the parameter's differ, and nothing says how to convert. */
+  protected unitDiffers(code: SeenCode): boolean {
+    return !!code.unit && !!code.parameterUnit && !code.factor && !code.asWritten && !sameUnit(code.unit, code.parameterUnit);
+  }
+
+  protected addSeen(code: SeenCode): void {
+    this.pushSeen(code);
+  }
+
+  protected addAllSeen(): void {
+    const pending = this.pendingSeen();
+    for (const code of pending) this.pushSeen(code);
+    this.toaster.show({
+      icon: 'plus',
+      message: this.transloco.translate('lis.instruments.mapping.seenAdded', { count: pending.length }),
+      type: 'success',
+    });
+  }
+
+  private pushSeen(code: SeenCode): void {
+    this.rows.push(
+      this.group({
+        code: code.code,
+        parameter: code.parameter ?? '',
+        factor: code.factor,
+        decimals: code.decimals,
+        note: code.note ?? undefined,
+      }),
+    );
+    if (code.parameter && code.parameterName) this.addLabels([[String(code.parameter), code.parameterName]]);
+  }
+
   protected add(): void {
     this.rows.push(this.group());
   }
@@ -148,7 +209,15 @@ export class InstrumentMappingsPage {
         let added = 0;
         for (const suggestion of suggestions) {
           if (!suggestion.parameter || taken.has(suggestion.code.toUpperCase())) continue;
-          this.rows.push(this.group({ code: suggestion.code, parameter: suggestion.parameter, note: suggestion.note ?? undefined }));
+          this.rows.push(
+            this.group({
+              code: suggestion.code,
+              parameter: suggestion.parameter,
+              factor: suggestion.factor ?? null,
+              decimals: suggestion.decimals ?? null,
+              note: suggestion.note ?? undefined,
+            }),
+          );
           added++;
         }
         this.addLabels(

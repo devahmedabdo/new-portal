@@ -3,6 +3,7 @@ import { DatePipe } from '@angular/common';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Btn, Card } from '@space/ui';
 
+import { ServeNetwork } from './serve-network';
 import { ThisPcState } from './this-pc.state';
 
 /**
@@ -13,7 +14,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-network',
-  imports: [TranslocoDirective, Btn, Card, DatePipe],
+  imports: [TranslocoDirective, Btn, Card, DatePipe, ServeNetwork],
   templateUrl: './network-tab.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

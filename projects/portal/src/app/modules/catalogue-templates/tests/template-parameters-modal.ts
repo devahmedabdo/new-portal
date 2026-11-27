@@ -17,7 +17,7 @@ import {
   parameterFromTest,
   quickParameterBlocker,
   QuickParameterBlocker,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
 import { ConfirmService, ModalService, ModalShell } from '@space/ui-modal';
@@ -44,6 +44,7 @@ import {
   TestSection,
 } from '../data-access/catalogue-templates.models';
 import { TemplateMasterParameterFormModal } from '../parameters/template-master-parameter-form-modal';
+import { TryEntryModal } from './try-entry/try-entry-modal';
 
 export interface ParametersModalData {
   testId: ObjectId;
@@ -62,7 +63,7 @@ export interface ParametersModalData {
  * whether it prints.
  *
  * Three ways to add one — the same three a laboratory has on its own tests
- * (both follow `@space/core-lab-catalogue`):
+ * (both follow `@lab-shared/catalogue`):
  *
  *  - **Link** an existing master from the picker.
  *  - **New parameter** — define it, and it is linked when its form closes.
@@ -147,6 +148,13 @@ export class TemplateParametersModal {
 
   constructor() {
     this.load();
+  }
+
+  /** The laboratory's entry form with these columns, over a sample patient — stacked on this one. */
+  protected tryEntry(): void {
+    this.modals.open(TryEntryModal, {
+      data: { test: { _id: this.data.testId, name: this.data.testName, code: this.data.testCode } },
+    });
   }
 
   protected close(): void {

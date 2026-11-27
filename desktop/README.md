@@ -19,6 +19,20 @@ decides which visit a barcode belongs to, what an assay code means, and what a
 value converts to. A mapping fix therefore needs no reinstall here. The contract
 is `D:\Back-End\space-sass\apps\lab\src\modules\instruments\FRONTEND.md`.
 
+**Where it reads is a setting too, so a new analyser is not a release.** Which
+field holds the tube (`sampleIdField`), which OBX field names the test
+(`hl7.codeField`: OBX.3, or OBX.4 for analysers like Wondfo's Finecare) and
+which component (`codeComponent`) arrive with the analyser's config from the
+server, and a change reaches a running connector within a heartbeat. The lab
+app's analyser form tries them on a real message before they are saved (its
+*Reading results* tab — a browser copy of these readers, held to this one by the
+cases in `projects/lab/src/app/modules/instruments/reading/reading-cases.json`,
+which `test/reading-cases.test.js` runs here). A message the connector can read
+**no** result from is not dropped: it is sent with `records: []` and its raw
+text, and lands in the inbox as `unread`, with a link to that tab. Only an
+analyser whose quirk no setting covers needs code here — then add a setting
+for it if the next analyser may share it, and a reading case either way.
+
 ## Profiles
 
 What this PC is in the laboratory. The full design, and the phases still to
@@ -69,10 +83,17 @@ npx electron . --self-test
 3. In the lab: add each analyser on the **Analysers** screen. Pick its model so
    the usual settings fill in, choose this connector, then fill in the code
    table (**Suggest from the model**).
-4. Set the analyser's own LIS / host settings to match. When the connector is
-   the TCP **server**, enter this PC's IP address and the port in the
-   analyser's settings. Allow the app through **Windows Firewall** (private
-   networks) when Windows asks; without that, nothing can connect.
+4. Set the analyser's own LIS / host settings to match. On the analyser form's
+   **Connection** tab, type the analyser's IP, mask and gateway and this PC's
+   address on that network (the LIS IP): the form shows exactly what to enter
+   on the analyser, and — in this app, on the PC that holds the analyser —
+   checks the PC: the LIS IP on one of its adapters, Windows Firewall letting
+   the analyser in on that network's type (an analyser's network has no
+   internet, so Windows usually calls it Public), and the connector listening.
+   **Set up this PC** adds what is missing in one step (Windows asks once):
+   the firewall rule for the port, from the analyser's address only; this
+   app's own block rules switched off; the LIS IP added beside the adapter's
+   addresses (D33 in `docs/ARCHITECTURE.md`).
 
 **This PC → Analyser connector** shows every analyser's line: `listening` means
 waiting for the analyser to connect, `connected` means the line is up. It also
@@ -83,6 +104,13 @@ drawn by the lab build bundled with the app (D22) — keeps the first run,
 installing the laboratory server, and pairing — what has to work before there
 is a laboratory to open.
 
+**This PC → Printing** (الطباعة) chooses this PC's printer for each kind of job —
+the results report, and the tube labels — and then those print straight there,
+with no print dialog (D31). A kind left on *Ask every time* opens the dialog as
+before, and so does a printer that is no longer installed (the app says which).
+*Print a test page* tries the printer on the job's own paper. A browser cannot do
+this: it always asks.
+
 ## Supported protocols
 
 | | Notes |
@@ -91,7 +119,7 @@ is a laboratory to open.
 | **ASTM bare records** | `lowLevel: none` — records over TCP with no framing; a transmission ends at its `L` record, or after a pause. |
 | **ASTM E1394** (records) | Delimiters are read from the H record. Several tubes in one transmission become one message each. Results are R records, with C records attached as comments. **O.12 = Q** marks a QC run. Escapes are undone. |
 | **ASTM host query** | The tube is read from the Q record's Q.3 (bare id, `PID^SID`, or Sysmex `rack^pos^SID^B`). The answer is P and O records, with O.3 echoing the analyser's own specimen field. With nothing to run, the answer is `L\|1\|I` ("no information"), so the analyser moves on. |
-| **HL7 v2 over MLLP** (or bare) | One message per OBR in an ORU^R01. CE values read their text. ED/RP (histograms) are skipped and blanked in the raw text. NTE becomes a comment. Every message is ACKed (MSA AA), echoing MSH-18. |
+| **HL7 v2 over MLLP** (or bare) | One message per OBR in an ORU^R01. The test is read from OBX-3, or OBX-4 (`hl7.codeField`); an empty OBX-3 falls back to OBX-4. A unit written into the value as well (`>200.0 ng/mL`) is taken out of it; a second reading in another unit (`22.02 pmol/L  1.70 ng/dl`) is sent as `alternatives`, exactly as written, and the server enters the one in its parameter's unit with no conversion; an arrow (`↑`/`↓`) becomes the flag H/L. CE values read their text. ED/RP (histograms) are skipped and blanked in the raw text. NTE becomes a comment. Every message is ACKed (MSA AA), echoing MSH-18. |
 | **HL7 host query** | Mindray BS-series style: QRY^Q02 → QCK^Q02 + DSR^Q03 (DSP-21 barcode, DSP-29+ one test each). Any other HL7 query is ACKed and answered "not found". |
 
 Analysers whose preset is marked **proprietary** (their own format, not ASTM or
@@ -111,6 +139,17 @@ HL7) need a driver of their own. The analyser form says so.
   at a time to find it.
 - A host query the server cannot answer is answered "no orders", so the
   analyser moves on.
+- **Nothing an analyser does reaches the main process as an uncaught exception.**
+  Every socket has an `'error'` listener for its whole life, a reply to a
+  connection already gone is dropped, and a message its session chokes on is
+  logged (`link.js`). An uncaught exception there is not a crash but worse:
+  Electron's modal error box FREEZES the main process — queue, heartbeat and
+  every link — until somebody clicks OK. A Finecare sending its history
+  (connect, send, reset, 350 times) did exactly that until 2026-11-23;
+  `test/link.test.js` replays it.
+- A request to the server is bounded as a whole, its reply's body included
+  (20 s): a reply that never ends would otherwise hold the queue, and the
+  heartbeat behind it, for good.
 
 ## Where things are on the PC
 
@@ -124,6 +163,11 @@ HL7) need a driver of their own. The analyser form says so.
 - `connector\queue.json` — messages waiting for the server
 - `connector\config-cache.json` — the last configuration, used only for the same server and key
 - `connector\logs\connector-YYYY-MM-DD.log`
+- `errors\errors-queue.json` — the app's own failures (an uncaught exception in the main process,
+  a window or helper process that crashed) waiting for the platform's *Error reports*
+  (`src/main/error-reporter.js`): at most 100, the Windows account name taken out of every path,
+  removed once the platform takes them. Never the lab page's errors — the page reports those to its
+  own API.
 
 ## Developing
 
@@ -224,6 +268,23 @@ npm run bundle:server -- --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW
 npm run dist:release
 npm run media -- --installer="release\Space Lab Setup 1.0.0.exe" --bundle=D:\release\server-1.4.0 --winsw=D:\tools\WinSW-x64.exe --out=D:\release\media-1.4.0
 ```
+
+**A light server update (D32).** Node, MongoDB and the API's modules seldom change, so an update
+need not carry them: a LIGHT bundle is the release's own signed manifest with only the files that
+changed since an earlier release (1.1.7 over 1.1.6: 10 MB of 354). Build the FULL release as always —
+it is what media, first installs and repairs use, and what a light one is cut from — then:
+
+```cmd
+node tools/light-bundle.js --full=C:\SpaceLab-release\<date>\server-1.5.0 --base=C:\SpaceLab-release\<date>\server-1.4.0 --out=C:\SpaceLab-release\<date>\server-1.5.0-light
+npm run bundle:server -- --bundle=C:\SpaceLab-release\<date>\server-1.5.0-light --winsw=…   REM report says LIGHT
+```
+
+Nothing is re-signed: the server takes each file the light bundle leaves out from what it has
+installed, only if that file's bytes hash to the signed value, and verifies the whole version as for
+any bundle. It updates servers whose updater assembles (every release from the first that does — the
+tool says when the base predates it) and that have the base's unchanged files; anywhere else *This
+PC → Updates* says the full installer is needed, and nothing stops. A light installer never
+installs a new server: keep the FULL installer for new laboratories and for the media.
 
 **One download for a laboratory with internet.** `npm run bundle:server` puts the signed server
 bundle and WinSW INSIDE the next installer (`app-bundle\server-media` → `resources\server-media`),

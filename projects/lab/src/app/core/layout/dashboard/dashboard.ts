@@ -7,6 +7,7 @@ import { SidebarServices } from './components/sidebar/services/sidebar';
 import { NgClass } from '@angular/common';
 import { ViewportService } from '@space/core-bootstrap';
 import { PageHead } from '@space/ui';
+import { WhatsNewService } from '../../release-notes/whats-new.service';
 
 @Component({
   selector: 'app-dashboard',
@@ -15,6 +16,10 @@ import { PageHead } from '@space/ui';
   styleUrl: './dashboard.scss'
 })
 export class Dashboard {
+  constructor() {
+    // The platform's release notes this user has not been shown: once, on the first signed-in screen.
+    inject(WhatsNewService).check();
+  }
   sidebar_s = inject(SidebarServices)
   viewport_s = inject(ViewportService)
   pinned = this.sidebar_s.pinned

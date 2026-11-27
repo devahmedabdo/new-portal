@@ -96,9 +96,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -205,9 +203,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -309,9 +305,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -418,9 +412,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -537,9 +529,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -646,9 +636,7 @@
                 "@space/core-storage",
                 "@space/core-bootstrap",
                 "@space/core-export",
-                "@space/core-print",
-                "@space/core-lab-catalogue",
-                "@space/lab-reports"
+                "@space/core-print"
               ]
             }
           }
@@ -657,6 +645,22 @@
           "builder": "@angular/build:unit-test",
           "options": {
             "runnerConfig": true
+          }
+        }
+      }
+    },
+    "lab-shared": {
+      "projectType": "library",
+      "root": "projects/lab-shared",
+      "sourceRoot": "projects/lab-shared",
+      "prefix": "lab",
+      "architect": {
+        "test": {
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "tsConfig": "projects/lab-shared/tsconfig.spec.json",
+            "runnerConfig": true,
+            "buildTarget": "lab:build:development"
           }
         }
       }

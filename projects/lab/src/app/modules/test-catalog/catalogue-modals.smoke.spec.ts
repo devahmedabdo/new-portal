@@ -106,6 +106,55 @@ describe('sections on a new test', () => {
     expect(body.parameters[0]).toMatchObject({ code: 'UA', section: section._id });
   });
 
+  it('offers "pictures with the result", off unless switched on, and sends it either way', () => {
+    const { fixture, modal } = newTest();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-test-accepts-images] sa-selection')).not.toBeNull();
+
+    modal.store.save();
+    const http = TestBed.inject(HttpTestingController);
+    const off = http.expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(off.request.body.acceptsImages).toBe(false);
+
+    // A urine analysis: its results take a sediment picture.
+    const urine = newTest();
+    urine.modal.form.get('acceptsImages')?.setValue(true);
+    urine.modal.store.save();
+    const on = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(on.request.body.acceptsImages).toBe(true);
+  });
+
+  it('offers "culture and sensitivity", off unless switched on, and sends it either way', () => {
+    const { fixture, modal } = newTest();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-test-is-culture] sa-selection')).not.toBeNull();
+    modal.store.save();
+    const off = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(off.request.body.isCulture).toBe(false);
+
+    const urine = newTest();
+    urine.modal.form.get('isCulture')?.setValue(true);
+    urine.modal.store.save();
+    const on = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(on.request.body.isCulture).toBe(true);
+  });
+
+  it('keeps the description, the method and the default note together on “Additional information”, and sends the description', () => {
+    const { fixture, modal } = newTest();
+    const host = fixture.nativeElement as HTMLElement;
+    const paneOf = (selector: string) => host.querySelector(selector)?.closest('[item]') ?? null;
+    const info = paneOf('[data-test-more-info]');
+    expect(info).not.toBeNull();
+    for (const field of ['[data-test-description-ar]', '[data-test-description-en]', '[formGroupName="method"]', '[formControlName="reportComment"]']) {
+      expect(paneOf(field)).toBe(info);
+    }
+    expect(info).not.toBe(paneOf('[formControlName="name"]'));
+
+    modal.form.get('description.ar')?.setValue('  متوسط السكر في آخر ثلاثة أشهر ');
+    modal.store.save();
+    const post = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(post.request.body.description).toEqual({ ar: 'متوسط السكر في آخر ثلاثة أشهر', en: '' });
+  });
+
   it('refuses a second section with the same name before anything is sent', () => {
     const { modal } = newTest();
     modal.newSection.setValue('Chemical examination');
@@ -129,6 +178,36 @@ describe('the catalogue modals render', () => {
       expect(render(component as Type<unknown>, '6a0000000000000000000001')).toBeTruthy();
     });
   }
+
+  it('asks a "text with suggestions" parameter for its suggestions, as it asks a pick-list', () => {
+    const fixture = render(LabParameterFormModal, 'new');
+    const form = (fixture.componentInstance as unknown as { form: { get(path: string): { setValue(value: unknown): void } | null } }).form;
+    form.get('inputType')?.setValue('combo');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[formcontrolname="options"]')).not.toBeNull();
+  });
+
+  it('offers the default the way the result is entered — from the list, with suggestions, or none when calculated', () => {
+    const fixture = render(LabParameterFormModal, 'new');
+    const form = (fixture.componentInstance as unknown as { form: { get(path: string): { setValue(value: unknown): void } | null } }).form;
+    const host = fixture.nativeElement as HTMLElement;
+    const field = () => host.querySelector('[data-default-value]');
+
+    form.get('inputType')?.setValue('radio');
+    form.get('options')?.setValue('Pale yellow\nYellow\n\nAmber');
+    fixture.detectChanges();
+    expect(field()?.tagName.toLowerCase()).toBe('sa-select');
+    // Picked from the lines above (the picker draws them only once opened).
+    expect((fixture.componentInstance as unknown as { optionList(): string[] }).optionList()).toEqual(['Pale yellow', 'Yellow', 'Amber']);
+
+    form.get('inputType')?.setValue('combo');
+    fixture.detectChanges();
+    expect(field()?.tagName.toLowerCase()).toBe('sa-combobox');
+
+    form.get('calculation.formula')?.setValue('HCT / RBC * 10');
+    fixture.detectChanges();
+    expect(field()).toBeNull();
+  });
 });
 
 /**

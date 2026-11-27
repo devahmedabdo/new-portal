@@ -22,6 +22,8 @@
 const { PLATFORM_API, platformApi } = require('../shared/platform');
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+/** Taking the platform library at activation: a download with pictures, then a whole catalogue imported. */
+const LIBRARY_TIMEOUT_MS = 300_000;
 
 /**
  * Whether `text` is an activation key — `SLK-…`, forgiven as the platform
@@ -110,7 +112,7 @@ async function identify({ key, fetchImpl, platform }) {
  *   waitMs?: number,
  *   sleep?: (ms: number) => Promise<void>,
  * }} input
- * @returns {Promise<{ ok: true } | { ok: false, step: 'server' | 'sign-in' | 'request' | 'activate' | 'install', reason: string, message?: string }>}
+ * @returns {Promise<{ ok: true, library: { outcome: string, reason?: string, [key: string]: unknown } } | { ok: false, step: 'server' | 'sign-in' | 'request' | 'activate' | 'install', reason: string, message?: string }>}
  */
 async function activateInstalled(input) {
   const { key, laboratory, username, password, localApi, platform, fetchImpl } = input;
@@ -146,7 +148,19 @@ async function activateInstalled(input) {
 
     const installed = await call(fetchImpl, `${localApi}/license`, { method: 'POST', token, body: { license: licensed.body.file } });
     if (!installed.ok) return { ok: false, step: 'install', reason: `http-${installed.status}`, message: installed.body?.message };
-    return { ok: true };
+
+    // The platform library (D30): the laboratory takes the catalogue and the report designs its
+    // supplier curates — and, still being the seed it shipped with, the platform's whole catalogue
+    // in the seed's place. Not a failed activation when it cannot: the seed is there, and
+    // "Update the library" takes it later.
+    let library;
+    try {
+      const taken = await call(fetchImpl, `${localApi}/catalogue/library/refresh`, { method: 'POST', token, body: { fresh: true }, timeoutMs: LIBRARY_TIMEOUT_MS });
+      library = taken.ok && taken.body ? taken.body : { outcome: 'failed', reason: `http-${taken.status}` };
+    } catch (error) {
+      library = { outcome: 'failed', reason: 'unreachable', message: /** @type {Error} */ (error).message };
+    }
+    return { ok: true, library };
   } catch (error) {
     return { ok: false, step: 'server', reason: 'error', message: /** @type {Error} */ (error).message };
   }

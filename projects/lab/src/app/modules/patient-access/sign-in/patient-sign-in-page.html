@@ -1,0 +1,66 @@
+<ng-container *transloco="let t">
+  <app-patient-frame [lab]="lab()">
+    <div class="mx-auto flex max-w-sm flex-col gap-4 pt-4">
+      <div>
+        <h1 class="text-2xl font-bold text-ink">{{ t('patientAccess.signIn.title') }}</h1>
+        <p class="mt-1 text-sm text-ink-secondary">{{ t('patientAccess.signIn.intro') }}</p>
+      </div>
+
+      @if (error(); as message) {
+        <sa-alert color="error" data-patient-error>{{ message }}</sa-alert>
+      }
+
+      @if (loadingLab()) {
+        <sa-loading classes="h-32"></sa-loading>
+      } @else {
+        @switch (step()) {
+          @case ('lab') {
+            <!-- No laboratory in the link: the patient types its code, as printed on the receipt or its page. -->
+            <form class="flex flex-col gap-4" (ngSubmit)="chooseLab()" data-patient-step="lab">
+              <sa-control [formControl]="labCode" icon="flask" [label]="t('patientAccess.signIn.labCode')"
+                [hint]="t('patientAccess.signIn.labCodeHint')" autocomplete="off" data-patient-lab-code></sa-control>
+              <sa-btn type="submit" variant="primary" classes="w-full" class="w-full">{{ t('patientAccess.signIn.continue') }}</sa-btn>
+            </form>
+          }
+          @case ('phone') {
+            @if (!signInOffered()) {
+              <sa-alert color="warning" data-patient-no-sign-in>{{ t('patientAccess.signIn.unavailable') }}</sa-alert>
+            } @else {
+              <form class="flex flex-col gap-4" (ngSubmit)="sendCode()" data-patient-step="phone">
+                <sa-control [formControl]="phone" type="tel" icon="whatsapp" autocomplete="tel"
+                  [label]="t('patientAccess.signIn.phone')" [hint]="t('patientAccess.signIn.phoneHint')" data-patient-phone></sa-control>
+                <sa-btn type="submit" variant="primary" icon="whatsapp" classes="w-full" class="w-full" [loading]="busy()"
+                  [disabled]="!phone.value.trim()" data-patient-send-code>
+                  {{ t('patientAccess.signIn.sendCode') }}
+                </sa-btn>
+              </form>
+            }
+          }
+          @case ('code') {
+            <form class="flex flex-col gap-4" (ngSubmit)="signIn()" data-patient-step="code">
+              <!-- Never "we sent it": a number that is nobody's gets the same words. -->
+              <sa-alert color="neutral">{{ t('patientAccess.signIn.codeSent', { to: sent()?.sentTo }) }}</sa-alert>
+              <sa-control [formControl]="code" type="tel" icon="lock-password" autocomplete="one-time-code"
+                [maxLength]="7" [label]="t('patientAccess.signIn.code')" data-patient-code></sa-control>
+              <sa-btn type="submit" variant="primary" classes="w-full" class="w-full" [loading]="busy()"
+                [disabled]="code.value.replace(' ', '').length < 6" data-patient-sign-in>
+                {{ t('patientAccess.signIn.submit') }}
+              </sa-btn>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <sa-btn variant="link" (clicked)="changeNumber()" data-patient-change-number>{{ t('patientAccess.signIn.changeNumber') }}</sa-btn>
+                @if (canResend()) {
+                  <sa-btn variant="link" (clicked)="sendCode()" data-patient-resend>{{ t('patientAccess.signIn.resend') }}</sa-btn>
+                } @else {
+                  <span class="text-ink-secondary">{{ t('patientAccess.signIn.resendIn', { seconds: wait() }) }}</span>
+                }
+              </div>
+              <p class="text-xs text-ink-secondary">{{ t('patientAccess.signIn.noCode') }}</p>
+            </form>
+          }
+        }
+      }
+
+      <p class="border-t border-panel-active pt-4 text-xs text-ink-secondary">{{ t('patientAccess.signIn.linkHint') }}</p>
+    </div>
+  </app-patient-frame>
+</ng-container>

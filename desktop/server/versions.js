@@ -4,8 +4,17 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { MANIFEST, copyTree, verifyBundle, hashFile } = require('./bundle');
+const { MANIFEST, copyTree, verifyBundle, hashFile, inPool, listFiles } = require('./bundle');
 const { writeAtomic } = require('./config');
+
+/**
+ * Written into every signed manifest from the release that brought it
+ * (tools/build-server-bundle.js, `assembles`): this version's updater can
+ * assemble a LIGHT bundle from the versions installed beside it. A server from
+ * before has an updater that cannot, and refuses a light bundle (a file is
+ * missing) — safely, but only a full one updates it.
+ */
+const ASSEMBLES = 1;
 
 /**
  * The server's program folder, one version beside the other:
@@ -88,6 +97,12 @@ async function installVersion(bundleDir, root, trust = {}) {
   await fs.promises.rm(partial, { recursive: true, force: true });
   await fs.promises.mkdir(partial, { recursive: true });
   await copyTree(bundleDir, partial);
+  try {
+    await fillFromInstalled(partial, checked.manifest, root);
+  } catch (error) {
+    await fs.promises.rm(partial, { recursive: true, force: true });
+    throw error;
+  }
   const copied = await verifyBundle(partial, trust);
   if (!copied.ok) {
     await fs.promises.rm(partial, { recursive: true, force: true });
@@ -122,6 +137,14 @@ async function relayVersion(bundleDir, root, trust = {}) {
   await fs.promises.rm(partial, { recursive: true, force: true });
   await fs.promises.mkdir(partial, { recursive: true });
   await copyTree(bundleDir, partial);
+  try {
+    // The damaged copy too, last: a file of it whose bytes still hash to the
+    // signed value IS the released file; the damaged ones never match.
+    await fillFromInstalled(partial, checked.manifest, root, [version]);
+  } catch (error) {
+    await fs.promises.rm(partial, { recursive: true, force: true });
+    throw error;
+  }
   const copied = await verifyBundle(partial, trust);
   if (!copied.ok) {
     await fs.promises.rm(partial, { recursive: true, force: true });
@@ -136,6 +159,108 @@ async function relayVersion(bundleDir, root, trust = {}) {
     throw error;
   }
   return { version, aside };
+}
+
+/**
+ * Fills a version being assembled with the files its bundle does not carry,
+ * from the versions already installed here. A LIGHT bundle (tools/
+ * light-bundle.js) is the release's own signed manifest with only the files
+ * that changed since an earlier release — Node, MongoDB and the API's modules
+ * seldom do, so an update need not bring them again.
+ *
+ * Nothing about trust changes. A file is taken from an installed version only
+ * when its BYTES, read now, hash to the value the signed manifest names — never
+ * on another manifest's word — and the folder is then verified in full like
+ * any other (versions.js callers: no file missing, none changed, none extra).
+ * The only source is this server's own install root, written by
+ * administrators alone. A file found nowhere refuses the update (`needs-full`)
+ * before anything stops: the running version is never touched.
+ *
+ * @param {string} partial the folder being assembled — the bundle's own files already in it
+ * @param {any} manifest the bundle's manifest, its signature already checked
+ * @param {string} root
+ * @param {string[]} [last] versions to look in only after every other (a repair's own damaged copy)
+ * @returns {Promise<{ reused: number }>}
+ */
+async function fillFromInstalled(partial, manifest, root, last = []) {
+  const files = /** @type {Record<string, string>} */ (manifest.files);
+  const missing = Object.keys(files).filter((name) => !fs.existsSync(path.join(partial, ...name.split('/'))));
+  if (!missing.length) return { reused: 0 };
+
+  const where = layout(root);
+  const state = readState(root);
+  /** @type {string[]} */
+  let installed = [];
+  try {
+    installed = (await fs.promises.readdir(where.versions, { withFileTypes: true }))
+      .filter((e) => e.isDirectory() && !e.name.endsWith('.partial') && !/\.damaged-\d+$/.test(e.name))
+      .map((e) => e.name);
+  } catch {
+    installed = [];
+  }
+  // The version that runs first, then the one before it, then the others; `last` at the very end.
+  const order = [state.current, state.previous, ...[...installed].sort(compareVersions).reverse()].filter(
+    (v, i, all) => !!v && installed.includes(v) && all.indexOf(v) === i && !last.includes(v),
+  );
+  const sources = [...order, ...last.filter((v) => installed.includes(v))].map((v) => where.version(/** @type {string} */ (v)));
+
+  /** @type {string[]} */
+  const unavailable = [];
+  await inPool(missing, async (name) => {
+    const parts = name.split('/');
+    for (const source of sources) {
+      const from = path.join(source, ...parts);
+      if ((await hashFile(from).catch(() => null)) !== files[name]) continue;
+      const to = path.join(partial, ...parts);
+      await fs.promises.mkdir(path.dirname(to), { recursive: true });
+      await fs.promises.copyFile(from, to);
+      return;
+    }
+    unavailable.push(name);
+  });
+  if (unavailable.length) {
+    throw Object.assign(
+      new Error(
+        `A light update, and ${unavailable.length} of the files it leaves out are in no version installed here (${unavailable.sort()[0]}): the full release is needed.`,
+      ),
+      { reason: 'needs-full', detail: unavailable[0] },
+    );
+  }
+  return { reused: missing.length };
+}
+
+/**
+ * Whether a bundle can be applied here, from the manifests alone — to OFFER an
+ * update (no file is read but the manifests; the update itself reads every
+ * byte, fillFromInstalled). A full bundle always can; a light one needs this
+ * server's updater to be one that assembles (`assembles` in the running
+ * version's signed manifest) and every file it leaves out to be in the running
+ * or the previous version with the same hash.
+ *
+ * @param {string} bundleDir
+ * @param {any} manifest the bundle's manifest, its signature already checked
+ * @param {string} root
+ * @returns {Promise<{ light: boolean, ok: boolean, reason?: 'updater-too-old' | 'needs-full', missing?: number }>}
+ */
+async function canApply(bundleDir, manifest, root) {
+  const present = new Set(await listFiles(bundleDir));
+  const missing = Object.keys(manifest.files).filter((name) => !present.has(name));
+  if (!missing.length) return { light: false, ok: true };
+  const where = layout(root);
+  const state = readState(root);
+  const read = (/** @type {string | null} */ version) => {
+    if (!version) return null;
+    try {
+      return JSON.parse(fs.readFileSync(path.join(where.version(version), MANIFEST), 'utf8'));
+    } catch {
+      return null;
+    }
+  };
+  const running = read(state.current);
+  if (!running || !(Number(running.assembles) >= ASSEMBLES)) return { light: true, ok: false, reason: 'updater-too-old', missing: missing.length };
+  const known = [running, read(state.previous)].filter(Boolean);
+  const unavailable = missing.filter((name) => !known.some((m) => m.files?.[name] === manifest.files[name]));
+  return unavailable.length ? { light: true, ok: false, reason: 'needs-full', missing: unavailable.length } : { light: true, ok: true };
 }
 
 /** Where `current` points now, or null. */
@@ -233,4 +358,4 @@ function compareVersions(/** @type {string} */ a, /** @type {string} */ b) {
   return x.pre.localeCompare(y.pre);
 }
 
-module.exports = { layout, readState, installVersion, relayVersion, switchTo, currentTarget, record, pruneVersions, compareVersions };
+module.exports = { ASSEMBLES, layout, readState, installVersion, relayVersion, fillFromInstalled, canApply, switchTo, currentTarget, record, pruneVersions, compareVersions };

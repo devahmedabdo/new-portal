@@ -48,6 +48,9 @@
               >
                 {{ item.name | localized }}
               </span>
+              @if (countOf(item); as count) {
+                <span class="rounded-full bg-error-500 px-1.5 text-[11px] font-semibold text-white" [attr.data-sidebar-count]="item.id">{{ count }}</span>
+              }
               @if (item.submenu?.length) {
                 <sa-icon [size]="20" class="duration-300" icon="down"
                   [ngClass]="{ '-rotate-180': opened() === item.id }"></sa-icon>
@@ -90,6 +93,9 @@
                 [routerLinkActive]="item.submenu?.length ? [] : activeClasses"
               >
                 <sa-icon [size]="20" [icon]="item.icon!"></sa-icon>
+                @if (countOf(item); as count) {
+                  <span class="absolute -top-1 -end-1 rounded-full bg-error-500 px-1 text-[10px] font-semibold text-white">{{ count }}</span>
+                }
               </a>
 
               @for (child of item.submenu; track child.id) {

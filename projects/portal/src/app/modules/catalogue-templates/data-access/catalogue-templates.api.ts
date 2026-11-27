@@ -1,9 +1,11 @@
 import { inject, Injectable } from '@angular/core';
+import { MicrobiologyLists, ResultSheet } from '@lab-shared/results';
 import { Observable } from 'rxjs';
 
 import { ObjectId } from '../../../core/models/admin.models';
 import { AdminResource } from '../../../core/services/admin-resource';
 import { ApiService } from '../../../core/services/api.service';
+import { SamplePatient, samplePatientQuery } from '../tests/try-entry/sample-patient';
 import {
   CatalogueImportPayload,
   CatalogueImportSummary,
@@ -31,8 +33,7 @@ import {
  * operator who may edit a test but not the category it sits in.
  *
  * Each extends `AdminResource` because each really is the standard collection
- * shape. Note what the server does NOT offer: profiles have no `/deleted`
- * listing (categories and tests do), so `deleted()` is unavailable there.
+ * shape: list, lookup, deleted rows, restore and delete for good.
  */
 @Injectable({ providedIn: 'root' })
 export class TemplateCategoriesApi extends AdminResource<
@@ -50,15 +51,6 @@ export class TemplateProfilesApi extends AdminResource<
 > {
   static readonly PATH = 'catalogue-templates/profiles';
   readonly path = TemplateProfilesApi.PATH;
-
-  /**
-   * The server exposes no `/deleted` listing for profiles, unlike categories and
-   * tests. Calling the inherited one would 404, so it is closed off here rather
-   * than left as a trap for the next screen.
-   */
-  override deleted(): never {
-    throw new Error('catalogue-templates/profiles has no /deleted endpoint');
-  }
 }
 
 /**
@@ -148,6 +140,21 @@ export class TemplateTestsApi extends AdminResource<TemplateTestRow, TemplateTes
    */
   removeParameter(id: ObjectId, codeOrId: string): Observable<unknown> {
     return this.api.delete(`${this.path}/${id}/parameters/${encodeURIComponent(codeOrId)}`);
+  }
+
+  /**
+   * The analysis's result entry form for a SAMPLE patient — the laboratory's own
+   * sheet, built from this catalogue, with each interval chosen for that patient
+   * by the laboratory's rule. For trying the form (`ResultEntryModal`) while the
+   * catalogue is improved; it stores nothing.
+   */
+  entrySheet(id: ObjectId, sample: SamplePatient): Observable<ResultSheet> {
+    return this.api.get<ResultSheet>(`${this.path}/${id}/entry-sheet?${samplePatientQuery(sample)}`);
+  }
+
+  /** The standard organisms, antibiotics and panels — what a culture's trial form picks from. */
+  microbiologyLists(): Observable<MicrobiologyLists> {
+    return this.api.get<MicrobiologyLists>('catalogue-templates/microbiology');
   }
 }
 

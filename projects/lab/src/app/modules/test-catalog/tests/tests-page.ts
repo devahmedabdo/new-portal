@@ -76,7 +76,6 @@ import { TestFormModal } from './test-form-modal';
       limiter: true,
       search: { placeholder: 'lis.tests.searchPlaceholder' },
       filter: { active: true, columns: ['category', 'sampleType', 'status'] },
-      export: { path: TestDefinitionsApi.PATH, title: 'lis.tests.title' },
 
       emptyState: {
         empty: {

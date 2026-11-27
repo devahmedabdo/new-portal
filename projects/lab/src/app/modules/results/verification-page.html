@@ -105,7 +105,17 @@
               {{ t('lis.results.queue.abnormal', { count: counts.abnormal }) }}
             </sa-badge>
           }
-          @if (!counts.critical && !counts.abnormal) {
+          <!-- A culture says what grew — the organisms, or that nothing did. -->
+          @if (row.culture?.growth; as growth) {
+            <sa-badge [color]="growth === 'growth' ? 'warning' : growth === 'contaminated' ? 'error' : 'success'" data-queue-culture>
+              @if (growth === 'growth') {
+                <span class="italic" dir="ltr">{{ cultureOrganisms(row) }}</span>
+              } @else {
+                {{ t('lis.culture.growth.' + growth) }}
+              }
+            </sa-badge>
+          }
+          @if (!counts.critical && !counts.abnormal && !row.culture?.growth) {
             @if (counts.total) {
               <sa-badge color="success" data-queue-normal>
                 {{ t('lis.results.queue.allNormal', { count: counts.total }) }}

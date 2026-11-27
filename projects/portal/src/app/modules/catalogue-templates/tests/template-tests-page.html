@@ -104,6 +104,16 @@
             (clicked)="openParameters(row)"
           ></sa-btn>
 
+          <!-- The laboratory's entry form for it, over a sample patient. Nothing is saved. -->
+          <sa-btn
+            *appHasPerm="PERM.catalogueView"
+            variant=""
+            icon="play"
+            [saTooltip]="t('portal.catalogue.tryEntry.action')"
+            (clicked)="tryEntry(row)"
+            data-try-entry
+          ></sa-btn>
+
           <sa-btn
             *appHasPerm="PERM.catalogueUpdate"
             variant=""

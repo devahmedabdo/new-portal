@@ -66,6 +66,33 @@ function startService(exec = run) {
   return result.status === 5 ? 'denied' : 'failed';
 }
 
+/**
+ * Stops the service and waits until Windows says it has (an administrator's
+ * right — restore.js runs elevated). `stopped` also when it was not running.
+ *
+ * @param {{ exec?: Run, waitMs?: number, sleep?: (ms: number) => void }} [options]
+ * @returns {'stopped' | 'timeout' | 'denied' | 'missing'}
+ */
+function stopService({ exec = run, waitMs = 90_000, sleep = sleepSync } = {}) {
+  const result = exec('sc.exe', ['stop', SERVICE]);
+  if (result.status === 1060) return 'missing';
+  if (result.status === 5) return 'denied';
+  // 1062: it was not started.
+  const until = Date.now() + waitMs;
+  while (Date.now() < until) {
+    const state = serviceState(exec);
+    if (state === 'stopped') return 'stopped';
+    if (state === 'missing') return 'missing';
+    sleep(1000);
+  }
+  return 'timeout';
+}
+
+/** @param {number} ms */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
 /** The service's security descriptor, as `sc sdshow` prints it — readable by any user. @param {Run} [exec] */
 function serviceSddl(exec = run) {
   const result = exec('sc.exe', ['sdshow', SERVICE]);
@@ -120,4 +147,4 @@ function grantAndStartScript(sddl) {
   return Buffer.from(script, 'utf16le').toString('base64');
 }
 
-module.exports = { SERVICE, parseQuery, serviceState, startService, serviceSddl, withInteractiveStart, allowInteractiveStart, grantAndStartScript };
+module.exports = { SERVICE, parseQuery, serviceState, startService, stopService, serviceSddl, withInteractiveStart, allowInteractiveStart, grantAndStartScript };

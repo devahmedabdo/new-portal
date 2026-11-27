@@ -12,7 +12,7 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { of } from 'rxjs';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalService, ModalShell } from '@space/ui-modal';
-import { Alert, Btn, Option, SaControl, Select, Tab, Tabs } from '@space/ui';
+import { Alert, Btn, Combobox, Option, SaControl, Select, Tab, Tabs } from '@space/ui';
 import { LangService, localize } from '@space/core-translate';
 
 import { RESULT_FLAGS, VALUE_TYPES, ValueType } from '../../../core/models/lis.enums';
@@ -47,6 +47,26 @@ const blank = (value: number | null | undefined): number | null =>
   value === undefined || value === null || (value as unknown) === '' ? null : Number(value);
 
 /**
+ * The default as the form SHOWS it. A fixed list's picker shows "none" for a
+ * value no longer on the list — an option just deleted from the lines above —
+ * so that is what is saved, rather than a value nobody can see being refused.
+ * A calculated parameter has none: its formula owns the value.
+ */
+export function defaultToSend(
+  raw: string | number | null | undefined,
+  inputType: InputType,
+  options: string[],
+  formula: string,
+): string {
+  const text = raw === null || raw === undefined ? '' : String(raw).trim();
+  if (!text || formula) return '';
+  if (inputType === 'select' || inputType === 'radio') {
+    return options.find((option) => option.toLowerCase() === text.toLowerCase()) ?? '';
+  }
+  return text;
+}
+
+/**
  * Create / edit ONE reusable parameter — the definition every analysis that
  * measures it shares.
  *
@@ -78,6 +98,7 @@ const blank = (value: number | null | undefined): number | null =>
     SaControl,
     Select,
     Option,
+    Combobox,
     Btn,
     Alert,
     Tabs,
@@ -100,6 +121,8 @@ const blank = (value: number | null | undefined): number | null =>
           entryMax: fb.control<number | null>(null),
           // Named `options` so a 422 on `options` lands on this control.
           options: fb.control(''),
+          // A string whatever the input type: it is posted as a typed value is.
+          defaultValue: fb.control<string | number | null>(''),
           calculation: fb.group({
             formula: fb.control(''),
             precision: fb.control<number | null>(null),
@@ -123,6 +146,7 @@ const blank = (value: number | null | undefined): number | null =>
         entryMin: row?.entryMin ?? null,
         entryMax: row?.entryMax ?? null,
         options: (row?.options ?? []).join('\n'),
+        defaultValue: row?.defaultValue ?? '',
         calculation: {
           formula: row?.calculation?.formula ?? '',
           precision: row?.calculation?.precision ?? null,
@@ -141,6 +165,7 @@ const blank = (value: number | null | undefined): number | null =>
           entryMin: number | null;
           entryMax: number | null;
           options: string;
+          defaultValue: string | number | null;
           calculation: { formula: string; precision: number | null };
           interpretation: InterpretationRule[];
         };
@@ -158,6 +183,7 @@ const blank = (value: number | null | undefined): number | null =>
           entryMin: blank(v.entryMin),
           entryMax: blank(v.entryMax),
           options: linesOf(v.options),
+          defaultValue: defaultToSend(v.defaultValue, v.inputType, linesOf(v.options), formula),
           // No formula → no calculation, rather than an empty one the server
           // would have to interpret.
           calculation: formula
@@ -239,10 +265,37 @@ export class LabParameterFormModal {
     this.rules.markAsDirty();
   }
 
+  /**
+   * Which control the default is picked with: the list itself for a fixed
+   * list, yes/no for a boolean, suggestions for a combo — and none for a
+   * calculated parameter, whose formula owns the value.
+   */
+  protected defaultKind(): 'list' | 'boolean' | 'combo' | 'number' | 'text' | null {
+    if (String(this.form.get('calculation.formula')?.value ?? '').trim()) return null;
+    const type = this.form.get('inputType')?.value as InputType;
+    if (type === 'select' || type === 'radio') return 'list';
+    if (type === 'boolean') return 'boolean';
+    if (type === 'combo') return 'combo';
+    if (type === 'number') return 'number';
+    return 'text';
+  }
+
+  private optionCache: { text: string; list: string[] } = { text: '', list: [] };
+
+  /**
+   * The lines above as a list, kept while they are unchanged: it is an input
+   * of the picker, and a fresh array on every pass would write it every pass.
+   */
+  protected optionList(): string[] {
+    const text = String(this.form.get('options')?.value ?? '');
+    if (text !== this.optionCache.text) this.optionCache = { text, list: linesOf(text) };
+    return this.optionCache.list;
+  }
+
   /** Whether the pick-list matters for the chosen input type. */
   protected needsOptions(): boolean {
     const type = this.form.get('inputType')?.value as InputType;
-    return type === 'select' || type === 'radio';
+    return type === 'select' || type === 'radio' || type === 'combo';
   }
 
   protected testName(test: unknown): string {

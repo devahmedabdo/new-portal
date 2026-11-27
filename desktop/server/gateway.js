@@ -8,6 +8,7 @@ const net = require('node:net');
 const path = require('node:path');
 
 const { contentSecurityPolicy } = require('../src/shared/lab-csp');
+const { cacheFor } = require('../src/shared/static-cache');
 const { spkiFingerprint } = require('./cert');
 
 /**
@@ -167,14 +168,17 @@ function startGateway(options) {
     const file = path.normalize(path.join(labRoot, pathname));
     const target = file.startsWith(base) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : index;
     if (!fs.existsSync(target)) return json(response, 503, { reason: 'no-lab-build' });
-    response.writeHead(200, {
+    // Kept for ever only when the name changes with the content — see src/shared/static-cache.js.
+    const cache = cacheFor(target, fs.statSync(target), { index: target === index, ifNoneMatch: request.headers['if-none-match'] });
+    response.writeHead(cache.notModified ? 304 : 200, {
       'Content-Type': TYPES[path.extname(target).toLowerCase()] ?? 'application/octet-stream',
-      'Cache-Control': target === index ? 'no-cache' : 'public, max-age=31536000, immutable',
+      ...cache.headers,
       'Content-Security-Policy': policy,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });
-    fs.createReadStream(target).pipe(response);
+    if (cache.notModified) response.end();
+    else fs.createReadStream(target).pipe(response);
   }
 
   const server = https.createServer({ key: keyPem, cert: certPem, minVersion: 'TLSv1.2' }, (request, response) => {

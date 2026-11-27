@@ -10,7 +10,9 @@ import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { provideSpaceUiTesting } from '@space/ui/testing';
-import { ResultEntryModal } from './result-entry-modal';
+import { ResultEntryModal } from '@lab-shared/results';
+
+import { provideLabResultEntry } from './data-access/lab-result-entry';
 
 /** Keys back as themselves — the render is what is under test, not the copy. */
 class EchoLoader implements TranslocoLoader {
@@ -83,6 +85,7 @@ function render(item: unknown = ITEM) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
+      provideLabResultEntry(),
       { provide: DIALOG_DATA, useValue: { item } },
       {
         provide: DialogRef,
@@ -185,7 +188,8 @@ describe('a picture attached before the result is saved', () => {
   async function ready() {
     const fixture = render();
     const http = TestBed.inject(HttpTestingController);
-    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    // An analysis that takes pictures — a urine sediment (`acceptsImages` on the test).
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush({ ...SHEET, acceptsImages: true });
     await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, http, modal: fixture.componentInstance as unknown as PictureModal };
@@ -239,6 +243,52 @@ describe('a picture attached before the result is saved', () => {
   });
 });
 
+
+/**
+ * Pictures are a setting of the ANALYSIS: a urine sediment takes them, a
+ * fasting sugar does not. The form offers the section only where they are
+ * taken — and keeps one already on a result removable after the analysis
+ * stops taking new ones.
+ */
+describe('pictures only where the analysis takes them', () => {
+  async function ready(sheet: object, item: unknown = ITEM) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(sheet);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('a fasting sugar shows no pictures section at all', async () => {
+    const host = await ready({ ...SHEET, acceptsImages: false });
+    expect(host.querySelector('[data-result-images]')).toBeNull();
+    expect(host.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  it('an older API that says nothing about it shows none either', async () => {
+    const host = await ready(SHEET);
+    expect(host.querySelector('[data-result-images]')).toBeNull();
+  });
+
+  it('a urine sediment offers the picker', async () => {
+    const host = await ready({ ...SHEET, acceptsImages: true });
+    expect(host.querySelector('[data-result-images]')).not.toBeNull();
+    expect(host.querySelector('input[type="file"]')).not.toBeNull();
+    expect(host.querySelector('[data-images-closed]')).toBeNull();
+  });
+
+  it('pictures already on a result stay, removable, after the analysis stops taking new ones', async () => {
+    const withPicture = {
+      ...ITEM,
+      result: { _id: 'r-1', items: [{ parameter: 'hgb', value: '13' }], images: [{ _id: 'img-1', name: 'sediment.png' }] },
+    };
+    const host = await ready({ ...SHEET, acceptsImages: false }, withPicture);
+    expect(host.querySelector('[data-result-images]')).not.toBeNull();
+    expect(host.querySelector('[data-images-closed]')!.textContent).toContain('lis.results.images.closed');
+    expect(host.querySelector('input[type="file"]')).toBeNull();
+  });
+});
 
 /**
  * The sheet is a FORM, not a spreadsheet.
@@ -554,10 +604,16 @@ describe('a custom unit and reference range, for this result only', () => {
     submit(): void;
   };
 
-  async function ready(item: unknown = ITEM) {
+  /** A sheet of the one column with this code — an analysis that measures a single value. */
+  const only = (code: string, extra: Record<string, unknown> = {}) => ({
+    ...SHEET,
+    parameters: [{ ...SHEET.parameters.find((p) => p.code === code)!, ...extra }],
+  });
+
+  async function ready(item: unknown = ITEM, sheet: unknown = SHEET) {
     const fixture = render(item);
     const http = TestBed.inject(HttpTestingController);
-    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(sheet as object);
     await fixture.whenStable();
     fixture.detectChanges();
     const modal = fixture.componentInstance as unknown as Modal;
@@ -568,31 +624,72 @@ describe('a custom unit and reference range, for this result only', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    return { fixture, http, modal, column, field, settle, host: fixture.nativeElement as HTMLElement };
+    const rangeLine = () => (fixture.nativeElement as HTMLElement).querySelector('[data-normal-range]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    return { fixture, http, modal, column, field, settle, rangeLine, host: fixture.nativeElement as HTMLElement };
   }
 
-  it('offers both switches under every typed field — none under a calculated one — off, with no boxes', async () => {
-    const { host, field } = await ready();
-    expect(host.querySelectorAll('[data-custom-switches]')).toHaveLength(SHEET.parameters.length - 1);
-    expect(field('MCV').querySelector('[data-custom-switches]')).toBeNull();
+  it('on a sheet of many fields, offers neither the switches nor a written range', async () => {
+    const { host } = await ready();
+    expect(host.querySelectorAll('[data-result-field]')).toHaveLength(SHEET.parameters.length);
+    expect(host.querySelector('[data-custom-switches]')).toBeNull();
+    expect(host.querySelector('[data-normal-range]')).toBeNull();
+  });
+
+  it('under a one-value analysis, offers both switches, off and with no boxes, and writes the normal range out', async () => {
+    const { host, rangeLine } = await ready(ITEM, only('HGB'));
+    expect(host.querySelectorAll('[data-custom-switches]')).toHaveLength(1);
+    expect(host.querySelector('[data-custom-unit-switch]')).not.toBeNull();
+    expect(host.querySelector('[data-custom-range-switch]')).not.toBeNull();
     expect(host.querySelector('[data-custom-unit]')).toBeNull();
     expect(host.querySelector('[data-custom-range]')).toBeNull();
+    // The range, its unit, and whose it is — the tooltip's facts, on the sheet.
+    expect(rangeLine()).toBe('lis.results.fields.normalRange: 12 – 15 g/dL · أنثى بالغة');
+  });
+
+  it('counts the fields OFFERED: a second column kept off the form leaves a one-value sheet', async () => {
+    const sheet = { ...SHEET, parameters: [SHEET.parameters[0], { ...SHEET.parameters[1], showInEntry: false }] };
+    const { host } = await ready(ITEM, sheet);
+    expect(host.querySelectorAll('[data-result-field]')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-custom-switches]')).toHaveLength(1);
+    expect(host.querySelector('[data-normal-range]')).not.toBeNull();
+  });
+
+  it('says what the written range is when there is none to give', async () => {
+    // Intervals in the catalogue, none for this patient: said, not guessed.
+    let view = await ready(ITEM, only('HCT', { references: [{ gender: 'male' }] }));
+    expect(view.rangeLine()).toBe('lis.results.noInterval');
+    // None in the catalogue at all.
+    view = await ready(ITEM, only('HCT'));
+    expect(view.rangeLine()).toBe('lis.results.fields.normalRange: —');
+  });
+
+  it('follows the switches: a custom range says so, a custom unit alone is not judged', async () => {
+    const { modal, column, settle, rangeLine, host } = await ready(ITEM, only('HGB'));
+    modal.setCustom(column('hgb'), { rangeOn: true, from: '10', to: '18' });
+    await settle();
+    expect(rangeLine()).toBe('lis.results.fields.normalRange: 10 – 18 g/dL (lis.results.custom.short)');
+
+    modal.setCustom(column('hgb'), { rangeOn: false, unitOn: true, unit: 'mmol/L' });
+    await settle();
+    expect(rangeLine()).toBeNull();
+    expect(host.querySelector('[data-custom-unjudged]')).not.toBeNull();
   });
 
   it('turned on, shows its boxes, started from what the catalogue says', async () => {
-    const { modal, column, field, settle } = await ready();
-    modal.setCustom(column('hgb'), { unitOn: true, rangeOn: true });
-    await settle();
+    const one = await ready(ITEM, only('HGB'));
+    one.modal.setCustom(one.column('hgb'), { unitOn: true, rangeOn: true });
+    await one.settle();
 
-    expect(field('HGB').querySelector('[data-custom-unit]')).not.toBeNull();
-    expect(field('HGB').querySelector('[data-custom-from]')).not.toBeNull();
-    expect(modal.customOf(column('hgb'))).toMatchObject({ unit: 'g/dL', from: '12', to: '15' });
+    expect(one.field('HGB').querySelector('[data-custom-unit]')).not.toBeNull();
+    expect(one.field('HGB').querySelector('[data-custom-from]')).not.toBeNull();
+    expect(one.modal.customOf(one.column('hgb'))).toMatchObject({ unit: 'g/dL', from: '12', to: '15' });
 
     // A text reading takes its range in words alone.
-    modal.setCustom(column('comm'), { rangeOn: true });
-    await settle();
-    expect(field('COMMENT').querySelector('[data-custom-text]')).not.toBeNull();
-    expect(field('COMMENT').querySelector('[data-custom-from]')).toBeNull();
+    const text = await ready(ITEM, only('COMMENT'));
+    text.modal.setCustom(text.column('comm'), { rangeOn: true });
+    await text.settle();
+    expect(text.field('COMMENT').querySelector('[data-custom-text]')).not.toBeNull();
+    expect(text.field('COMMENT').querySelector('[data-custom-from]')).toBeNull();
   });
 
   it('previews the reading as the server will judge it', async () => {
@@ -631,7 +728,7 @@ describe('a custom unit and reference range, for this result only', () => {
   });
 
   it('holds the save while a switch is on with nothing usable in it, and says why', async () => {
-    const { modal, column, field, settle } = await ready();
+    const { modal, column, field, settle } = await ready(ITEM, only('HGB'));
     const hgb = column('hgb');
     modal.setValue(hgb, '13');
     expect(modal.canSave()).toBe(true);
@@ -650,8 +747,8 @@ describe('a custom unit and reference range, for this result only', () => {
     expect(modal.canSave()).toBe(true);
   });
 
-  it('an amendment starts with them on, where the stored reading had them', async () => {
-    const { modal, column } = await ready({
+  it('an amendment starts with them on, where the stored reading had them — and shows them there, even among many fields', async () => {
+    const { modal, column, field, settle, host } = await ready({
       ...ITEM,
       result: {
         _id: 'r-1',
@@ -663,5 +760,316 @@ describe('a custom unit and reference range, for this result only', () => {
     });
     expect(modal.customOf(column('hgb'))).toMatchObject({ unitOn: true, unit: 'mmol/L', rangeOn: true, from: '3.9', to: '5.5' });
     expect(modal.customOf(column('hct'))).toMatchObject({ unitOn: false, rangeOn: false });
+
+    // A blood count offers no switches — except under the reading saved with
+    // them, which must stay visible to be turned off.
+    expect(host.querySelectorAll('[data-custom-switches]')).toHaveLength(1);
+    expect(field('HGB').querySelector('[data-custom-switches]')).not.toBeNull();
+    modal.setCustom(column('hgb'), { unitOn: false, rangeOn: false });
+    await settle();
+    expect(field('HGB').querySelector('[data-custom-switches]')).not.toBeNull();
+  });
+});
+
+/**
+ * Amending a VERIFIED result. Saving reopens it for sign-off, and the server
+ * takes that only with a written reason — so the form asks for one first, will
+ * not save without it, and sends it.
+ */
+describe('amending a verified result', () => {
+  const VERIFIED = {
+    _id: 'item1',
+    status: 'verified',
+    test: { _id: 'cbc', name: 'CBC' },
+    result: { _id: 'r-1', status: 'verified', items: [{ parameter: 'hgb', value: '13', flag: 'normal' }] },
+  };
+  type Modal = { canSave(): boolean; reason: { set(value: string): void }; submit(): void; setValue(column: unknown, value: string): void };
+
+  async function ready(item: unknown) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, host: fixture.nativeElement as HTMLElement, modal: fixture.componentInstance as unknown as Modal };
+  }
+
+  it('asks for the reason above the values, and says what saving does', async () => {
+    const { host } = await ready(VERIFIED);
+    expect(host.querySelector('[data-amend-verified]')!.textContent).toContain('lis.results.amendVerified.hint');
+    expect(host.querySelector('[data-amend-reason]')).not.toBeNull();
+  });
+
+  it('will not save without a reason, nor with one past the server’s limit', async () => {
+    const { modal } = await ready(VERIFIED);
+    modal.setValue(SHEET.parameters[0], '13.5');
+    expect(modal.canSave()).toBe(false);
+    modal.reason.set('   ');
+    expect(modal.canSave()).toBe(false);
+    modal.reason.set('x'.repeat(501));
+    expect(modal.canSave()).toBe(false);
+    modal.reason.set('typed 31 for 13');
+    expect(modal.canSave()).toBe(true);
+  });
+
+  it('sends the reason, trimmed, with the values', async () => {
+    const { modal, http } = await ready(VERIFIED);
+    modal.setValue(SHEET.parameters[0], '13.5');
+    modal.reason.set('  typed 31 for 13  ');
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body.amendmentReason).toBe('typed 31 for 13');
+  });
+
+  it('an unsigned result is amended as before — no reason asked, none sent', async () => {
+    const { host, modal, http } = await ready({ ...VERIFIED, status: 'resulted', result: { ...VERIFIED.result, status: 'resulted' } });
+    expect(host.querySelector('[data-amend-reason]')).toBeNull();
+    modal.setValue(SHEET.parameters[0], '13.5');
+    expect(modal.canSave()).toBe(true);
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body).not.toHaveProperty('amendmentReason');
+  });
+});
+
+/**
+ * A culture: the form asks for what grew and each organism's sensitivities,
+ * from the laboratory's lists, and sends them with the values.
+ */
+describe('a culture on the entry form', () => {
+  const CULTURE_SHEET = { ...SHEET, parameters: [], isCulture: true };
+  const LISTS = {
+    organisms: [{ code: 'ECOLI', name: 'Escherichia coli', group: 'gram_negative', panel: 'GN-URINE' }],
+    antibiotics: [{ code: 'NIT', name: 'Nitrofurantoin' }],
+    panels: [{ code: 'GN-URINE', name: 'Gram-negative — urine', antibiotics: ['NIT'] }],
+    isDefault: true,
+  };
+  type Modal = {
+    canSave(): boolean;
+    submit(): void;
+    culture: { set(value: unknown): void; (): unknown };
+    microLists(): unknown;
+  };
+
+  async function ready(item: unknown = ITEM, sheet: object = CULTURE_SHEET) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(sheet);
+    await fixture.whenStable();
+    for (const request of http.match((req) => req.url.endsWith('/microbiology'))) request.flush(LISTS);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, host: fixture.nativeElement as HTMLElement, modal: fixture.componentInstance as unknown as Modal };
+  }
+
+  it('asks for the culture, from the laboratory’s lists — and does not call a parameterless culture empty', async () => {
+    const { host, modal } = await ready();
+    expect(host.querySelector('lab-culture-entry')).not.toBeNull();
+    expect(modal.microLists()).toMatchObject({ organisms: [{ code: 'ECOLI' }] });
+    expect(host.textContent).not.toContain('lis.results.noParameters');
+  });
+
+  it('will not save until the growth is chosen, then sends it with no values of its own', async () => {
+    const { modal, http } = await ready();
+    expect(modal.canSave()).toBe(false);
+    modal.culture.set({ growth: 'no_growth', isolates: [] });
+    expect(modal.canSave()).toBe(true);
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body).toMatchObject({ items: [], culture: { growth: 'no_growth', isolates: [] } });
+  });
+
+  it('an amendment reopens on the culture that was saved', async () => {
+    const saved = {
+      growth: 'growth',
+      isolates: [{ organism: { code: 'ECOLI', name: 'Escherichia coli' }, antibiotics: [{ code: 'NIT', name: 'Nitrofurantoin', result: 'S' }] }],
+    };
+    const { modal } = await ready({ ...ITEM, result: { _id: 'r-1', items: [], culture: saved } });
+    expect(modal.culture()).toMatchObject({ growth: 'growth', isolates: [{ code: 'ECOLI', antibiotics: [{ name: 'Nitrofurantoin', result: 'S' }] }] });
+  });
+
+  it('an analysis that is not a culture asks for none, and fetches no lists', async () => {
+    const { host, http } = await ready(ITEM, SHEET);
+    expect(host.querySelector('lab-culture-entry')).toBeNull();
+    http.expectNone((req) => req.url.endsWith('/microbiology'));
+  });
+});
+
+/**
+ * Text with suggestions (`inputType: 'combo'`): the options are offered as it
+ * is typed, and whatever is typed is the value — "Calcium oxalate ++".
+ */
+describe('a field with suggestions', () => {
+  const CRYSTALS_SHEET = {
+    ...SHEET,
+    parameters: [
+      col('crys', 'U-CRYS', 0, { valueType: 'text', inputType: 'combo', options: ['Not seen', 'Calcium oxalate', 'Uric acid'] }),
+    ],
+  };
+  type Modal = { setValue(column: unknown, value: string): void; canSave(): boolean; submit(): void; rowMessage(column: unknown): string };
+
+  async function ready() {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(CRYSTALS_SHEET);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, http, host: fixture.nativeElement as HTMLElement, modal: fixture.componentInstance as unknown as Modal };
+  }
+
+  it('draws a combobox offering the parameter’s options', async () => {
+    const { host } = await ready();
+    const combo = host.querySelector('sa-combobox[data-entry-combo]');
+    expect(combo).not.toBeNull();
+    expect(combo!.textContent).toContain('U-CRYS');
+  });
+
+  it('saves a typed value the list does not have, as typed', async () => {
+    const { modal, http } = await ready();
+    const crystals = CRYSTALS_SHEET.parameters[0];
+    modal.setValue(crystals, 'Calcium oxalate ++');
+    expect(modal.rowMessage(crystals)).toBe('');
+    expect(modal.canSave()).toBe(true);
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body.items).toEqual([{ parameterId: 'crys', value: 'Calcium oxalate ++' }]);
+  });
+});
+
+/** The final result of a culture read on the bench starts from what was noted there. */
+describe('a culture’s final result, after its readings', () => {
+  it('starts on a growth, with the colony count the bench noted', async () => {
+    const item = {
+      ...ITEM,
+      status: 'in_progress',
+      cultureLog: [
+        { stage: 'plated', at: '2026-11-10T09:00:00Z' },
+        { stage: 'growth', count: '>100,000 CFU/mL', at: '2026-11-11T09:00:00Z' },
+      ],
+    };
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush({ ...SHEET, parameters: [], isCulture: true });
+    await fixture.whenStable();
+    const culture = (fixture.componentInstance as unknown as { culture: () => unknown }).culture();
+    expect(culture).toMatchObject({ growth: 'growth', isolates: [{ count: '>100,000 CFU/mL' }] });
+  });
+});
+
+/**
+ * A parameter's default — "Yellow" for a urine colour: a FIRST entry starts
+ * the field there, the form says how many it filled, and one press empties
+ * the untouched ones. An amendment starts from what was saved.
+ */
+describe('a first entry starts from the defaults', () => {
+  const URINE = {
+    visitItem: 'item1',
+    context: {},
+    parameters: [
+      col('col', 'U-COL', 0, { valueType: 'text', inputType: 'radio', options: ['Pale yellow', 'Yellow', 'Amber'], defaultValue: 'Yellow' }),
+      col('asp', 'U-ASP', 1, { valueType: 'text', inputType: 'select', options: ['Clear', 'Turbid'], defaultValue: 'Clear' }),
+      col('ph', 'U-PH', 2, { entryMin: 4, entryMax: 9, defaultValue: '6' }),
+      // Stale: its option has left the list since — never put in front of a technician.
+      col('pro', 'U-PRO', 3, { valueType: 'text', inputType: 'select', options: ['Nil', '+'], defaultValue: 'Negative' }),
+      // Kept off the form: not shown, so not sent either.
+      col('hid', 'U-HID', 4, { valueType: 'text', inputType: 'text', defaultValue: 'x', showInEntry: false }),
+      col('rbc', 'U-RBC', 5, { valueType: 'text', inputType: 'text' }),
+    ],
+  };
+  type Modal = {
+    values(): Record<string, string>;
+    setValue(column: unknown, value: string): void;
+    untouchedDefaults(): number;
+    clearDefaults(): void;
+    submit(): void;
+  };
+
+  async function ready(item: unknown = ITEM) {
+    const fixture = render(item);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(URINE);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const column = (id: string) => URINE.parameters.find((entry) => entry._id === id)!;
+    return { fixture, http, column, host: fixture.nativeElement as HTMLElement, modal: fixture.componentInstance as unknown as Modal };
+  }
+
+  it('fills each field from its default — but not a stale one, nor one kept off the form', async () => {
+    const { modal, host } = await ready();
+    expect(modal.values()).toEqual({ col: 'Yellow', asp: 'Clear', ph: '6', pro: '', hid: '', rbc: '' });
+    expect(host.querySelector('[data-defaults-filled]')!.textContent).toContain('lis.results.defaults.filled');
+    expect(modal.untouchedDefaults()).toBe(3);
+  });
+
+  it('counts only the defaults still untouched, and clears exactly those', async () => {
+    const { modal, column, fixture, host } = await ready();
+    modal.setValue(column('col'), 'Amber');
+    expect(modal.untouchedDefaults()).toBe(2);
+    modal.setValue(column('rbc'), '0-2');
+    modal.clearDefaults();
+    fixture.detectChanges();
+    expect(modal.values()).toEqual(expect.objectContaining({ col: 'Amber', asp: '', ph: '', rbc: '0-2' }));
+    expect(host.querySelector('[data-defaults-filled]')).toBeNull();
+  });
+
+  it('posts a default like a typed value', async () => {
+    const { modal, http } = await ready();
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body.items).toEqual([
+      { parameterId: 'col', value: 'Yellow' },
+      { parameterId: 'asp', value: 'Clear' },
+      { parameterId: 'ph', value: '6' },
+    ]);
+  });
+
+  it('an amendment starts from what was saved — a reading left blank stays blank', async () => {
+    const { modal, host } = await ready({
+      ...ITEM,
+      result: { _id: 'r-1', status: 'resulted', items: [{ parameter: 'col', value: 'Amber', flag: 'normal' }] },
+    });
+    expect(modal.values()).toEqual(expect.objectContaining({ col: 'Amber', asp: '', ph: '' }));
+    expect(host.querySelector('[data-defaults-filled]')).toBeNull();
+  });
+});
+
+/**
+ * A Positive / Negative answer is one press: the form shows such a pick-list
+ * as buttons even where the laboratory's catalogue still stores it as a list
+ * to open — and saves the same option either way.
+ */
+describe('a Positive / Negative pick-list', () => {
+  const SEROLOGY = {
+    visitItem: 'item1',
+    context: {},
+    parameters: [
+      col('nit', 'U-NIT', 0, { valueType: 'text', inputType: 'select', options: ['Negative', 'Positive'] }),
+      col('crp', 'CRP-Q', 1, { valueType: 'text', inputType: 'select', options: ['Negative', 'Weakly positive', 'Positive'] }),
+      col('pro', 'U-PRO', 2, { valueType: 'text', inputType: 'select', options: ['Negative', 'Trace', '+', '++'] }),
+    ],
+  };
+
+  it('is a row of buttons; any other list stays a list', async () => {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('/sheet'))) request.flush(SEROLOGY);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const kind = (code: string) =>
+      [...host.querySelectorAll('[data-result-field]')]
+        .find((field) => field.textContent?.includes(code))!
+        .querySelector('status-changer, sa-select')!
+        .tagName.toLowerCase();
+    expect(kind('U-NIT')).toBe('status-changer');
+    expect(kind('CRP-Q')).toBe('status-changer');
+    expect(kind('U-PRO')).toBe('sa-select');
+
+    const modal = fixture.componentInstance as unknown as { setValue(column: unknown, value: string): void; submit(): void };
+    modal.setValue(SEROLOGY.parameters[0], 'Positive');
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body.items).toEqual([{ parameterId: 'nit', value: 'Positive' }]);
   });
 });

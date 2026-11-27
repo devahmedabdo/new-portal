@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ThemeService } from '@space/core-bootstrap';
 import { LangService } from '@space/core-translate';
@@ -37,10 +38,20 @@ export class UserActions {
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
 
   protected readonly refreshing = signal(false);
 
-  protected readonly isDark = computed(() => this.theme.mode() === 'dark');
+  /**
+   * "Dark" covers `system` resolving to dark, so the switch agrees with what is on screen
+   * rather than with the stored preference. It read the mode alone: a first open on a PC in
+   * dark mode showed a dark page and the switch off, and the first tap changed nothing.
+   */
+  protected readonly isDark = computed(
+    () =>
+      this.theme.mode() === 'dark' ||
+      (this.theme.mode() === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches === true),
+  );
 
   /** What tapping the language row switches TO, so the row says where it goes. */
   protected readonly otherLangLabel = computed(() => (this.lang.lang() === 'ar' ? 'English' : 'العربية'));
@@ -112,6 +123,12 @@ export class UserActions {
           this.auth.forceLogout();
         },
       });
+  }
+
+  /** Every release note the platform has published. */
+  protected whatsNew(menu: Popup): void {
+    menu.close();
+    void this.router.navigate(['/updates']);
   }
 
   protected signOut(): void {

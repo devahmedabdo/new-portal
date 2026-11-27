@@ -93,7 +93,8 @@ import {
 import { TestPicker } from '../test-picker/test-picker';
 import { PickerCatalogue } from '../test-picker/picker-catalogue';
 import { ClinicalQuestions } from '../clinical-questions/clinical-questions';
-import { ClinicalAnswer, ClinicalQuestion, answersFor, questionsAsked } from '@space/core-lab-catalogue';
+import { ClinicalAnswer, ClinicalQuestion, answersFor, questionsAsked } from '@lab-shared/catalogue';
+import { CurrentBranchService } from '../../../core/branch/current-branch.service';
 import {
   BillingValue,
   billingGroup,
@@ -280,7 +281,8 @@ interface VisitFormValue {
           priority: fb.control<string>('normal', Validators.required),
           priceList: fb.control<ObjectId | null>(null),
           insuranceCompany: fb.control<ObjectId | null>(null),
-          branch: fb.control<ObjectId | null>(null),
+          // A new visit starts on this device's branch (the header's chip); an edit keeps its own.
+          branch: fb.control<ObjectId | null>(creating ? inject(CurrentBranchService).id() : null),
           // The text, and the id when it was picked from the list.
           doctor: fb.control<DoctorFieldValue | null>(null),
           notes: fb.control<string | null>(null),
@@ -537,6 +539,13 @@ export class VisitFormPage {
   protected readonly discountTypes = DISCOUNT_TYPES;
   protected readonly paymentMethods = PAYMENT_METHODS;
   protected readonly billing = this.form.get('billing') as FormGroup;
+  /**
+   * What prices the visit — drawn at the top of the ACCOUNT card on a new
+   * visit, where the money is. Bound by instance: that card is the `billing`
+   * group, and a `formControlName` inside it would look for them there.
+   */
+  protected readonly priceListControl = this.form.get('priceList') as FormControl<ObjectId | null>;
+  protected readonly insuranceControl = this.form.get('insuranceCompany') as FormControl<ObjectId | null>;
   protected readonly paymentLines = paymentLines(this.billing);
   private readonly billingValue = toSignal(this.billing.valueChanges, {
     initialValue: this.billing.getRawValue(),

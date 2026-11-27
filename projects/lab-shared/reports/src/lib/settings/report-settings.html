@@ -1,0 +1,363 @@
+<ng-container *transloco="let t">
+  @if (section() === 'patient') {
+  <!--
+    Beside the letterhead, because that is where the block PRINTS: it repeats at
+    the top of every sheet with the header. Its values are still stored under
+    `body` — where the API keeps them — so moving the controls changes no saved
+    template.
+  -->
+  <div [formGroup]="sub('body')" class="grid gap-5 [&>*]:min-w-0" data-patient-settings>
+    <div>
+      <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.patient') }}</span>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.patientHint') }}</p>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-control type="number" formControlName="patientLabelFontSize" [min]="0" [max]="24" [show_spinner]="true" [label]="t('reportDesign.body.patientLabelFontSize')"
+          [hint]="t('reportDesign.body.patientFontSizeHint')"></sa-control>
+        <sa-control type="number" formControlName="patientValueFontSize" [min]="0" [max]="24" [show_spinner]="true" [label]="t('reportDesign.body.patientValueFontSize')"
+          [hint]="t('reportDesign.body.patientFontSizeHint')"></sa-control>
+        <sa-selection formControlName="patientLabelBold" type="switch">{{ t('reportDesign.body.patientLabelBold') }}</sa-selection>
+        <sa-selection formControlName="patientValueBold" type="switch">{{ t('reportDesign.body.patientValueBold') }}</sa-selection>
+      </div>
+
+      <!-- The block's own language: labels, sex, age and the date — or both label languages. -->
+      <sa-select formControlName="patientLanguage" class="mt-4 block" [label]="t('reportDesign.body.patientLanguage')" data-patient-language>
+        @for (language of patientLanguages; track language) {
+        <sa-option [value]="language" [label]="t('reportDesign.body.patientLanguages.' + language)"></sa-option>
+        }
+      </sa-select>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.patientLanguageHint') }}</p>
+
+      <sa-select formControlName="patientAlign" class="mt-4 block" [label]="t('reportDesign.body.patientAlign')" data-patient-align>
+        @for (align of aligns; track align) {
+        <sa-option [value]="align" [label]="t('reportDesign.body.aligns.' + align)"></sa-option>
+        }
+      </sa-select>
+
+      <sa-selection formControlName="patientBarcode" type="switch" class="mt-4 block" data-patient-barcode>{{ t('reportDesign.body.patientBarcode') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.patientBarcodeHint') }}</p>
+      @if (body().patientBarcode) {
+      <sa-select formControlName="patientBarcodePlacement" class="mt-3 block" [label]="t('reportDesign.body.patientBarcodePlacement')" data-patient-barcode-placement>
+        @for (placement of barcodePlacements; track placement) {
+        <sa-option [value]="placement" [label]="t('reportDesign.body.patientBarcodePlacements.' + placement)"></sa-option>
+        }
+      </sa-select>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.patientBarcodePlacementHint') }}</p>
+      }
+
+      <sa-selection formControlName="patientBorder" type="switch" class="mt-4 block" data-patient-border>{{ t('reportDesign.body.patientBorder') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.patientBorderHint') }}</p>
+      @if (body().patientBorder) {
+      <div class="mt-3 grid gap-4 sm:grid-cols-2" data-patient-border-options>
+        <sa-select formControlName="patientBorderStyle" [label]="t('reportDesign.body.rowBorderStyle')">
+          @for (style of borderStyles; track style) {
+          <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+          }
+        </sa-select>
+        <sa-color-picker formControlName="patientBorderColor" [label]="t('reportDesign.body.rowBorderColor')"></sa-color-picker>
+      </div>
+      }
+
+      <!-- A line under each row means nothing inside a bordered table — offered only without one. -->
+      @if (!body().patientBorder) {
+      <sa-selection formControlName="patientRowBorder" type="switch" class="mt-4 block" data-patient-row-border>{{ t('reportDesign.body.patientRowBorder') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.patientRowBorderHint') }}</p>
+      @if (body().patientRowBorder) {
+      <div class="mt-3 grid gap-4 sm:grid-cols-2" data-patient-row-border-options>
+        <sa-select formControlName="patientRowBorderStyle" [label]="t('reportDesign.body.rowBorderStyle')">
+          @for (style of borderStyles; track style) {
+          <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+          }
+        </sa-select>
+        <sa-color-picker formControlName="patientRowBorderColor" [label]="t('reportDesign.body.rowBorderColor')"></sa-color-picker>
+      </div>
+      }
+      }
+    </div>
+  </div>
+  } @else if (section() === 'body') {
+  <!--
+    One card per THING ON THE PAGE, in the order it prints: the table, the
+    category over it, the sub-category inside it, the analysis, its sections,
+    its parameter rows, then the signatures. Grouped by what a setting shapes
+    rather than by its kind, so everything about the category sits together
+    instead of its colour among the table's and its heading among the analysis's.
+  -->
+  <div [formGroup]="sub('body')" class="grid gap-4 [&>*]:min-w-0">
+    <!-- ----- the table: what every category's table shares ----------------- -->
+    <section class="rounded-xl border border-edge p-4" data-card="table">
+      <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.groups.table') }}</span>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.groups.tableHint') }}</p>
+
+      <sa-selection formControlName="showColumnHeader" type="switch" class="block" data-column-header>{{ t('reportDesign.body.showColumnHeader') }}</sa-selection>
+      <p class="mt-1 mb-4 text-xs text-ink-secondary">{{ t('reportDesign.body.showColumnHeaderHint') }}</p>
+
+      <div class="grid gap-4 sm:grid-cols-2">
+        <sa-color-picker formControlName="headerBgColor" [label]="t('reportDesign.body.headerBgColor')"></sa-color-picker>
+        <sa-color-picker formControlName="headerTextColor" [label]="t('reportDesign.body.headerTextColor')"></sa-color-picker>
+        <sa-control type="number" formControlName="fontSize" [show_spinner]="true" [min]="8" [max]="20" [label]="t('reportDesign.body.fontSize')"></sa-control>
+        <sa-control type="number" formControlName="headerGap" [min]="0" [max]="40" [show_spinner]="true" [label]="t('reportDesign.body.headerGap')"
+          [hint]="t('reportDesign.body.headerGapHint')"></sa-control>
+      </div>
+    </section>
+
+    <!-- ----- the category: the heading over its table ---------------------- -->
+    <section class="rounded-xl border border-edge p-4" data-card="category">
+      <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.groups.category') }}</span>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.groups.categoryHint') }}</p>
+      <sa-select formControlName="tableHeading" class="mb-4 block" [label]="t('reportDesign.body.tableHeading')" [hint]="t('reportDesign.body.tableHeadingHint')">
+        @for (heading of tableHeadings; track heading) {
+        <sa-option [value]="heading" [label]="t('reportDesign.body.tableHeadings.' + heading)"></sa-option>
+        }
+      </sa-select>
+      <div class="grid gap-4 sm:grid-cols-2" data-category-name-settings>
+        <sa-control type="number" formControlName="categoryNameFontSize" [min]="0" [max]="32" [show_spinner]="true"
+          [label]="t('reportDesign.body.categoryNameFontSize')" [hint]="t('reportDesign.body.categoryNameFontSizeHint')"></sa-control>
+        <sa-color-picker formControlName="categoryNameColor" [label]="t('reportDesign.body.categoryNameColor')"></sa-color-picker>
+        <sa-selection formControlName="categoryNameBold" type="switch">{{ t('reportDesign.body.bold') }}</sa-selection>
+        <sa-selection formControlName="categoryNameItalic" type="switch">{{ t('reportDesign.body.italic') }}</sa-selection>
+        <sa-selection formControlName="categoryNameUnderline" type="switch">{{ t('reportDesign.body.underline') }}</sa-selection>
+      </div>
+    </section>
+
+    <!-- ----- the sub-category: a heading inside the category's table ------- -->
+    <section class="rounded-xl border border-edge p-4" data-card="subcategories">
+      <div data-subcategory-settings>
+        <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.subCategories') }}</span>
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.subCategoriesHint') }}</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-control type="number" formControlName="subCategoryFontSize" [min]="0" [max]="24" [show_spinner]="true" [label]="t('reportDesign.body.subCategoryFontSize')"
+            [hint]="t('reportDesign.body.sectionFontSizeHint')"></sa-control>
+          <sa-color-picker formControlName="subCategoryColor" [label]="t('reportDesign.body.subCategoryColor')"></sa-color-picker>
+          <sa-control type="number" formControlName="subCategoryBorderWidth" [min]="0" [max]="6" [show_spinner]="true" [label]="t('reportDesign.body.subCategoryBorderWidth')"
+            [hint]="t('reportDesign.body.sectionBorderWidthHint')"></sa-control>
+        </div>
+        @if (subCategoryLined()) {
+        <div class="mt-3 grid gap-4 sm:grid-cols-2" data-subcategory-border-options>
+          <sa-select formControlName="subCategoryBorderStyle" [label]="t('reportDesign.body.sectionBorderStyle')">
+            @for (style of borderStyles; track style) {
+            <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+            }
+          </sa-select>
+          <sa-color-picker formControlName="subCategoryBorderColor" [label]="t('reportDesign.body.sectionBorderColor')"></sa-color-picker>
+        </div>
+        }
+      </div>
+    </section>
+
+    <!-- ----- the analysis: its name, how its readings print, what goes with it -->
+    <section class="rounded-xl border border-edge p-4" data-card="test">
+      <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.groups.test') }}</span>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.testNameHint') }}</p>
+
+      <span class="mb-2 block text-xs font-medium text-ink-secondary">{{ t('reportDesign.body.testName') }}</span>
+      <div class="grid gap-4 sm:grid-cols-2" data-test-name-settings>
+        <sa-control type="number" formControlName="testNameFontSize" [min]="0" [max]="32" [show_spinner]="true" [label]="t('reportDesign.body.testNameFontSize')"
+          [hint]="t('reportDesign.body.sectionFontSizeHint')"></sa-control>
+        <sa-select formControlName="testNameAlign" [label]="t('reportDesign.body.testNameAlign')">
+          @for (align of aligns; track align) {
+          <sa-option [value]="align" [label]="t('reportDesign.body.aligns.' + align)"></sa-option>
+          }
+        </sa-select>
+        <sa-selection formControlName="testNameItalic" type="switch">{{ t('reportDesign.body.italic') }}</sa-selection>
+        <sa-selection formControlName="testNameUnderline" type="switch">{{ t('reportDesign.body.underline') }}</sa-selection>
+      </div>
+
+      <!--
+        How the readings print decides what the rest means: a table's settings
+        say nothing about an analysis printed as sentences.
+      -->
+      <span class="mt-5 mb-2 block text-xs font-medium text-ink-secondary">{{ t('reportDesign.body.layout') }}</span>
+      <sa-select formControlName="layout" class="mb-2 block" [label]="t('reportDesign.body.readings')"
+        [hint]="t('reportDesign.body.readingsHint')" data-layout>
+        @for (option of layouts; track option) {
+        <sa-option [value]="option" [label]="t('reportDesign.body.layouts.' + option)"></sa-option>
+        }
+      </sa-select>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.layouts.' + body().layout + 'Hint') }}</p>
+
+      @if (body().layout === 'custom') {
+      <!--
+        The analysis's report as the laboratory writes it. The placeholders are
+        listed right here rather than in a manual: a template written against a
+        code that does not exist prints that code on the page, and the preview
+        beside this shows it.
+      -->
+      <div class="mb-4" data-custom-content>
+        <sa-editor formControlName="customContent" min_height="8rem"
+          [label]="t('reportDesign.body.customContent')"></sa-editor>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.customContentHint') }}</p>
+        <div class="mt-2 grid gap-1 rounded-lg bg-panel-secondary p-3 text-xs text-ink-secondary">
+          @for (token of contentTokens; track token) {
+          <code class="font-mono">{{ token }}</code>
+          }
+        </div>
+      </div>
+      }
+
+      <sa-selection formControlName="fullPage" type="switch" class="block" data-full-page>{{ t('reportDesign.body.fullPage') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.fullPageHint') }}</p>
+
+      <sa-selection formControlName="singleValueOneRow" type="switch" class="mt-3 block" data-single-value-one-row>{{ t('reportDesign.body.singleValueOneRow') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.singleValueOneRowHint') }}</p>
+
+      <!--
+        A culture's sensitivities: the drugs that work in a column of their own,
+        a table for comparing organisms, or one line each. Only an analysis
+        that is a culture prints any of it.
+      -->
+      <div class="mt-4 rounded-xl border border-edge p-3" data-culture-settings>
+        <sa-select formControlName="cultureLayout" [can_clear]="false" [label]="t('reportDesign.body.cultureLayout')" data-culture-layout>
+          @for (option of cultureLayouts; track option) {
+          <sa-option [value]="option" [label]="t('reportDesign.body.cultureLayouts.' + option)"></sa-option>
+          }
+        </sa-select>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.cultureLayouts.' + body().cultureLayout + 'Hint') }}</p>
+        <sa-selection formControlName="cultureMic" type="switch" class="mt-3 block" data-culture-mic>{{ t('reportDesign.body.cultureMic') }}</sa-selection>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.cultureMicHint') }}</p>
+      </div>
+
+      <sa-selection formControlName="showComment" type="switch" class="mt-3 block" data-show-comment>{{ t('reportDesign.body.showComment') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.showCommentHint') }}</p>
+
+      <!-- What prints beside the analysis's name, and under it. -->
+      <span class="mt-5 mb-2 block text-xs font-medium text-ink-secondary">{{ t('reportDesign.body.groups.testDetails') }}</span>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <sa-selection formControlName="showMethod" type="switch">{{ t('reportDesign.body.showMethod') }}</sa-selection>
+        <sa-selection formControlName="showSampleType" type="switch">{{ t('reportDesign.body.showSampleType') }}</sa-selection>
+        <sa-selection formControlName="showPerformedBy" type="switch">{{ t('reportDesign.body.showPerformedBy') }}</sa-selection>
+        <sa-selection formControlName="showVerifiedBy" type="switch">{{ t('reportDesign.body.showVerifiedBy') }}</sa-selection>
+      </div>
+      <sa-control type="number" formControlName="imageMaxHeight" class="mt-4 block" [show_spinner]="true" [min]="20" [max]="250" [label]="t('reportDesign.body.imageMaxHeight')"
+        [hint]="t('reportDesign.body.imageMaxHeightHint')"></sa-control>
+    </section>
+
+    <!-- ----- the analysis's own sections: headings between its readings ---- -->
+    <section class="rounded-xl border border-edge p-4" data-card="sections">
+      <div data-section-settings>
+        <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.sections') }}</span>
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.sectionsHint') }}</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-control type="number" formControlName="sectionFontSize" [min]="0" [max]="24" [show_spinner]="true" [label]="t('reportDesign.body.sectionFontSize')"
+            [hint]="t('reportDesign.body.sectionFontSizeHint')"></sa-control>
+          <sa-color-picker formControlName="sectionColor" [label]="t('reportDesign.body.sectionColor')"></sa-color-picker>
+          <sa-selection formControlName="sectionItalic" type="switch">{{ t('reportDesign.body.italic') }}</sa-selection>
+          <sa-selection formControlName="sectionUnderline" type="switch">{{ t('reportDesign.body.underline') }}</sa-selection>
+          <sa-control type="number" formControlName="sectionBorderWidth" [min]="0" [max]="6" [show_spinner]="true" [label]="t('reportDesign.body.sectionBorderWidth')"
+            [hint]="t('reportDesign.body.sectionBorderWidthHint')"></sa-control>
+        </div>
+        @if (sectionLined()) {
+        <div class="mt-3 grid gap-4 sm:grid-cols-2" data-section-border-options>
+          <sa-select formControlName="sectionBorderStyle" [label]="t('reportDesign.body.sectionBorderStyle')">
+            @for (style of borderStyles; track style) {
+            <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+            }
+          </sa-select>
+          <sa-color-picker formControlName="sectionBorderColor" [label]="t('reportDesign.body.sectionBorderColor')"></sa-color-picker>
+        </div>
+        }
+      </div>
+    </section>
+
+    <!-- ----- the parameters: one row each — its columns, lines and tints --- -->
+    <section class="rounded-xl border border-edge p-4" data-card="parameters">
+      <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.groups.parameters') }}</span>
+      <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.groups.parametersHint') }}</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <sa-selection formControlName="showReferenceRange" type="switch">{{ t('reportDesign.body.showReferenceRange') }}</sa-selection>
+        <sa-selection formControlName="showFlag" type="switch">{{ t('reportDesign.body.showFlag') }}</sa-selection>
+      </div>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <sa-control type="number" formControlName="referenceFontSize" [show_spinner]="true" [min]="0" [max]="20" [label]="t('reportDesign.body.referenceFontSize')"
+          [hint]="t('reportDesign.body.referenceFontSizeHint')"></sa-control>
+        <sa-color-picker formControlName="altRowColor" [label]="t('reportDesign.body.altRowColor')"></sa-color-picker>
+        <sa-color-picker formControlName="criticalColor" [label]="t('reportDesign.body.criticalColor')"></sa-color-picker>
+      </div>
+
+      <sa-selection formControlName="rowBorder" type="switch" class="mt-4 block" data-row-border>{{ t('reportDesign.body.rowBorder') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.rowBorderHint') }}</p>
+      @if (body().rowBorder) {
+      <div class="mt-3 grid gap-4 sm:grid-cols-2" data-row-border-options>
+        <sa-select formControlName="rowBorderStyle" [label]="t('reportDesign.body.rowBorderStyle')">
+          @for (style of borderStyles; track style) {
+          <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+          }
+        </sa-select>
+        <sa-color-picker formControlName="rowBorderColor" [label]="t('reportDesign.body.rowBorderColor')"></sa-color-picker>
+      </div>
+      }
+    </section>
+
+    <!-- ----- the signatures under the last analysis ----------------------- -->
+    <section class="rounded-xl border border-edge p-4" data-card="signatures">
+      <span class="mb-2 block text-sm font-medium text-ink">{{ t('reportDesign.body.signatures') }}</span>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <sa-selection formControlName="showSignatures" type="switch">{{ t('reportDesign.body.showSignatures') }}</sa-selection>
+        <sa-selection formControlName="showStamp" type="switch">{{ t('reportDesign.body.showStamp') }}</sa-selection>
+      </div>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.signaturesHint') }}</p>
+    </section>
+
+  </div>
+  } @else {
+  <div class="grid gap-5">
+    <div [formGroup]="sub('page')" class="grid gap-5">
+      <div>
+        <span class="mb-2 block text-sm font-medium text-ink">{{ t('reportDesign.page.paper') }}</span>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <sa-select formControlName="size" [label]="t('reportDesign.page.paperSize')">
+            @for (size of paperSizes; track size) {
+            <sa-option [value]="size" [label]="size"></sa-option>
+            }
+          </sa-select>
+          <sa-select formControlName="orientation" [label]="t('reportDesign.page.orientation')">
+            @for (orientation of orientations; track orientation) {
+            <sa-option [value]="orientation" [label]="t('reportDesign.page.orientations.' + orientation)"></sa-option>
+            }
+          </sa-select>
+        </div>
+      </div>
+
+      <div>
+        <span class="mb-2 block text-sm font-medium text-ink">{{ t('reportDesign.page.margins') }}</span>
+        <div class="grid grid-cols-2 gap-4">
+          <sa-control type="number" formControlName="marginTop" [show_spinner]="true" [min]="0" [max]="40" [label]="t('reportDesign.page.marginTop')"></sa-control>
+          <sa-control type="number" formControlName="marginBottom" [show_spinner]="true" [min]="0" [max]="40" [label]="t('reportDesign.page.marginBottom')"></sa-control>
+          <sa-control type="number" formControlName="marginRight" [show_spinner]="true" [min]="0" [max]="40" [label]="t('reportDesign.page.marginRight')"></sa-control>
+          <sa-control type="number" formControlName="marginLeft" [show_spinner]="true" [min]="0" [max]="40" [label]="t('reportDesign.page.marginLeft')"></sa-control>
+        </div>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.page.marginsHint') }}</p>
+      </div>
+    </div>
+
+    <div [formGroup]="sub('print')" class="grid gap-5">
+      <div>
+        <span class="mb-2 block text-sm font-medium text-ink">{{ t('reportDesign.page.pages') }}</span>
+        <div class="grid gap-3">
+          <sa-selection formControlName="repeatHeader" type="switch">{{ t('reportDesign.page.repeatHeader') }}</sa-selection>
+          <sa-selection formControlName="showPageNumbers" type="switch">{{ t('reportDesign.page.showPageNumbers') }}</sa-selection>
+        </div>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.page.pagesHint') }}</p>
+      </div>
+
+      <div>
+        <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.page.printing') }}</span>
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.page.printingHint') }}</p>
+        <div class="grid gap-3">
+          <sa-selection formControlName="hideHeader" type="switch">{{ t('reportDesign.page.hideHeader') }}</sa-selection>
+          @if (print().hideHeader) {
+          <sa-selection formControlName="reserveHeaderSpace" type="switch" class="ms-6">
+            {{ t('reportDesign.page.reserveHeaderSpace') }}
+          </sa-selection>
+          }
+          <sa-selection formControlName="hideFooter" type="switch">{{ t('reportDesign.page.hideFooter') }}</sa-selection>
+          @if (print().hideFooter) {
+          <sa-selection formControlName="reserveFooterSpace" type="switch" class="ms-6">
+            {{ t('reportDesign.page.reserveFooterSpace') }}
+          </sa-selection>
+          }
+        </div>
+      </div>
+    </div>
+  </div>
+  }
+</ng-container>

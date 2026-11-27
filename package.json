@@ -16,7 +16,13 @@
     "deploy:lab": "node tools/deploy.mjs --script=deploy-lab.sh",
     "deploy:lab:verify": "node tools/deploy.mjs --script=deploy-lab.sh --verify",
     "lab:bootstrap": "node tools/deploy.mjs --script=bootstrap-lab-server.sh",
-    "lab:check": "node tools/deploy.mjs --script=bootstrap-lab-server.sh --check"
+    "lab:check": "node tools/deploy.mjs --script=bootstrap-lab-server.sh --check",
+    "site:upload": "node tools/deploy.mjs --script=deploy-site.sh --upload",
+    "site:wildcard": "node tools/deploy.mjs --script=deploy-site.sh --wildcard",
+    "site:switch": "node tools/deploy.mjs --script=deploy-site.sh --switch",
+    "site:verify": "node tools/deploy.mjs --script=deploy-site.sh --verify",
+    "cloud-backup:deploy": "bash tools/deploy-cloud-backup.sh",
+    "cloud-backup:link": "node tools/cloud-backup/link-drive.cjs"
   },
   "private": true,
   "dependencies": {
@@ -34,12 +40,10 @@
     "@space/core-bootstrap": "file:../space-libs/dist/space-core-bootstrap",
     "@space/core-export": "file:../space-libs/dist/space-core-export",
     "@space/core-http": "file:../space-libs/dist/space-core-http",
-    "@space/core-lab-catalogue": "file:../space-libs/dist/space-core-lab-catalogue",
     "@space/core-permissions": "file:../space-libs/dist/space-core-permissions",
     "@space/core-print": "file:../space-libs/dist/space-core-print",
     "@space/core-storage": "file:../space-libs/dist/space-core-storage",
     "@space/core-translate": "file:../space-libs/dist/space-core-translate",
-    "@space/lab-reports": "file:../space-libs/dist/space-lab-reports",
     "@space/ui": "file:../space-libs/dist/space-ui",
     "@space/ui-entity": "file:../space-libs/dist/space-ui-entity",
     "@space/ui-form": "file:../space-libs/dist/space-ui-form",

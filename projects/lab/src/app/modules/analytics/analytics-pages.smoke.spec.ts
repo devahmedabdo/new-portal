@@ -289,6 +289,8 @@ describe('the reports', () => {
     // The menu itself draws in the layout's page head, which this spec does not mount.
     const { page, exporter } = await open(collections);
     expect(page.canExport).toBe(true);
+    // PDF and print only: no Excel or CSV on the reports (the owner, 2026-11-26).
+    expect(page.exportFormats.map((f: { format: string }) => f.format)).toEqual(['pdf', 'print']);
     await page.export('xlsx');
     expect(exporter.render).toHaveBeenCalledTimes(1);
     const [envelope, format, options] = exporter.render.mock.calls[0] as unknown as [any, string, any];

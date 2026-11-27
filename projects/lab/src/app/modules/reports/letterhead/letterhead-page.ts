@@ -28,7 +28,7 @@ import {
   letterheadPayload,
   sampleReport,
   setLetterhead,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
 import { Alert, Btn, Card, Option, Select } from '@space/ui';
 import { catchError, map, of, startWith, tap } from 'rxjs';

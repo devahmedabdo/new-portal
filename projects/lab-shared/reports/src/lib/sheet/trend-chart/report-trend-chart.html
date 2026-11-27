@@ -1,0 +1,33 @@
+<!-- Time runs left to right in either language; pinned so an Arabic page does not mirror the text. -->
+<svg [attr.viewBox]="'0 0 ' + TREND_BOX.width + ' ' + TREND_BOX.height" class="block w-full" role="img"
+  direction="ltr" [attr.aria-label]="trend().label + ': ' + trend().today + ' ' + trend().unit">
+  @if (trend().band; as band) {
+    <rect [attr.x]="TREND_BOX.padLeft - 4" [attr.y]="band.y"
+      [attr.width]="TREND_BOX.width - TREND_BOX.padLeft + 4" [attr.height]="band.height"
+      [attr.fill]="TREND_COLOURS.band" [attr.fill-opacity]="TREND_COLOURS.bandOpacity" data-trend-band></rect>
+  }
+  <!-- The band's limits, so it reads as a range and not as a tint. -->
+  @for (limit of trend().bandLabels; track $index) {
+    <text [attr.x]="TREND_BOX.padLeft - 7" [attr.y]="limit.y" text-anchor="end" dominant-baseline="middle"
+      font-size="8" fill="#000" fill-opacity="0.6" data-trend-limit>{{ limit.text }}</text>
+  }
+  <!-- When each point was taken: the date, and "today" under today's. -->
+  @for (point of trend().points; track $index) {
+    <text [attr.x]="point.x" [attr.y]="TREND_BOX.height - 4" text-anchor="middle" font-size="7.5"
+      fill="#000" [attr.fill-opacity]="point.today ? 0.85 : 0.55" [attr.font-weight]="point.today ? 600 : 400"
+      data-trend-date>{{ point.today ? labels().today : (point.date | date: 'dd/MM' : undefined : 'en-US') }}</text>
+  }
+  <path [attr.d]="trend().path" fill="none" [attr.stroke]="TREND_COLOURS.series" stroke-width="2"
+    stroke-linejoin="round" stroke-linecap="round"></path>
+  @for (point of trend().points; track $index) {
+    @if (point.today) {
+      <circle [attr.cx]="point.x" [attr.cy]="point.y" r="4.5" [attr.fill]="trendPointColour(trend().flag)" stroke="#fff" stroke-width="2" data-trend-today>
+        <title>{{ trend().today }} {{ trend().unit }}</title>
+      </circle>
+    } @else {
+      <circle [attr.cx]="point.x" [attr.cy]="point.y" r="3.5" [attr.fill]="TREND_COLOURS.series" stroke="#fff" stroke-width="1.5">
+        <title>{{ point.date | date: dates().date : undefined : 'en-US' }}: {{ point.value }} {{ trend().unit }}</title>
+      </circle>
+    }
+  }
+</svg>

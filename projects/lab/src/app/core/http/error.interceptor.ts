@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { inject } from '@angular/core';
+import { inject, Injector } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
 import { TranslocoService } from '@jsverse/transloco';
 import { ToastService } from '@space/ui';
@@ -9,6 +9,9 @@ import {
   ApiUnauthorizedError,
   ApiValidationError,
 } from '@space/core-http';
+
+import { FeaturesService } from '../system/features.service';
+import { PATIENT_CALL } from './patient-call';
 
 /**
  * Unwraps the LIS error envelope into the typed errors the rest of the app
@@ -28,6 +31,10 @@ import {
  * a 402 stays a plain `ApiError` with status 402 carrying the server's own
  * words (`featureNotInPlan`, `subscriptionExpired`, `subscriptionSuspended`).
  *
+ * A 402 also means the screens may be out of date — they read the plan once
+ * per session — so the features are asked for again (`FeaturesService.refresh`)
+ * and the button that was just refused disappears if the plan no longer has it.
+ *
  * 401 is NOT toasted here: `authTokenInterceptor` refreshes and retries, and
  * only a failed refresh reaches the user (as a redirect to login). 422 is not
  * toasted either — the form renders those errors against the offending
@@ -36,6 +43,9 @@ import {
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const toaster = inject(ToastService);
   const transloco = inject(TranslocoService);
+  // Looked up only on a 402: FeaturesService reaches /init through HttpClient,
+  // and resolving it while the interceptor chain is built would be circular.
+  const injector = inject(Injector);
 
   return next(req).pipe(
     catchError((error: unknown) => {
@@ -52,8 +62,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       const apiError = toTypedError(error.status, message, payload?.errors);
 
+      // The plan refused it — the menus may still offer what it no longer has.
+      if (error.status === 402) injector.get(FeaturesService).refresh();
+
+      // A patient page says it beside the field instead (`PATIENT_CALL`).
       const silent =
-        error.status === 401 || error.status === 422 || req.method === 'GET';
+        error.status === 401 || error.status === 422 || req.method === 'GET' || req.context.get(PATIENT_CALL);
       if (!silent) {
         toaster.show({ message, icon: 'circle-error', type: 'error' });
       }

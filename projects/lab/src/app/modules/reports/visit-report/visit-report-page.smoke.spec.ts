@@ -6,7 +6,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
-import { ReportOutput, sampleReport } from '@space/lab-reports';
+import { ReportOutput, sampleReport } from '@lab-shared/reports';
 import { PageHeadService } from '@space/ui';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { provideModal } from '@space/ui-modal';
@@ -194,5 +194,28 @@ describe('choosing the tests on the report', () => {
     host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
     expect(printed().tests).toHaveLength(all.length);
     expect(host.querySelector('[data-report-partial]')).toBeNull();
+  });
+});
+
+/** A culture still on the bench, reported before its result — opened from the cultures page. */
+describe('a preliminary culture report', () => {
+  it('asks for that culture alone, and prints its preliminary band', async () => {
+    configure();
+    const harness = await RouterTestingHarness.create('/reports/visits/v1?preliminary=item7');
+    const http = TestBed.inject(HttpTestingController);
+    const request = http.expectOne((req) => req.url.includes('/reports/visits/v1'));
+    expect(request.request.urlWithParams).toContain('?preliminary=item7');
+    request.flush({
+      ...sampleReport(),
+      tests: [{ name: 'Urine Culture', category: 'Microbiology', isAmended: false, template: null, parameters: [], preliminary: { stage: 'no_growth_yet', hours: 24 } }],
+    });
+    for (const other of http.match((req) => req.url.endsWith('/visits/v1'))) {
+      other.flush({ _id: 'v1', code: 'V-0001', status: 'in_progress', patient: 'p1', priority: 'normal' });
+    }
+    for (const other of http.match((req) => req.url.endsWith('/whatsapp/visits/v1/messages'))) other.flush([]);
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    const host = harness.routeNativeElement as HTMLElement;
+    expect(host.querySelector('[data-report-preliminary-text]')!.textContent).toContain('24');
   });
 });

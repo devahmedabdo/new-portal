@@ -339,6 +339,42 @@
     <!-- ----- the account: discount and what was paid, applied after the save --- -->
     @if (billingOpen()) {
       <sa-card [title]="t('lis.visits.billing.title')" formGroupName="billing" data-visit-billing>
+        @if (!editing) {
+          <!--
+            What prices the visit, first: the price list — empty is the
+            laboratory's default, which is what the field says — then the
+            insurance company that covers part of it. Both re-price the total
+            below as they change. On an existing visit they priced the invoice
+            already, and the order card shows them instead.
+          -->
+          <div class="mb-4 grid gap-4 sm:grid-cols-2" data-billing-pricing>
+            <sa-select
+              #priceLists
+              api="price-lists"
+              [formControl]="priceListControl"
+              [label]="t('lis.visits.fields.priceList')"
+              [placeholder]="t('lis.priceLists.default')"
+              [tooltip]="t('lis.visits.fields.priceListHint')"
+              data-billing-price-list
+            >
+              @for (option of priceLists.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+
+            <sa-select
+              #insurance
+              api="insurance-companies"
+              [formControl]="insuranceControl"
+              [label]="t('lis.visits.fields.insuranceCompany')"
+              data-billing-insurance
+            >
+              @for (option of insurance.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </div>
+        }
         <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.visits.billing.hint') }}</p>
 
         <div *appHasPerm="PERM.invoicesUpdate" class="mb-4 grid gap-4 sm:grid-cols-2" data-billing-discount>
@@ -456,31 +492,10 @@
           </dl>
           <p class="text-xs text-ink-secondary sm:col-span-2">{{ t('lis.visits.lockedHint') }}</p>
         } @else {
-          <sa-select
-            #priceLists
-            api="price-lists"
-            formControlName="priceList"
-            [label]="t('lis.visits.fields.priceList')"
-            [tooltip]="t('lis.visits.fields.priceListHint')"
-          >
-            @for (option of priceLists.data(); track option._id) {
-              <sa-option [value]="option._id" [label]="option.label"></sa-option>
-            }
-          </sa-select>
-
-          <sa-select
-            #insurance
-            api="insurance-companies"
-            formControlName="insuranceCompany"
-            [label]="t('lis.visits.fields.insuranceCompany')"
-          >
-            @for (option of insurance.data(); track option._id) {
-              <sa-option [value]="option._id" [label]="option.label"></sa-option>
-            }
-          </sa-select>
-
+          <!-- The price list and the insurance company are on the account card, with the money. -->
           <sa-select
             #branches
+            class="sm:col-span-2"
             api="branches"
             formControlName="branch"
             [label]="t('lis.visits.fields.branch')"

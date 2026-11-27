@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
 import { PermissionsService } from '@space/core-permissions';
-import { ReportOutput, ReportSheet, ReportTest, VisitReport, reportLook } from '@space/lab-reports';
+import { ReportOutput, ReportSheet, ReportTest, VisitReport, reportLook } from '@lab-shared/reports';
 import { Alert, Btn, Loading, MenuItem, PageHeadActions, Popup, Selection, ToastService } from '@space/ui';
 
 import { VisitStatus } from '../../../core/models/lis.enums';
@@ -16,6 +16,7 @@ import { VisitWhatsappTrail } from '../../whatsapp/send/visit-whatsapp-trail';
 import { WhatsappResultSender } from '../../whatsapp/send/whatsapp-result-sender';
 import { resultSendMode } from '../../whatsapp/send/whatsapp-send.helpers';
 import { ReportsApi } from '../data-access/reports.api';
+import { copyText } from '../../patient-access/shared/copy-text';
 
 /**
  * A visit's result report (`/reports/visits/:visitId`) — API guide section 5.9.
@@ -145,6 +146,8 @@ export class VisitReportPage {
     return resultSendMode(status);
   });
   protected readonly sendingWhatsapp = signal(false);
+  /** A culture's visit item, when this is its PRELIMINARY report (`?preliminary=`). */
+  protected readonly preliminary = signal<string | null>(null);
   private readonly trail = viewChild(VisitWhatsappTrail);
 
   constructor() {
@@ -153,6 +156,8 @@ export class VisitReportPage {
     this.asPrinted.set(this.route.snapshot.queryParamMap.get('printMode') === 'true');
     // Opened from result entry's "print with previous results".
     this.withPrevious.set(this.route.snapshot.queryParamMap.has('previous'));
+    // Opened from the cultures page: one culture, reported before its result.
+    this.preliminary.set(this.route.snapshot.queryParamMap.get('preliminary'));
     this.load();
   }
 
@@ -164,7 +169,7 @@ export class VisitReportPage {
     this.error.set(null);
 
     this.api
-      .visitReport(visitId, this.withPrevious() ? VisitReportPage.PREVIOUS_COUNT : 0)
+      .visitReport(visitId, this.withPrevious() ? VisitReportPage.PREVIOUS_COUNT : 0, this.preliminary())
       .subscribe({
       next: (report) => {
         this.loaded.set(report);
@@ -237,6 +242,16 @@ export class VisitReportPage {
     } finally {
       this.sendingWhatsapp.set(false);
     }
+  }
+
+  /** The patient's link, for an SMS or any other way the lab sends it. */
+  protected async copyPatientLink(link: string): Promise<void> {
+    const done = await copyText(link);
+    this.toaster.show({
+      message: this.transloco.translate(done ? 'lis.onlineResults.copied' : 'lis.onlineResults.copyFailed'),
+      icon: done ? 'circle-check' : 'circle-error',
+      type: done ? 'success' : 'error',
+    });
   }
 
   protected async exportPdf(): Promise<void> {

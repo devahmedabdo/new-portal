@@ -1,5 +1,5 @@
 import { NgClass } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { ViewportService } from '@space/core-bootstrap';
 import { LangService, LocalizedPipe } from '@space/core-translate';
@@ -7,6 +7,9 @@ import { Btn, Icon, MenuItem, Popup, TooltipDirective } from '@space/ui';
 
 import { Brand } from '../../../components/brand/brand';
 import { SidebarService } from './sidebar.service';
+import { ErrorCountsService } from '../../../../errors/error-counts.service';
+import { LeadCountsService } from '../../../../errors/lead-counts.service';
+import { ProspectCountsService } from '../../../../errors/prospect-counts.service';
 import { ResolvedSidebarLink } from './sidebar.interface';
 
 /**
@@ -43,7 +46,26 @@ export class Sidebar {
   private readonly viewport = inject(ViewportService);
   private readonly lang = inject(LangService);
 
+  private readonly errorCounts = inject(ErrorCountsService);
+  private readonly leadCounts = inject(LeadCountsService);
+  private readonly prospectCounts = inject(ProspectCountsService);
   protected readonly sections = this.sidebar.sections;
+
+  constructor() {
+    // The shell lives as long as the session: the count follows it.
+    const destroyRef = inject(DestroyRef);
+    this.errorCounts.watch(destroyRef);
+    this.leadCounts.watch(destroyRef);
+    this.prospectCounts.watch(destroyRef);
+  }
+
+  /** The number beside an entry, or 0 for none. */
+  protected countOf(item: ResolvedSidebarLink): number {
+    if (item.countKey === 'openErrors') return this.errorCounts.open();
+    if (item.countKey === 'newLeads') return this.leadCounts.fresh();
+    if (item.countKey === 'dueProspects') return this.prospectCounts.due();
+    return 0;
+  }
   protected readonly pinned = this.sidebar.pinned;
   protected readonly opened = this.sidebar.opened;
   protected readonly isMobile = this.viewport.isMobile;

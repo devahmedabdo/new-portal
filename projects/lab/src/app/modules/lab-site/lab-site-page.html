@@ -1,0 +1,289 @@
+<ng-container *transloco="let t">
+  @let site = row();
+
+  <!-- ----- where the page is ----------------------------------------------------- -->
+  <sa-card class="mb-4 block" data-site-status>
+    <div class="flex flex-wrap items-center gap-4">
+      <div class="grid size-12 shrink-0 place-items-center rounded-xl bg-success-50 text-success-500 dark:bg-success-500/10">
+        <sa-icon icon="website" [size]="26"></sa-icon>
+      </div>
+      <div class="min-w-0 grow">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-base font-bold text-ink">{{ t('lis.labSite.title') }}</h2>
+          @if (site) {
+            <span class="rounded-full px-2 py-0.5 text-xs font-semibold"
+              [class]="live() ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-panel-secondary text-ink-secondary'"
+              data-site-state>
+              {{ t('lis.labSite.state.' + site.siteState) }}
+            </span>
+          }
+        </div>
+        @if (site?.url) {
+          <a class="mt-1 inline-block text-sm font-medium text-success-600 hover:underline dark:text-success-400" dir="ltr"
+            [href]="site!.url" target="_blank" rel="noopener" data-site-url>{{ site!.url }}</a>
+        }
+        @if (site?.publishedAt && live()) {
+          <p class="text-xs text-ink-secondary">{{ t('lis.labSite.publishedAt') }} {{ site!.publishedAt | date: 'medium' }}</p>
+        }
+      </div>
+
+      <div *appHasPerm="PERM.labProfileUpdate" class="flex flex-wrap gap-2">
+        @if (live()) {
+          <sa-btn variant="edge" icon="eye-slash" [loading]="busy() === 'unpublish'" (clicked)="unpublish()" data-site-unpublish>
+            {{ t('lis.labSite.unpublish') }}
+          </sa-btn>
+        }
+        <sa-btn variant="primary" icon="cloud-upload" [disabled]="!site?.code || dirty()" [loading]="busy() === 'publish'"
+          (clicked)="publish()" data-site-publish>
+          {{ live() ? t('lis.labSite.republish') : t('lis.labSite.publish') }}
+        </sa-btn>
+      </div>
+    </div>
+    @if (site && !site.code) {
+      <sa-alert color="warning" class="mt-3 block">{{ t('lis.labSite.codeUnusable') }}</sa-alert>
+    } @else if (dirty()) {
+      <p class="mt-3 text-xs text-ink-secondary" data-site-save-first>{{ t('lis.labSite.saveFirst') }}</p>
+    } @else if (site?.offline) {
+      <p class="mt-3 text-xs text-ink-secondary">{{ t('lis.labSite.offlineHint') }}</p>
+    }
+  </sa-card>
+
+  <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <form appForm [formGroup]="form" class="grid gap-4">
+      <sa-alert color="neutral">{{ t('lis.labSite.hint') }}</sa-alert>
+
+      <!-- ----- the top of the page ------------------------------------------------ -->
+      <sa-card [title]="t('lis.labSite.sections.basics')">
+        <div class="grid gap-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="text-sm text-ink">{{ t('lis.labSite.fields.lang') }}</span>
+            <sa-selection type="radio" formControlName="lang" [radio]="'ar'" [show_error]="false">العربية</sa-selection>
+            <sa-selection type="radio" formControlName="lang" [radio]="'en'">English</sa-selection>
+          </div>
+          <sa-control formControlName="tagline" [label]="t('lis.labSite.fields.tagline')"
+            [placeholder]="t('lis.labSite.fields.taglinePlaceholder')"></sa-control>
+          <div>
+            <span class="mb-2 block text-sm text-ink">{{ t('lis.labSite.fields.accent') }}</span>
+            <div class="flex flex-wrap gap-2" data-site-accents>
+              @for (accent of accents; track accent[0]) {
+                <button type="button" class="size-9 cursor-pointer rounded-full ring-offset-2 ring-offset-panel transition"
+                  [style.background]="accent[1]" [class.ring-2]="value()['accent'] === accent[0]"
+                  [style.--tw-ring-color]="accent[1]" [attr.aria-label]="accent[0]"
+                  [attr.aria-pressed]="value()['accent'] === accent[0]" (click)="pickAccent(accent[0])"></button>
+              }
+            </div>
+          </div>
+          <sa-uploader formControlName="cover" accept="image/*" [max_size]="MAX_IMAGE_MB"
+            [existing]="storedImage(value()['cover'])" [allow_remove_existing]="true"
+            (removeExisting)="clearImage(form.get('cover'))"
+            [label]="t('lis.labSite.fields.cover')" [hint]="t('lis.labSite.fields.coverHint')"></sa-uploader>
+        </div>
+      </sa-card>
+
+      <!-- ----- how to reach it ---------------------------------------------------- -->
+      <sa-card [title]="t('lis.labSite.sections.contact')">
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.labSite.contactHint') }}</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div formArrayName="phones" class="grid gap-3 sm:col-span-2">
+            @for (phone of phones.controls; track phone; let i = $index) {
+              <div [formGroupName]="i" class="flex items-end gap-2">
+                <sa-control formControlName="value" class="grow" [label]="t('lis.labSite.fields.phone')"></sa-control>
+                <sa-btn icon="delete" variant="edge" (clicked)="removePhone(i)"></sa-btn>
+              </div>
+            }
+            @if (phones.length < MAX_PHONES) {
+              <div><sa-btn icon="plus" variant="edge" (clicked)="addPhone()">{{ t('lis.labSite.addPhone') }}</sa-btn></div>
+            }
+          </div>
+          <sa-control formControlName="whatsapp" [label]="t('lis.labSite.fields.whatsapp')"
+            [hint]="t('lis.labSite.fields.whatsappHint')"></sa-control>
+          <sa-control formControlName="email" type="email" [label]="t('lis.labSite.fields.email')"></sa-control>
+          <sa-control formControlName="hours" class="sm:col-span-2" [label]="t('lis.labSite.fields.hours')"
+            [placeholder]="t('lis.labSite.fields.hoursPlaceholder')"></sa-control>
+          <sa-control formControlName="mapUrl" class="sm:col-span-2" [label]="t('lis.labSite.fields.mapUrl')"
+            [hint]="t('lis.labSite.fields.mapUrlHint')"></sa-control>
+          <sa-control formControlName="facebook" [label]="t('lis.labSite.fields.facebook')"></sa-control>
+          <sa-control formControlName="instagram" [label]="t('lis.labSite.fields.instagram')"></sa-control>
+          <div formGroupName="homeVisits" class="grid gap-3 rounded-lg border border-edge p-3 sm:col-span-2">
+            <sa-selection formControlName="enabled">{{ t('lis.labSite.fields.homeVisits') }}</sa-selection>
+            @if (value()['homeVisits']?.enabled) {
+              <sa-control formControlName="note" [label]="t('lis.labSite.fields.homeVisitsNote')"
+                [placeholder]="t('lis.labSite.fields.homeVisitsPlaceholder')"></sa-control>
+            }
+          </div>
+        </div>
+      </sa-card>
+
+      <!-- ----- the page's sections, in order -------------------------------------- -->
+      <sa-card [title]="t('lis.labSite.sections.body')" data-site-sections>
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.labSite.bodyHint') }}</p>
+
+        <div formArrayName="sections" class="grid gap-3">
+          @for (section of sections.controls; track section; let i = $index; let first = $first; let last = $last) {
+            @let type = typeOf(i);
+            <div [formGroupName]="i" class="grid gap-3 rounded-xl border border-edge p-3" [attr.data-site-section]="type">
+              <div class="flex items-center gap-2">
+                <span class="rounded-md bg-panel-secondary px-2 py-0.5 text-xs font-semibold text-ink-secondary">{{ t('lis.labSite.types.' + type) }}</span>
+                <span class="grow"></span>
+                <sa-btn variant="" icon="arrow-up" [disabled]="first" (clicked)="moveSection(i, -1)" [attr.aria-label]="t('lis.labSite.moveUp')"></sa-btn>
+                <sa-btn variant="" icon="arrow-down" [disabled]="last" (clicked)="moveSection(i, 1)" [attr.aria-label]="t('lis.labSite.moveDown')"></sa-btn>
+                <sa-btn variant="" icon="delete" (clicked)="removeSection(i)" [attr.aria-label]="t('lis.labSite.removeSection')"></sa-btn>
+              </div>
+              <sa-control formControlName="title" [label]="t('lis.labSite.fields.sectionTitle')"></sa-control>
+
+              @switch (type) {
+                @case ('text') {
+                  <sa-control formControlName="body" type="textarea" [rows]="5" [label]="t('lis.labSite.fields.body')"
+                    [hint]="t('lis.labSite.fields.bodyHint')"></sa-control>
+                  <sa-uploader formControlName="image" accept="image/*" [max_size]="MAX_IMAGE_MB"
+                    [existing]="storedImage(value()['sections']?.[i]?.image)" [allow_remove_existing]="true"
+                    (removeExisting)="clearImage(section.get('image'))" [label]="t('lis.labSite.fields.image')"></sa-uploader>
+                }
+                @case ('cards') {
+                  <div formArrayName="items" class="grid gap-2">
+                    @for (item of itemsOf(i).controls; track item; let j = $index) {
+                      <div [formGroupName]="j" class="grid gap-2 rounded-lg bg-panel-secondary p-2 sm:grid-cols-[9rem_1fr_2fr_auto] sm:items-end">
+                        <sa-select formControlName="icon" [label]="t('lis.labSite.fields.icon')">
+                          @for (icon of icons; track icon) {
+                            <sa-option [value]="icon" [label]="t('lis.labSite.icons.' + icon)"></sa-option>
+                          }
+                        </sa-select>
+                        <sa-control formControlName="title" [required]="true" [label]="t('lis.labSite.fields.cardTitle')"></sa-control>
+                        <sa-control formControlName="text" [label]="t('lis.labSite.fields.cardText')"></sa-control>
+                        <sa-btn icon="delete" variant="edge" (clicked)="removeItem(i, j)"></sa-btn>
+                      </div>
+                    }
+                  </div>
+                  @if (itemsOf(i).length < MAX_ITEMS) {
+                    <div><sa-btn icon="plus" variant="edge" (clicked)="addItem(i)">{{ t('lis.labSite.addCard') }}</sa-btn></div>
+                  }
+                }
+                @case ('tests') {
+                  <div class="grid gap-2" data-site-tests>
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
+                      <span>{{ t('lis.labSite.testsChosen', { count: chosenOf(i).length, max: MAX_TESTS }) }}</span>
+                      <sa-selection formControlName="showPrices">{{ t('lis.labSite.fields.showPrices') }}</sa-selection>
+                    </div>
+                    <input class="w-full rounded-lg border border-edge bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-success-500"
+                      type="search" [placeholder]="t('lis.labSite.searchTests')"
+                      [value]="testSearch()[section.get('id')?.value] ?? ''"
+                      (input)="setSearch(section.get('id')?.value, $any($event.target).value)" />
+                    <ul class="grid max-h-64 gap-1 overflow-auto rounded-lg border border-edge p-1">
+                      @for (test of testsFor(i); track test.id) {
+                        <li>
+                          <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-panel-secondary">
+                            <input type="checkbox" class="accent-success-500" [checked]="chosenOf(i).includes(test.id)"
+                              (change)="toggleTest(i, test.id)" />
+                            <span class="grow"><bdi>{{ test.name }}</bdi>
+                              @if (test.category) {<small class="ms-1 text-ink-secondary">· {{ test.category }}</small>}</span>
+                            @if (test.price) {<span class="text-xs text-ink-secondary">{{ test.price }}</span>}
+                          </label>
+                        </li>
+                      } @empty {
+                        <li class="p-3 text-center text-xs text-ink-secondary">{{ t('lis.labSite.noTests') }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
+                @case ('packages') {
+                  <div formArrayName="items" class="grid gap-2">
+                    @for (item of itemsOf(i).controls; track item; let j = $index) {
+                      <div [formGroupName]="j" class="grid gap-2 rounded-lg bg-panel-secondary p-2 sm:grid-cols-2">
+                        <sa-control formControlName="name" class="sm:col-span-2" [required]="true" [label]="t('lis.labSite.fields.packageName')"></sa-control>
+                        <sa-control formControlName="includes" type="textarea" [rows]="3" class="sm:col-span-2"
+                          [label]="t('lis.labSite.fields.packageIncludes')" [hint]="t('lis.labSite.fields.packageIncludesHint')"></sa-control>
+                        <sa-control formControlName="price" type="number" [label]="t('lis.labSite.fields.price')"></sa-control>
+                        <sa-control formControlName="oldPrice" type="number" [label]="t('lis.labSite.fields.oldPrice')"></sa-control>
+                        <div class="flex justify-end sm:col-span-2"><sa-btn icon="delete" variant="edge" (clicked)="removeItem(i, j)">{{ t('lis.labSite.removeItem') }}</sa-btn></div>
+                      </div>
+                    }
+                  </div>
+                  @if (itemsOf(i).length < MAX_ITEMS) {
+                    <div><sa-btn icon="plus" variant="edge" (clicked)="addItem(i)">{{ t('lis.labSite.addPackage') }}</sa-btn></div>
+                  }
+                }
+                @case ('faq') {
+                  <div formArrayName="items" class="grid gap-2">
+                    @for (item of itemsOf(i).controls; track item; let j = $index) {
+                      <div [formGroupName]="j" class="grid gap-2 rounded-lg bg-panel-secondary p-2">
+                        <div class="flex items-end gap-2">
+                          <sa-control formControlName="q" class="grow" [required]="true" [label]="t('lis.labSite.fields.question')"></sa-control>
+                          <sa-btn icon="delete" variant="edge" (clicked)="removeItem(i, j)"></sa-btn>
+                        </div>
+                        <sa-control formControlName="a" type="textarea" [rows]="2" [label]="t('lis.labSite.fields.answer')"></sa-control>
+                      </div>
+                    }
+                  </div>
+                  @if (itemsOf(i).length < MAX_ITEMS) {
+                    <div><sa-btn icon="plus" variant="edge" (clicked)="addItem(i)">{{ t('lis.labSite.addQuestion') }}</sa-btn></div>
+                  }
+                }
+                @case ('branches') {
+                  <p class="text-xs text-ink-secondary">{{ t('lis.labSite.branchesHint') }}</p>
+                  <div class="grid gap-2" [formGroup]="form">
+                    <div formArrayName="branches" class="grid gap-2">
+                      @for (branch of branchControls.controls; track branch; let b = $index) {
+                        <div [formGroupName]="b" class="grid gap-2 rounded-lg bg-panel-secondary p-2" data-site-branch>
+                          <div class="flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                              <p class="font-semibold text-ink">{{ branchName(b) | localized }}</p>
+                              @if (branchAddress(b)) {<p class="text-xs text-ink-secondary">{{ branchAddress(b) }}</p>}
+                            </div>
+                            <sa-selection formControlName="show">{{ t('lis.labSite.fields.showBranch') }}</sa-selection>
+                          </div>
+                          @if (value()['branches']?.[b]?.show) {
+                            <div class="grid gap-2 sm:grid-cols-2">
+                              <sa-control formControlName="hours" [label]="t('lis.labSite.fields.branchHours')"></sa-control>
+                              <sa-control formControlName="mapUrl" [label]="t('lis.labSite.fields.mapUrl')"></sa-control>
+                            </div>
+                          }
+                        </div>
+                      } @empty {
+                        <p class="py-2 text-center text-sm text-ink-secondary">{{ t('lis.labSite.noBranches') }}</p>
+                      }
+                    </div>
+                  </div>
+                }
+              }
+            </div>
+          } @empty {
+            <p class="py-4 text-center text-sm text-ink-secondary">{{ t('lis.labSite.noSections') }}</p>
+          }
+        </div>
+
+        @if (sections.length < MAX_SECTIONS) {
+          <div class="mt-4 rounded-xl border border-dashed border-edge p-3" data-site-add-section>
+            <p class="mb-2 text-xs font-semibold text-ink-secondary">{{ t('lis.labSite.addSection') }}</p>
+            <div class="flex flex-wrap gap-2">
+              @for (type of sectionTypes; track type) {
+                @if (type !== 'branches' || !hasBranchesSection()) {
+                  <sa-btn variant="edge" icon="plus" (clicked)="addSection(type)" [attr.data-add-section]="type">{{ t('lis.labSite.types.' + type) }}</sa-btn>
+                }
+              }
+            </div>
+          </div>
+        }
+      </sa-card>
+
+      <div *appHasPerm="PERM.labProfileUpdate" class="flex justify-end">
+        <app-form-save-bar mode="embedded" />
+      </div>
+    </form>
+
+    <!-- ----- the page itself, as it would be published ---------------------------- -->
+    <sa-card class="xl:sticky xl:top-4" [title]="t('lis.labSite.preview')" data-site-preview>
+      <div class="mb-2 flex items-center justify-between gap-2 text-xs text-ink-secondary">
+        <span>{{ previewing() ? t('lis.labSite.previewing') : t('lis.labSite.previewHint') }}</span>
+        <sa-btn variant="" icon="reload" (clicked)="refreshPreview()">{{ t('lis.labSite.refresh') }}</sa-btn>
+      </div>
+      <div class="overflow-hidden rounded-xl border border-edge bg-white">
+        @if (previewHtml(); as html) {
+          <iframe class="block h-[75vh] w-full" [srcdoc]="html" sandbox="allow-popups allow-popups-to-escape-sandbox"
+            [title]="t('lis.labSite.preview')"></iframe>
+        } @else {
+          <div class="grid h-64 place-items-center text-sm text-ink-secondary">{{ t('lis.labSite.previewing') }}</div>
+        }
+      </div>
+    </sa-card>
+  </div>
+</ng-container>

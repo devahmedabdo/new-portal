@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { tubesOf } from '@space/core-lab-catalogue';
+import { tubesOf } from '@lab-shared/catalogue';
 import { LocalizedPipe } from '@space/core-translate';
 
 /**

@@ -89,7 +89,32 @@ function startingPage({ ar }) {
 </div></body></html>`;
 }
 
+/**
+ * Shown on the server PC while its laboratory server is updated (D29), in place
+ * of the laboratory — whose server stops for a moment in the middle of it —
+ * until the update ends and the laboratory opens again, on its new screens.
+ *
+ * @param {{ ar: boolean, from: string, to: string }} options
+ */
+function updatingServerPage({ ar, from, to }) {
+  const title = ar ? 'جارٍ تحديث سيرفر المعمل…' : 'Updating the laboratory server…';
+  const versions = ar ? `من الإصدار ${from} إلى ${to}` : `From version ${from} to ${to}`;
+  const hint = ar
+    ? 'يستغرق بضع دقائق: نسخة احتياطية أولًا، ثم يتوقف السيرفر دقيقة تقريبًا ويعود بالإصدار الجديد. إن لم يعمل الإصدار الجديد يعود السابق وحده. لا تُطفئ الكمبيوتر — يفتح المعمل وحده عند الانتهاء.'
+    : 'This takes a few minutes: a backup first, then the server stops for about a minute and comes back on the new version. If the new version does not start, the previous one comes back by itself. Do not turn this PC off — the laboratory opens by itself when it is done.';
+  return `<!doctype html><html dir="${ar ? 'rtl' : 'ltr'}"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${POLICY}"><title>Space Lab</title>
+<style>@keyframes s{to{transform:rotate(360deg)}}.s{width:28px;height:28px;margin:0 auto 12px;border:3px solid #d1d5db;border-top-color:#2563eb;border-radius:50%;animation:s 1s linear infinite}</style></head>
+<body style="font-family:Segoe UI,Tahoma,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f6f7f9;color:#1f2937">
+<div style="max-width:560px;text-align:center;padding:24px">
+<div class="s"></div>
+<h2>${escapeHtml(title)}</h2>
+<p><bdi>${escapeHtml(versions)}</bdi></p>
+<p style="color:#6b7280">${escapeHtml(hint)}</p>
+</div></body></html>`;
+}
+
 /** @param {string} html */
 const dataUrl = (html) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 
-module.exports = { unreachablePage, startingPage, dataUrl, escapeHtml, POLICY };
+module.exports = { unreachablePage, startingPage, updatingServerPage, dataUrl, escapeHtml, POLICY };

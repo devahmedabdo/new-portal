@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
 import { Badge, Btn, ToastService } from '@space/ui';
@@ -73,7 +73,6 @@ export class InstrumentsPage {
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly router = inject(Router);
 
   /** Deep-linkable create/edit: `?instrument=new` or `?instrument=<id>`. */
   protected readonly instrumentRoute = injectModalHost().bind({
@@ -86,10 +85,6 @@ export class InstrumentsPage {
       return ref;
     },
   });
-
-  protected openMappings(row: InstrumentRow): void {
-    void this.router.navigate(['/instruments', row._id, 'mappings']);
-  }
 
   protected mappedCount(row: InstrumentRow): number {
     return (row.mappings ?? []).filter((m) => m.isActive !== false).length;

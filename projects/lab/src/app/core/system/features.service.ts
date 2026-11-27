@@ -1,6 +1,8 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, Injector, signal } from '@angular/core';
+import { TranslocoService } from '@jsverse/transloco';
 import { Subscription } from 'rxjs';
 import { LocalizedText } from '@space/core-translate';
+import { ToastService } from '@space/ui';
 import { ApiService } from '../services/api.service';
 
 /**
@@ -92,10 +94,23 @@ export interface InitResponse {
  *
  * Loaded once per session by `SystemInitService.load()` and dropped by its
  * `reset()`; nothing else should call `load()`.
+ *
+ * ## Kept current
+ *
+ * A plan changes under an open session — a package assigned in the portal, a
+ * renewal paid, a suspension, an offline server's new licence. The server
+ * enforces it at once; the screens used to learn of it only on a reload, so a
+ * menu kept offering what the plan no longer had and hid what it now had.
+ * `refresh()` asks again — on the server's `subscription.changed` nudge, when
+ * the tab is looked at again, and after a 402 — and the menus redraw.
  */
 @Injectable({ providedIn: 'root' })
 export class FeaturesService {
   private readonly api = inject(ApiService);
+  // Looked up only when a change is announced: everything that reads a feature
+  // (the sidebar, guards, their specs) should not need translations to exist.
+  private readonly injector = inject(Injector);
+  private refreshing: Subscription | null = null;
 
   private readonly initState = signal<InitResponse | null>(null);
   private request: Subscription | null = null;
@@ -136,10 +151,56 @@ export class FeaturesService {
     });
   }
 
+  /**
+   * Ask `/init` again: the plan may have changed. The current answer stands
+   * until the new one arrives, one request at a time, and nothing happens before
+   * the first load (that is `load()`'s, within a session). When what the lab
+   * may do did change, a short notice says so — the menu just moved.
+   */
+  refresh(): void {
+    const before = this.initState();
+    if (!before || (this.refreshing && !this.refreshing.closed)) return;
+    this.refreshing = this.api.get<InitResponse>('init').subscribe({
+      next: (init) => {
+        // A sign-out while it was on its way: the answer belongs to no session.
+        if (!this.initState()) return;
+        const after = init ?? {};
+        this.initState.set(after);
+        if (planChanged(before, after)) {
+          const transloco = this.injector.get(TranslocoService);
+          this.injector.get(ToastService).show({
+            type: 'primary',
+            icon: 'bell',
+            header: transloco.translate('lis.plan.changedTitle'),
+            message: transloco.translate('lis.plan.changed'),
+          });
+        }
+      },
+      error: () => undefined,
+    });
+  }
+
   /** The session ended: forget the plan, and drop an answer still on its way. */
   reset(): void {
     this.request?.unsubscribe();
     this.request = null;
+    this.refreshing?.unsubscribe();
+    this.refreshing = null;
     this.initState.set(null);
   }
+}
+
+/** What the lab may do, as one comparable string: its features, its status, read-only or not. */
+function planKey(init: InitResponse): string {
+  const features = Object.keys(init.features ?? {})
+    .filter((code) => init.features?.[code])
+    .sort()
+    .join(',');
+  const sub = init.subscription;
+  return [features, sub?.plan?.code ?? '', sub?.status ?? '', sub?.isReadOnly ? 'ro' : 'rw'].join('|');
+}
+
+/** Did what the lab may do change between two `/init` answers? */
+export function planChanged(before: InitResponse, after: InitResponse): boolean {
+  return planKey(before) !== planKey(after);
 }

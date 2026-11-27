@@ -100,19 +100,28 @@
                 </sa-select>
               </div>
             } @else {
-              <div formGroupName="tcp" class="grid gap-4 sm:col-span-2 sm:grid-cols-3" data-tcp-settings>
+              <div formGroupName="tcp" class="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-tcp-settings>
                 <sa-select formControlName="role" [label]="t('lis.instruments.fields.tcpRole')">
                   @for (r of tcpRoles; track r) {
                     <sa-option [value]="r" [label]="t('lis.instruments.tcpRole.' + r)"></sa-option>
                   }
                 </sa-select>
-                @if (tcpRole() === 'client') {
-                  <sa-control formControlName="host" [label]="t('lis.instruments.fields.host')"
-                    [hint]="t('lis.instruments.fields.hostHint')"></sa-control>
-                }
                 <sa-control type="number" formControlName="port" [label]="t('lis.instruments.fields.port')"></sa-control>
+
+                <!-- The analyser's network (D33): what is typed into it, and what this PC is checked against. -->
+                <sa-control formControlName="deviceIp" [label]="t('lis.instruments.network.fields.deviceIp')"
+                  [hint]="t('lis.instruments.network.fields.deviceIpHint')" data-network-field="deviceIp"></sa-control>
+                <sa-control formControlName="deviceMask" [label]="t('lis.instruments.network.fields.mask')"
+                  data-network-field="mask"></sa-control>
+                <sa-control formControlName="deviceGateway" [label]="t('lis.instruments.network.fields.gateway')"
+                  [hint]="t('lis.instruments.network.fields.gatewayHint')" data-network-field="gateway"></sa-control>
+                <sa-control formControlName="lisIp" [label]="t('lis.instruments.network.fields.lisIp')"
+                  [hint]="t('lis.instruments.network.fields.lisIpHint.' + tcpRole())" data-network-field="lisIp"></sa-control>
               </div>
               <sa-alert color="primary" class="sm:col-span-2">{{ t('lis.instruments.tcpRoleHint.' + tcpRole()) }}</sa-alert>
+
+              <app-analyser-network-panel class="sm:col-span-2" [settings]="networkSettings()"
+                [instrumentId]="instrumentId" [name]="analyserName()" (useLisIp)="useLisIp($event)" />
             }
           </div>
         </tab>
@@ -140,14 +149,6 @@
                   }
                 </sa-select>
                 <sa-control type="number" formControlName="frameSize" [label]="t('lis.instruments.fields.frameSize')"></sa-control>
-                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')">
-                  @for (f of astmSampleFields; track f) {
-                    <sa-option [value]="f" [label]="f"></sa-option>
-                  }
-                </sa-select>
-                <sa-control type="number" formControlName="codeComponent" [min]="1" [max]="10"
-                  [label]="t('lis.instruments.fields.codeComponent')"
-                  [hint]="t('lis.instruments.fields.astmCodeComponentHint')"></sa-control>
               </div>
             } @else {
               <div formGroupName="hl7" class="grid gap-4 sm:col-span-2 sm:grid-cols-2" data-hl7-settings>
@@ -156,20 +157,68 @@
                     <sa-option [value]="v" [label]="v"></sa-option>
                   }
                 </sa-select>
-                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')">
-                  @for (f of hl7SampleFields; track f) {
-                    <sa-option [value]="f" [label]="f"></sa-option>
-                  }
-                </sa-select>
-                <sa-control type="number" formControlName="codeComponent" [min]="1" [max]="10"
-                  [label]="t('lis.instruments.fields.codeComponent')"
-                  [hint]="t('lis.instruments.fields.hl7CodeComponentHint')"></sa-control>
                 <div class="flex flex-wrap items-end gap-6">
                   <sa-selection formControlName="mllp" type="switch">{{ t('lis.instruments.fields.mllp') }}</sa-selection>
                   <sa-selection formControlName="ack" type="switch">{{ t('lis.instruments.fields.ack') }}</sa-selection>
                 </div>
               </div>
             }
+          </div>
+        </tab>
+
+        <!-- ----- how its results are read ----- -->
+        <!-- Settings the connector takes from the server: a change reaches it within a heartbeat, no new app. -->
+        <tab [label]="t('lis.instruments.sections.reading')">
+          <div class="grid gap-4 pt-4" data-reading-tab>
+            <p class="text-sm text-ink-secondary">{{ t('lis.instruments.reading.intro') }}</p>
+
+            @if (protocol() === 'astm') {
+              <div formGroupName="astm" class="grid gap-4 sm:grid-cols-2" data-astm-reading>
+                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')"
+                  [hint]="t('lis.instruments.fields.sampleIdFieldHint')">
+                  @for (f of astmSampleFields; track f) {
+                    <sa-option [value]="f" [label]="sampleFieldLabel(f, t('lis.instruments.reading.blank'))"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="codeComponent" [label]="t('lis.instruments.fields.codeComponent')"
+                  [hint]="t('lis.instruments.fields.astmCodeComponentHint')">
+                  @for (n of components; track n) {
+                    <sa-option [value]="n" [label]="componentLabel(n)"></sa-option>
+                  }
+                </sa-select>
+              </div>
+            } @else {
+              <div formGroupName="hl7" class="grid gap-4 sm:grid-cols-3" data-hl7-reading>
+                <sa-select formControlName="sampleIdField" [label]="t('lis.instruments.fields.sampleIdField')"
+                  [hint]="t('lis.instruments.fields.sampleIdFieldHint')">
+                  @for (f of hl7SampleFields; track f) {
+                    <sa-option [value]="f" [label]="sampleFieldLabel(f, t('lis.instruments.reading.blank'))"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="codeField" [label]="t('lis.instruments.fields.codeField')"
+                  [hint]="t('lis.instruments.fields.codeFieldHint')" data-code-field>
+                  @for (f of hl7CodeFields; track f) {
+                    <sa-option [value]="f" [label]="codeFieldLabel(f, t('lis.instruments.reading.blank'))"></sa-option>
+                  }
+                </sa-select>
+                <sa-select formControlName="codeComponent" [label]="t('lis.instruments.fields.codeComponent')"
+                  [hint]="t('lis.instruments.fields.hl7CodeComponentHint')">
+                  @for (n of components; track n) {
+                    <sa-option [value]="n" [label]="componentLabel(n)"></sa-option>
+                  }
+                </sa-select>
+              </div>
+            }
+
+            <app-instrument-reading-preview
+              [instrumentId]="instrumentId"
+              [protocol]="$any(protocol())"
+              [settings]="readSettings()"
+              [reading]="reading()"
+              [mapped]="mappedCodes()"
+              [preferred]="preferredMessage"
+              [(text)]="readingText"
+              (apply)="applySuggestion($event)" />
           </div>
         </tab>
       </sa-tabs>

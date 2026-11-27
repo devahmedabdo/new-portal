@@ -13,6 +13,7 @@ import {
   InstrumentPreset,
   InstrumentRow,
   MappingSuggestion,
+  SeenCode,
 } from './instruments.models';
 
 /** The analysers — see `apps/lab/src/modules/instruments/FRONTEND.md`. */
@@ -28,6 +29,11 @@ export class InstrumentsApi extends LisResource<InstrumentRow, InstrumentPayload
   /** What the preset says the analyser's codes are, matched to this lab's parameters — not saved. */
   suggestions(id: ObjectId): Observable<MappingSuggestion[]> {
     return this.api.get<MappingSuggestion[]>(`${this.path}/${id}/mapping-suggestions`);
+  }
+
+  /** The codes the analyser has actually sent, each with the parameter it most likely is. */
+  seenCodes(id: ObjectId): Observable<SeenCode[]> {
+    return this.api.get<SeenCode[]>(`${this.path}/${id}/seen-codes`);
   }
 
   /**
@@ -79,6 +85,11 @@ export class InstrumentMessagesApi extends LisResource<InstrumentMessageRow> {
 
   retry(id: ObjectId): Observable<InstrumentMessageRow> {
     return this.api.post<InstrumentMessageRow>(`${this.path}/${id}/retry`, {});
+  }
+
+  /** A value the analyser could not enter, typed from the message: the person's own result entry. */
+  enter(id: ObjectId, code: string, value: string): Observable<InstrumentMessageRow> {
+    return this.api.post<InstrumentMessageRow>(`${this.path}/${id}/enter`, { code, value });
   }
 
   dismiss(id: ObjectId): Observable<InstrumentMessageRow> {

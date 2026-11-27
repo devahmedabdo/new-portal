@@ -8,7 +8,7 @@ import {
   LocalizedLabel,
   MAX_CLINICAL_TEXT,
   cleanAnswers,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { LocalizedPipe } from '@space/core-translate';
 import { Option, SaControl, Select, Selection } from '@space/ui';
 

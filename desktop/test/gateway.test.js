@@ -135,6 +135,9 @@ before(async () => {
   const labRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-build-'));
   fs.writeFileSync(path.join(labRoot, 'index.html'), `<!doctype html><link rel="stylesheet" href="s.css" media="print" onload="this.media='all'"><app-root></app-root>`);
   fs.writeFileSync(path.join(labRoot, 'main.js'), 'console.log(1)');
+  fs.writeFileSync(path.join(labRoot, 'chunk-ABCD1234.js'), 'export {}');
+  fs.mkdirSync(path.join(labRoot, 'i18n'));
+  fs.writeFileSync(path.join(labRoot, 'i18n', 'ar.json'), '{}');
   pairing = store();
   identity = createGatewayIdentity({ dns: ['localhost'], ips: ['127.0.0.1'] });
   gateway = await startGateway({ ...identity, port: 0, bindHost: '127.0.0.1', apiPort: api.address().port, labRoot, pairing, log: () => undefined });
@@ -147,14 +150,14 @@ after(async () => {
 });
 
 /** A request to the gateway, trusting its pinned certificate the way the desktop app does. */
-function get(pathname, { credential, accept = 'application/json', cookie } = {}) {
+function get(pathname, { credential, accept = 'application/json', cookie, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
     const request = https.request(
       `${base}${pathname}`,
       {
         ca: identity.certPem,
         checkServerIdentity: () => undefined,
-        headers: { Accept: accept, ...(credential ? { 'x-space-device': credential } : {}), ...(cookie ? { Cookie: cookie } : {}) },
+        headers: { Accept: accept, ...(credential ? { 'x-space-device': credential } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers },
       },
       (response) => {
         let body = '';
@@ -198,6 +201,21 @@ test('pairing pins the certificate this PC sees and returns a working credential
 
   const outside = await get('/..%2f..%2fWindows%2fwin.ini', { credential, accept: 'text/html' });
   assert.match(outside.body, /<app-root>/, 'nothing outside the build is served');
+});
+
+test('a paired PC keeps hashed chunks for ever, and checks the translations again (304 while unchanged)', async () => {
+  const { code } = pairing.issueCode('cache check');
+  const paired = await pairWithHost({ url: base, code, deviceName: 'CACHE-PC' });
+  const credential = `${paired.deviceId}.${paired.token}`;
+  const chunk = await get('/chunk-ABCD1234.js', { credential, accept: '*/*' });
+  assert.equal(chunk.headers['cache-control'], 'public, max-age=31536000, immutable');
+  const ar = await get('/i18n/ar.json?v=1.1.2', { credential });
+  assert.equal(ar.status, 200);
+  assert.equal(ar.headers['cache-control'], 'no-cache');
+  assert.ok(ar.headers.etag);
+  const again = await get('/i18n/ar.json', { credential, headers: { 'If-None-Match': ar.headers.etag } });
+  assert.equal(again.status, 304);
+  assert.equal(again.body, '');
 });
 
 test('a wrong code is refused, and costs a try', async () => {

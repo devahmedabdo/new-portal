@@ -3,8 +3,11 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Tab, TabContent, Tabs } from '@space/ui';
 
+import { canManageBackups } from '../../core/desktop/desktop';
+import { BackupsTab } from './backups-tab';
 import { ConnectorTab } from './connector-tab';
 import { NetworkTab } from './network-tab';
+import { PrintingTab } from './printing-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
 import { UpdatesTab } from './updates-tab';
@@ -12,9 +15,10 @@ import { ThisPcState } from './this-pc.state';
 
 /**
  * `/this-pc` — this PC in the desktop app: its analyser connector, the
- * laboratory server on it, the PCs paired with it, and what it is to the
- * laboratory. The screens the shell's settings window used to have, drawn by
- * the lab app and reached through the desktop app's bridge (D21).
+ * laboratory server on it, the PCs paired with it, what it is to the
+ * laboratory, and the printer each kind of job goes to (D31). The screens the
+ * shell's settings window used to have, drawn by the lab app and reached
+ * through the desktop app's bridge (D21).
  *
  * Exists only there: the route needs the bridge, and so does the menu entry.
  * Opened signed in from the menu, or signed out from the login screen
@@ -23,7 +27,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-page',
-  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, NetworkTab, SettingsTab, UpdatesTab],
+  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, BackupsTab, NetworkTab, SettingsTab, PrintingTab, UpdatesTab],
   templateUrl: './this-pc-page.html',
   providers: [ThisPcState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +59,24 @@ export class ThisPcPage {
     if (!settings) return [];
     const lines = settings.recovery ? [this.transloco.translate(`lis.thisPc.recovery.${settings.recovery}`)] : [];
     return [...lines, ...settings.problems.map((problem) => this.state.describe(problem))];
+  });
+
+  /** The Backups tab (D34): only with a shell that manages them. */
+  protected readonly backupsSupported = canManageBackups(this.state.bridge);
+  /**
+   * A backup that failed, or a place that did not get its copy — the tab says so before it is
+   * opened. A stick that is simply out is no trouble for a week: some laboratories plug it in on Fridays.
+   */
+  protected readonly backupTrouble = computed(() => {
+    const backup = this.state.server()?.backup;
+    if (!backup) return false;
+    if (backup.last && !backup.last.ok) return true;
+    const week = 7 * 24 * 60 * 60_000;
+    return !!backup.destinations?.some((d) => {
+      if (!d.last || d.last.ok) return false;
+      if (d.last.reason !== 'not-connected') return true;
+      return !d.last.copiedAt || Date.now() - Date.parse(d.last.copiedAt) > week;
+    });
   });
 
   protected readonly movedCompleted = computed(() => {

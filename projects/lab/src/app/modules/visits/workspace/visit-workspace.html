@@ -32,7 +32,32 @@
               </h2>
               <app-status-badge kind="priority" [value]="v.priority"></app-status-badge>
               <app-status-badge kind="visit" [value]="status()"></app-status-badge>
+              <!-- Owed or settled, before anyone prints or sends the report. -->
+              @if (due(); as owed) {
+                @if (owed.remaining > 0) {
+                  <sa-badge color="warning" data-visit-due>{{ t('lis.visits.workspace.due', { amount: (owed.remaining | money) }) }}</sa-badge>
+                } @else {
+                  <sa-badge color="success" data-visit-paid>{{ t('lis.visits.workspace.paid') }}</sa-badge>
+                }
+              }
             </div>
+            <!-- Age · gender · doctor: what the bench reads before it enters a value. -->
+            @let facts = patientFacts();
+            @if (facts.age || facts.gender || facts.doctor || facts.referring) {
+              <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-secondary" data-visit-patient-facts>
+                @if (facts.age; as age) {
+                  <span>{{ t('lis.results.context.' + age.unit, { n: age.n }) }}</span>
+                }
+                @if (facts.gender) {
+                  @if (facts.age) { <span aria-hidden="true">·</span> }
+                  <span>{{ t('lis.results.context.' + facts.gender) }}</span>
+                }
+                @if (facts.doctor || facts.referring) {
+                  @if (facts.age || facts.gender) { <span aria-hidden="true">·</span> }
+                  <span>{{ t('lis.visits.fields.doctor') }}: {{ facts.doctor ?? (facts.referring | localized) }}</span>
+                }
+              </p>
+            }
             <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
               <span class="font-mono">{{ v.code }}</span>
               @if (patient(); as p) {
@@ -47,23 +72,30 @@
         </div>
 
         <!--
-          Everything the visit can do next, in ONE menu — see `actionGroups`
-          for what each item needs. A click on an item closes the menu and runs it.
+          Icons, each named by its tooltip: what goes out (the report, WhatsApp)
+          and then the menu holding the rest — see `sendActions` and
+          `actionGroups` for what each needs. Icons, so the row still fits
+          beside the patient's name on a phone.
         -->
-        <sa-popup [width]="260" data-visit-actions-menu>
-          <sa-btn popup-trigger icon="menu" variant="edge" [loading]="loading()" data-visit-actions>
-            {{ t('common.actions') }}
-          </sa-btn>
-          @for (group of actionGroups(); track $index; let lastGroup = $last) {
-            @for (action of group; track action.key; let lastInGroup = $last) {
-              <menu-item [icon]="action.icon" [divider]="lastInGroup && !lastGroup"
-                [classes]="action.danger ? 'text-error-600 dark:text-error-400' : ''"
-                [attr.data-visit-action]="action.key" (clicked)="run(action, v)">
-                {{ t(action.label, action.params) }}
-              </menu-item>
-            }
+        <div class="flex shrink-0 items-center gap-2" data-visit-toolbar>
+          @for (action of sendActions(); track action.key) {
+            <sa-btn [icon]="action.icon" [saTooltip]="t(action.label, action.params)"
+              [attr.data-visit-action]="action.key" (clicked)="run(action, v)"></sa-btn>
           }
-        </sa-popup>
+          <sa-popup [width]="260" data-visit-actions-menu>
+            <sa-btn popup-trigger icon="menu" variant="edge" [loading]="loading()"
+              [saTooltip]="t('common.actions')" data-visit-actions></sa-btn>
+            @for (group of actionGroups(); track $index; let lastGroup = $last) {
+              @for (action of group; track action.key; let lastInGroup = $last) {
+                <menu-item [icon]="action.icon" [divider]="lastInGroup && !lastGroup"
+                  [classes]="action.danger ? 'text-error-600 dark:text-error-400' : ''"
+                  [attr.data-visit-action]="action.key" (clicked)="run(action, v)">
+                  {{ t(action.label, action.params) }}
+                </menu-item>
+              }
+            }
+          </sa-popup>
+        </div>
       </div>
 
       @if (cancelled()) {
@@ -79,32 +111,50 @@
             <p class="mt-1 whitespace-pre-line text-ink-secondary">{{ v.cancelReason }}</p>
           }
         </sa-alert>
+      } @else if (progressLine().total) {
+        <!--
+          How far its tests have got, in one line and a thin bar — what four
+          stage tiles used to say in half a phone's screen. Only the stages
+          still waiting are named; verified is the count that leads.
+        -->
+        @let line = progressLine();
+        <div class="mt-4" data-visit-progress-line>
+          <p class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
+            <span class="font-medium text-ink" data-visit-progress-count>
+              {{ t('lis.visits.workspace.progressLine', { verified: line.verified, total: line.total }) }}
+            </span>
+            @for (segment of line.waiting; track segment.key) {
+              <span class="inline-flex items-center gap-1" [attr.data-visit-stage]="segment.key">
+                <span class="size-2 rounded-full {{ segment.tone }}" aria-hidden="true"></span>
+                {{ t('lis.visits.workspace.stage.' + segment.key) }} {{ segment.count }}
+              </span>
+            }
+          </p>
+          <div class="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-panel-secondary" aria-hidden="true">
+            @for (segment of line.segments; track segment.key) {
+              <span class="h-full {{ segment.tone }}" [style.width.%]="segment.share"></span>
+            }
+          </div>
+        </div>
       }
-
-      <!-- Where the visit's tests stand, one tile per stage. A stage with
-           nothing in it greys its icon, so the eye goes to where work waits. -->
-      <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4" data-visit-progress>
-        <sa-kpi size="sm" icon="hour-glass"
-          [color]="progress().awaitingSample ? 'warning' : 'neutral'"
-          [label]="t('lis.visits.workspace.stage.awaitingSample')"
-          [value]="progress().awaitingSample"></sa-kpi>
-        <sa-kpi size="sm" icon="flask"
-          [color]="progress().awaitingResult ? 'secondary' : 'neutral'"
-          [label]="t('lis.visits.workspace.stage.awaitingResult')"
-          [value]="progress().awaitingResult"></sa-kpi>
-        <sa-kpi size="sm" icon="clock"
-          [color]="progress().awaitingVerification ? 'primary' : 'neutral'"
-          [label]="t('lis.visits.workspace.stage.awaitingVerification')"
-          [value]="progress().awaitingVerification"></sa-kpi>
-        <sa-kpi size="sm" icon="badge-check"
-          [color]="progress().verified ? 'success' : 'neutral'"
-          [label]="t('lis.visits.workspace.stage.verified')"
-          [value]="progress().verified"></sa-kpi>
-      </div>
     </sa-card>
 
     <!-- One row per test, offering only the step it is waiting on -->
     <sa-card [title]="t('lis.visits.items')">
+      <!--
+        The visit's next step over ALL its tests, in the heading across from
+        "Visit items": draw every pending sample, sign every entered result.
+        One wrapper declared here, so the card's slot always finds it; it
+        hides itself while it holds nothing.
+      -->
+      <div title-end class="flex flex-wrap items-center justify-end gap-2 empty:hidden" data-visit-steps>
+        @for (action of stepActions(); track action.key) {
+          <sa-btn [icon]="action.icon" variant="primary" [color]="action.key === 'verifyAll' ? 'success' : ''"
+            [attr.data-visit-action]="action.key" (clicked)="run(action, v)">
+            {{ t(action.label, action.params) }}
+          </sa-btn>
+        }
+      </div>
       <ul class="divide-y divide-edge">
         @for (item of items(); track item._id) {
           @let counts = readingCounts(item);
@@ -131,6 +181,12 @@
 
             <div class="flex flex-wrap items-center gap-1">
               <app-status-badge kind="visitItem" [value]="item.status"></app-status-badge>
+              <!-- Its sample was turned away: waiting to be drawn again, and why. -->
+              @if (awaitingRecollection(item); as rejection) {
+                <sa-badge color="error" [saTooltip]="rejectionNote(rejection)" data-recollect>
+                  {{ t('lis.visits.rejectSamples.badge', { reason: t('lis.visits.rejectSamples.reasons.' + rejection.reason) }) }}
+                </sa-badge>
+              }
               @if (item.result?.status === 'amended') {
                 <sa-badge color="warning">{{ t('lis.result.amended') }}</sa-badge>
               }
@@ -142,6 +198,21 @@
               @if (counts.abnormal) {
                 <sa-badge color="warning">
                   {{ t('lis.results.abnormalCount', { count: counts.abnormal }) }}
+                </sa-badge>
+              }
+              <!-- A culture still on the bench: its latest reading, before the result. -->
+              @if (!item.result && item.cultureLog?.length) {
+                <sa-badge color="primary" data-culture-reading>{{ t('lis.cultures.stage.' + item.cultureLog!.at(-1)!.stage) }}</sa-badge>
+              }
+              <!-- A culture: what grew, or that nothing did. -->
+              @if (cultureSummary(item); as culture) {
+                <sa-badge [color]="culture.growth === 'growth' ? 'warning' : culture.growth === 'contaminated' ? 'error' : 'success'"
+                  data-culture-summary>
+                  @if (culture.growth === 'growth') {
+                    <span class="italic">{{ culture.organisms }}</span>
+                  } @else {
+                    {{ t('lis.culture.growth.' + culture.growth) }}
+                  }
                 </sa-badge>
               }
             </div>
@@ -164,17 +235,34 @@
                     {{ t('lis.results.verify') }}
                   </sa-btn>
                 }
-                <!--
-                  A label for this one test, on the visit's own barcode. What a test
-                  added to a visit whose tubes are already drawn needs to reach the
-                  bench — the tube is in the rack, only the label is missing.
-                -->
-                <sa-btn icon="qr-code" [title]="t('lis.visits.labels.printTest')"
-                  (clicked)="printTestLabel(v, item)" data-print-test-label></sa-btn>
-                <!-- Only while nothing has been read from it, and never the last one. -->
-                @if (canRemoveTest(item, items())) {
-                  <sa-btn *appHasPerm="PERM.visitsUpdate" icon="delete" color="error"
-                    [title]="t('lis.visits.removeTest.action')" (clicked)="removeTest(item)" data-remove-test></sa-btn>
+              }
+              <!--
+                The rest — reopening a verified result, the test's own tube label
+                (what a test added after the tubes were drawn needs to reach the
+                bench), taking it off the visit — see `rowActions`. Icons named
+                by their tooltip; on a phone, one menu, so the row keeps a single
+                line of buttons.
+              -->
+              @let extras = rowActions().get(item._id) ?? [];
+              @if (extras.length) {
+                @if (compact()) {
+                  <sa-popup [width]="240" data-row-actions-menu>
+                    <sa-btn popup-trigger icon="menu" [saTooltip]="t('common.actions')" data-row-actions></sa-btn>
+                    @for (extra of extras; track extra.key) {
+                      <menu-item [icon]="extra.icon" [classes]="extra.danger ? 'text-error-600 dark:text-error-400' : ''"
+                        [attr.data-row-action]="extra.key" (clicked)="runRow(extra, item, v)">
+                        {{ t(extra.label) }}
+                      </menu-item>
+                    }
+                  </sa-popup>
+                } @else {
+                  @for (extra of extras; track extra.key) {
+                    <sa-btn [icon]="extra.icon" [color]="extra.danger ? 'error' : ''" [saTooltip]="t(extra.label)"
+                      [attr.data-row-action]="extra.key"
+                      [attr.data-print-test-label]="extra.key === 'label' ? '' : null"
+                      [attr.data-remove-test]="extra.key === 'remove' ? '' : null"
+                      (clicked)="runRow(extra, item, v)"></sa-btn>
+                  }
                 }
               }
             </div>

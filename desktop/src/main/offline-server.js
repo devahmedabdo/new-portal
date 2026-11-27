@@ -6,6 +6,7 @@ const http = require('node:http');
 const path = require('node:path');
 
 const { contentSecurityPolicy, inlineHashes } = require('../shared/lab-csp');
+const { cacheFor } = require('../shared/static-cache');
 
 /**
  * Serves the lab build bundled with the app, on this PC only.
@@ -85,14 +86,17 @@ function serveBuild(root, { port = STANDALONE_PORT, apiOrigin }) {
     // Nothing outside the build, whatever the path says.
     const inside = file.startsWith(base);
     const target = inside && fs.existsSync(file) && fs.statSync(file).isFile() ? file : index; // the app's own routes
-    response.writeHead(200, {
+    // Kept for ever only when the name changes with the content — see static-cache.js.
+    const cache = cacheFor(target, fs.statSync(target), { index: target === index, ifNoneMatch: request.headers['if-none-match'] });
+    response.writeHead(cache.notModified ? 304 : 200, {
       'Content-Type': TYPES[path.extname(target).toLowerCase()] ?? 'application/octet-stream',
-      'Cache-Control': target === index ? 'no-cache' : 'public, max-age=31536000, immutable',
+      ...cache.headers,
       'Content-Security-Policy': currentPolicy(),
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
     });
-    fs.createReadStream(target).pipe(response);
+    if (cache.notModified) response.end();
+    else fs.createReadStream(target).pipe(response);
   });
 
   return new Promise((resolve, reject) => {

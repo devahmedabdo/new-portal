@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
+import { ToastService } from '@space/ui';
 import { Subject } from 'rxjs';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ApiService } from '../services/api.service';
-import { FEATURE, FeaturesService, InitResponse } from './features.service';
+import { FEATURE, FeaturesService, InitResponse, planChanged } from './features.service';
 
 /**
  * What the plan includes — and, as importantly, what the app does while it
@@ -14,9 +16,11 @@ import { FEATURE, FeaturesService, InitResponse } from './features.service';
 describe('FeaturesService', () => {
   let service: FeaturesService;
   let requests: { path: string; answer: Subject<InitResponse> }[];
+  let toasts: unknown[];
 
   beforeEach(() => {
     requests = [];
+    toasts = [];
     const api = {
       get: (path: string) => {
         const answer = new Subject<InitResponse>();
@@ -25,7 +29,13 @@ describe('FeaturesService', () => {
       },
     };
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [{ provide: ApiService, useValue: api }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ApiService, useValue: api },
+        { provide: ToastService, useValue: { show: (option: unknown) => toasts.push(option) } },
+        { provide: TranslocoService, useValue: { translate: (key: string) => key } },
+      ],
+    });
     service = TestBed.inject(FeaturesService);
   });
 
@@ -92,6 +102,51 @@ describe('FeaturesService', () => {
     late.answer.next({ features: {} });
     expect(service.loaded()).toBe(false);
     expect(service.has(FEATURE.whatsapp)).toBe(true);
+  });
+
+  it('refresh: asks again, keeps the old answer until the new one, and says so when the plan moved', () => {
+    service.load();
+    answer({ features: { [FEATURE.labsCore]: true }, subscription: { plan: { code: 'BASIC', name: { ar: '', en: '' } }, status: 'active', daysRemaining: 10, isReadOnly: false } });
+    expect(service.has(FEATURE.whatsapp)).toBe(false);
+
+    service.refresh();
+    service.refresh(); // one at a time
+    expect(requests).toHaveLength(2);
+    expect(service.has(FEATURE.whatsapp)).toBe(false); // still the old answer
+
+    answer({ features: { [FEATURE.labsCore]: true, [FEATURE.whatsapp]: true }, subscription: { plan: { code: 'PRO', name: { ar: '', en: '' } }, status: 'active', daysRemaining: 30, isReadOnly: false } });
+    expect(service.has(FEATURE.whatsapp)).toBe(true);
+    expect(toasts).toHaveLength(1);
+  });
+
+  it('refresh: says nothing when the plan is the same — only a counter moved', () => {
+    service.load();
+    answer({ features: { [FEATURE.labsCore]: true }, counters: { pendingResults: 1 } });
+    service.refresh();
+    answer({ features: { [FEATURE.labsCore]: true }, counters: { pendingResults: 4 } });
+    expect(toasts).toEqual([]);
+  });
+
+  it('refresh: does nothing before the first load, and drops an answer that lands after a sign-out', () => {
+    service.refresh();
+    expect(requests).toEqual([]);
+
+    service.load();
+    answer({ features: {} });
+    service.refresh();
+    const late = requests.at(-1)!;
+    service.reset();
+    late.answer.next({ features: { [FEATURE.whatsapp]: true } });
+    expect(service.loaded()).toBe(false);
+    expect(toasts).toEqual([]);
+  });
+
+  it('a plan moves on its features, its status or read-only — not on counters', () => {
+    const base: InitResponse = { features: { a: true }, subscription: { plan: null, status: 'active', daysRemaining: 1, isReadOnly: false } };
+    expect(planChanged(base, { ...base, counters: { x: 9 } })).toBe(false);
+    expect(planChanged(base, { ...base, features: { a: true, b: true } })).toBe(true);
+    expect(planChanged(base, { ...base, subscription: { ...base.subscription!, status: 'suspended' } })).toBe(true);
+    expect(planChanged(base, { ...base, subscription: { ...base.subscription!, isReadOnly: true } })).toBe(true);
   });
 
   it('keeps the WhatsApp code the server gates on', () => {

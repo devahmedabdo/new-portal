@@ -8,11 +8,12 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { providePageHead, provideSaI18n } from '@space/ui';
+import { providePageHead, provideSaI18n, provideChunkErrorRecovery, provideErrorReporting } from '@space/ui';
+import { TenantService } from './core/tenant/tenant.service';
 
 import { routes } from './app.routes';
 import { provideTransloco } from '@jsverse/transloco';
-import { LangService, TranslocoHttpLoader } from '@space/core-translate';
+import { LangService } from '@space/core-translate';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideSpaceBootstrap } from '@space/core-bootstrap';
 import { AuthService } from './core/auth/auth.service';
@@ -29,11 +30,14 @@ import { authTokenInterceptor } from './core/http/auth-token.interceptor';
 import { langInterceptor } from './core/http/lang.interceptor';
 import { errorInterceptor } from './core/http/error.interceptor';
 import { buildVersionInterceptor } from './core/http/build-version.interceptor';
+import { clientIdInterceptor } from './core/realtime/lab-change';
 import { BuildVersionService } from './core/system/build-version.service';
+import { VersionedTranslationLoader } from './core/system/versioned-translation-loader';
 import { cacheInvalidationInterceptor, provideCache } from '@space/core-http';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
 import { ApiService } from './core/services/api.service';
 import { OVERLAY_DEFAULT_CONFIG } from '@angular/cdk/overlay';
+import { provideDesktopPrinting } from './core/desktop/desktop-printing';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -53,6 +57,16 @@ export const appConfig: ApplicationConfig = {
       },
     },
     provideBrowserGlobalErrorListeners(),
+    // What fails on a screen reaches the platform's error reports: the lab API
+    // keeps it (in the cloud) or ships it with its own (a laboratory's server).
+    provideErrorReporting(() => {
+      const api = inject(ApiService);
+      const tenant = inject(TenantService);
+      return {
+        endpoint: () => `${api.baseUrl}/client-errors`,
+        context: () => ({ tenantCode: tenant.serviceCode() ?? undefined }),
+      };
+    }),
     provideAppInitializer(() => {
       const accounts = inject(AccountsService);
       const injector = inject(EnvironmentInjector);
@@ -78,6 +92,8 @@ export const appConfig: ApplicationConfig = {
         // unwrapped on the way back, and the token interceptor sits innermost
         // so its refresh-and-retry sees the raw 401.
         cacheInvalidationInterceptor,
+        // This tab's id on every request: the server names it in `lab.changed`, so the tab skips its own echo.
+        clientIdInterceptor,
         langInterceptor,
         errorInterceptor,
         authTokenInterceptor,
@@ -93,8 +109,13 @@ export const appConfig: ApplicationConfig = {
         reRenderOnLangChange: true,
         prodMode: !isDevMode(),
       },
-      loader: TranslocoHttpLoader,
+      // Under this build's version on a laboratory's own server — see the loader.
+      loader: VersionedTranslationLoader,
     }),
+    // A tab left open across a deploy asks for screens the server no longer has: say so, then reload.
+    provideChunkErrorRecovery(),
+    // In the desktop app, a report or a label goes to the printer this PC chose (D31), with no dialog.
+    provideDesktopPrinting(),
     provideRouter(routes),
     // Binds the shared breadcrumb/title to the head the active route declares,
     // so `<app-page-head>` can be rendered once by the layout.

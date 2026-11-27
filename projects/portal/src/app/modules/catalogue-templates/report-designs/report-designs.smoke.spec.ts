@@ -12,7 +12,7 @@ import {
   ReportTemplateConfig,
   VisitReport,
   letterheadPreset,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -76,7 +76,7 @@ const part = (host: Element | null | undefined, name: string) =>
 
 /**
  * The portal's report designs: the list, and the designer built on the same
- * `@space/lab-reports` components a laboratory uses — rendered, because a
+ * `@lab-shared/reports` components a laboratory uses — rendered, because a
  * template mistake there compiles and leaves a blank page.
  */
 describe('report designs', () => {

@@ -26,6 +26,7 @@ import {
 } from '../data-access/catalogue-templates.models';
 import { TemplateParametersModal } from './template-parameters-modal';
 import { TemplateTestFormModal } from './template-test-form-modal';
+import { TryEntryModal } from './try-entry/try-entry-modal';
 
 /**
  * Catalogue template — tests (`/catalogue-templates/tests`).
@@ -153,6 +154,14 @@ export class TemplateTestsPage {
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((changed) => {
       if (changed) this.store.revalidate();
     });
+  }
+
+  /**
+   * The laboratory's result entry form for this analysis, over a sample patient
+   * — to try a change to the catalogue as a technician will meet it. Stores nothing.
+   */
+  protected tryEntry(row: TemplateTestRow): void {
+    this.modalService.open(TryEntryModal, { data: { test: row } });
   }
 
   /**

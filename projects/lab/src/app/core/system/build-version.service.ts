@@ -23,8 +23,20 @@ export class BuildVersionService {
     return page !== null && server !== null && page !== server;
   });
 
+  private loaded: Promise<void> | null = null;
+
   /** Reads the page's own version; never fails the start of the app. */
-  async load(fetcher: typeof fetch = fetch): Promise<void> {
+  load(fetcher: typeof fetch = fetch): Promise<void> {
+    this.loaded = this.read(fetcher);
+    return this.loaded;
+  }
+
+  /** Once the page's version is known (read now if nobody has asked yet) — what the translations wait for. */
+  ready(): Promise<void> {
+    return this.loaded ?? this.load();
+  }
+
+  private async read(fetcher: typeof fetch): Promise<void> {
     try {
       const response = await fetcher('space-lab-version.json', { cache: 'no-store' });
       if (!response.ok) return;

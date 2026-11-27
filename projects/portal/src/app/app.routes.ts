@@ -124,6 +124,25 @@ export const routes: Routes = [
       // edited together and there is no operator who may edit a test but not the
       // category it sits in.
       {
+        // Before any `catalogue/categories/:id`, or the literal is parsed as an id.
+        path: 'catalogue/categories/deleted',
+        data: {
+          ...pageHead({
+            crumbs: [
+              CATALOGUE_CRUMB,
+              { labelKey: 'portal.catalogue.categories.title', link: ['/catalogue/categories'] },
+              { labelKey: 'common.deletedRecords' },
+            ],
+          }),
+          deletedKind: 'categories',
+        },
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/deleted/deleted-catalogue-records-page').then(
+            (m) => m.DeletedCatalogueRecordsPage,
+          ),
+      },
+      {
         path: 'catalogue/categories',
         data: pageHead({
           crumbs: [
@@ -131,11 +150,31 @@ export const routes: Routes = [
             { labelKey: 'portal.catalogue.categories.title', link: ['/catalogue/categories'] },
           ],
           descriptionKey: 'portal.catalogue.categories.description',
+          deleted: { link: '/catalogue/categories/deleted', perm: PERM.catalogueRestore },
         }),
         canMatch: [permissionGuard(PERM.catalogueView)],
         loadComponent: () =>
           import('./modules/catalogue-templates/categories/template-categories-page').then(
             (m) => m.TemplateCategoriesPage,
+          ),
+      },
+      {
+        // Before any `catalogue/profiles/:id`, or the literal is parsed as an id.
+        path: 'catalogue/profiles/deleted',
+        data: {
+          ...pageHead({
+            crumbs: [
+              CATALOGUE_CRUMB,
+              { labelKey: 'portal.catalogue.profiles.title', link: ['/catalogue/profiles'] },
+              { labelKey: 'common.deletedRecords' },
+            ],
+          }),
+          deletedKind: 'profiles',
+        },
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/deleted/deleted-catalogue-records-page').then(
+            (m) => m.DeletedCatalogueRecordsPage,
           ),
       },
       {
@@ -146,6 +185,7 @@ export const routes: Routes = [
             { labelKey: 'portal.catalogue.profiles.title', link: ['/catalogue/profiles'] },
           ],
           descriptionKey: 'portal.catalogue.profiles.description',
+          deleted: { link: '/catalogue/profiles/deleted', perm: PERM.catalogueRestore },
         }),
         canMatch: [permissionGuard(PERM.catalogueView)],
         loadComponent: () =>
@@ -203,6 +243,25 @@ export const routes: Routes = [
           ),
       },
       {
+        // Before any `catalogue/letterheads/:id`, or the literal is parsed as an id.
+        path: 'catalogue/letterheads/deleted',
+        data: {
+          ...pageHead({
+            crumbs: [
+              CATALOGUE_CRUMB,
+              { labelKey: 'portal.catalogue.letterheads.title', link: ['/catalogue/letterheads'] },
+              { labelKey: 'common.deletedRecords' },
+            ],
+          }),
+          deletedKind: 'letterheads',
+        },
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/deleted/deleted-catalogue-records-page').then(
+            (m) => m.DeletedCatalogueRecordsPage,
+          ),
+      },
+      {
         // The header-and-footer library: what a design points at, and what a
         // laboratory can import on its own.
         path: 'catalogue/letterheads',
@@ -212,6 +271,7 @@ export const routes: Routes = [
             { labelKey: 'portal.catalogue.letterheads.title', link: ['/catalogue/letterheads'] },
           ],
           descriptionKey: 'portal.catalogue.letterheads.description',
+          deleted: { link: '/catalogue/letterheads/deleted', perm: PERM.catalogueRestore },
         }),
         canMatch: [permissionGuard(PERM.catalogueView)],
         loadComponent: () =>
@@ -236,6 +296,25 @@ export const routes: Routes = [
           ),
       },
       {
+        // Before any `catalogue/report-designs/:id`, or the literal is parsed as an id.
+        path: 'catalogue/report-designs/deleted',
+        data: {
+          ...pageHead({
+            crumbs: [
+              CATALOGUE_CRUMB,
+              { labelKey: 'portal.catalogue.reportDesigns.title', link: ['/catalogue/report-designs'] },
+              { labelKey: 'common.deletedRecords' },
+            ],
+          }),
+          deletedKind: 'reportDesigns',
+        },
+        canMatch: [permissionGuard(PERM.catalogueView)],
+        loadComponent: () =>
+          import('./modules/catalogue-templates/deleted/deleted-catalogue-records-page').then(
+            (m) => m.DeletedCatalogueRecordsPage,
+          ),
+      },
+      {
         // Ready report looks every laboratory can import from its library.
         path: 'catalogue/report-designs',
         data: pageHead({
@@ -244,6 +323,7 @@ export const routes: Routes = [
             { labelKey: 'portal.catalogue.reportDesigns.title', link: ['/catalogue/report-designs'] },
           ],
           descriptionKey: 'portal.catalogue.reportDesigns.description',
+          deleted: { link: '/catalogue/report-designs/deleted', perm: PERM.catalogueRestore },
         }),
         canMatch: [permissionGuard(PERM.catalogueView)],
         loadComponent: () =>
@@ -289,6 +369,60 @@ export const routes: Routes = [
         }),
         canMatch: [permissionGuard(PERM.desktopReleasesView)],
         loadComponent: () => import('./modules/desktop-app/desktop-app-page').then((m) => m.DesktopAppPage),
+      },
+
+      // ----- what's new, for every laboratory ------------------------------------
+      {
+        path: 'release-notes',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.releaseNotes.title' }],
+          descriptionKey: 'portal.releaseNotes.description',
+        }),
+        canMatch: [permissionGuard(PERM.releaseNotesView)],
+        loadComponent: () => import('./modules/release-notes/release-notes-page').then((m) => m.ReleaseNotesPage),
+      },
+
+      // ----- what failed at the customers -------------------------------------------
+      {
+        path: 'errors',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.errors.title' }],
+          descriptionKey: 'portal.errors.description',
+        }),
+        canMatch: [permissionGuard(PERM.errorReportsView)],
+        loadComponent: () => import('./modules/error-reports/error-reports-page').then((m) => m.ErrorReportsPage),
+      },
+
+      // ----- the people we reach out to, and what works ----------------------------------
+      {
+        path: 'prospects/analysis',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.prospects.title', link: ['/prospects'] }, { labelKey: 'portal.prospects.analysis.title' }],
+          descriptionKey: 'portal.prospects.analysis.description',
+        }),
+        canMatch: [permissionGuard(PERM.prospectsView)],
+        loadComponent: () =>
+          import('./modules/prospects/analysis/prospect-analysis-page').then((m) => m.ProspectAnalysisPage),
+      },
+      {
+        path: 'prospects',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.prospects.title' }],
+          descriptionKey: 'portal.prospects.description',
+        }),
+        canMatch: [permissionGuard(PERM.prospectsView)],
+        loadComponent: () => import('./modules/prospects/prospects-page').then((m) => m.ProspectsPage),
+      },
+
+      // ----- demo requests from the landing -------------------------------------------
+      {
+        path: 'leads',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.leads.title' }],
+          descriptionKey: 'portal.leads.description',
+        }),
+        canMatch: [permissionGuard(PERM.siteLeadsView)],
+        loadComponent: () => import('./modules/site-leads/site-leads-page').then((m) => m.SiteLeadsPage),
       },
 
       // ----- operators ----------------------------------------------------------

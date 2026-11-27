@@ -6,6 +6,7 @@
 #   bash tools/deploy-lab.sh                 # everything
 #   bash tools/deploy-lab.sh --frontend      # the two Angular apps only
 #   bash tools/deploy-lab.sh --backend       # the two APIs only (and the gateway, once installed)
+#   bash tools/deploy-lab.sh --portal        # the portal and the admin API only — the lab is left as it is
 #   bash tools/deploy-lab.sh --whatsapp      # the WhatsApp gateway only — installs and wires it
 #   bash tools/deploy-lab.sh --party         # the watch party only — its API, app, site and certificate
 #   bash tools/deploy-lab.sh --nginx         # (re)write the two site files
@@ -20,12 +21,15 @@
 #   lab.spacea.dev      /var/www/lab      →  lab API     127.0.0.1:5000  (~/lab)
 #                                            worker      (no port)       (~/worker)
 #                       (internal only)      WhatsApp gateway 127.0.0.1:5003 (~/whatsapp)
-#   party.spacea.dev    /var/www/party    →  party API   127.0.0.1:5004  (~/party)
+#   (party.spacea.dev   /var/www/party    →  party API   127.0.0.1:5004  (~/party) — REMOVED)
 #
 # The watch party (`apps/party`, `projects/party`) shares nothing with the lab
-# but this box: its own database (`party`), no logins, no secrets. `--party`
-# installs it — service, site, certificate — and once installed, a routine
-# deploy keeps it current with the rest.
+# but this box: its own database (`party`), no logins, no secrets. It was
+# REMOVED from the server on 2026-11-25 at the owner's request, to leave the
+# 2 GB box to the laboratories: service, site, certificate, files and its
+# database. A routine deploy skips it, because it looks for `~/party/.env`;
+# `--party` would install it again — service, site, certificate — and from
+# then on a routine deploy would keep it current with the rest.
 #
 # The gateway (`apps/whatsapp`) is how a laboratory sends results on WhatsApp.
 # It has its own database (`whatsapp`), is never proxied by nginx (the lab
@@ -120,6 +124,7 @@ DO_WEB=true
 DO_API=true
 DO_WA=false
 DO_PARTY=false
+DO_PORTAL=false
 DO_NGINX=false
 DO_CERTS=false
 VERIFY_ONLY=false
@@ -130,6 +135,7 @@ while [ $# -gt 0 ]; do
     --backend|--api)  DO_WEB=false ;;
     --whatsapp)       DO_WA=true; DO_WEB=false; DO_API=false ;;
     --party)          DO_PARTY=true; DO_WEB=false; DO_API=false ;;
+    --portal)         DO_PORTAL=true; DO_WEB=false; DO_API=false ;;
     --nginx)          DO_NGINX=true; DO_WEB=false; DO_API=false ;;
     --certs)          DO_CERTS=true; DO_WEB=false; DO_API=false ;;
     --verify)         VERIFY_ONLY=true; DO_WEB=false; DO_API=false ;;
@@ -761,6 +767,14 @@ if $DO_WA; then
   wire_whatsapp
 fi
 
+# The platform operators' side alone: a portal screen and the admin API it
+# reads, without rebuilding or restarting anything a laboratory is using.
+if $DO_PORTAL; then
+  deploy_one_api admin admin "$ADMIN_PORT" space-admin
+  build_libs
+  deploy_one_web portal portal /var/www/portal
+fi
+
 if $DO_WEB; then
   build_libs
   deploy_one_web portal    portal    /var/www/portal
@@ -779,6 +793,6 @@ if $DO_PARTY; then
   exit 0
 fi
 
-if $DO_WEB || $DO_API || $DO_WA; then verify; fi
+if $DO_WEB || $DO_API || $DO_WA || $DO_PORTAL; then verify; fi
 
 printf '\n\033[1;32mDone.\033[0m  %s  ·  %s\n\n' "https://${PORTAL_DOMAIN}" "https://${LAB_DOMAIN}"

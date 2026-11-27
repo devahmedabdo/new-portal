@@ -1,3 +1,6 @@
+import type { PreviousResult, ResultEntrySource, ResultImageRow } from '@lab-shared/results';
+
+import type { ResultCulture } from '../../microbiology/data-access/microbiology.models';
 import { EntityMeta, LocalizedText, ObjectId } from '../../../core/models/lis.models';
 import {
   AlertStatus,
@@ -10,62 +13,28 @@ import {
 } from '../../../core/models/lis.enums';
 import { ResultReferenceRange } from '../../reference-profiles/data-access/reference-profiles.models';
 import { VisitRow } from '../../visits/data-access/visits.models';
-import { TestParameter, TestSection } from '../../test-catalog/data-access/test-catalog.models';
 
 export type { ResultReferenceRange };
 
 // ----- the entry sheet --------------------------------------------------------
 
-/** The interval resolved for THIS patient, with the population it belongs to. */
-export interface SheetInterval extends ResultReferenceRange {
-  profileName?: LocalizedText | null;
-}
-
-/** One column of the entry form: the composed parameter plus its interval. */
-export interface SheetColumn extends TestParameter {
-  /** Null when no configured interval covers this patient — never guessed. */
-  interval: SheetInterval | null;
-}
-
-/**
- * One of the patient's earlier results for this analysis —
- * `GET /results/visit-items/:itemId/previous`. `values` is keyed by the
- * column's `_id` (the parameter link), holding only what was entered.
+/*
+ * What the result entry form reads and writes — the sheet, its columns and
+ * intervals, the payload, pictures, who entered it — is shared with the portal
+ * and declared in `@lab-shared/results`; re-exported here.
  */
-export interface PreviousResult {
-  date: string;
-  visitCode?: string;
-  values: Record<ObjectId, { value: string; flag: ResultFlag }>;
-}
-
-/**
- * `GET /results/visit-items/:itemId/sheet` — the form for one item, with every
- * interval already resolved server-side for this patient and this visit's
- * sample context. A preview: the save re-resolves and is what gets stored.
- */
-export interface ResultSheet {
-  visitItem: ObjectId;
-  /** Who the intervals were chosen for — shown, because "normal" needs "for whom". */
-  context: {
-    gender?: 'male' | 'female' | null;
-    ageDays?: number | null;
-    pregnant?: boolean | null;
-    trimester?: number | null;
-  };
-  parameters: SheetColumn[];
-  /**
-   * The test's section headings, in print order — each column names one by
-   * `section`. Absent from an older API, which the form reads as no sections.
-   */
-  sections?: TestSection[];
-  /**
-   * Where this analysis's note STARTS — the test's own `reportComment`, TSH's
-   * paragraph on what moves a TSH level. Only for a result being entered the
-   * first time: an amendment keeps the note that was saved, including one the
-   * technician deliberately cleared. Absent from an older API.
-   */
-  reportComment?: string;
-}
+export {
+  enteringInstrument,
+  type CustomRange,
+  type PreviousResult,
+  type ResultEntrySource,
+  type ResultImageRow,
+  type ResultPayload,
+  type ResultPayloadItem,
+  type ResultSheet,
+  type SheetColumn,
+  type SheetInterval,
+} from '@lab-shared/results';
 
 /**
  * Results (API guide section 5.6) and the critical alerts they raise
@@ -111,25 +80,6 @@ export interface ResultItem {
    * judgement against its own interval.
    */
   instrumentFlags?: string[] | null;
-}
-
-/**
- * Who put the values in. An analyser is nobody: its result carries
- * `performedBy: null`, and this says which analyser it was.
- */
-export interface ResultEntrySource {
-  kind: 'manual' | 'instrument';
-  instrument?: ObjectId | null;
-  /** The analyser's name as it was when it sent the values. */
-  instrumentName?: string | null;
-  /** The analyser message the values came from. */
-  message?: ObjectId | null;
-}
-
-/** The analyser's name when an analyser entered the values, else null. */
-export function enteringInstrument(source: ResultEntrySource | null | undefined): string | null {
-  if (source?.kind !== 'instrument') return null;
-  return source.instrumentName?.trim() || '—';
 }
 
 /**
@@ -195,48 +145,8 @@ export interface ResultRow extends EntityMeta {
   interpretations?: ResultInterpretation[];
   /** Pictures attached to it — the handles, never the bytes. */
   images?: ResultImageRow[];
-}
-
-/** A picture attached to a result. The bytes come from the image endpoint. */
-export interface ResultImageRow {
-  _id: ObjectId;
-  name: string;
-  mimeType: string;
-  size: number;
-  caption?: string | null;
-  order: number;
-}
-
-/**
- * `POST /results/visit-items/:itemId`. Posting again for an item that already
- * has a result AMENDS it (`isAmended: true`) and clears any prior
- * verification; amending an already-verified item is rejected with 400.
- */
-export interface ResultPayload {
-  /** At least one entry. */
-  items: ResultPayloadItem[];
-  notes?: string | null;
-}
-
-/**
- * One reading. `unit` and `referenceRange` are for THIS result alone — the
- * catalogue is untouched: the range replaces the resolved interval for the
- * reading (stored with `source: 'custom'`, keeping the resolved critical limits
- * unless a custom unit is sent too), and a custom unit with no custom range is
- * not judged at all. Never for a calculated column.
- */
-export interface ResultPayloadItem {
-  parameterId: ObjectId;
-  value: string;
-  unit?: string;
-  referenceRange?: CustomRange;
-}
-
-/** A range typed at entry: at least one of the three, `normalFrom ≤ normalTo`. */
-export interface CustomRange {
-  normalFrom?: number;
-  normalTo?: number;
-  displayText?: string;
+  /** A culture's growth and sensitivities, on an analysis that is a culture. */
+  culture?: ResultCulture | null;
 }
 
 /**
@@ -269,7 +179,8 @@ export interface CriticalAlertRow extends EntityMeta {
   channel?: NotificationChannel | null;
   receivedByName?: string | null;
   acknowledgedAt?: string | null;
-  acknowledgedBy?: ObjectId | { _id: ObjectId; username: string } | null;
+  /** The member of staff who reported it (populated by the list: `username name`). */
+  acknowledgedBy?: ObjectId | { _id: ObjectId; username: string; name?: { ar: string; en: string } } | null;
   notes?: string | null;
 }
 

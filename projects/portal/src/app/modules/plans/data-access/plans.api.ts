@@ -1,8 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { ListQuery, Paginated } from '@space/core-http';
 
 import { ObjectId } from '../../../core/models/admin.models';
+import { CountryCode } from '../../../core/models/countries';
 import { AdminResource } from '../../../core/services/admin-resource';
 import { ApiService } from '../../../core/services/api.service';
 import {
@@ -43,6 +44,13 @@ export class PlansApi extends AdminResource<PlanRow, PlanPayload> {
    */
   featureCatalogue(): Observable<FeatureGroup[]> {
     return this.api.get<FeatureGroup[]>(`${this.path}/features`);
+  }
+
+  /** The offline packages a licence is issued from: the customer's country's, offered, active, in their order. */
+  offlinePackages(country: CountryCode): Observable<PlanRow[]> {
+    return this.list({ limit: 50, filters: { hosting: 'offline', country } } as ListQuery).pipe(
+      map((page) => (page.items ?? []).filter((plan) => plan.isPublic && plan.status !== 'inactive')),
+    );
   }
 }
 

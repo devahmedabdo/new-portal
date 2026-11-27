@@ -109,6 +109,37 @@ describe('the master parameter screens render', () => {
     expect(form.rules.length).toBe(1);
   });
 
+  it('loads a parameter’s default into the list it is picked from, and saves it as the list spells it', async () => {
+    const fixture = render(TemplateMasterParameterFormModal, { value: '6a0000000000000000000002' });
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => /parameters\/6a0+2$/.test(req.url))) {
+      request.flush({
+        _id: '6a0000000000000000000002', name: 'Colour', code: 'U-COL', valueType: 'text', inputType: 'radio',
+        options: ['Pale yellow', 'Yellow', 'Amber'], defaultValue: 'Yellow', references: [], interpretation: [],
+      });
+    }
+    for (const request of http.match((req) => req.url.includes('/usage'))) {
+      request.flush({ parameter: { _id: 'x', code: 'U-COL', name: '' }, tests: [], total: 0 });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-default-value]')?.tagName.toLowerCase()).toBe('sa-select');
+    const modal = fixture.componentInstance as unknown as {
+      form: { get(path: string): { value: unknown; setValue(value: unknown): void; markAsDirty(): void } | null };
+      store: { save(): void };
+    };
+    expect(modal.form.get('defaultValue')?.value).toBe('Yellow');
+
+    // Taken off the list above: the picker shows none, so none is saved.
+    modal.form.get('options')?.setValue('Pale yellow\nAmber');
+    modal.form.get('options')?.markAsDirty();
+    modal.store.save();
+    const patch = http.expectOne((req) => req.method === 'PATCH');
+    expect(patch.request.body.defaultValue).toBe('');
+  });
+
   it('renders the per-test link modal', () => {
     expect(
       render(TemplateParametersModal, {

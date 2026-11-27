@@ -200,7 +200,8 @@ export const DELIVERY_STATUSES = [
 export type WhatsappDeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 /** `result` — a visit's report; `test` — the settings page's test message. */
-export const MESSAGE_KINDS = ['result', 'test'] as const;
+/** `sign_in`: a patient's code to see their results online — its text logged with the code masked. */
+export const MESSAGE_KINDS = ['result', 'test', 'sign_in'] as const;
 export type WhatsappMessageKind = (typeof MESSAGE_KINDS)[number];
 
 /** Still on its way — the only states worth re-fetching a trail for. */
@@ -378,7 +379,7 @@ export function latestMessage<T extends Pick<WhatsappMessageRow, 'createdAt'>>(
 // ----- the result message -----------------------------------------------------
 
 /** What a result message may say, written `{{name}}` in the wording. */
-export const RESULT_MESSAGE_PLACEHOLDERS = ['patientName', 'visitCode', 'labName', 'date'] as const;
+export const RESULT_MESSAGE_PLACEHOLDERS = ['patientName', 'visitCode', 'labName', 'date', 'resultLink'] as const;
 export type ResultMessagePlaceholder = (typeof RESULT_MESSAGE_PLACEHOLDERS)[number];
 
 /** `{{patientName}}` — what an insert-chip types into the wording. */
@@ -403,6 +404,17 @@ export function renderResultMessage(
   return (template ?? '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_match, key: string) =>
     Object.prototype.hasOwnProperty.call(vars, key) ? (vars[key] ?? '') : '',
   );
+}
+
+/**
+ * The patient's link (`{{resultLink}}`) where the wording does not place it:
+ * on a last line of its own — the server's `withResultLink()`, so the dialog
+ * shows the message the patient gets. Wording that already carries the link,
+ * placed or typed, is left as it is.
+ */
+export function withResultLink(rendered: string, wording: string | null | undefined, link: string | null | undefined): string {
+  if (!link || /\{\{\s*resultLink\s*\}\}/.test(wording ?? '') || rendered.includes(link)) return rendered;
+  return `${rendered.trimEnd()}\n\n🔗 ${link}`;
 }
 
 /**

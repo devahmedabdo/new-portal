@@ -178,9 +178,16 @@ function runningFromBundle() {
  * refuse a foreign bundle before copying it; what is installed is then
  * verified in full where it landed.
  *
+ * `allowMissing: true` is for a LIGHT bundle (tools/light-bundle.js): the same
+ * signed manifest, carrying only the files that changed since an earlier
+ * release. Every file it does carry must match, nothing extra is allowed, and
+ * the ones it leaves out are returned as `missing`. Never what an install
+ * trusts: an installed version is assembled (versions.js) and then verified in
+ * full — no file missing — like any other.
+ *
  * @param {string} dir
- * @param {{ keys?: Record<string, string>, allowUnsigned?: boolean, contents?: boolean }} [options]
- * @returns {Promise<{ ok: true, manifest: any, signed: boolean } | { ok: false, reason: string, detail?: string }>}
+ * @param {{ keys?: Record<string, string>, allowUnsigned?: boolean, contents?: boolean, allowMissing?: boolean }} [options]
+ * @returns {Promise<{ ok: true, manifest: any, signed: boolean, missing?: string[] } | { ok: false, reason: string, detail?: string }>}
  */
 async function verifyBundle(dir, options = {}) {
   let text;
@@ -227,18 +234,27 @@ async function verifyBundle(dir, options = {}) {
   } catch (error) {
     return { ok: false, reason: /** @type {any} */ (error).reason ?? 'malformed', detail: /** @type {Error} */ (error).message };
   }
+  /** @type {string[]} */
+  const missing = [];
+  /** @type {string[]} */
+  const carried = [];
   for (const name of expected) {
-    if (!present.has(name)) return { ok: false, reason: 'missing-file', detail: name };
+    if (!present.has(name)) {
+      if (!options.allowMissing) return { ok: false, reason: 'missing-file', detail: name };
+      missing.push(name);
+      continue;
+    }
+    carried.push(name);
     present.delete(name);
   }
   if (present.size) return { ok: false, reason: 'extra-file', detail: [...present][0] };
   /** @type {string | null} */
   let changed = null;
-  await inPool(expected, async (name) => {
+  await inPool(carried, async (name) => {
     if (changed === null && (await hashFile(path.join(dir, name))) !== manifest.files[name]) changed = name;
   });
   if (changed !== null) return { ok: false, reason: 'changed-file', detail: changed };
-  return { ok: true, manifest, signed };
+  return options.allowMissing ? { ok: true, manifest, signed, missing } : { ok: true, manifest, signed };
 }
 
 module.exports = { PRODUCT, MANIFEST, SIGNATURE, hashFile, listFiles, copyTree, inPool, safePath, safeVersion, writeManifest, verifyBundle, trustedKeys, runningFromBundle };

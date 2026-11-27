@@ -8,6 +8,7 @@ import {
   inject,
   input,
   signal,
+  output,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
@@ -17,6 +18,7 @@ import { ModalService } from '@space/ui-modal';
 import { Alert, Badge, Btn, Loading } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/admin.models';
+import { CountryCode } from '../../../core/models/countries';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { SubscriptionsApi } from '../../plans/data-access/plans.api';
@@ -76,6 +78,10 @@ interface LimitRow {
 })
 export class TenantSubscriptionPanel {
   readonly tenantId = input.required<ObjectId>();
+  /** Which country's packages the plan picker offers. */
+  readonly country = input<CountryCode | undefined>(undefined);
+  /** A package was assigned or replaced here — the page reminds about an offline customer's licence. */
+  readonly planSet = output<void>();
 
   protected readonly PERM = PERM;
 
@@ -173,12 +179,15 @@ export class TenantSubscriptionPanel {
           tenantId: this.tenantId(),
           currentPlanCode: this.plan()?.code,
           currentPeriod: this.record()?.period,
+          country: this.country(),
         },
       },
       'center',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((saved) => {
-      if (saved) this.reload();
+      if (!saved) return;
+      this.reload();
+      this.planSet.emit();
     });
   }
 

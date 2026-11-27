@@ -1,0 +1,23 @@
+﻿Space Lab analyser capture 1.0
+Started : 2026-11-23 18:34:44
+PC      : DESKTOP-AUOKB3V   addresses: 192.168.8.60, 192.168.1.10
+Link    : TCP: this PC listens on port 8004 (the analyser connects to it)
+Replies : on (ASTM: ACK to ENQ and to each frame; HL7 MLLP: ACK message)
+Raw     : capture-20261123-183444.bin
+
+[18:34:44.410] -- listening on port 8004
+[18:34:50.387] -- the analyser connected from 192.168.8.50:52055
+[18:34:50.457] DEVICE 345 bytes
+    <VT>MSH|^~\&|FineCarePlus|<E9><A3><9E><E6><B5><8B><E2><85><A1>Plus^00:18:F8:E6:F6:C5^FS-113|POCT|POCT_SERVER^^PC|20261123195702||ORU^R01^ORU_R01|202611230001|P|2.4||||0|CHN|UTF8<CR>
+    PID|202611230001||||||20261123|O<CR>
+    OBR|202611230001|F2461690A|1||||20261123172932|20261123172932|||||||Serum/Plasma<CR>
+    OBX|202611230001|NM||PRL|>200.0 ng/mL|ng/mL|-||||||211.81|20261123172932<CR>
+    DSC|1|F<CR>
+    <FS><CR>
+[18:34:50.555] REPLY  HL7 ACK
+    <VT>MSH|^~\&|SPACELAB|CAPTURE|||20261123183450||ACK^R01|202611230001|P|2.4<CR>
+    MSA|AA|202611230001<CR>
+    <FS><CR>
+[18:37:57.408] -- stopped
+
+-- stopped. 345 bytes received, 1 replies sent. Looks like: HL7 over MLLP

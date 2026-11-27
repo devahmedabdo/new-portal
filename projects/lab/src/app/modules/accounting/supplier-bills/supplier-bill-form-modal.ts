@@ -22,6 +22,7 @@ import { MoneyPipe } from '../../../shared/money/money.pipe';
 import { SupplierRef, supplierOf } from '../../suppliers/data-access/suppliers.models';
 import { expenseDay, localDay, refId } from '../data-access/accounting.models';
 import { SupplierBillsApi } from './data-access/supplier-bills.api';
+import { CurrentBranchService } from '../../../core/branch/current-branch.service';
 import { SupplierBillPayload, SupplierBillRow } from './data-access/supplier-bills.models';
 
 export interface SupplierBillModalData {
@@ -144,7 +145,8 @@ const BILL_HOLDER = new InjectionToken<BillHolder>('BILL_HOLDER');
           dueDate: fb.control(''),
           reference: fb.control(''),
           category: fb.control<ObjectId | null>(null, Validators.required),
-          branch: fb.control<ObjectId | null>(null),
+          // This device's branch; an edit loads the bill's own over it.
+          branch: fb.control<ObjectId | null>(inject(CurrentBranchService).id()),
           amount: fb.control<number | null>(null, [Validators.required, Validators.min(0.01)]),
           notes: fb.control(''),
           code: fb.control(''),

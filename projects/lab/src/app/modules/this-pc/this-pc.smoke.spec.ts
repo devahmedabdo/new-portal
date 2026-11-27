@@ -9,9 +9,25 @@ import { describe, expect, it } from 'vitest';
 import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
 import { routes } from '../../app.routes';
-import { ConnectorStatus, DesktopService, DesktopSettings, ServerStatus, SpaceDesktop, UpdateStatus, canUpdate, desktopBridge, desktopGuard } from '../../core/desktop/desktop';
+import {
+  BackupReport,
+  ConnectorStatus,
+  DesktopService,
+  DesktopSettings,
+  ServerStatus,
+  ServerUpdateStatus,
+  SpaceDesktop,
+  UpdateStatus,
+  canManageBackups,
+  canUpdate,
+  canUpdateServer,
+  desktopBridge,
+  desktopGuard,
+} from '../../core/desktop/desktop';
+import { BackupsTab } from './backups-tab';
 import { ConnectorTab } from './connector-tab';
 import { NetworkTab } from './network-tab';
+import { PrintingTab } from './printing-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
 import { ThisPcPage } from './this-pc-page';
@@ -86,6 +102,34 @@ function updating(status: UpdateStatus, install: { ok: boolean; reason?: string 
     downloadUpdate: answer('downloadUpdate', status),
     installUpdate: answer('installUpdate', install),
     onUpdate: () => () => undefined,
+  };
+  return { calls, bridge };
+}
+
+const serverUpdate = (over: Partial<ServerUpdateStatus> = {}): ServerUpdateStatus => ({
+  state: 'available',
+  installed: '1.1.0',
+  bundled: '1.1.1',
+  error: null,
+  done: null,
+  ...over,
+});
+
+/** The server-update calls of a shell that carries a server (D29), answering `status` — then `after` once updated. */
+function serverUpdating(status: ServerUpdateStatus, after: ServerUpdateStatus = status) {
+  const calls: string[] = [];
+  let current = status;
+  const bridge: Partial<SpaceDesktop> = {
+    serverUpdateStatus: () => {
+      calls.push('serverUpdateStatus');
+      return Promise.resolve(current);
+    },
+    updateServer: () => {
+      calls.push('updateServer');
+      current = after;
+      return Promise.resolve({ ok: true });
+    },
+    onServerUpdate: () => () => undefined,
   };
   return { calls, bridge };
 }
@@ -174,6 +218,7 @@ describe('This PC — the page', () => {
     const fixture = await renderPage(bridge);
     expect(text(fixture)).toContain('lis.thisPc.tabs.connector');
     expect(text(fixture)).toContain('lis.thisPc.tabs.settings');
+    expect(text(fixture)).toContain('lis.thisPc.tabs.printing');
     expect(text(fixture)).not.toContain('lis.thisPc.tabs.server');
     expect(text(fixture)).not.toContain('lis.thisPc.tabs.network');
     // The laboratory as this PC reaches it, in the page's language.
@@ -292,6 +337,49 @@ describe('This PC — the network tab', () => {
     expect(calls.find((c) => c.name === 'hostAdmin')?.args).toEqual(['pair']);
     expect(text(fixture)).toContain('lis.thisPc.network.codeShown');
   });
+
+  // A server installed for this PC only, its licence since changed to the network's: pairing would be
+  // refused ("not set up as a LAN host") — the tab offers the switch instead, and no pairing until then.
+  const onePcServer = (edition: string): ServerStatus => ({ ...SERVER, license: { state: 'valid', edition }, gateway: { enabled: false } });
+
+  it('a server for this PC only, licensed for the network: offers to serve the other PCs, through the shell', async () => {
+    let status = onePcServer('offline-host');
+    const served = { ...SERVER, license: { state: 'valid', edition: 'offline-host' }, gateway: { enabled: true, addresses: ['192.168.1.20:8443'], devices: [] } };
+    const { bridge, calls } = fakeBridge(
+      {
+        serverStatus: () => Promise.resolve(status),
+        serveNetwork: () => {
+          calls.push({ name: 'serveNetwork', args: [] });
+          status = served;
+          return Promise.resolve({ ok: true, port: 8443, settings: { ...SETTINGS, profile: 'host' as const } });
+        },
+      },
+      { ...SETTINGS, profile: 'host' },
+    );
+    const { fixture } = await renderTab(NetworkTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-serve-network-button]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.serveNetwork.onePc');
+    expect(text(fixture)).not.toContain('lis.thisPc.network.pairNew');
+    (fixture.nativeElement.querySelector('[data-serve-network-button] button') as HTMLButtonElement | null)?.click();
+    await settle(fixture);
+    expect(calls.some((c) => c.name === 'serveNetwork')).toBe(true);
+    expect(text(fixture)).toContain('lis.thisPc.serveNetwork.done');
+    expect(text(fixture)).toContain('lis.thisPc.network.pairNew');
+    expect(text(fixture)).toContain('192.168.1.20:8443');
+  });
+
+  it('a licence for one PC: says what to ask for, and offers nothing that would be refused', async () => {
+    const { bridge } = fakeBridge({ serverStatus: () => Promise.resolve(onePcServer('offline-standalone')), serveNetwork: () => Promise.resolve({ ok: true }) }, { ...SETTINGS, profile: 'host' });
+    const { fixture } = await renderTab(NetworkTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-serve-network-licence]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-serve-network-button]')).toBeNull();
+  });
+
+  it('on the server tab of a standalone PC too — where there is no Paired PCs tab yet', async () => {
+    const { bridge } = fakeBridge({ serverStatus: () => Promise.resolve(onePcServer('offline-host')), serveNetwork: () => Promise.resolve({ ok: true }) }, { ...SETTINGS, profile: 'standalone' });
+    const { fixture } = await renderTab(ServerTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-serve-network-card] [data-serve-network-button]')).toBeTruthy();
+  });
 });
 
 describe('This PC — the settings tab', () => {
@@ -332,6 +420,170 @@ describe('This PC — the settings tab', () => {
     (fixture.componentInstance as unknown as { startHidden: { setValue(v: boolean): void } }).startHidden.setValue(true);
     await settle(fixture);
     expect(calls.find((c) => c.name === 'savePreferences')?.args).toEqual([{ openAtLogin: true, startHidden: true }]);
+  });
+});
+
+describe('This PC — the printing tab (D31)', () => {
+  const PRINTERS = [
+    { name: 'HP LaserJet M211', displayName: 'HP LaserJet M211', description: '' },
+    { name: 'ZDesigner GK420t', displayName: 'Zebra GK420t', description: '' },
+  ];
+
+  /** A shell that prints straight to a printer, with `chosen` saved. */
+  function printing(chosen = { report: '', labels: '' }) {
+    const settings = { ...SETTINGS, printers: chosen };
+    return fakeBridge(
+      {
+        printers: () => Promise.resolve(PRINTERS),
+        savePrinters: (printers) => {
+          calls.push({ name: 'savePrinters', args: [printers] });
+          return Promise.resolve({ ...settings, printers, saveProblems: [] });
+        },
+        print: () => Promise.resolve({ printed: true, printer: 'HP LaserJet M211' }),
+      },
+      settings,
+    );
+  }
+  let calls: { name: string; args: unknown[] }[] = [];
+
+  it('a choice per kind of job, "ask every time" first, saved through the shell', async () => {
+    calls = [];
+    const { bridge } = printing();
+    const { fixture } = await renderTab(PrintingTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-printing-kind="report"]')).toBeTruthy();
+    expect(host.querySelector('[data-printing-kind="labels"]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.printing.kinds.report');
+    expect(text(fixture)).toContain('lis.thisPc.printing.kinds.labels');
+
+    const tab = fixture.componentInstance as unknown as { form: { controls: { report: { setValue(v: string): void } } }; save(): Promise<boolean> };
+    tab.form.controls.report.setValue('HP LaserJet M211');
+    expect(await tab.save()).toBe(true);
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'savePrinters')?.args).toEqual([{ report: 'HP LaserJet M211', labels: '' }]);
+    expect(text(fixture)).toContain('lis.thisPc.saved');
+  });
+
+  it('a printer chosen that this PC no longer has: kept, marked, and said — not silently replaced', async () => {
+    const { bridge } = printing({ report: 'Old office printer', labels: 'ZDesigner GK420t' });
+    const { fixture } = await renderTab(PrintingTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('[data-printing-missing]').length).toBe(1);
+    expect(text(fixture)).toContain('lis.thisPc.printing.missingHint');
+  });
+
+  it('a shell from before printing: says to update it, and offers nothing that would fail', async () => {
+    const { bridge } = fakeBridge();
+    const { fixture } = await renderTab(PrintingTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-printing-old-shell]')).toBeTruthy();
+    expect(host.querySelector('form')).toBeNull();
+  });
+});
+
+describe('This PC — the backups tab (D34)', () => {
+  const REPORT: BackupReport = {
+    enabled: true,
+    every: 'daily',
+    time: '02:30',
+    weekday: 5,
+    keep: 14,
+    last: { at: '2026-11-26T07:05:00Z', ok: true },
+    next: '2026-11-27T00:30:00Z',
+    running: false,
+    requested: false,
+    destinations: [
+      { id: 'usb', kind: 'folder', path: 'E:\\Space Lab backups', keep: 7, last: { checkedAt: '2026-11-26T07:06:00Z', ok: false, reason: 'not-connected', file: null, copiedAt: null } },
+      { id: 'gdrive', kind: 'gdrive', keep: 14, account: 'lab@example.com', last: { checkedAt: '2026-11-26T07:07:00Z', ok: true, file: 'space-lab-x.slbackup', copiedAt: '2026-11-26T07:07:00Z', count: 3 } },
+    ],
+    drive: { account: 'lab@example.com', listedAt: '2026-11-26T07:07:00Z', backups: [{ id: 'drive-file-1', name: 'space-lab-x.slbackup', size: 4_000_000, at: '2026-11-26T07:05:00Z' }] },
+  };
+  const ITEMS = [
+    { id: 'b1', source: 'local' as const, where: '', name: 'space-lab-a.slbackup', size: 3_000_000, at: '2026-11-26T07:05:00Z' },
+    { id: 'b2', source: 'gdrive' as const, where: 'lab@example.com', name: 'space-lab-x.slbackup', size: 4_000_000, at: '2026-11-25T07:05:00Z' },
+  ];
+
+  /** A server PC whose shell manages backups (D34), recording what the tab asks. */
+  function backingUp(view: { ok: boolean; reason?: string; version: string | null } = { ok: true, version: '1.1.11' }) {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const answer =
+      <T>(name: string, value: T) =>
+      (...args: unknown[]) => {
+        calls.push({ name, args });
+        return Promise.resolve(value);
+      };
+    const { bridge } = fakeBridge(
+      {
+        serverStatus: () => Promise.resolve({ ...SERVER, backup: REPORT }),
+        backups: answer('backups', { ...view, backup: REPORT }),
+        saveBackups: answer('saveBackups', { ok: true }),
+        backUpNow: answer('backUpNow', { ok: true }),
+        chooseBackupFolder: answer('chooseBackupFolder', { ok: true, path: 'F:\\Space Lab backups', sameDisk: false }),
+        linkGoogleDrive: answer('linkGoogleDrive', { ok: true, account: 'lab@example.com' }),
+        unlinkGoogleDrive: answer('unlinkGoogleDrive', { ok: true }),
+        restorableBackups: answer('restorableBackups', { ok: true, items: ITEMS }),
+        chooseBackupFile: answer('chooseBackupFile', { ok: false, reason: 'cancelled' }),
+        restoreBackup: answer('restoreBackup', { ok: true, documents: 1200 }),
+      },
+      { ...SETTINGS, profile: 'standalone' },
+    );
+    return { bridge, calls };
+  }
+
+  it('the page has the tab on a server PC with a shell that manages backups — and not without one', async () => {
+    const { bridge } = backingUp();
+    expect(canManageBackups(bridge)).toBe(true);
+    expect(text(await renderPage(bridge))).toContain('lis.thisPc.tabs.backups');
+    const older = fakeBridge({}, { ...SETTINGS, profile: 'standalone' }).bridge;
+    expect(canManageBackups(older)).toBe(false);
+    expect(text(await renderPage(older))).not.toContain('lis.thisPc.tabs.backups');
+  });
+
+  it('shows the schedule, each place and how its last copy went; saves what was changed through the shell', async () => {
+    const { bridge, calls } = backingUp();
+    const { fixture } = await renderTab(BackupsTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-backup-place="folder"] [data-backup-round="not-connected"]')).toBeTruthy();
+    expect(host.querySelector('[data-backup-place="gdrive"] [data-backup-round="ok"]')).toBeTruthy();
+    expect(host.querySelector('[data-backup-link-drive]')).toBeNull(); // linked already
+    expect(host.querySelectorAll('[data-restorable]').length).toBe(2);
+
+    const tab = fixture.componentInstance as unknown as {
+      form: { controls: { every: { setValue(v: string): void } }; markAsDirty(): void };
+      save(): Promise<void>;
+      addFolder(): Promise<void>;
+    };
+    await tab.addFolder();
+    tab.form.controls.every.setValue('12h');
+    tab.form.markAsDirty();
+    await tab.save();
+    await settle(fixture);
+    const saved = calls.find((c) => c.name === 'saveBackups')?.args[0] as { every: string; destinations: { kind: string; path?: string }[] };
+    expect(saved.every).toBe('12h');
+    expect(saved.destinations.map((d) => d.kind)).toEqual(['folder', 'gdrive', 'folder']);
+    expect(saved.destinations[2].path).toBe('F:\\Space Lab backups');
+    expect(host.querySelector('[data-backup-message]')?.textContent).toContain('lis.thisPc.backups.saved');
+  });
+
+  it('restores the backup picked, with the passphrase typed — the shell asks, then Windows', async () => {
+    const { bridge, calls } = backingUp();
+    const { fixture } = await renderTab(BackupsTab, bridge);
+    const tab = fixture.componentInstance as unknown as { pick(b: unknown): void; passphrase: { setValue(v: string): void }; restore(): Promise<void> };
+    tab.pick(ITEMS[1]);
+    tab.passphrase.setValue('blue-river-seven-tables');
+    await tab.restore();
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'restoreBackup')?.args[0]).toEqual({ id: 'b2', passphrase: 'blue-river-seven-tables' });
+    expect(text(fixture)).toContain('lis.thisPc.backups.restored');
+  });
+
+  it('a server from before 1.1.11: says to update it, and offers no settings that would be refused', async () => {
+    const { bridge } = backingUp({ ok: false, reason: 'update-server', version: '1.1.10' });
+    const { fixture } = await renderTab(BackupsTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-backups-unavailable]')?.textContent).toContain('lis.thisPc.backups.unavailable.update-server');
+    expect(host.querySelector('form')).toBeNull();
+    expect(host.querySelector('[data-backup-now]')).toBeNull();
   });
 });
 
@@ -385,6 +637,56 @@ describe('This PC — the updates tab', () => {
     expect(updateErrorKey({ during: 'download', reason: 'unreachable' })).toBe('downloadStopped');
     expect(updateErrorKey({ during: 'download', reason: 'mismatch' })).toBe('mismatch');
     expect(updateErrorKey({ during: 'download', reason: 'write' })).toBe('failed');
+  });
+
+  it('a server PC whose app carries a newer server: the versions, and an update that goes to the shell', async () => {
+    const shell = updating(update({ state: 'up-to-date', release: null }));
+    const server = serverUpdating(serverUpdate(), serverUpdate({ state: 'none', installed: '1.1.1', done: { from: '1.1.0', to: '1.1.1' } }));
+    const { bridge } = fakeBridge({ ...shell.bridge, ...server.bridge }, { ...SETTINGS, profile: 'standalone' });
+    expect(canUpdateServer(bridge)).toBe(true);
+    const { fixture, state } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="available"]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.updates.server.available');
+    expect(state.updateWaiting()).toBe(true);
+    await (fixture.componentInstance as unknown as { updateServer(): Promise<void> }).updateServer();
+    await settle(fixture);
+    expect(server.calls).toContain('updateServer');
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="done"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="available"]')).toBeNull();
+  });
+
+  it('a server update that rolled back says the previous version is back, and still offers it', async () => {
+    const shell = updating(update({ state: 'up-to-date', release: null }));
+    const server = serverUpdating(serverUpdate({ error: { reason: 'rolled-back', message: 'no answer' } }));
+    const { bridge } = fakeBridge({ ...shell.bridge, ...server.bridge }, { ...SETTINGS, profile: 'host' });
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="error"]')?.textContent).toContain('lis.thisPc.updates.server.rolledBack');
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="available"]')).toBeTruthy();
+  });
+
+  it('a light server this one cannot take says the full installer is needed — not "up to date", and no button', async () => {
+    const shell = updating(update({ state: 'up-to-date', release: null }));
+    const server = serverUpdating(serverUpdate({ state: 'none', installed: '1.1.6', bundled: '1.1.9', needsFull: 'updater-too-old' }));
+    const { bridge } = fakeBridge({ ...shell.bridge, ...server.bridge }, { ...SETTINGS, profile: 'host' });
+    const { fixture } = await renderTab(UpdatesTab, bridge);
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="needs-full"]')?.textContent).toContain('lis.thisPc.updates.server.needsFull');
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="none"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-server-update-state="available"]')).toBeNull();
+  });
+
+  it('no server section on a PC without a server, nor on a shell that cannot update one', async () => {
+    const shell = updating(update({ state: 'up-to-date', release: null }));
+    const server = serverUpdating(serverUpdate());
+    const online = fakeBridge({ ...shell.bridge, ...server.bridge });
+    const first = await renderTab(UpdatesTab, online.bridge);
+    expect(first.fixture.nativeElement.querySelector('[data-server-update]')).toBeNull();
+    expect(server.calls).not.toContain('serverUpdateStatus');
+    expect(first.state.updateWaiting()).toBe(false);
+
+    const older = fakeBridge(shell.bridge, { ...SETTINGS, profile: 'standalone' });
+    expect(canUpdateServer(older.bridge)).toBe(false);
+    const second = await renderTab(UpdatesTab, older.bridge);
+    expect(second.fixture.nativeElement.querySelector('[data-server-update]')).toBeNull();
   });
 
   it('a shell from before updates: says it cannot update itself, and offers the installer', async () => {
@@ -449,7 +751,13 @@ describe('This PC — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.thisPc.${prefix}.${name}`);
   const built = [
-    ...family('tabs', ['connector', 'server', 'network', 'settings', 'updates']),
+    ...family('tabs', ['connector', 'server', 'network', 'settings', 'updates', 'backups']),
+    ...family('backups.everyOptions', ['6h', '12h', 'daily', 'weekly']),
+    ...family('backups.weekdays', ['0', '1', '2', '3', '4', '5', '6']),
+    ...family('backups.round', ['ok', 'waiting', 'not-connected', 'not-linked', 'relink', 'full', 'unreachable', 'failed']),
+    ...family('backups.sources', ['local', 'before-update', 'before-move-online', 'before-uninstall', 'folder', 'file', 'gdrive']),
+    ...family('backups.unavailable', ['update-server', 'other']),
+    ...family('backups.refused', ['folder-not-chosen', 'update-server', 'not-server', 'no-server', 'not-offered', 'unreachable', 'timeout', 'refused', 'bad-passphrase', 'unknown-backup', 'inside-server', 'not-a-drive', 'invalid', 'failed']),
     ...family('updates.errors', ['checkUnreachable', 'refused', 'downloadStopped', 'mismatch', 'failed']),
     ...family('recovery', ['backup', 'reset']),
     ...family('fields', ['profile', 'cloudUrl', 'hostUrl', 'serverUrl']),
@@ -461,6 +769,7 @@ describe('This PC — its words', () => {
     ...family('server.accountsFailed', ['not-installed', 'bad-username', 'needs-update', 'failed']),
     ...family('server', ['adminAdded', 'passwordReset']),
     ...family('network.failed', ['cancelled', 'no-server', 'failed']),
+    ...family('serveNetwork.refused', ['licence', 'update-server', 'failed']),
     ...family('settings.profiles', ['online', 'standalone', 'host', 'client']),
     ...family('settings.profileHints', ['online', 'standalone', 'host', 'client']),
     ...family('settings.pairFailed', ['wrong-code', 'no-code', 'host-not-proved', 'device-limit', 'too-many-attempts', 'https-required', 'cancelled', 'unreachable']),

@@ -1,85 +1,134 @@
 <ng-container *transloco="let t">
-  <sa-card [title]="t('lis.thisPc.updates.title')" [description]="t('lis.thisPc.updates.hint')">
-    @if (!state.selfUpdating) {
-      <div class="grid gap-3" data-update-legacy>
-        <sa-alert color="warning">{{ t('lis.thisPc.updates.legacy') }}</sa-alert>
-        <div>
-          <sa-btn variant="primary" icon="cloud-download" (clicked)="downloadByHand()">{{ t('lis.thisPc.updates.legacyDownload') }}</sa-btn>
+  <div class="grid gap-4">
+    <sa-card [title]="t('lis.thisPc.updates.title')" [description]="t('lis.thisPc.updates.hint')">
+      @if (!state.selfUpdating) {
+        <div class="grid gap-3" data-update-legacy>
+          <sa-alert color="warning">{{ t('lis.thisPc.updates.legacy') }}</sa-alert>
+          <div>
+            <sa-btn variant="primary" icon="cloud-download" (clicked)="downloadByHand()">{{ t('lis.thisPc.updates.legacyDownload') }}</sa-btn>
+          </div>
         </div>
-      </div>
-    } @else if (status(); as s) {
-      <div class="grid gap-4">
-        <p class="text-ink-secondary" data-update-current>
-          {{ t('lis.thisPc.updates.current', { version: s.current }) }}
-          @if (s.checkedAt) {
-            · {{ t('lis.thisPc.updates.checkedAt', { at: (s.checkedAt | date: 'short') }) }}
-          }
-        </p>
+      } @else if (status(); as s) {
+        <div class="grid gap-4">
+          <p class="text-ink-secondary" data-update-current>
+            {{ t('lis.thisPc.updates.current', { version: s.current }) }}
+            @if (s.checkedAt) {
+              · {{ t('lis.thisPc.updates.checkedAt', { at: (s.checkedAt | date: 'short') }) }}
+            }
+          </p>
 
-        @switch (s.state) {
-          @case ('checking') {
-            <p role="status">{{ t('lis.thisPc.updates.checking') }}</p>
-          }
-          @case ('up-to-date') {
-            <sa-alert color="success" data-update-state="up-to-date">{{ t('lis.thisPc.updates.upToDate') }}</sa-alert>
-          }
-          @case ('available') {
-            <sa-alert color="primary" data-update-state="available">
-              <div class="grid gap-2">
-                <strong>{{ t('lis.thisPc.updates.available', { version: s.release?.version }) }}</strong>
-                @if (notes()) {
-                  <span class="text-sm font-medium">{{ t('lis.thisPc.updates.notes') }}</span>
-                  <p class="text-sm whitespace-pre-line">{{ notes() }}</p>
-                }
-                <div>
-                  <sa-btn variant="primary" icon="cloud-download" (clicked)="download()">{{ t('lis.thisPc.updates.download', { size: size() }) }}</sa-btn>
-                </div>
-              </div>
-            </sa-alert>
-          }
-          @case ('downloading') {
-            <div class="grid gap-1" role="status" data-update-state="downloading">
-              <div class="bg-edge h-2 overflow-hidden rounded">
-                <div class="bg-primary-500 h-2 transition-[width] duration-500" [style.width.%]="progress()?.percent ?? 0"></div>
-              </div>
-              <span class="text-ink-secondary text-sm">
-                {{ t('lis.thisPc.updates.downloading', { percent: progress()?.percent ?? 0, received: progress()?.received ?? '', total: progress()?.total ?? size() }) }}
-              </span>
-            </div>
-          }
-          @case ('ready') {
-            <sa-alert color="success" data-update-state="ready">
-              <div class="grid gap-2">
-                <strong>{{ t('lis.thisPc.updates.ready', { version: s.release?.version }) }}</strong>
-                <span class="text-sm">{{ t('lis.thisPc.updates.installHint') }}</span>
-                <div>
-                  <sa-btn variant="primary" icon="reload" [loading]="installing()" (clicked)="install()">{{ t('lis.thisPc.updates.install') }}</sa-btn>
-                </div>
-              </div>
-            </sa-alert>
-          }
-          @case ('error') {
-            <sa-alert color="warning" data-update-state="error">
-              <div class="grid gap-2">
-                <span>{{ t('lis.thisPc.updates.errors.' + errorKey(), { why: s.error?.reason }) }}</span>
-                @if (s.release && s.error?.during === 'download') {
+          @switch (s.state) {
+            @case ('checking') {
+              <p role="status">{{ t('lis.thisPc.updates.checking') }}</p>
+            }
+            @case ('up-to-date') {
+              <sa-alert color="success" data-update-state="up-to-date">{{ t('lis.thisPc.updates.upToDate') }}</sa-alert>
+            }
+            @case ('available') {
+              <sa-alert color="primary" data-update-state="available">
+                <div class="grid gap-2">
+                  <strong>{{ t('lis.thisPc.updates.available', { version: s.release?.version }) }}</strong>
+                  @if (notes()) {
+                    <span class="text-sm font-medium">{{ t('lis.thisPc.updates.notes') }}</span>
+                    <p class="text-sm whitespace-pre-line">{{ notes() }}</p>
+                  }
                   <div>
-                    <sa-btn icon="cloud-download" (clicked)="download()">{{ t('lis.thisPc.updates.retry') }}</sa-btn>
+                    <sa-btn variant="primary" icon="cloud-download" (clicked)="download()">{{ t('lis.thisPc.updates.download', { size: size() }) }}</sa-btn>
                   </div>
-                }
+                </div>
+              </sa-alert>
+            }
+            @case ('downloading') {
+              <div class="grid gap-1" role="status" data-update-state="downloading">
+                <div class="bg-edge h-2 overflow-hidden rounded">
+                  <div class="bg-primary-500 h-2 transition-[width] duration-500" [style.width.%]="progress()?.percent ?? 0"></div>
+                </div>
+                <span class="text-ink-secondary text-sm">
+                  {{ t('lis.thisPc.updates.downloading', { percent: progress()?.percent ?? 0, received: progress()?.received ?? '', total: progress()?.total ?? size() }) }}
+                </span>
               </div>
+            }
+            @case ('ready') {
+              <sa-alert color="success" data-update-state="ready">
+                <div class="grid gap-2">
+                  <strong>{{ t('lis.thisPc.updates.ready', { version: s.release?.version }) }}</strong>
+                  <span class="text-sm">{{ t('lis.thisPc.updates.installHint') }}</span>
+                  <div>
+                    <sa-btn variant="primary" icon="reload" [loading]="installing()" (clicked)="install()">{{ t('lis.thisPc.updates.install') }}</sa-btn>
+                  </div>
+                </div>
+              </sa-alert>
+            }
+            @case ('error') {
+              <sa-alert color="warning" data-update-state="error">
+                <div class="grid gap-2">
+                  <span>{{ t('lis.thisPc.updates.errors.' + errorKey(), { why: s.error?.reason }) }}</span>
+                  @if (s.release && s.error?.during === 'download') {
+                    <div>
+                      <sa-btn icon="cloud-download" (clicked)="download()">{{ t('lis.thisPc.updates.retry') }}</sa-btn>
+                    </div>
+                  }
+                </div>
+              </sa-alert>
+            }
+          }
+
+          @if (installFailed()) {
+            <sa-alert color="error">{{ t('lis.thisPc.updates.installFailed', { why: installFailed() }) }}</sa-alert>
+          }
+
+          <div>
+            <sa-btn icon="search" [disabled]="busy() || s.state === 'ready'" (clicked)="check()">{{ t('lis.thisPc.updates.check') }}</sa-btn>
+          </div>
+        </div>
+      }
+    </sa-card>
+
+    @if (state.isServer() && state.serverUpdating && server(); as s) {
+      <sa-card [title]="t('lis.thisPc.updates.server.title')" [description]="t('lis.thisPc.updates.server.hint')" data-server-update>
+        <div class="grid gap-4">
+          @if (s.installed) {
+            <p class="text-ink-secondary" data-server-installed>{{ t('lis.thisPc.updates.server.installed', { version: s.installed }) }}</p>
+          }
+          @if (s.done; as done) {
+            <sa-alert color="success" data-server-update-state="done">{{ t('lis.thisPc.updates.server.done', { from: done.from, to: done.to }) }}</sa-alert>
+          }
+          @if (s.error; as error) {
+            <sa-alert color="warning" data-server-update-state="error">
+              {{ t(error.reason === 'rolled-back' ? 'lis.thisPc.updates.server.rolledBack' : 'lis.thisPc.updates.server.failed', { version: s.bundled, why: error.message || error.reason }) }}
             </sa-alert>
           }
-        }
-
-        @if (installFailed()) {
-          <sa-alert color="error">{{ t('lis.thisPc.updates.installFailed', { why: installFailed() }) }}</sa-alert>
-        }
-
-        <div>
-          <sa-btn icon="search" [disabled]="busy() || s.state === 'ready'" (clicked)="check()">{{ t('lis.thisPc.updates.check') }}</sa-btn>
+          @switch (s.state) {
+            @case ('available') {
+              <sa-alert color="primary" data-server-update-state="available">
+                <div class="grid gap-2">
+                  <strong>{{ t('lis.thisPc.updates.server.available', { version: s.bundled }) }}</strong>
+                  <span class="text-sm">{{ t('lis.thisPc.updates.server.availableHint') }}</span>
+                  <div>
+                    <sa-btn variant="primary" icon="reload" [loading]="serverBusy()" (clicked)="updateServer()">{{ t('lis.thisPc.updates.server.update') }}</sa-btn>
+                  </div>
+                </div>
+              </sa-alert>
+            }
+            @case ('updating') {
+              <p role="status" data-server-update-state="updating">{{ t('lis.thisPc.updates.server.updating') }}</p>
+            }
+            @default {
+              @if (s.needsFull) {
+                <!-- A light server this one cannot take: the full installer is what updates it. -->
+                <sa-alert color="warning" data-server-update-state="needs-full">
+                  <div class="grid gap-1">
+                    <strong>{{ t('lis.thisPc.updates.server.needsFull', { version: s.bundled }) }}</strong>
+                    <span class="text-sm">{{ t('lis.thisPc.updates.server.needsFullHint') }}</span>
+                  </div>
+                </sa-alert>
+              } @else if (!s.done && !s.error) {
+                <sa-alert color="success" data-server-update-state="none">{{ t('lis.thisPc.updates.server.upToDate') }}</sa-alert>
+              }
+            }
+          }
         </div>
-      </div>
+      </sa-card>
     }
-  </sa-card>
+  </div>
 </ng-container>

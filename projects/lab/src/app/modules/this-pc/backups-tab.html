@@ -1,0 +1,188 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4">
+    @if (view(); as v) {
+      @if (!v.ok) {
+        <sa-alert color="warning" data-backups-unavailable>
+          {{ t('lis.thisPc.backups.unavailable.' + (v.reason === 'update-server' ? 'update-server' : 'other'), { version: v.version ?? '' }) }}
+        </sa-alert>
+      }
+    }
+
+    <!-- Now: the last backup, the next, a backup on demand. -->
+    <sa-card [title]="t('lis.thisPc.backups.title')" [description]="t('lis.thisPc.backups.hint')">
+      <div class="grid gap-4">
+        <div class="grid gap-3 sm:grid-cols-3">
+          <sa-kpi icon="history" [color]="report()?.last && !report()!.last!.ok ? 'error' : 'neutral'" [label]="t('lis.thisPc.backups.last')"
+            [value]="report()?.last ? (report()!.last!.at | date: 'short') : t('lis.thisPc.never')"
+            [hint]="report()?.last && !report()!.last!.ok ? t('lis.thisPc.backups.lastFailed', { why: report()!.last!.error ?? '' }) : ''"></sa-kpi>
+          <sa-kpi icon="calendar" [label]="t('lis.thisPc.backups.next')"
+            [value]="report()?.running ? t('lis.thisPc.backups.running') : report()?.requested ? t('lis.thisPc.backups.requested') : report()?.next ? (report()!.next! | date: 'short') : t('lis.thisPc.backups.off')"></sa-kpi>
+          <sa-kpi icon="storage" [label]="t('lis.thisPc.backups.places')" [value]="(1 + form.controls.destinations.length).toString()"
+            [hint]="t('lis.thisPc.backups.placesHint')"></sa-kpi>
+        </div>
+        @if (ready()) {
+          <div class="flex flex-wrap items-center gap-3">
+            <sa-btn icon="play" [loading]="working() === 'now'" [disabled]="!!working()" (clicked)="backUpNow()" data-backup-now>{{ t('lis.thisPc.backups.now') }}</sa-btn>
+          </div>
+        }
+      </div>
+    </sa-card>
+
+    @if (ready()) {
+      <form [formGroup]="form" class="grid gap-4" (ngSubmit)="save()">
+        <!-- When. -->
+        <sa-card [title]="t('lis.thisPc.backups.whenTitle')" [description]="t('lis.thisPc.backups.whenHint')">
+          <div class="grid gap-4">
+            <sa-selection formControlName="enabled" type="switch">{{ t('lis.thisPc.backups.enabled') }}</sa-selection>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <sa-select formControlName="every" [label]="t('lis.thisPc.backups.every')" data-backup-every>
+                @for (every of everyOptions; track every) {
+                  <sa-option [value]="every" [label]="t('lis.thisPc.backups.everyOptions.' + every)"></sa-option>
+                }
+              </sa-select>
+              <sa-select formControlName="time" [label]="t(everyValue() === '6h' || everyValue() === '12h' ? 'lis.thisPc.backups.from' : 'lis.thisPc.backups.at')">
+                @for (time of times; track time) {
+                  <sa-option [value]="time" [label]="time"></sa-option>
+                }
+              </sa-select>
+              @if (everyValue() === 'weekly') {
+                <sa-select formControlName="weekday" [label]="t('lis.thisPc.backups.weekday')">
+                  @for (day of weekdays; track day) {
+                    <sa-option [value]="day" [label]="t('lis.thisPc.backups.weekdays.' + day)"></sa-option>
+                  }
+                </sa-select>
+              }
+              <sa-control formControlName="keep" type="number" [min]="1" [max]="365" [label]="t('lis.thisPc.backups.keep')"
+                [hint]="t('lis.thisPc.backups.keepHint')"></sa-control>
+            </div>
+          </div>
+        </sa-card>
+
+        <!-- Where else. -->
+        <sa-card [title]="t('lis.thisPc.backups.whereTitle')" [description]="t('lis.thisPc.backups.whereHint')">
+          <div class="grid gap-3">
+            <div class="flex items-center gap-3 rounded-lg border border-edge p-3" data-backup-place="local">
+              <sa-icon icon="storage"></sa-icon>
+              <div class="grid">
+                <strong>{{ t('lis.thisPc.backups.thisPc') }}</strong>
+                <span class="text-ink-secondary text-sm">{{ t('lis.thisPc.backups.thisPcHint') }}</span>
+              </div>
+            </div>
+
+            <div formArrayName="destinations" class="grid gap-3">
+              @for (place of form.controls.destinations.controls; track place.controls.id.value; let i = $index) {
+                <div [formGroupName]="i" class="grid gap-3 rounded-lg border border-edge p-3 sm:grid-cols-[1fr_auto_auto] sm:items-center"
+                  [attr.data-backup-place]="place.controls.kind.value">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <sa-icon [icon]="place.controls.kind.value === 'gdrive' ? 'cloud-upload' : 'folder-closed'"></sa-icon>
+                    <div class="grid min-w-0">
+                      <strong class="truncate">
+                        {{ place.controls.kind.value === 'gdrive' ? t('lis.thisPc.backups.drive', { account: account() }) : place.controls.path.value }}
+                      </strong>
+                      @switch (roundState(place.controls.id.value)) {
+                        @case ('ok') {
+                          <span class="text-sm text-success-700 dark:text-success-300" data-backup-round="ok">
+                            {{ t('lis.thisPc.backups.round.ok', { at: (round(place.controls.id.value)?.copiedAt | date: 'short') ?? '', count: round(place.controls.id.value)?.count ?? 0 }) }}
+                          </span>
+                        }
+                        @case ('waiting') {
+                          <span class="text-ink-secondary text-sm" data-backup-round="waiting">{{ t('lis.thisPc.backups.round.waiting') }}</span>
+                        }
+                        @default {
+                          <span class="text-sm text-error-700 dark:text-error-300" [attr.data-backup-round]="roundState(place.controls.id.value)">
+                            {{ t('lis.thisPc.backups.round.' + roundState(place.controls.id.value), { why: round(place.controls.id.value)?.error ?? '' }) }}
+                          </span>
+                        }
+                      }
+                    </div>
+                  </div>
+                  <sa-control formControlName="keep" type="number" [min]="1" [max]="365" [label]="t('lis.thisPc.backups.keepThere')"></sa-control>
+                  <div class="flex gap-2">
+                    @if (place.controls.kind.value === 'gdrive' && roundState(place.controls.id.value) === 'relink') {
+                      <sa-btn icon="link" [loading]="working() === 'link'" [disabled]="!!working()" (clicked)="linkDrive()">{{ t('lis.thisPc.backups.relink') }}</sa-btn>
+                    }
+                    <sa-btn [icon]="place.controls.kind.value === 'gdrive' ? 'unlink' : 'delete'" [disabled]="!!working()" (clicked)="removeDestination(i)"
+                      [attr.data-backup-remove]="place.controls.kind.value">
+                      {{ place.controls.kind.value === 'gdrive' ? t('lis.thisPc.backups.unlink') : t('lis.thisPc.backups.remove') }}
+                    </sa-btn>
+                  </div>
+                </div>
+              }
+            </div>
+
+            @if (sameDiskWarning()) {
+              <sa-alert color="warning" data-backup-same-disk>{{ t('lis.thisPc.backups.sameDisk') }}</sa-alert>
+            }
+
+            <div class="flex flex-wrap gap-3">
+              <sa-btn icon="plus" [loading]="working() === 'folder'" [disabled]="!!working()" (clicked)="addFolder()" data-backup-add-folder>
+                {{ t('lis.thisPc.backups.addFolder') }}
+              </sa-btn>
+              @if (!driveLinked()) {
+                <sa-btn icon="cloud-upload" [loading]="working() === 'link'" [disabled]="!!working()" (clicked)="linkDrive()" data-backup-link-drive>
+                  {{ t('lis.thisPc.backups.linkDrive') }}
+                </sa-btn>
+              }
+            </div>
+          </div>
+        </sa-card>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <sa-btn type="submit" variant="primary" icon="save" [loading]="working() === 'save'" [disabled]="!!working() || !form.dirty" data-backup-save>
+            {{ t('lis.thisPc.save') }}
+          </sa-btn>
+          @if (message()) {
+            <span class="text-sm" [class.text-success-700]="messageColor() === 'success'" [class.text-error-700]="messageColor() === 'error'" data-backup-message>{{ message() }}</span>
+          }
+        </div>
+      </form>
+
+      <!-- Bringing one back. -->
+      <sa-card [title]="t('lis.thisPc.backups.restoreTitle')" [description]="t('lis.thisPc.backups.restoreHint')">
+        <div class="grid gap-3" data-backup-restore>
+          @if (restorable() === null) {
+            <span class="text-ink-secondary text-sm">{{ t('lis.thisPc.backups.loading') }}</span>
+          } @else if (restorable()!.length === 0) {
+            <sa-alert color="neutral">{{ t('lis.thisPc.backups.noneToRestore') }}</sa-alert>
+          } @else {
+            <ul class="grid max-h-96 gap-2 overflow-y-auto">
+              @for (backup of restorable(); track backup.id) {
+                <li class="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                  [class.border-primary-500]="chosen()?.id === backup.id" [class.border-edge]="chosen()?.id !== backup.id" data-restorable>
+                  <div class="grid">
+                    <strong>{{ backup.at | date: 'medium' }}</strong>
+                    <span class="text-ink-secondary text-sm">{{ sourceLabel(backup) }} · {{ size(backup.size) }}</span>
+                  </div>
+                  <sa-btn icon="history" [disabled]="!!working()" (clicked)="pick(backup)">{{ t('lis.thisPc.backups.choose') }}</sa-btn>
+                </li>
+              }
+            </ul>
+          }
+
+          <div class="flex flex-wrap gap-3">
+            <sa-btn icon="folder-closed" [disabled]="!!working()" (clicked)="chooseFile()" data-backup-choose-file>{{ t('lis.thisPc.backups.chooseFile') }}</sa-btn>
+            <sa-btn icon="reload" [disabled]="!!working()" (clicked)="loadRestorable()">{{ t('lis.thisPc.backups.refresh') }}</sa-btn>
+          </div>
+
+          @if (chosen(); as backup) {
+            <div class="grid gap-3 rounded-lg border border-warning-500 p-4" data-backup-chosen>
+              <strong>{{ t('lis.thisPc.backups.chosen', { at: (backup.at | date: 'medium') ?? '', where: sourceLabel(backup) }) }}</strong>
+              <sa-alert color="warning">{{ t('lis.thisPc.backups.restoreWarning') }}</sa-alert>
+              <sa-control [formControl]="passphrase" type="password" icon="lock-password" autocomplete="off"
+                [label]="t('lis.thisPc.backups.passphrase')" [hint]="t('lis.thisPc.backups.passphraseHint')"></sa-control>
+              <div class="flex flex-wrap items-center gap-3">
+                <sa-btn variant="primary" icon="history" [loading]="working() === 'restore'" [disabled]="!!working() || passphrase.value.trim().length < 8"
+                  (clicked)="restore()" data-backup-restore-go>{{ t('lis.thisPc.backups.restore') }}</sa-btn>
+                @if (restoreMessage()) {
+                  <span class="text-sm" [class.text-error-700]="restoreFailed()" data-backup-restore-message>{{ restoreMessage() }}</span>
+                }
+              </div>
+            </div>
+          } @else if (restoreMessage()) {
+            <span class="text-sm" data-backup-restore-message>{{ restoreMessage() }}</span>
+          }
+        </div>
+      </sa-card>
+    }
+  </div>
+</ng-container>

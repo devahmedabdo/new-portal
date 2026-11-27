@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
+const { ASSEMBLES } = require('../server/versions');
 const { compileBundle } = require('./bytecode');
 const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
 
@@ -196,7 +197,12 @@ async function main() {
     version,
     kid: signKey ? need('kid') : undefined,
     privateKeyPem: signKey ? await fs.promises.readFile(path.resolve(signKey), 'utf8') : undefined,
-    extra: { node: spawnSync(path.join(out, 'node', 'node.exe'), ['-v'], { encoding: 'utf8' }).stdout.trim(), ...(mongodb ? { mongodb } : {}) },
+    extra: {
+      node: spawnSync(path.join(out, 'node', 'node.exe'), ['-v'], { encoding: 'utf8' }).stdout.trim(),
+      ...(mongodb ? { mongodb } : {}),
+      // Signed with the rest: this version's updater can take a LIGHT bundle (server/versions.js).
+      assembles: ASSEMBLES,
+    },
   });
   const checked = await verifyBundle(out, { allowUnsigned: !signKey, keys: signKey ? { [need('kid')]: publicOf(await fs.promises.readFile(path.resolve(signKey), 'utf8')) } : {} });
   if (!checked.ok) throw new Error(`The bundle does not verify: ${checked.reason}`);

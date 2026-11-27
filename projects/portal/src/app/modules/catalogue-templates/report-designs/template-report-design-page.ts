@@ -43,7 +43,7 @@ import {
   reportSettingsValue,
   sampleReport,
   setLetterhead,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { Alert, Btn, Card, Option, SaControl, Select, Selection, Tab, Tabs } from '@space/ui';
 import {
   catchError,
@@ -94,7 +94,7 @@ interface DesignFormValue {
  *
  * A design is everything a laboratory's library offers to import: a letterhead
  * and a template's body, page and print settings. It is built with the same
- * `@space/lab-reports` components a laboratory uses for its own letterhead and
+ * `@lab-shared/reports` components a laboratory uses for its own letterhead and
  * templates, and previewed over the same made-up report, so what the operator
  * sees here is what a lab gets.
  *

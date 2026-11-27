@@ -6,7 +6,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { provideTransloco } from '@jsverse/transloco';
 import { provideSpaceBootstrap } from '@space/core-bootstrap';
 import { TranslocoHttpLoader } from '@space/core-translate';
-import { provideSaI18n } from '@space/ui';
+import { provideSaI18n, provideChunkErrorRecovery } from '@space/ui';
 
 import { routes } from './app.routes';
 import { provideInlineIconSprite } from './core/icons/inline-sprite';
@@ -59,6 +59,8 @@ export const appConfig: ApplicationConfig = {
       loader: TranslocoHttpLoader,
     }),
 
+    // A tab left open across a deploy asks for screens the server no longer has: say so, then reload.
+    provideChunkErrorRecovery(),
     provideRouter(routes, withInMemoryScrolling({ scrollPositionRestoration: 'top' })),
 
     // No argument: the shared components follow LangService (ar_EG / en_US).

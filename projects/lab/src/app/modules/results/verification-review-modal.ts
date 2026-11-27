@@ -12,7 +12,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { groupBySection } from '@space/core-lab-catalogue';
+import { groupBySection } from '@lab-shared/catalogue';
 import { ApiError, ApiValidationError } from '@space/core-http';
 import { HasPermDirective } from '@space/core-permissions';
 import { LangService, localize } from '@space/core-translate';

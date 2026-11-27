@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { routes } from '../../app.routes';
 import { menuRoute, withMenuCrumbs } from './menu-crumbs';
-import { menuEntry, menuLitAt, MENUS, menuLinks } from './menus';
+import { menuEntry, menuLitAt, MENUS, menuLinks, menuSectionEntries } from './menus';
 
 /**
  * The menu pages, held to the routes they point at: a card that leads nowhere
@@ -71,6 +71,19 @@ describe('the menu pages', () => {
     expect(menuLitAt('/usersx', settings)).toBe(false);
     expect(menuLitAt('/expenses/deleted', menuEntry(MENUS.accounting))).toBe(true);
     expect(menuLitAt('/', menuEntry(MENUS.catalogue))).toBe(false);
+  });
+
+  it('Settings’ sections are sidebar entries: one per section, its screens as the submenu, lit on them', () => {
+    const [laboratory, connections, data] = menuSectionEntries(MENUS.settings);
+    expect([laboratory, connections, data].map((entry) => entry.name.ar)).toEqual(['الإعدادات', 'الربط', 'البيانات']);
+    // Every screen of the page is in exactly one submenu.
+    expect([laboratory, connections, data].flatMap((entry) => entry.submenu!.map((link) => link.link))).toEqual(
+      menuLinks(MENUS.settings).map((link) => link.link),
+    );
+    expect(laboratory.submenu!.map((link) => link.link)).toContain('/branches');
+    expect(menuLitAt('/users/deleted', laboratory)).toBe(true);
+    expect(menuLitAt('/instruments', connections)).toBe(true);
+    expect(menuLitAt('/instruments', laboratory)).toBe(false);
   });
 
   it('adds the crumb through nested routes, and only once', () => {

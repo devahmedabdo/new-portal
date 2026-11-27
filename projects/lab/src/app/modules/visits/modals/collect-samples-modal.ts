@@ -9,7 +9,7 @@ import { Alert, Btn, Option, SaControl, Select, Selection, ToastService } from '
 import { TubeChips } from '../../../shared/tube-chips/tube-chips';
 import { SampleGroup, sampleGroups } from '../data-access/sample-groups';
 import { VisitsApi } from '../data-access/visits.api';
-import { VisitItem, VisitRow, canCollect } from '../data-access/visits.models';
+import { VisitItem, VisitRow, awaitingRecollection, canCollect } from '../data-access/visits.models';
 import { SampleLabelPrinter } from '../labels/sample-label-printer';
 import { SampleLabelSettings } from '../labels/sample-label-settings';
 import { SAMPLE_LABEL_SIZES, labelSizeName } from '../labels/sample-labels';
@@ -56,7 +56,13 @@ export interface CollectSamplesModalData {
               <p class="mt-1 ps-7 text-xs text-ink-secondary">
                 @for (item of group.items; track item._id; let last = $last) {
                   <span class="font-mono">{{ item.test.code }}</span>
-                  {{ item.test.name }}@if (!last) {<span> · </span>}
+                  {{ item.test.name }}
+                  <!-- Drawn again: its first sample was turned away. -->
+                  @if (recollection(item); as rejection) {
+                    <span class="font-medium text-error-600 dark:text-error-400" data-collect-recollect>
+                      ({{ t('lis.visits.rejectSamples.redraw', { reason: t('lis.visits.rejectSamples.reasons.' + rejection.reason) }) }})
+                    </span>
+                  }@if (!last) {<span> · </span>}
                 }
               </p>
             </li>
@@ -111,6 +117,7 @@ export class CollectSamplesModal {
   protected readonly groups: SampleGroup[] = sampleGroups(this.data.items.filter(canCollect));
   protected readonly sizes = SAMPLE_LABEL_SIZES;
   protected readonly sizeName = labelSizeName;
+  protected readonly recollection = awaitingRecollection;
 
   protected readonly chosen = signal<ReadonlySet<string>>(new Set(this.groups.map((group) => group.key)));
   protected readonly notes = signal('');

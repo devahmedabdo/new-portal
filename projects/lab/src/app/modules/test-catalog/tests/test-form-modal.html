@@ -60,15 +60,17 @@
               [label]="t('lis.tests.fields.order')"
               [hint]="t('lis.tests.fields.orderHint')"></sa-control>
 
-            <div formGroupName="method" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-              <sa-control formControlName="ar" [label]="t('lis.tests.fields.methodAr')"></sa-control>
-              <sa-control formControlName="en" [label]="t('lis.tests.fields.methodEn')"></sa-control>
+            <!-- A urine sediment takes pictures; a fasting sugar does not, and its entry form offers none. -->
+            <div class="sm:col-span-2" data-test-accepts-images>
+              <sa-selection type="switch" formControlName="acceptsImages">{{ t('lis.tests.fields.acceptsImages') }}</sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.tests.fields.acceptsImagesHint') }}</p>
             </div>
 
-            <!-- Where result entry starts this analysis's note; the report prints the saved one. -->
-            <sa-control type="textarea" [rows]="3" class="sm:col-span-2" formControlName="reportComment"
-              [label]="t('lis.tests.fields.reportComment')"
-              [hint]="t('lis.tests.fields.reportCommentHint')"></sa-control>
+            <!-- A urine culture: a growth, the organisms and their sensitivities, on a form of its own. -->
+            <div class="sm:col-span-2" data-test-is-culture>
+              <sa-selection type="switch" formControlName="isCulture">{{ t('lis.tests.fields.isCulture') }}</sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.tests.fields.isCultureHint') }}</p>
+            </div>
 
             <!-- Asked at reception when the test is ordered — once per visit, however many tests ask it. -->
             <sa-select formControlName="clinicalQuestions" [multiple]="true" [show_search]="true"
@@ -79,6 +81,29 @@
                 <sa-option [value]="question.key" [label]="question.label | localized"></sa-option>
               }
             </sa-select>
+          </div>
+        </tab>
+
+        <!-- ----- what is said about the analysis: what it is, how it is run, the note it starts with ----- -->
+        <tab [label]="t('lis.tests.tabs.moreInfo')">
+          <div class="grid gap-4 pt-4 sm:grid-cols-2" data-test-more-info>
+            <!-- What it measures and what it is for, in both languages. -->
+            <div formGroupName="description" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control type="textarea" [rows]="3" formControlName="ar" data-test-description-ar
+                [label]="t('lis.tests.fields.descriptionAr')"></sa-control>
+              <sa-control type="textarea" [rows]="3" formControlName="en" data-test-description-en
+                [label]="t('lis.tests.fields.descriptionEn')"></sa-control>
+            </div>
+
+            <div formGroupName="method" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+              <sa-control formControlName="ar" [label]="t('lis.tests.fields.methodAr')"></sa-control>
+              <sa-control formControlName="en" [label]="t('lis.tests.fields.methodEn')"></sa-control>
+            </div>
+
+            <!-- Where result entry starts this analysis's note; the report prints the saved one. -->
+            <sa-control type="textarea" [rows]="3" class="sm:col-span-2" formControlName="reportComment"
+              [label]="t('lis.tests.fields.reportComment')"
+              [hint]="t('lis.tests.fields.reportCommentHint')"></sa-control>
           </div>
         </tab>
 

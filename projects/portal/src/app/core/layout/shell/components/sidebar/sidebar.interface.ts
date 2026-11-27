@@ -13,6 +13,12 @@ export interface SidebarLink {
   /** Missing = visible to every signed-in operator. */
   permission?: PermKey;
   submenu?: SidebarLink[];
+  /**
+   * A number shown beside it while above zero — `openErrors`: the errors waiting
+   * to be looked at; `newLeads`: demo requests nobody called; `dueProspects`:
+   * the follow-ups due today.
+   */
+  countKey?: 'openErrors' | 'newLeads' | 'dueProspects';
 }
 
 export interface SidebarSection {

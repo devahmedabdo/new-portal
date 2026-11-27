@@ -7,6 +7,7 @@ import { ConfirmService, ModalService } from '@space/ui-modal';
 import { Alert, Badge, Btn, ToastService } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/admin.models';
+import { CountryCode } from '../../../core/models/countries';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { TenantsApi } from '../data-access/tenants.api';
 import { ActivationKeyState, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
@@ -46,6 +47,8 @@ export function saveTextFile(fileName: string, text: string): void {
 export class TenantLicencePanel implements OnInit {
   readonly tenantId = input.required<ObjectId>();
   readonly code = input<string>('');
+  /** Which country's packages the licence form offers. */
+  readonly country = input<CountryCode | undefined>(undefined);
 
   protected readonly PERM = PERM;
   private readonly api = inject(TenantsApi);
@@ -99,7 +102,7 @@ export class TenantLicencePanel implements OnInit {
     if (!overview) return;
     const ref = this.modals.open(
       IssueLicenceModal,
-      { data: { tenantId: this.tenantId(), code: this.code(), defaults: overview.defaults } satisfies IssueLicenceData },
+      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults } satisfies IssueLicenceData },
       'top',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((issued) => {
@@ -112,19 +115,64 @@ export class TenantLicencePanel implements OnInit {
   }
 
   /**
+   * The customer's package just changed — and it runs on its own server, whose
+   * features come from its LICENCE, not its package. Nothing changes there
+   * until the licence does, which was easy to forget: the portal showed the new
+   * package while the laboratory kept the old features. Asks, then opens the
+   * new terms filled from the package.
+   *
+   * Reads the overview again first: its `defaults` are the package's, and the
+   * package is the one just set. With no licence issued yet there is nothing to
+   * re-issue, and nothing is asked.
+   */
+  offerPackageTerms(): void {
+    this.api
+      .licences(this.tenantId())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (overview) => {
+          this.overview.set(overview);
+          if (!overview.licences.length || overview.signer.problem) return;
+          void this.confirm
+            .ask({
+              titleKey: 'portal.tenants.licence.packageChangedTitle',
+              messageKey: 'portal.tenants.licence.packageChangedMessage',
+              confirmKey: 'portal.tenants.licence.packageChangedConfirm',
+              color: 'warning',
+              icon: 'circle-warning',
+            })
+            .then((ok) => {
+              if (ok) this.reissue(true);
+            });
+        },
+        error: () => undefined,
+      });
+  }
+
+  /**
    * New terms for the server the newest licence went to — WhatsApp added, a
    * later end date — with no activation request. Nothing is handed over: the
    * laboratory's server takes it from the platform by itself (twice a day when
    * online) or at once with *Check for an update* on its Licence page; the
    * file stays in the list below for a laboratory that is never online.
    */
-  protected reissue(): void {
+  protected reissue(takePackage = false): void {
     const overview = this.overview();
     const current = overview?.licences[0];
     if (!overview || !current) return;
     const ref = this.modals.open(
       IssueLicenceModal,
-      { data: { tenantId: this.tenantId(), code: this.code(), defaults: overview.defaults, mode: 'reissue', current } satisfies IssueLicenceData },
+      {
+        data: {
+          tenantId: this.tenantId(),
+          code: this.code(),
+          country: this.country(),
+          defaults: overview.defaults,
+          mode: 'reissue',
+          current,
+          ...(takePackage ? { takePackage } : {}),
+        } satisfies IssueLicenceData,
+      },
       'top',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((issued) => {
@@ -147,7 +195,7 @@ export class TenantLicencePanel implements OnInit {
     }
     const ref = this.modals.open(
       IssueLicenceModal,
-      { data: { tenantId: this.tenantId(), code: this.code(), defaults: overview.defaults, mode: 'activation' } satisfies IssueLicenceData },
+      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults, mode: 'activation' } satisfies IssueLicenceData },
       'top',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((made) => {

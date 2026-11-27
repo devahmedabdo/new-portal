@@ -18,7 +18,8 @@ import {
 import { PERM } from '../../core/permissions/perm-keys';
 import { StatusBadge } from '../../shared/status-badge/status-badge';
 import { PlansApi } from './data-access/plans.api';
-import { PlanRow } from './data-access/plans.models';
+import { amount, COUNTRY_CODES, countryOf } from '../../core/models/countries';
+import { activeOffer, isOffline, PlanRow } from './data-access/plans.models';
 import { PlanFormModal } from './plan-form-modal';
 
 /**
@@ -76,7 +77,7 @@ import { PlanFormModal } from './plan-form-modal';
 
       limiter: true,
       search: { placeholder: 'portal.plans.searchPlaceholder' },
-      filter: { active: true, columns: ['isPublic', 'status'] },
+      filter: { active: true, columns: ['country', 'hosting', 'isPublic', 'status'] },
 
       emptyState: {
         empty: {
@@ -128,9 +129,15 @@ export class PlansPage {
     },
   });
 
-  /** A plan with no price yet cannot be shown to a customer. */
+  protected readonly isOffline = isOffline;
+  protected readonly activeOffer = activeOffer;
+  protected readonly amount = amount;
+  protected readonly countryOf = countryOf;
+  protected readonly COUNTRY_CODES = COUNTRY_CODES;
+
+  /** A plan with no price yet cannot be shown to a customer. An offline one is priced once. */
   protected unpriced(row: PlanRow): boolean {
-    return !row.monthlyPrice && !row.yearlyPrice;
+    return isOffline(row) ? !row.oneTimePrice : !row.monthlyPrice && !row.yearlyPrice;
   }
 
   /** How many quotas the plan caps. `null` is unlimited, so it does not count. */

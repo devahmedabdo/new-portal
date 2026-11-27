@@ -91,7 +91,12 @@ export class UserMenu {
 
   protected readonly refreshing = signal(false);
 
-  protected readonly isDark = computed(() => this.theme.mode() === 'dark');
+  /** "Dark" covers `system` resolving to dark, so the switch agrees with what is on screen. */
+  protected readonly isDark = computed(
+    () =>
+      this.theme.mode() === 'dark' ||
+      (this.theme.mode() === 'system' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches === true),
+  );
 
   /** What tapping the language row switches TO, so the row says where it goes. */
   protected readonly otherLangLabel = computed(() => (this.lang.lang() === 'ar' ? 'English' : 'العربية'));

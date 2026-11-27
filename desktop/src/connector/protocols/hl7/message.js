@@ -19,6 +19,7 @@ const BINARY_TYPES = new Set(['ED', 'RP']);
  * @typedef {{ name: string, fields: string[], line: string }} Segment
  * @typedef {{ delimiters: Hl7Delimiters, segments: Segment[], msh: Segment, type: string, trigger: string, controlId: string, version: string }} Hl7Message
  * @typedef {import('../astm/records').ResultRecord} ResultRecord
+ * @typedef {{ sampleIdField?: string, codeField?: string, codeComponent?: number }} Hl7ReadSettings
  */
 
 /** @param {string} text */
@@ -107,13 +108,14 @@ function hl7Stamp(date = new Date()) {
  * An ORU's tubes: one per OBR, with the OBX results under it.
  *
  * @param {Hl7Message} message
- * @param {{ sampleIdField?: string, codeComponent?: number }} settings
+ * @param {Hl7ReadSettings} settings
  * @returns {{ kind: 'result', sampleId: string, records: ResultRecord[], raw: string }[]}
  */
 function resultsOf(message, settings = {}) {
   const d = message.delimiters;
   const [segmentName, fieldNumber] = (settings.sampleIdField ?? 'OBR.3').split('.');
   const codeComponent = Math.max(1, Number(settings.codeComponent ?? 1));
+  const codeField = settings.codeField === 'OBX.4' ? 4 : 3;
 
   /** @type {{ segments: Record<string, Segment>, records: ResultRecord[], lines: string[] }[]} */
   const groups = [];
@@ -152,7 +154,7 @@ function resultsOf(message, settings = {}) {
         const valueType = (segment.fields[2] ?? '').trim().toUpperCase();
         // A histogram's bytes are not a result, and would swamp the raw text.
         group.lines.push(BINARY_TYPES.has(valueType) ? omitValue(segment, d) : segment.line);
-        const record = obxRecord(segment, d, codeComponent);
+        const record = obxRecord(segment, d, codeComponent, codeField);
         if (record) group.records.push(record);
         break;
       }
@@ -179,6 +181,27 @@ function resultsOf(message, settings = {}) {
     });
 }
 
+/**
+ * A result message nothing could be read out of — sent anyway, `records: []`,
+ * so the laboratory SEES what its analyser sent (the server files it as
+ * `unread`) and can set the analyser's reading settings from it. Dropping it
+ * is how a new analyser used to fail: silently, until somebody came with a
+ * capture tool.
+ *
+ * @param {Hl7Message} message @param {Hl7ReadSettings} settings
+ * @returns {{ kind: 'result', sampleId: string, records: ResultRecord[], raw: string }}
+ */
+function unreadOf(message, settings = {}) {
+  const d = message.delimiters;
+  const [segmentName, fieldNumber] = (settings.sampleIdField ?? 'OBR.3').split('.');
+  const source = message.segments.find((s) => s.name === segmentName);
+  const sampleId = source ? unescapeHl7(comps(source.fields[Number(fieldNumber)] ?? '', d).find(Boolean) ?? '', d) : '';
+  const raw = message.segments
+    .map((s) => (s.name === 'OBX' && BINARY_TYPES.has((s.fields[2] ?? '').trim().toUpperCase()) ? omitValue(s, d) : s.line))
+    .join('\r');
+  return { kind: 'result', sampleId, records: [], raw: raw.slice(0, MAX_RAW) };
+}
+
 /** @param {Segment} segment @param {Hl7Delimiters} d */
 function omitValue(segment, d) {
   const fields = [...segment.fields];
@@ -188,34 +211,45 @@ function omitValue(segment, d) {
 
 /**
  * @param {Segment} segment @param {Hl7Delimiters} d @param {number} codeComponent
+ * @param {3 | 4} [codeField] the OBX field that names the test (the analyser's `hl7.codeField`)
  * @returns {ResultRecord | null}
  */
-function obxRecord(segment, d, codeComponent) {
+function obxRecord(segment, d, codeComponent, codeField = 3) {
   const f = segment.fields;
   const valueType = (f[2] ?? '').trim().toUpperCase();
   if (BINARY_TYPES.has(valueType)) return null;
 
   // OBX-3: `6690-2^WBC^LN` — the analyser's own code is in one component.
-  const id = comps(f[3] ?? '', d);
-  const code = unescapeHl7(id[codeComponent - 1] || id.find(Boolean) || '', d).trim();
+  // Some name the test in OBX-4 instead (Wondfo's Finecare: OBX-3 empty, `PRL`
+  // in OBX-4): `codeField` says so, and an empty OBX-3 falls back to OBX-4
+  // anyway rather than drop the result.
+  const id = comps(f[codeField] ?? '', d);
+  const named =
+    unescapeHl7(id[codeComponent - 1] || id.find(Boolean) || '', d).trim() ||
+    (codeField === 3 ? unescapeHl7(comps(f[4] ?? '', d).find(Boolean) ?? '', d).trim() : '');
+  // A run of spaces ends a code: the Finecare names fT4 `fT4  fT4`.
+  const code = named.split(/\s{2,}/)[0];
   if (!code) return null;
 
   // OBX-5: a coded value (`CE`/`CWE`) reads its text, anything else its first part.
   const valueParts = comps((f[5] ?? '').split(d.repeat)[0], d);
   const coded = valueType === 'CE' || valueType === 'CWE';
-  const value = unescapeHl7((coded ? valueParts[1] || valueParts[0] : valueParts.find(Boolean)) ?? '', d);
-  if (value.length > 2000) return null;
+  const raw = unescapeHl7((coded ? valueParts[1] || valueParts[0] : valueParts.find(Boolean)) ?? '', d);
+  if (raw.length > 2000) return null;
+  const unit = unescapeHl7(comps(f[6] ?? '', d)[0] ?? '', d).slice(0, 40);
+  const { value, arrows, alternatives } = cleanValue(raw, unit);
 
   /** @type {ResultRecord} */
   const record = { code: code.slice(0, 64), value };
-  const unit = unescapeHl7(comps(f[6] ?? '', d)[0] ?? '', d).slice(0, 40);
   if (unit) record.unit = unit;
+  if (alternatives.length) record.alternatives = alternatives;
   const flags = (f[8] ?? '')
     .split(d.repeat)
     .flatMap((flag) => flag.split(d.component))
     .map((flag) => flag.trim())
     .filter(Boolean)
     .map((flag) => flag.slice(0, 20))
+    .concat(arrows.filter((arrow) => !(f[8] ?? '').includes(arrow)))
     .slice(0, 20);
   if (flags.length) record.flags = flags;
   const status = (f[11] ?? '').trim().slice(0, 10);
@@ -223,6 +257,39 @@ function obxRecord(segment, d, codeComponent) {
   const completedAt = hl7Date(f[14] ?? '');
   if (completedAt) record.completedAt = completedAt;
   return record;
+}
+
+/**
+ * A value as some analysers write it, down to the value: the unit written into
+ * it as well (`>200.0 ng/mL`, the unit has its own field), a second reading in
+ * another unit after it (`22.02 pmol/L  1.70 ng/dl↑` — the first, in the
+ * record's own unit, is the one), and an arrow for high or low, which becomes a
+ * flag (`H`, `L`). Only a NUMBER loses its unit: `NORMAL` with unit `L` stays.
+ *
+ * The other readings are kept too, AS WRITTEN (`alternatives`: `1.70` in
+ * `ng/dl`): the server takes the one in its parameter's unit as the analyser
+ * printed it, rather than converting — the laboratory sees the number on the
+ * analyser's screen, never a rounding of it.
+ *
+ * @param {string} raw @param {string} unit
+ * @returns {{ value: string, arrows: string[], alternatives: { value: string, unit: string }[] }}
+ */
+function cleanValue(raw, unit) {
+  const arrows = [...new Set([...raw.matchAll(/[↑↓]/g)].map((m) => (m[0] === '↑' ? 'H' : 'L')))];
+  let value = raw.replace(/[↑↓]/g, '').trim();
+  /** @type {{ value: string, unit: string }[]} */
+  const alternatives = [];
+  if (unit) {
+    const lead = new RegExp(`^([<>≤≥]?\\s*-?\\d+(?:\\.\\d+)?)\\s*${unit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s|$)`).exec(value);
+    if (lead) {
+      const rest = value.slice(lead[0].length);
+      for (const m of rest.matchAll(/([<>≤≥]?\s*-?\d+(?:\.\d+)?)\s*([^\s\d][^\s]*)/g)) {
+        if (alternatives.length < 5) alternatives.push({ value: m[1].replace(/\s+/g, ''), unit: m[2].slice(0, 40) });
+      }
+      value = lead[1].trim();
+    } else if (value.endsWith(unit) && /\d\s*$/.test(value.slice(0, -unit.length))) value = value.slice(0, -unit.length).trim();
+  }
+  return { value, arrows, alternatives };
 }
 
 let controlCounter = 0;
@@ -269,6 +336,7 @@ function ackFor(to, code = 'AA', text = 'Message accepted') {
 module.exports = {
   parseHl7,
   resultsOf,
+  unreadOf,
   ackFor,
   replyHeader,
   escapeHl7,

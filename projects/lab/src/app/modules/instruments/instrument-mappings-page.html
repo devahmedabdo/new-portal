@@ -30,6 +30,85 @@
       </sa-alert>
     }
 
+    <!-- What the analyser has SENT and the table does not map — from its own messages. -->
+    @if (!loading() && pendingSeen().length) {
+      <section class="grid gap-3 rounded-lg border border-edge p-3" data-mapping-seen>
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="grow">
+            <div class="flex items-center gap-2 text-sm font-medium text-ink">
+              <sa-icon icon="sparkles" [size]="16"></sa-icon>
+              {{ t('lis.instruments.mapping.seenTitle', { count: pendingSeen().length }) }}
+            </div>
+            <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.instruments.mapping.seenHint') }}</p>
+          </div>
+          <sa-btn *appHasPerm="PERM.instrumentsUpdate" variant="edge" icon="plus" (clicked)="addAllSeen()" data-mapping-seen-all>
+            {{ t('lis.instruments.mapping.seenAddAll') }}
+          </sa-btn>
+        </div>
+        <div class="overflow-x-auto rounded-lg border border-edge">
+          <table class="w-full text-sm">
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="p-2 text-start">{{ t('lis.instruments.mapping.code') }}</th>
+                <th class="p-2 text-start">{{ t('lis.instruments.mapping.seenLast') }}</th>
+                <th class="p-2 text-start">{{ t('lis.instruments.mapping.seenCount') }}</th>
+                <th class="p-2 text-start">{{ t('lis.instruments.mapping.seenParameter') }}</th>
+                <th class="p-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of pendingSeen(); track s.code) {
+                <tr class="border-t border-edge" data-mapping-seen-row>
+                  <td class="p-2"><bdi class="font-mono">{{ s.code }}</bdi></td>
+                  <td class="p-2">
+                    <bdi class="font-mono">{{ s.value || '—' }}</bdi>
+                    @if (s.unit) {
+                      <span class="ms-1 text-xs text-ink-secondary">{{ s.unit }}</span>
+                    }
+                  </td>
+                  <td class="p-2 text-ink-secondary">{{ s.count }}</td>
+                  <td class="p-2">
+                    @if (s.parameterName) {
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-ink">{{ s.parameterName }}</span>
+                        @if (s.parameterUnit) {
+                          <span class="text-xs text-ink-secondary">{{ s.parameterUnit }}</span>
+                        }
+                        @if (s.asWritten; as written) {
+                          <!-- The analyser writes this unit itself: its own figure is entered, no conversion. -->
+                          <sa-badge color="success" data-mapping-as-written
+                            [title]="t('lis.instruments.mapping.seenAsWrittenHint', { value: written.value, unit: written.unit })">
+                            {{ t('lis.instruments.mapping.seenAsWritten') }}
+                          </sa-badge>
+                        } @else if (s.factor) {
+                          <sa-badge color="primary"
+                            [title]="t('lis.instruments.mapping.seenFactor', { from: s.unit || '', to: s.parameterUnit || '' })">
+                            × {{ s.factor }}
+                          </sa-badge>
+                        } @else if (unitDiffers(s)) {
+                          <sa-badge color="warning" data-mapping-unit-differs
+                            [title]="t('lis.instruments.mapping.unitDiffersHint', { from: s.unit || '', to: s.parameterUnit || '' })">
+                            {{ t('lis.instruments.mapping.unitDiffers') }}
+                          </sa-badge>
+                        }
+                      </div>
+                    } @else {
+                      <span class="text-xs text-ink-secondary">{{ t('lis.instruments.mapping.seenNoParameter') }}</span>
+                    }
+                  </td>
+                  <td class="p-2 text-end">
+                    <sa-btn *appHasPerm="PERM.instrumentsUpdate" variant="edge" icon="plus" (clicked)="addSeen(s)" data-mapping-seen-add>
+                      {{ t('lis.instruments.mapping.seenAdd') }}
+                    </sa-btn>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
     @if (loading()) {
       <p class="text-sm text-ink-secondary">{{ t('common.loading') }}</p>
     } @else if (!rows.length) {

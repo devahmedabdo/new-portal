@@ -15,6 +15,16 @@
     "importHelpers": true,
     "baseUrl": ".",
     /*
+     * The laboratory domain the lab app and the portal share (projects/lab-shared/README.md):
+     * read from SOURCE, so it compiles with the app — no build, no watch, no prebundle entry.
+     */
+    "paths": {
+      "@lab-shared/catalogue": ["projects/lab-shared/catalogue/src/public-api.ts"],
+      "@lab-shared/models": ["projects/lab-shared/models/src/public-api.ts"],
+      "@lab-shared/reports": ["projects/lab-shared/reports/src/public-api.ts"],
+      "@lab-shared/results": ["projects/lab-shared/results/src/public-api.ts"]
+    },
+    /*
      * The @space/* libraries are linked packages (file:../space-libs/dist/…),
      * i.e. symlinks out of this workspace. Resolve through the link, not its
      * target: from the target, @angular/core would be found in space-libs'
@@ -70,6 +80,9 @@
     },
     {
       "path": "./projects/party/tsconfig.spec.json"
+    },
+    {
+      "path": "./projects/lab-shared/tsconfig.spec.json"
     }
   ]
 }

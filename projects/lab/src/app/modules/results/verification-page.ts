@@ -41,6 +41,7 @@ import {
   VerificationReviewModal,
   VerificationReviewOutcome,
 } from './verification-review-modal';
+import { onLabChanges } from '../../core/realtime/live-changes';
 
 /**
  * What the queue holds: everything entered and not yet signed.
@@ -148,9 +149,15 @@ export class VerificationPage {
   protected readonly instrumentOf = enteringInstrument;
   protected readonly readingsOf: (row: ResultRow) => ReadingCounts = (row) =>
     resultReadings(row.items);
+  /** A culture's organisms, in one line: "Escherichia coli · Enterococcus faecalis". */
+  protected cultureOrganisms(row: ResultRow): string {
+    return (row.culture?.isolates ?? []).map((isolate) => isolate.organism.name).join(' · ');
+  }
 
   private readonly api = inject(ResultsApi);
   private readonly store = injectDataTable<ResultRow>();
+  /** A result entered or signed on another PC (or by an analyser): the queue follows, quietly. */
+  private readonly live = onLabChanges(['results', 'visits'], () => this.store.revalidate());
   private readonly confirm = inject(ConfirmService);
   private readonly modalService = inject(ModalService);
   private readonly toaster = inject(ToastService);

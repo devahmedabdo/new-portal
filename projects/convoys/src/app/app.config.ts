@@ -12,7 +12,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { provideTransloco } from '@jsverse/transloco';
 import { provideSpaceBootstrap } from '@space/core-bootstrap';
 import { TranslocoHttpLoader } from '@space/core-translate';
-import { providePageHead, provideSaI18n } from '@space/ui';
+import { providePageHead, provideSaI18n, provideChunkErrorRecovery } from '@space/ui';
 
 import { routes } from './app.routes';
 import { BootstrapService } from './core/data/bootstrap.service';
@@ -50,6 +50,8 @@ export const appConfig: ApplicationConfig = {
       loader: TranslocoHttpLoader,
     }),
 
+    // A tab left open across a deploy asks for screens the server no longer has: say so, then reload.
+    provideChunkErrorRecovery(),
     provideRouter(
       routes,
       // Registration is a long form; coming back from the patient list should

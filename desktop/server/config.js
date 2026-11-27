@@ -4,6 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+const { scheduleProblems } = require('./backup-schedule');
+const { destinationProblems } = require('./backup-targets');
+
 /**
  * The offline laboratory server's configuration: `server.json` in its data
  * folder (`%ProgramData%\SpaceLab\server` when installed).
@@ -19,7 +22,7 @@ const path = require('node:path');
  *   mongod: { managed: boolean, binary: string, port: number, replSet: string },
  *   api: { port: number, bindHost: string, corsOrigins: string[] },
  *   database: string,
- *   backup: { enabled: boolean, time: string, keep: number },
+ *   backup: { enabled: boolean, every: import('./backup-schedule').Every, time: string, weekday: number, keep: number, destinations: import('./backup-targets').Destination[] },
  *   gateway: { enabled: boolean, port: number, bindHost: string, labRoot: string, maxDevices: number | null },
  *   whatsapp: { port: number, database: string },
  *   programDir?: string,
@@ -35,7 +38,11 @@ const DEFAULTS = {
   // 5000 on 127.0.0.1: where the bundled lab app looks for its API.
   api: { port: 5000, bindHost: '127.0.0.1', corsOrigins: ['http://127.0.0.1:4310'] },
   database: 'spacelab',
-  backup: { enabled: true, time: '02:30', keep: 14 },
+  // When and where it backs itself up (D34): every day at 02:30 on this PC unless
+  // the laboratory chose otherwise on This PC → Backups. `weekday` counts for
+  // `weekly` only (0 = Sunday … 5 = Friday); `destinations` are the second
+  // places (backup-targets.js) — none until someone adds one.
+  backup: { enabled: true, every: 'daily', time: '02:30', weekday: 5, keep: 14, destinations: [] },
   // Off until the PC is set up as a LAN host (setup --lan): a standalone PC
   // has nothing listening on the network at all.
   gateway: { enabled: false, port: 8443, bindHost: '0.0.0.0', labRoot: '', maxDevices: null },
@@ -55,12 +62,16 @@ function paths(dataDir) {
     uploads: path.join(dataDir, 'uploads'),
     exports: path.join(dataDir, 'exports'),
     backups: path.join(dataDir, 'backups'),
+    // Written by admin.js (elevated) for "back up now"; the supervisor takes it within a minute (D34).
+    backupRequest: path.join(dataDir, 'backup-now.request'),
     logs: path.join(dataDir, 'logs'),
     scratch: path.join(dataDir, 'scratch'),
     secrets: path.join(dataDir, 'secrets'),
     secretsFile: path.join(dataDir, 'secrets', 'secrets.json'),
     keyFile: path.join(dataDir, 'secrets', 'mongod.key'),
     backupKeys: path.join(dataDir, 'secrets', 'backup-keys.json'),
+    // The laboratory's Google Drive, linked from the desktop app (D34, gdrive.js): what keeps it uploading.
+    backupDrive: path.join(dataDir, 'secrets', 'backup-drive.json'),
     state: path.join(dataDir, 'state.json'),
     status: path.join(dataDir, 'status.json'),
     gatewayKey: path.join(dataDir, 'secrets', 'gateway-key.pem'),
@@ -117,8 +128,7 @@ function validateServerConfig(config, io = {}) {
   if (!/^[A-Za-z0-9_-]{1,38}$/.test(config.whatsapp.database) || config.whatsapp.database === config.database) {
     problems.push('whatsapp.database must be letters, digits, _ or -, at most 38, and not the laboratory’s database');
   }
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(config.backup.time)) problems.push('backup.time must be HH:MM, 24-hour');
-  if (!Number.isInteger(config.backup.keep) || config.backup.keep < 1) problems.push('backup.keep must be at least 1');
+  problems.push(...scheduleProblems(config.backup), ...destinationProblems(config.backup.destinations));
   if (config.gateway.enabled) {
     if (!port(config.gateway.port)) problems.push('gateway.port is not a port');
     if ([config.api.port, config.mongod.port].includes(config.gateway.port)) problems.push('gateway.port is already the API’s or MongoDB’s');

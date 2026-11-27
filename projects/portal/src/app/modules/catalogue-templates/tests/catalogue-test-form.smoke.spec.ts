@@ -149,6 +149,29 @@ describe('the template test form', () => {
     // called `TD-00001` on the laboratory side.
     expect(body.parameters[0]).toMatchObject({ code: 'UA', section: section._id });
   });
+
+  it('offers "pictures with the result" — copied to a lab on import — and sends it', () => {
+    const fixture = render('new');
+    const modal = fixture.componentInstance as unknown as {
+      form: {
+        patchValue(value: unknown): void;
+        get(path: string): { setValue(value: unknown, options?: object): void } | null;
+      };
+      store: { save(): void };
+    };
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-template-accepts-images] sa-selection')).not.toBeNull();
+
+    modal.form.get('category')?.setValue('6a0000000000000000000009', { emitModelToViewChange: false });
+    modal.form.patchValue({ code: 'urine', name: 'Urine Analysis', acceptsImages: true, isCulture: true });
+    modal.store.save();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      (req) => req.method === 'POST' && req.url.endsWith('catalogue-templates/tests'),
+    );
+    expect(request.request.body.acceptsImages).toBe(true);
+    expect(request.request.body.isCulture).toBe(true);
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-template-is-culture] sa-selection')).not.toBeNull();
+  });
 });
 
 /**
@@ -168,7 +191,7 @@ describe('the template test form’s tabs', () => {
     const fixture = render('new');
     const host = fixture.nativeElement as HTMLElement;
 
-    expect(panes(host)).toHaveLength(3);
+    expect(panes(host)).toHaveLength(4);
     const rules = paneOf(host, 'lab-interpretation-rules');
     expect(rules).not.toBeNull();
     expect(rules).not.toBe(paneOf(host, '[formControlName="code"]'));
@@ -182,8 +205,37 @@ describe('the template test form’s tabs', () => {
     const host = fixture.nativeElement as HTMLElement;
 
     expect(host.textContent).toContain('portal.catalogue.tests.tabs.details');
+    expect(host.textContent).toContain('portal.catalogue.tests.tabs.moreInfo');
     expect(host.textContent).toContain('reportDesign.interpretations.title');
     expect(host.textContent).toContain('portal.catalogue.tests.tabs.parameters');
+  });
+
+  it('keeps the description, the method and the default note together on “Additional information”', () => {
+    const fixture = render('new');
+    const host = fixture.nativeElement as HTMLElement;
+    const info = paneOf(host, '[data-template-more-info]');
+
+    expect(info).not.toBeNull();
+    for (const field of ['[data-template-description-ar]', '[data-template-description-en]', '[formGroupName="method"]', '[formControlName="reportComment"]']) {
+      expect(paneOf(host, field)).toBe(info);
+    }
+    expect(info).not.toBe(paneOf(host, '[formControlName="code"]'));
+  });
+
+  it('sends the description, both halves, trimmed', () => {
+    const fixture = render('new');
+    const modal = fixture.componentInstance as unknown as {
+      form: { patchValue(value: unknown): void; get(path: string): { setValue(value: unknown, options?: object): void } | null };
+      store: { save(): void };
+    };
+    modal.form.get('category')?.setValue('6a0000000000000000000009', { emitModelToViewChange: false });
+    modal.form.patchValue({ code: 'HBA1C', name: 'HbA1c', description: { ar: ' متوسط السكر ', en: '' } });
+    modal.store.save();
+
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      (req) => req.method === 'POST' && req.url.endsWith('catalogue-templates/tests'),
+    );
+    expect(request.request.body.description).toEqual({ ar: 'متوسط السكر', en: '' });
   });
 });
 

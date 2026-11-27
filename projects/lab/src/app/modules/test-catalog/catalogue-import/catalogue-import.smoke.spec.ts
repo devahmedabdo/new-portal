@@ -97,6 +97,8 @@ describe('the catalogue import screen renders', () => {
 
     expect(host.textContent).toContain('lis.catalogueImport.counts.links');
     expect(host.textContent).toContain('lis.catalogueImport.driftHint');
+    // Out of date is not a dead end: it leads to where the corrections are taken.
+    expect(host.querySelector('[data-review-updates]')).toBeTruthy();
     expect(host.textContent).not.toContain('[object Object]');
   });
 });

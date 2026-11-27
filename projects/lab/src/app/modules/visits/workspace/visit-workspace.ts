@@ -13,31 +13,38 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { ViewportService } from '@space/core-bootstrap';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { LangService, LocalizedPipe, localize } from '@space/core-translate';
 import { ConfirmService, ModalService } from '@space/ui-modal';
-import { Alert, Badge, Btn, Card, Icon, Kpi, Loading, MenuItem, Popup, ToastService } from '@space/ui';
+import { Alert, Badge, Btn, Card, Icon, Loading, MenuItem, Popup, ToastService, TooltipDirective } from '@space/ui';
 import { EMPTY, Subject, catchError, concatMap, finalize, forkJoin, from, switchMap, toArray } from 'rxjs';
 
 import { ObjectId } from '../../../core/models/lis.models';
+import { onLabChanges } from '../../../core/realtime/live-changes';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { FEATURE, FeaturesService } from '../../../core/system/features.service';
 import { MoneyPipe } from '../../../shared/money/money.pipe';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { TubeChips } from '../../../shared/tube-chips/tube-chips';
 import { ResultsApi } from '../../results/data-access/results.api';
-import { ResultEntryModal } from '../../results/result-entry-modal';
+import { ResultEntryModal } from '@lab-shared/results';
+import { provideLabResultEntry } from '../../results/data-access/lab-result-entry';
 import { WhatsappResultSender } from '../../whatsapp/send/whatsapp-result-sender';
 import { resultSendMode } from '../../whatsapp/send/whatsapp-send.helpers';
 import { AddTestsModal, AddTestsModalData } from '../modals/add-tests-modal';
 import { CollectSamplesModal, CollectSamplesModalData } from '../modals/collect-samples-modal';
+import { RejectSamplesModal, RejectSamplesModalData } from '../modals/reject-samples-modal';
 import { sampleGroups } from '../data-access/sample-groups';
 import { readingCounts, verifiableResultId, visitProgress } from '../data-access/visit-progress';
 import { VisitsApi } from '../data-access/visits.api';
 import {
+  SampleRejection,
   VisitItem,
   VisitRow,
+  awaitingRecollection,
   canAddTests,
+  canRejectSample,
   canCancelVisit,
   canCollect,
   canEnterResult,
@@ -48,7 +55,7 @@ import {
 } from '../data-access/visits.models';
 import { SampleLabelPrinter } from '../labels/sample-label-printer';
 
-/** One entry of the visit's actions menu. */
+/** One thing the visit can do next — a button in its place, or an entry of its menu. */
 export interface VisitAction {
   key: 'collect' | 'verifyAll' | 'addTests' | 'edit' | 'report' | 'whatsapp' | 'labels' | 'refresh' | 'cancel';
   icon: string;
@@ -57,6 +64,35 @@ export interface VisitAction {
   params?: Record<string, unknown>;
   /** Cancelling the visit — set apart, and drawn in the error colour. */
   danger?: boolean;
+}
+
+/** A test's secondary action — an icon on a wide screen, an entry of its row's menu on a phone. */
+export interface RowAction {
+  key: 'amendVerified' | 'reject' | 'label' | 'remove';
+  icon: string;
+  label: string;
+  danger?: boolean;
+}
+
+/** One stage of the visit's progress line. */
+interface ProgressSegment {
+  key: 'verified' | 'awaitingVerification' | 'awaitingResult' | 'awaitingSample';
+  count: number;
+  /** Its share of the bar, in percent. */
+  share: number;
+  /** Written out in full here, so Tailwind finds the class. */
+  tone: string;
+}
+
+/** Age from a date of birth, in the unit a laboratory says it in: years, then months, then days. */
+function ageOf(dateOfBirth: string | null | undefined): { unit: 'years' | 'months' | 'days'; n: number } | null {
+  if (!dateOfBirth) return null;
+  const born = new Date(dateOfBirth).getTime();
+  if (Number.isNaN(born)) return null;
+  const days = Math.max(0, Math.floor((Date.now() - born) / 86_400_000));
+  if (days >= 365) return { unit: 'years', n: Math.floor(days / 365.2425) };
+  if (days >= 31) return { unit: 'months', n: Math.floor(days / 30.44) };
+  return { unit: 'days', n: days };
 }
 
 /**
@@ -89,7 +125,7 @@ export interface VisitAction {
     Popup,
     MenuItem,
     Icon,
-    Kpi,
+    TooltipDirective,
     Badge,
     Loading,
     HasPermDirective,
@@ -108,12 +144,22 @@ export class VisitWorkspace {
   /** Narrow screens, where only one side shows: back to the list. */
   readonly back = output<void>();
 
+  /**
+   * Another PC wrote THIS visit — or something the server could not tie to a visit (a payment): the
+   * panel reloads in place, keeping what is on screen until the new data arrives. Editing happens in
+   * modals, never in this panel, so there is nothing unsaved here to lose.
+   */
+  private readonly live = onLabChanges(['visits', 'results', 'payments'], (changes) => {
+    const id = this.visitId();
+    if (id && changes.some((change) => change.area === 'all' || !change.visitId || change.visitId === String(id))) this.refresh();
+  });
+
   protected readonly PERM = PERM;
   protected readonly canAddTests = canAddTests;
   protected readonly canEnterResult = canEnterResult;
   protected readonly verifiableResultId = verifiableResultId;
   protected readonly readingCounts = readingCounts;
-  protected readonly canRemoveTest = canRemoveTest;
+  protected readonly awaitingRecollection = awaitingRecollection;
 
   private readonly visitsApi = inject(VisitsApi);
   private readonly resultsApi = inject(ResultsApi);
@@ -127,6 +173,10 @@ export class VisitWorkspace {
   private readonly whatsapp = inject(WhatsappResultSender);
   private readonly langService = inject(LangService);
   private readonly router = inject(Router);
+  private readonly viewport = inject(ViewportService);
+
+  /** A phone: each test's secondary actions fold into one menu, so its row keeps one line of buttons. */
+  protected readonly compact = this.viewport.isMobile;
 
   protected readonly visit = signal<VisitRow | null>(null);
   protected readonly items = signal<VisitItem[]>([]);
@@ -161,6 +211,103 @@ export class VisitWorkspace {
     return name || by.username || null;
   });
 
+  /**
+   * Under the name: age, gender and the referring doctor — what the bench
+   * reads before it enters a value. Words are the template's, from the same
+   * keys the entry form says "who the intervals are for" with.
+   */
+  protected readonly patientFacts = computed(() => {
+    const patient = this.patient();
+    const visit = this.visit();
+    const doctor = visit?.doctor && typeof visit.doctor !== 'string' ? visit.doctor.name : null;
+    return {
+      age: ageOf(patient?.dateOfBirth),
+      gender: patient?.gender ?? null,
+      doctor,
+      // From before the doctors list: the name as it was typed.
+      referring: doctor ? null : (visit?.referringDoctor ?? null),
+    };
+  });
+
+  /**
+   * What is still owed on the visit's invoice — said before anyone prints or
+   * sends a report — to whoever handles the money. Null when there is nothing
+   * to say: no invoice, a cancelled visit, or a role that sees no money.
+   */
+  protected readonly due = computed<{ remaining: number } | null>(() => {
+    const invoice = this.visit()?.invoice;
+    if (!invoice || typeof invoice === 'string' || this.cancelled()) return null;
+    if (typeof invoice.remainingAmount !== 'number') return null;
+    if (!this.permissions.hasAny([PERM.invoicesView, PERM.paymentsCreate])) return null;
+    return { remaining: invoice.remainingAmount };
+  });
+
+  /**
+   * How far the visit's tests have got, as ONE line: "3 of 5 verified", the
+   * stages still waiting, and a thin bar. It replaced four stage tiles that
+   * took half a phone's screen to say the same.
+   */
+  protected readonly progressLine = computed(() => {
+    const progress = this.progress();
+    const stages: Omit<ProgressSegment, 'share'>[] = [
+      { key: 'verified', count: progress.verified, tone: 'bg-success-500' },
+      { key: 'awaitingVerification', count: progress.awaitingVerification, tone: 'bg-primary-500' },
+      { key: 'awaitingResult', count: progress.awaitingResult, tone: 'bg-secondary-500' },
+      { key: 'awaitingSample', count: progress.awaitingSample, tone: 'bg-warning-500' },
+    ];
+    const total = stages.reduce((sum, stage) => sum + stage.count, 0);
+    const segments = stages
+      .filter((stage) => stage.count > 0)
+      .map((stage) => ({ ...stage, share: (stage.count * 100) / total }));
+    return {
+      total,
+      verified: progress.verified,
+      segments,
+      waiting: segments.filter((segment) => segment.key !== 'verified'),
+    };
+  });
+
+  /**
+   * Each test's secondary actions, by item id: reopening a verified result
+   * (with a reason — the entry form asks for it), its tube label, and taking
+   * it off the visit. On a cancelled visit, none.
+   */
+  protected readonly rowActions = computed(() => {
+    const can = (perm: string) => this.permissions.has(perm);
+    const items = this.items();
+    const cancelled = this.cancelled();
+    return new Map<ObjectId, RowAction[]>(
+      items.map((item) => {
+        if (cancelled) return [item._id, []];
+        const actions: (RowAction | false)[] = [
+          // Reopening a signed result takes the right to sign it too — the server's rule.
+          item.status === 'verified' && can(PERM.resultsCreate) && can(PERM.resultsUpdate) && {
+            key: 'amendVerified', icon: 'edit', label: 'lis.results.amendVerified.action',
+          },
+          // Haemolysed, clotted, too little: sent back to be drawn again, with why.
+          canRejectSample(item) && can(PERM.visitsUpdate) && {
+            key: 'reject', icon: 'unavailable', label: 'lis.visits.rejectSamples.action', danger: true,
+          },
+          { key: 'label', icon: 'qr-code', label: 'lis.visits.labels.printTest' },
+          // Only while nothing has been read from it, and never the last one.
+          canRemoveTest(item, items) && can(PERM.visitsUpdate) && {
+            key: 'remove', icon: 'delete', label: 'lis.visits.removeTest.action', danger: true,
+          },
+        ];
+        return [item._id, actions.filter((action): action is RowAction => !!action)];
+      }),
+    );
+  });
+
+  protected runRow(action: RowAction, item: VisitItem, visit: VisitRow): void {
+    switch (action.key) {
+      case 'amendVerified': return this.enterResult(item);
+      case 'label': return this.printTestLabel(visit, item);
+      case 'reject': return this.rejectSample(visit, item);
+      case 'remove': return this.removeTest(item);
+    }
+  }
+
   /** Send on WhatsApp: the plan's feature AND `whatsapp:create` — the server re-checks both. */
   protected readonly canSendWhatsapp = computed(
     () => this.features.has(FEATURE.whatsapp) && this.permissions.has(PERM.whatsappCreate),
@@ -178,44 +325,60 @@ export class VisitWorkspace {
   protected readonly whatsappMode = computed(() => resultSendMode(this.whatsappStatus()));
 
   /**
-   * Everything the visit can do next, as ONE menu instead of a row of buttons:
-   * groups of actions — the work, what prints or goes out, the visit itself,
-   * and cancelling it apart at the bottom — each offered under exactly the
-   * conditions its button used to show under, permission included. A group
-   * with nothing in it is left out, so a divider never sits between nothing.
+   * Everything the visit can do next, each offered under exactly the conditions
+   * its button always showed under, permission included — keyed, and placed by
+   * the three lists below. What is not offered is simply absent.
    */
-  protected readonly actionGroups = computed<VisitAction[][]>(() => {
+  private readonly offered = computed<Partial<Record<VisitAction['key'], VisitAction>>>(() => {
     const visit = this.visit();
-    if (!visit) return [];
+    if (!visit) return {};
     const can = (perm: string) => this.permissions.has(perm);
-    const cancelled = this.cancelled();
     const pending = this.pendingCount();
     const verifiable = this.verifiable().length;
     const editable = canAddTests(visit) && can(PERM.visitsUpdate);
     const signed = this.progress().verified > 0;
 
-    const work: (VisitAction | false)[] = [
+    const all: (VisitAction | false)[] = [
       pending > 0 && can(PERM.visitsUpdate) && { key: 'collect', icon: 'check-mark', label: 'lis.visits.collectSamples.action', params: { count: pending } },
       verifiable > 0 && can(PERM.resultsUpdate) && { key: 'verifyAll', icon: 'double-check', label: 'lis.visits.workspace.verifyAll', params: { count: verifiable } },
       editable && { key: 'addTests', icon: 'plus', label: 'lis.visits.addTests.action' },
       editable && { key: 'edit', icon: 'edit', label: 'common.edit' },
-    ];
-    const output: (VisitAction | false)[] = [
       // The report prints verified results only; with none it has nothing to show.
       signed && can(PERM.labReportsView) && { key: 'report', icon: 'print', label: 'common.print' },
       signed && this.canSendWhatsapp() && this.whatsappMode() !== 'hidden' && { key: 'whatsapp', icon: 'whatsapp', label: 'lis.whatsapp.send.action' },
       // One label per container, with its tests' codes — for a desk with a barcode printer.
-      this.items().length > 0 && !cancelled && { key: 'labels', icon: 'qr-code', label: 'lis.visits.labels.print' },
-    ];
-    const itself: VisitAction[] = [{ key: 'refresh', icon: 'reload', label: 'lis.visits.workspace.refresh' }];
-    const danger: (VisitAction | false)[] = [
+      this.items().length > 0 && !this.cancelled() && { key: 'labels', icon: 'qr-code', label: 'lis.visits.labels.print' },
+      { key: 'refresh', icon: 'reload', label: 'lis.visits.workspace.refresh' },
       this.canCancel() && can(PERM.visitsCancel) && { key: 'cancel', icon: 'unavailable', label: 'lis.visits.cancel.action', danger: true },
     ];
-
-    return [work, output, itself, danger]
-      .map((group) => group.filter((action): action is VisitAction => !!action))
-      .filter((group) => group.length > 0);
+    return Object.fromEntries(all.filter((action): action is VisitAction => !!action).map((action) => [action.key, action]));
   });
+
+  private pick(keys: readonly VisitAction['key'][]): VisitAction[] {
+    const offered = this.offered();
+    return keys.flatMap((key) => offered[key] ?? []);
+  }
+
+  /**
+   * The visit's next steps over its tests — drawing the samples, signing the
+   * results — as labelled buttons in the "Visit items" heading, beside the
+   * tests they act on.
+   */
+  protected readonly stepActions = computed(() => this.pick(['collect', 'verifyAll']));
+
+  /** What goes out — the printed report and WhatsApp — as icons beside the menu. */
+  protected readonly sendActions = computed(() => this.pick(['report', 'whatsapp']));
+
+  /**
+   * The rest, in ONE menu: changing the visit, its labels, a fresh read, and
+   * cancelling it apart at the bottom. A group with nothing in it is left
+   * out, so a divider never sits between nothing.
+   */
+  protected readonly actionGroups = computed<VisitAction[][]>(() =>
+    [['addTests', 'edit'], ['labels'], ['refresh'], ['cancel']]
+      .map((keys) => this.pick(keys as VisitAction['key'][]))
+      .filter((group) => group.length > 0),
+  );
 
   /** One menu item, chosen: the same work its button used to start. */
   protected run(action: VisitAction, visit: VisitRow): void {
@@ -295,6 +458,43 @@ export class VisitWorkspace {
       });
   }
 
+  /** A rejection's note, who turned the sample away and when — the badge's tooltip. */
+  protected rejectionNote(rejection: SampleRejection): string {
+    const by = rejection.rejectedBy && typeof rejection.rejectedBy !== 'string'
+      ? (rejection.rejectedBy.name ? localize(rejection.rejectedBy.name, this.langService.lang() as 'ar' | 'en') : '') ||
+        rejection.rejectedBy.username || ''
+      : '';
+    const when = rejection.rejectedAt ? new Date(rejection.rejectedAt).toLocaleString(this.langService.lang()) : '';
+    return [rejection.note, by, when].filter(Boolean).join(' · ');
+  }
+
+  /**
+   * A culture's result in a word or two for the row — the organisms grown, or
+   * that nothing did — so the visit reads without opening each one. Null on a
+   * test that is not a culture, or not entered yet.
+   */
+  protected cultureSummary(item: VisitItem): { growth: string; organisms: string } | null {
+    const culture = item.result?.culture;
+    if (!culture?.growth) return null;
+    return {
+      growth: culture.growth,
+      organisms: culture.isolates.map((isolate) => isolate.organism.name).join(' · '),
+    };
+  }
+
+  /**
+   * Turn a sample away — the dialog starts on this test's tube, and the
+   * tests go back to waiting for a new sample, with the reason kept.
+   */
+  protected rejectSample(visit: VisitRow, item: VisitItem): void {
+    const data: RejectSamplesModalData = { visit, items: this.items(), item };
+    this.modalService
+      .open(RejectSamplesModal, { data }, 'top')
+      .closed.subscribe((rejected) => {
+        if (rejected) this.afterChange();
+      });
+  }
+
   /**
    * Collect the visit's samples — every pending tube at once, one row per
    * container. Labels print from the dialog where this computer prints them.
@@ -367,10 +567,10 @@ export class VisitWorkspace {
     if (this.rowOpensResult(item)) this.enterResult(item);
   }
 
-  /** Enter or amend the results for one test. */
+  /** Enter or amend the results for one test — a verified one with a reason, which the form asks for. */
   protected enterResult(item: VisitItem): void {
     this.modalService
-      .open(ResultEntryModal, { data: { item } }, 'top')
+      .open(ResultEntryModal, { data: { item }, providers: [provideLabResultEntry()] }, 'top')
       .closed.subscribe((saved) => {
         if (saved) this.afterChange();
       });
@@ -404,12 +604,16 @@ export class VisitWorkspace {
     const ids = this.verifiable();
     if (!ids.length) return;
 
+    // A critical value among them: the dialog says so, in the warning colour —
+    // signing them all at once must not be how one goes unread.
+    const critical = this.items().some((item) => !!verifiableResultId(item) && readingCounts(item).critical > 0);
+
     let attempted = false;
     void this.confirm
       .ask({
         titleKey: 'lis.visits.workspace.verifyAllTitle',
-        messageKey: 'lis.visits.workspace.verifyAllMessage',
-        color: 'success',
+        messageKey: critical ? 'lis.visits.workspace.verifyAllCritical' : 'lis.visits.workspace.verifyAllMessage',
+        color: critical ? 'warning' : 'success',
         action: () => {
           attempted = true;
           return from(ids).pipe(

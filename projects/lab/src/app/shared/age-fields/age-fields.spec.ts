@@ -6,7 +6,7 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
-import { ageAt, dateOfBirthFor, isoDay } from '@space/lab-reports';
+import { ageAt, dateOfBirthFor, isoDay } from '@lab-shared/reports';
 import { of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 

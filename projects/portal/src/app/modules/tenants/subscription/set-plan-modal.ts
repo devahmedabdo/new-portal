@@ -10,13 +10,20 @@ import { Alert, Option, Select, Selection } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/admin.models';
 import { PlansApi, SubscriptionsApi } from '../../plans/data-access/plans.api';
-import { BillingPeriod, PlanRow } from '../../plans/data-access/plans.models';
+import { BillingPeriod, isOffline, PlanRow } from '../../plans/data-access/plans.models';
+import { CountryCode, countryOf } from '../../../core/models/countries';
+
+/** A package this customer may be put on: online, and of its country (`LEGACY` of none). */
+export const subscribable = (plan: PlanRow, country: CountryCode | undefined): boolean =>
+  !isOffline(plan) && (plan.code === 'LEGACY' || countryOf(plan.country) === countryOf(country));
 
 export interface SetPlanData {
   tenantId: ObjectId;
   /** The plan the lab is on now, so the select opens on it. */
   currentPlanCode?: string;
   currentPeriod?: BillingPeriod;
+  /** The customer's country: only its packages are offered (the server refuses another's). Absent: Egypt. */
+  country?: CountryCode;
 }
 
 /**
@@ -135,6 +142,7 @@ export class SetPlanModal {
   private readonly api = inject(PlansApi);
   private readonly dialogRef = inject(DialogRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly data = inject<SetPlanData>(DIALOG_DATA);
 
   protected readonly plans = signal<PlanRow[]>([]);
   protected readonly loadFailed = signal(false);
@@ -146,7 +154,9 @@ export class SetPlanModal {
       .list({ limit: 100, sort: { key: 'sortOrder', type: 'asc' } })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (page) => this.plans.set(page.items),
+        // What a customer can be SUBSCRIBED to: its own country's online packages (an offline one is a
+        // licence, issued from its licences) — and the grandfather plan, which belongs to no country.
+        next: (page) => this.plans.set(page.items.filter((plan) => subscribable(plan, this.data.country))),
         error: () => this.loadFailed.set(true),
       });
 

@@ -40,9 +40,13 @@
             </sa-btn>
           </div>
         } @else {
-          <span class="text-xs text-ink-secondary">
-            {{ row.acknowledgedAt ? (row.acknowledgedAt | date:'short') : '—' }}
-          </span>
+          <div class="grid text-xs">
+            <!-- Who reported it, above when. -->
+            @if (reporter(row); as by) {
+              <span class="font-medium text-ink" data-alert-reporter>{{ by | localized }}</span>
+            }
+            <span class="text-ink-secondary">{{ row.acknowledgedAt ? (row.acknowledgedAt | date:'short') : '—' }}</span>
+          </div>
         }
       </td>
     </ng-template>

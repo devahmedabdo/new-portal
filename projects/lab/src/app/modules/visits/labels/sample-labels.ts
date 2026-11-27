@@ -1,4 +1,4 @@
-import { TubeCode } from '@space/core-lab-catalogue';
+import { TubeCode } from '@lab-shared/catalogue';
 
 import { SampleType } from '../../../core/models/lis.enums';
 import { SampleGroup } from '../data-access/sample-groups';

@@ -2,11 +2,14 @@
 'use strict';
 
 const fs = require('node:fs');
-const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const { apiEntry, backupEntry, paths, writeAtomic } = require('./config');
+const { apiEntry, backupEntry, loadServerConfig, paths, writeAtomic } = require('./config');
+const { backupDue, nextRun, scheduleProblems } = require('./backup-schedule');
+const { backupsIn, copyInto, destinationProblems, locateFolder, pruneFolder } = require('./backup-targets');
+const { DriveError, readLink, syncDrive } = require('./gdrive');
+const { getHealth, getLocal } = require('./local-http');
 const { ManagedMongo, waitForPort } = require('./mongo');
 const { ensureInstallationKey, ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
 const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
@@ -21,8 +24,10 @@ const { platformApi } = require('../src/shared/platform');
  *
  * It keeps two processes alive — MongoDB and the lab API — and a third, the
  * WhatsApp gateway, while the licence includes WhatsApp (whatsapp.js); and it
- * does the chores a server needs and nobody remembers: a backup every night,
- * old ones pruned, the disk watched, and a `status.json` the desktop app reads
+ * does the chores a server needs and nobody remembers: backups on the
+ * laboratory's schedule — made up for when the PC was off — copied to its
+ * other places (a stick, a disk, its Google Drive: D34), old ones pruned, the
+ * disk watched, and a `status.json` the desktop app reads
  * to say how the server is. It runs whether or not anyone has the app open.
  *
  *  - A process that exits is started again after a pause that grows with each
@@ -39,6 +44,14 @@ const HEALTH_EVERY_MS = 15_000;
 const HEALTH_FAILURES_BEFORE_RESTART = 3;
 const STABLE_AFTER_MS = 5 * 60_000;
 const DISK_WARNING_BYTES = 2 * 1024 ** 3;
+/** How often the server asks itself whether a backup is due (D34): a missed one is noticed within a minute of waking. */
+const BACKUP_TICK_MS = 60_000;
+/** The first look after a start — once the laboratory is up, so a backup made up for does not slow its opening. */
+const BACKUP_FIRST_LOOK_MS = 2 * 60_000;
+/** A destination that failed (Drive unreachable, a disk full) is tried again after this; a stick not plugged in, every tick. */
+const COPY_RETRY_MS = 10 * 60_000;
+/** What the Drive holds is listed again this often, for the restore list, even with nothing new to upload. */
+const DRIVE_LIST_EVERY_MS = 6 * 60 * 60_000;
 
 /** The pause before restart number `attempt` (0-based): 1 s doubling to a minute. */
 function backoff(attempt) {
@@ -68,6 +81,15 @@ function nextDailyRun(time, now) {
 function readBundleVersion() {
   try {
     return JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8')).version ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** A file's modification time, or null when it cannot be read. @param {string} file */
+function fileMtime(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
   } catch {
     return null;
   }
@@ -112,24 +134,20 @@ class RollingLog {
   }
 }
 
-/** GET /health on this PC: the status code and body, or null if nothing answered. */
-function getHealth(port, timeoutMs = 5000) {
-  return new Promise((resolve) => {
-    const request = http.get({ host: '127.0.0.1', port, path: '/health', timeout: timeoutMs }, (response) => {
-      let body = '';
-      response.setEncoding('utf8');
-      response.on('data', (chunk) => (body += chunk));
-      response.on('end', () => {
-        try {
-          resolve({ status: response.statusCode, body: JSON.parse(body) });
-        } catch {
-          resolve({ status: response.statusCode, body: null });
-        }
-      });
-    });
-    request.on('timeout', () => request.destroy());
-    request.on('error', () => resolve(null));
-  });
+/**
+ * What status.json records of a /health check. The HTTP status code is the
+ * verdict and is written LAST: the API's body has a `status` of its own
+ * (`"ok"` / `"degraded"`), and spread after the code it replaced 200 with
+ * "ok" — so a healthy server reported itself `degraded`, and the app said
+ * "the laboratory's server has a problem", on every offline laboratory.
+ *
+ * @param {string} at
+ * @param {{ status: number, body: any } | null} health
+ */
+function healthRecord(at, health) {
+  if (!health) return { at, status: null };
+  const body = health.body && typeof health.body === 'object' ? health.body : {};
+  return { at, ...body, status: health.status };
 }
 
 /** @typedef {{ reason: string, file: string | null, at: string }} Damage */
@@ -160,6 +178,11 @@ class Supervisor {
     this.lastHealth = null;
     /** @type {{ at: string, ok: boolean, file?: string, error?: string } | null} */
     this.lastBackup = this.readState().lastBackup ?? null;
+    /** A backup being made, and copies being sent (D34): neither starts twice. */
+    this.backingUp = false;
+    this.copying = false;
+    /** server.json as last read: the backup settings are taken again when it changes, with no restart. */
+    this.configMtime = fileMtime(this.paths.config);
     /** @type {NodeJS.Timeout[]} */
     this.timers = [];
     this.secrets = ensureSecrets(this.paths.secretsFile, (line) => this.log.line(line));
@@ -256,7 +279,7 @@ class Supervisor {
     // and the server is up without it.
     void this.syncWhatsapp();
     this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
-    this.scheduleBackup();
+    this.startBackups();
     await this.writeStatus();
   }
 
@@ -462,12 +485,9 @@ class Supervisor {
    */
   async readLicense() {
     const read = async (/** @type {string} */ route) => {
-      try {
-        const response = await fetch(`http://127.0.0.1:${this.config.api.port}${route}`, { signal: AbortSignal.timeout(5000) });
-        return response.ok ? await response.json() : undefined;
-      } catch {
-        return undefined; // The API is down: keep what was last known.
-      }
+      const answer = await getLocal(this.config.api.port, route);
+      // The API is down, or answered no JSON: keep what was last known.
+      return answer && answer.status >= 200 && answer.status < 300 && answer.body ? answer.body : undefined;
     };
     this.license = (await read('/license')) ?? this.license;
     this.migration = (await read('/offline-migration/summary')) ?? this.migration;
@@ -493,7 +513,7 @@ class Supervisor {
     const health = await getHealth(this.config.api.port);
     await this.readLicense();
     void this.syncWhatsapp();
-    this.lastHealth = health ? { at: this.now().toISOString(), status: health.status, ...health.body } : { at: this.now().toISOString(), status: null };
+    this.lastHealth = healthRecord(this.now().toISOString(), health);
     if (health) {
       this.healthFailures = 0;
     } else if (++this.healthFailures >= HEALTH_FAILURES_BEFORE_RESTART) {
@@ -504,19 +524,168 @@ class Supervisor {
     await this.writeStatus();
   }
 
-  scheduleBackup() {
-    if (!this.config.backup.enabled) return;
-    const next = nextDailyRun(this.config.backup.time, this.now());
-    this.nextBackupAt = next;
-    const timer = setTimeout(async () => {
-      await this.backup();
-      this.scheduleBackup();
-    }, next.getTime() - this.now().getTime());
-    this.timers.push(timer);
+  /**
+   * Backups on their schedule (D34). Not one timer for the next 02:30 — that
+   * fired into a sleeping PC, or never, and a PC switched off at night had no
+   * backup at all — but a look every minute: due when a scheduled time passed
+   * since the last good backup (backup-schedule.js), so a missed one is made
+   * at the next start or wake; asked for from This PC (admin.js writes the
+   * request); and, between backups, the copies a destination still lacks.
+   */
+  startBackups() {
+    this.timers.push(setTimeout(() => void this.backupTick(), BACKUP_FIRST_LOOK_MS));
+    this.timers.push(setInterval(() => void this.backupTick(), BACKUP_TICK_MS));
   }
 
-  /** One backup now, then the oldest beyond `keep` removed. Never throws. */
+  async backupTick() {
+    if (this.stopping || this.backingUp) return;
+    this.reloadBackupSettings();
+    const asked = this.takeBackupRequest();
+    const newest = backupsIn(this.paths.backups)[0] ?? null;
+    // The newest file in backups\, or the last backup this server made: either one counts, so a
+    // name this version does not read can never make it back up every minute.
+    const made = this.lastBackup?.ok ? Date.parse(this.lastBackup.at) : NaN;
+    const found = newest ? Date.parse(newest.at) : NaN;
+    const lastGood = Number.isNaN(made) && Number.isNaN(found) ? null : new Date(Math.max(Number.isNaN(made) ? 0 : made, Number.isNaN(found) ? 0 : found));
+    const due = asked
+      ? 'asked'
+      : backupDue({
+          schedule: this.config.backup,
+          lastGood,
+          lastFailed: this.lastBackup && !this.lastBackup.ok ? new Date(this.lastBackup.at) : null,
+          now: this.now(),
+        });
+    if (due) {
+      this.log.line(`backup: ${due === 'asked' ? 'asked for on This PC' : due === 'first' ? 'none made yet' : `a scheduled time passed since the last (${newest?.name})`}`);
+      await this.backup();
+    } else {
+      await this.copyToDestinations();
+    }
+  }
+
+  /** The backup settings, taken again when server.json changed (admin.js writes it, elevated). A bad one is logged and left. */
+  reloadBackupSettings() {
+    const mtime = fileMtime(this.paths.config);
+    if (mtime === null || mtime === this.configMtime) return;
+    this.configMtime = mtime;
+    try {
+      const backup = loadServerConfig(this.paths.dataDir).backup;
+      const problems = [...scheduleProblems(backup), ...destinationProblems(backup.destinations)];
+      if (problems.length) {
+        this.log.line(`backup: new settings not taken — ${problems.join('; ')}`);
+        return;
+      }
+      if (JSON.stringify(backup) === JSON.stringify(this.config.backup)) return;
+      this.config = { ...this.config, backup };
+      this.log.line(`backup: settings now ${backup.enabled ? `${backup.every} from ${backup.time}, keeping ${backup.keep}` : 'off'}; ${backup.destinations.length} other place(s)`);
+      void this.writeStatus();
+    } catch (error) {
+      this.log.line(`backup: could not read the settings (${/** @type {Error} */ (error).message})`);
+    }
+  }
+
+  /** "Back up now", once: the request file is taken away as it is read. */
+  takeBackupRequest() {
+    try {
+      fs.rmSync(this.paths.backupRequest);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * The newest backup to every destination that lacks it (D34), the oldest
+   * beyond each one's `keep` removed there. Never throws: what went wrong is
+   * the destination's record, in state.json and status.json.
+   *
+   * @param {{ force?: boolean }} [options] `force`: a new backup was just made — try every destination now
+   */
+  async copyToDestinations({ force = false } = {}) {
+    const destinations = this.config.backup.destinations ?? [];
+    if (this.copying || this.stopping || !destinations.length) return;
+    this.copying = true;
+    try {
+      const newest = backupsIn(this.paths.backups)[0] ?? null;
+      for (const destination of destinations) {
+        const before = (this.readState().destinations ?? {})[destination.id] ?? null;
+        if (!force && !this.copyWanted(destination, before, newest)) continue;
+        const after = await this.copyTo(destination, before, newest);
+        this.writeState({ destinations: { ...(this.readState().destinations ?? {}), [destination.id]: after } });
+        await this.writeStatus();
+      }
+    } finally {
+      this.copying = false;
+    }
+  }
+
+  /**
+   * @param {import('./backup-targets').Destination} destination
+   * @param {any} before its record from the last round
+   * @param {{ name: string } | null} newest
+   */
+  copyWanted(destination, before, newest) {
+    if (!before) return true;
+    const since = this.now().getTime() - Date.parse(before.checkedAt);
+    const hasNewest = !newest || before.file === newest.name;
+    if (before.ok && hasNewest) return destination.kind === 'gdrive' && since > DRIVE_LIST_EVERY_MS;
+    // Plugging the stick in is enough: a folder not connected is looked for every minute.
+    return before.ok || before.reason === 'not-connected' || since > COPY_RETRY_MS;
+  }
+
+  /**
+   * One destination's round: the newest backup there, the oldest gone.
+   *
+   * @param {import('./backup-targets').Destination} destination
+   * @param {any} before
+   * @param {{ name: string, file: string } | null} newest
+   */
+  async copyTo(destination, before, newest) {
+    const checkedAt = this.now().toISOString();
+    const kept = { file: before?.file ?? null, copiedAt: before?.copiedAt ?? null };
+    const copied = () => (newest ? { file: newest.name, copiedAt: kept.file === newest.name ? kept.copiedAt ?? checkedAt : checkedAt } : kept);
+    try {
+      if (destination.kind === 'folder') {
+        const dir = locateFolder(destination);
+        if (!dir) return { ...kept, checkedAt, ok: false, reason: 'not-connected' };
+        if (newest && !fs.existsSync(path.join(dir, newest.name))) {
+          await copyInto(dir, newest.file);
+          this.log.line(`backup: ${newest.name} copied to ${dir}`);
+        }
+        for (const name of pruneFolder(dir, destination.keep)) this.log.line(`backup: removed ${name} from ${dir} (keeping the newest ${destination.keep} there)`);
+        return { ...copied(), checkedAt, ok: true, where: dir, count: backupsIn(dir).length };
+      }
+      const link = readLink(this.paths.backupDrive);
+      if (!link) return { ...kept, checkedAt, ok: false, reason: 'not-linked' };
+      const result = await syncDrive({ link, folderId: this.readState().driveFolderId ?? null, newest, keep: destination.keep });
+      this.writeState({ driveFolderId: result.folderId, driveIndex: { account: link.account, listedAt: checkedAt, backups: result.backups } });
+      if (result.uploaded) this.log.line(`backup: ${result.uploaded.name} uploaded to Google Drive (${link.account})`);
+      for (const name of result.removed) this.log.line(`backup: removed ${name} from Google Drive (keeping the newest ${destination.keep} there)`);
+      return { ...copied(), checkedAt, ok: true, count: result.backups.length };
+    } catch (error) {
+      const reason = error instanceof DriveError ? error.reason : 'failed';
+      const message = /** @type {Error} */ (error).message;
+      this.log.line(`backup: copy to ${destination.kind === 'folder' ? destination.path : 'Google Drive'} FAILED — ${message}`);
+      return { ...kept, checkedAt, ok: false, reason, error: message };
+    }
+  }
+
+  /** One backup now, then the oldest beyond `keep` removed, then the copies (D34). Never throws. */
   async backup() {
+    if (this.backingUp) return this.lastBackup;
+    this.backingUp = true;
+    await this.writeStatus();
+    try {
+      await this.makeBackup();
+    } finally {
+      this.backingUp = false;
+    }
+    await this.writeStatus();
+    if (this.lastBackup?.ok) void this.copyToDestinations({ force: true });
+    return this.lastBackup;
+  }
+
+  async makeBackup() {
     const at = this.now().toISOString();
     if (!fs.existsSync(this.paths.backupKeys)) {
       this.lastBackup = { at, ok: false, error: 'Backups are not set up: no backup key yet (run the setup with a recovery passphrase).' };
@@ -562,6 +731,37 @@ class Supervisor {
     }
   }
 
+  /**
+   * The backups as This PC → Backups shows them (D34): the schedule, the last
+   * one, the next, and each destination's last round — and what the Drive
+   * holds, by name and id, for the restore list (the desktop app cannot read
+   * the Drive's key, and needs no administrator rights to list it this way).
+   */
+  backupStatus() {
+    const { backup } = this.config;
+    const state = this.readState();
+    const records = state.destinations ?? {};
+    return {
+      enabled: backup.enabled,
+      every: backup.every,
+      time: backup.time,
+      weekday: backup.weekday,
+      keep: backup.keep,
+      last: this.lastBackup,
+      next: backup.enabled ? nextRun(backup, this.now()).toISOString() : null,
+      running: this.backingUp,
+      requested: fs.existsSync(this.paths.backupRequest),
+      destinations: backup.destinations.map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        keep: d.keep,
+        ...(d.kind === 'folder' ? { path: d.path } : { account: d.account }),
+        last: records[d.id] ?? null,
+      })),
+      drive: backup.destinations.some((d) => d.kind === 'gdrive') ? state.driveIndex ?? null : null,
+    };
+  }
+
   /** What the desktop app shows. No secrets, no patient data. */
   async writeStatus() {
     const free = await this.diskFree();
@@ -583,7 +783,7 @@ class Supervisor {
       api: { pid: this.api?.pid ?? null, port: this.config.api.port, restarts: this.apiRestarts, health: this.lastHealth },
       mongo: { pid: this.mongo.pid, running: this.mongo.running, restarts: this.mongoRestarts },
       disk: { freeBytes: free, low: free !== null && free < DISK_WARNING_BYTES },
-      backup: { enabled: this.config.backup.enabled, last: this.lastBackup, next: this.nextBackupAt?.toISOString() ?? null, keep: this.config.backup.keep },
+      backup: this.backupStatus(),
       license: this.license
         ? { state: this.license.state, daysRemaining: this.license.daysRemaining, edition: this.license.license?.edition ?? null, expiresAt: this.license.license?.expiresAt ?? null }
         : null,
@@ -600,8 +800,13 @@ class Supervisor {
             enabled: true,
             port: this.config.gateway.port,
             fingerprint: readableFingerprint(this.gateway.fingerprint),
-            // Where client PCs reach it: this PC's network addresses.
-            addresses: Object.values(require('node:os').networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => `https://${a.address}:${this.config.gateway.port}`),
+            // Where client PCs reach it: by this PC's NAME first — a PC paired by name keeps working when
+            // the router hands this one another address — then by each network address. The
+            // certificate names both (cert.js), and a client pins whichever it was paired with.
+            addresses: [
+              `https://${require('node:os').hostname().toLowerCase()}:${this.config.gateway.port}`,
+              ...Object.values(require('node:os').networkInterfaces()).flat().filter((a) => a && a.family === 'IPv4' && !a.internal).map((a) => `https://${a.address}:${this.config.gateway.port}`),
+            ],
             devices: (this.pairing?.devices() ?? []).filter((d) => !d.revokedAt).map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt })),
             maxDevices: this.maxDevices(),
           }
@@ -642,4 +847,4 @@ class Supervisor {
   }
 }
 
-module.exports = { Supervisor, RollingLog, backoff, nextDailyRun, backupsToPrune, getHealth };
+module.exports = { Supervisor, RollingLog, backoff, nextDailyRun, backupsToPrune, getHealth, healthRecord };

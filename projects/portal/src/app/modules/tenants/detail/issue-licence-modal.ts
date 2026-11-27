@@ -2,7 +2,7 @@ import { DIALOG_DATA } from '@angular/cdk/dialog';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { AbstractControl, FormControl, NonNullableFormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { startWith } from 'rxjs';
 import { LocalizedPipe } from '@space/core-translate';
@@ -24,10 +24,14 @@ import {
   LicenceEdition,
   OfflineLicence,
 } from '../data-access/tenants.models';
+import { CountryCode, countryOf } from '../../../core/models/countries';
+import { LICENCE_PRESETS, OfflinePackage, YEARLY_PLAN_FEATURES, daysAhead, packageFromPlan } from './offline-packages';
 
 export interface IssueLicenceData {
   tenantId: ObjectId;
   code: string;
+  /** The customer's country: only its packages are offered, in its money. Absent: Egypt. */
+  country?: CountryCode;
   defaults: LicenceDefaults;
   /**
    * `activation`: the same terms for an activation key instead — no request:
@@ -38,6 +42,12 @@ export interface IssueLicenceData {
   mode?: 'licence' | 'activation' | 'reissue';
   /** `reissue`: the licence whose terms change (the customer's newest). Its terms fill the form. */
   current?: OfflineLicence;
+  /**
+   * `reissue` after the customer's package changed: its features, users and
+   * branches come from the PACKAGE (`defaults`), not the licence being
+   * replaced — the edition, the PCs and the grace stay the licence's own.
+   */
+  takePackage?: boolean;
 }
 
 /** Where a licence's features come from: every one, the customer's package, or the ones ticked here. */
@@ -52,20 +62,33 @@ const someFeatures = (group: AbstractControl): ValidationErrors | null => {
 /** The form's starting values: the current licence's terms when re-issuing, else the package's. */
 function startingTerms(data: IssueLicenceData) {
   const { defaults, current, mode } = data;
+  const fromPackage = defaults.fromPackage && Array.isArray(defaults.features) && defaults.features.length > 0;
+  if (mode === 'reissue' && current && data.takePackage) {
+    return {
+      edition: current.edition,
+      maxDevices: current.limits?.maxDevices ?? null,
+      expires: defaults.expires,
+      noEnd: false,
+      featureSource: (fromPackage ? 'package' : 'all') as FeatureSource,
+      features: Array.isArray(defaults.features) ? [...defaults.features] : [],
+      users: defaults.users ?? null,
+      branches: defaults.branches ?? null,
+      graceDays: current.graceDays,
+    };
+  }
   if (mode === 'reissue' && current) {
     return {
       edition: current.edition,
-      maxDevices: current.limits.maxDevices ?? null,
+      maxDevices: current.limits?.maxDevices ?? null,
       expires: current.expiresAt ? current.expiresAt.slice(0, 10) : defaults.expires,
       noEnd: current.expiresAt === null,
       featureSource: (current.features === 'all' ? 'all' : 'custom') as FeatureSource,
       features: current.features === 'all' ? [] : [...current.features],
-      users: current.limits.users ?? null,
-      branches: current.limits.branches ?? null,
+      users: current.limits?.users ?? null,
+      branches: current.limits?.branches ?? null,
       graceDays: current.graceDays,
     };
   }
-  const fromPackage = defaults.fromPackage && Array.isArray(defaults.features) && defaults.features.length > 0;
   return {
     edition: 'offline-standalone' as LicenceEdition,
     maxDevices: null,
@@ -174,6 +197,19 @@ const count = (value: unknown) => (value === null || value === undefined || valu
             }
           </div>
           }
+
+          <!-- The offline packages (Packages, hosting offline) and the two presets: a pick fills the terms below, which stay editable. -->
+          <div class="grid gap-2 sm:col-span-2" data-offline-package>
+            <sa-select [formControl]="package" [label]="t('portal.tenants.licence.fields.package')" [hint]="t('portal.tenants.licence.packageHint')">
+              <sa-option value="" [label]="t('portal.tenants.licence.packageCustom')"></sa-option>
+              @for (p of packages(); track p.id) {
+                <sa-option [value]="p.id" [label]="p.name | localized"></sa-option>
+              }
+            </sa-select>
+            @if (chosenPackage(); as p) {
+              <sa-alert color="neutral" data-package-price>{{ p.price | localized }}</sa-alert>
+            }
+          </div>
 
           <sa-select formControlName="edition" [required]="true" [label]="t('portal.tenants.licence.fields.edition')">
             <sa-option value="offline-standalone" [label]="t('portal.tenants.licence.editions.offline-standalone')"></sa-option>
@@ -330,6 +366,19 @@ export class IssueLicenceModal {
   protected readonly packageFeatures = computed(() => (Array.isArray(this.data.defaults.features) ? this.data.defaults.features : []));
   protected readonly custom = computed(() => this.value()['featureSource'] === 'custom');
 
+  /**
+   * The offline packages, then the trial and the re-issue without the yearly plan;
+   * and the one picked (none: the terms as they are, chosen by hand). The
+   * presets are here at once; the packages when `GET /plans` answers.
+   */
+  protected readonly packages = signal<readonly OfflinePackage[]>(LICENCE_PRESETS);
+  protected readonly package = new FormControl('', { nonNullable: true });
+  protected readonly chosenPackage = signal<OfflinePackage | null>(null);
+  /** «Without the yearly plan» picked before the catalogue arrived: its features are ticked when it does. */
+  private withoutYearlyPending = false;
+  /** The note a package wrote, so the next pick replaces it rather than what the operator typed. */
+  private packageNote = '';
+
   /** The platform's feature catalogue, for ticking features one by one — loaded once, the first time it is needed. */
   protected readonly catalogue = signal<readonly FeatureGroup[]>([]);
   protected readonly catalogueFailed = signal(false);
@@ -352,6 +401,15 @@ export class IssueLicenceModal {
     this.form.controls['featureSource'].valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((source) => source === 'custom' && this.loadCatalogue());
+    this.package.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((id) => this.applyPackage(id));
+    this.plans
+      .offlinePackages(countryOf(this.data.country))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (plans) => this.packages.set([...plans.map(packageFromPlan), ...LICENCE_PRESETS]),
+        // Without them the form still issues: the terms are typed by hand, as before there were packages.
+        error: () => undefined,
+      });
     // "No end date" takes the date out of the form's validity, and puts it back.
     this.form.controls['noEnd'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((noEnd) => {
       const expires = this.form.controls['expires'];
@@ -368,9 +426,50 @@ export class IssueLicenceModal {
       .featureCatalogue()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (catalogue) => this.catalogue.set(catalogue),
+        next: (catalogue) => {
+          this.catalogue.set(catalogue);
+          this.tickWithoutYearlyPlan();
+        },
         error: () => this.catalogueFailed.set(true),
       });
+  }
+
+  /** A package's terms, into the form: the edition, the PCs, the end, the features — and its name as the note. */
+  private applyPackage(id: string): void {
+    const p = this.packages().find((candidate) => candidate.id === id) ?? null;
+    this.chosenPackage.set(p);
+    if (!p) return;
+    const c = this.form.controls;
+    if (p.edition) c['edition'].setValue(p.edition);
+    if (p.maxDevices !== undefined) c['maxDevices'].setValue(p.maxDevices);
+    if (p.noEnd !== undefined) c['noEnd'].setValue(p.noEnd);
+    if (p.days) c['expires'].setValue(daysAhead(p.days));
+    if (p.users !== undefined) c['users'].setValue(p.users);
+    if (p.branches !== undefined) c['branches'].setValue(p.branches);
+    if (p.withoutYearlyPlan) {
+      c['featureSource'].setValue('custom');
+      this.withoutYearlyPending = true;
+      this.loadCatalogue();
+      this.tickWithoutYearlyPlan();
+    } else {
+      this.withoutYearlyPending = false;
+      c['featureSource'].setValue('all');
+    }
+    const note = String(c['note'].value ?? '').trim();
+    if (!note || note === this.packageNote) {
+      c['note'].setValue(p.name.ar);
+      this.packageNote = p.name.ar;
+    }
+    this.form.markAsDirty();
+  }
+
+  /** Every feature in the catalogue but the yearly plan's — once the catalogue is here. */
+  private tickWithoutYearlyPlan(): void {
+    if (!this.withoutYearlyPending) return;
+    const every = this.catalogue().flatMap((group) => group.features.map((feature) => feature.code));
+    if (!every.length) return;
+    this.withoutYearlyPending = false;
+    this.commit(new Set(every.filter((code) => !(YEARLY_PLAN_FEATURES as readonly string[]).includes(code))));
   }
 
   protected has(code: string): boolean {

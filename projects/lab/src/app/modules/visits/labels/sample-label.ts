@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { code128Bars } from '@space/core-print';
-import { tube as tubeByCode } from '@space/core-lab-catalogue';
+import { tube as tubeByCode } from '@lab-shared/catalogue';
 import { LocalizedPipe } from '@space/core-translate';
 
 import { SampleLabelData } from './sample-labels';

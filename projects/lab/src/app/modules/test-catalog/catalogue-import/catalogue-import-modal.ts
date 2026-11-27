@@ -1,6 +1,7 @@
 import { DialogRef } from '@angular/cdk/dialog';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import {
   canImport,
@@ -10,18 +11,19 @@ import {
   importPayload,
   outstandingTests,
   summaryLines,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { LocalizedPipe } from '@space/core-translate';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Badge, Btn, Loading, Selection, ToastService } from '@space/ui';
 
 import { CatalogueApi } from '../data-access/catalogue.api';
+import { PlatformLibraryRefresh } from '../platform-library/platform-library-refresh';
 
 /**
  * Pull the platform catalogue into this laboratory.
  *
  * The same screen the portal operator uses to push it in, from the lab's side,
- * following the same rules (`@space/core-lab-catalogue`): pick disciplines or
+ * following the same rules (`@lab-shared/catalogue`): pick disciplines or
  * everything, optionally price the imported tests, and see what was written.
  *
  * The import COPIES and is additive. Tests, parameters and intervals this lab
@@ -37,11 +39,13 @@ import { CatalogueApi } from '../data-access/catalogue.api';
 @Component({
   selector: 'app-catalogue-import-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, ModalShell, Btn, Badge, Alert, Loading, Selection, LocalizedPipe],
+  imports: [TranslocoDirective, ModalShell, Btn, Badge, Alert, Loading, Selection, LocalizedPipe, PlatformLibraryRefresh],
   template: `
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="t('lis.catalogueImport.title')" size="lg" variant="top">
         <div class="grid gap-4">
+          <!-- A laboratory's own server: analyses the platform added since arrive by taking its library. -->
+          <app-platform-library-refresh (updated)="load()" />
           @if (loading()) {
             <sa-loading classes="h-40"></sa-loading>
           } @else if (loadFailed()) {
@@ -90,6 +94,12 @@ import { CatalogueApi } from '../data-access/catalogue.api';
                   }
                 </dl>
                 <p class="text-xs">{{ t('lis.catalogueImport.driftHint') }}</p>
+                @if (result.outdated) {
+                  <!-- Where the platform's corrections to what the lab holds can be taken. -->
+                  <sa-btn classes="mt-2" icon="cloud-download" data-review-updates (clicked)="reviewUpdates()">
+                    {{ t('lis.catalogueImport.reviewUpdates') }}
+                  </sa-btn>
+                }
               </sa-alert>
             }
 
@@ -165,6 +175,7 @@ export class CatalogueImportModal {
   private readonly transloco = inject(TranslocoService);
   private readonly dialogRef = inject(DialogRef);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
 
   protected readonly status = signal<CatalogueStatus | null>(null);
   protected readonly summary = signal<CatalogueImportSummary | null>(null);
@@ -210,6 +221,12 @@ export class CatalogueImportModal {
   protected close(): void {
     // Truthy when something was imported, so the list behind refreshes.
     this.dialogRef.close(!!this.summary());
+  }
+
+  /** The import leaves the lab's copies alone; the Platform updates screen is where they are taken. */
+  protected reviewUpdates(): void {
+    this.close();
+    void this.router.navigate(['/catalogue/reference-updates']);
   }
 
   protected isPicked(id: string): boolean {

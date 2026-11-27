@@ -1,21 +1,38 @@
-import type { TestSection } from '@space/core-lab-catalogue';
-import { ClinicalQuestionKey, TubeCode } from '@space/core-lab-catalogue';
+import type { TestSection } from '@lab-shared/catalogue';
+import { ClinicalQuestionKey, TubeCode } from '@lab-shared/catalogue';
 
-import type { TestInterpretationRule } from '@space/lab-reports';
+import type { TestInterpretationRule } from '@lab-shared/reports';
+
+import type {
+  InputType,
+  InterpretationRule,
+  ParameterCalculation,
+  ReferenceRange,
+  TestParameter,
+} from '@lab-shared/models';
 
 import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/lis.models';
-import {
-  ReferenceGender,
-  ResultFlag,
-  SampleType,
-  ValueType,
-} from '../../../core/models/lis.enums';
+import { SampleType, ValueType } from '../../../core/models/lis.enums';
 // One interval shape for the whole app: the reference-profiles screen writes
 // them, the parameter carries them, and a second declaration here would be
 // free to drift from the first.
 import { ParameterReference } from '../../reference-profiles/data-access/reference-profiles.models';
 
 export type { ParameterReference, TestSection };
+
+/*
+ * An analysis's parameter as the result sheet and the portal read it — its
+ * input types, calculation, interpretation rules and legacy ranges — is
+ * declared once in `@lab-shared/models`, and re-exported here.
+ */
+export {
+  INPUT_TYPES,
+  type InputType,
+  type InterpretationRule,
+  type ParameterCalculation,
+  type ReferenceRange,
+  type TestParameter,
+} from '@lab-shared/models';
 
 /**
  * The test catalogue (API guide sections 5.2 and 5.3): categories, test
@@ -63,60 +80,7 @@ export interface TestCategoryPayload {
   order?: number;
 }
 
-// ----- reference ranges -------------------------------------------------------
-
-/**
- * One reference band. The backend picks the range matching the patient's
- * gender and age, then flags the value against it — a gender-specific range
- * wins over a `both` range covering the same age band, and a value with no
- * matching range is flagged `normal`.
- */
-export interface ReferenceRange {
-  _id?: ObjectId;
-  gender: ReferenceGender;
-  ageFrom: number;
-  ageTo: number;
-  normalFrom: number;
-  normalTo: number;
-  /** Below this raises a critical alert. */
-  criticalLow?: number | null;
-  /** Above this raises a critical alert. */
-  criticalHigh?: number | null;
-}
-
 // ----- parameters -------------------------------------------------------------
-
-/**
- * How a value is TYPED, at the domain level — never a component name.
- *
- * The server stores `select`; this app decides that `select` is an `<sa-select>`.
- * Storing the component name instead would tie a laboratory's data to one UI
- * toolkit, and `MatSelect` in a medical database outlives the framework.
- */
-export const INPUT_TYPES = [
-  'number',
-  'text',
-  'textarea',
-  'select',
-  'radio',
-  'boolean',
-] as const;
-export type InputType = (typeof INPUT_TYPES)[number];
-
-/** A derived value — `MCV = (HCT / RBC) * 10`, named by parameter CODE. */
-export interface ParameterCalculation {
-  formula: string;
-  /** Derived server-side from the formula; read-only here. */
-  dependsOn: string[];
-  precision?: number | null;
-}
-
-/** What a qualitative answer means. Numeric flags come from the interval. */
-export interface InterpretationRule {
-  when: string;
-  flag: ResultFlag;
-  comment?: LocalizedText | null;
-}
 
 /**
  * A REUSABLE parameter: one definition per measurable thing, shared by every
@@ -146,6 +110,11 @@ export interface LabParameterRow extends SoftDeletable {
   entryMin?: number | null;
   entryMax?: number | null;
   options: string[];
+  /**
+   * What a NEW result starts at — `Yellow` for a urine colour. Absent or `''`
+   * means none; the server holds it to the list and the entry bounds.
+   */
+  defaultValue?: string | null;
   references: ParameterReference[];
   calculation?: ParameterCalculation | null;
   interpretation: InterpretationRule[];
@@ -167,6 +136,8 @@ export interface LabParameterPayload {
   entryMin?: number | null;
   entryMax?: number | null;
   options?: string[];
+  /** `''` clears it. */
+  defaultValue?: string;
   references?: ParameterReference[];
   calculation?: { formula: string; precision?: number | null } | null;
   interpretation?: InterpretationRule[];
@@ -184,63 +155,6 @@ export interface LabParameterUsage {
     visible: boolean;
   }[];
   total: number;
-}
-
-/**
- * One column of one analysis, as `GET /test-definitions/:id/parameters` returns
- * it: the link's own facts with the reusable definition already composed in.
- *
- * `_id` is the LINK's id — that is what result entry posts back and what a
- * stored result points at, so an old result keeps naming the exact row it was
- * entered against.
- */
-export interface TestParameter {
-  _id: ObjectId;
-  /** The reusable definition behind this column. */
-  parameter?: ObjectId;
-  testDefinition?: ObjectId;
-  name: string;
-  code: string;
-  /** The definition's report key; absent when this analysis set a label of its own. */
-  reportKey?: string | null;
-  unit?: string | null;
-  valueType: ValueType;
-  inputType: InputType;
-  decimals?: number | null;
-  entryMin?: number | null;
-  entryMax?: number | null;
-  options: string[];
-  references: ParameterReference[];
-  calculation?: ParameterCalculation | null;
-  interpretation: InterpretationRule[];
-  order: number;
-  /** The `_id` of the test section it prints under; absent or null when ungrouped. */
-  section?: ObjectId | null;
-  /**
-   * The `LabParameter` id of the row this one is the ABSOLUTE count of — the
-   * neutrophil count against the neutrophil percentage. The report prints the
-   * pair on one row, this reading on a second line under the other.
-   */
-  absoluteOf?: ObjectId | null;
-  required: boolean;
-  visible: boolean;
-  /**
-   * Print this reading's earlier values on a report asked for them. If no row
-   * of the analysis sets it, every printed row does; set on some, only those.
-   */
-  printPrevious?: boolean;
-  /**
-   * Offered on the result entry form. `false` keeps it off — and the server
-   * then never requires it, since nobody is shown the field.
-   */
-  showInEntry?: boolean;
-  /** Chart this reading's earlier values beside the analysis on a report asked for them. */
-  showTrend?: boolean;
-  /** A formula fills this column; the form must not accept typing into it. */
-  isCalculated: boolean;
-  needsReview?: boolean;
-  /** @deprecated Legacy gender+age ranges, still returned for old rows. */
-  referenceRanges?: ReferenceRange[];
 }
 
 /**
@@ -277,6 +191,8 @@ export interface TestDefinitionRow extends SoftDeletable {
   /** Hours. */
   turnaroundTime: number;
   method?: LocalizedText | null;
+  /** What the analysis is and what it is for — catalogue information only. */
+  description?: LocalizedText | null;
   defaultPrice: number;
   /**
    * The tax it is billed under (6.6). Null inherits: its category, the parent
@@ -293,6 +209,17 @@ export interface TestDefinitionRow extends SoftDeletable {
    * editing this leaves reports already issued as they were.
    */
   reportComment?: string;
+  /**
+   * Its results take PICTURES — a urine sediment, a gel — printed under it on
+   * the report. Off (a fasting sugar), result entry offers no picker and the
+   * server refuses an upload.
+   */
+  acceptsImages?: boolean;
+  /**
+   * A CULTURE: its result is a growth, the organisms grown and their
+   * sensitivities, entered on a form of its own and printed as an antibiogram.
+   */
+  isCulture?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Evaluated when a result is verified and stored on it.
@@ -317,6 +244,8 @@ export interface TestDefinitionPayload {
   sampleVolume?: number | null;
   turnaroundTime?: number;
   method?: LocalizedText | null;
+  /** Both halves, `''` clearing one. */
+  description?: { ar: string; en: string };
   defaultPrice?: number;
   /** An ACTIVE code of this lab, or `''` to inherit (a null is dropped by the API as "not sent"). */
   taxCode?: ObjectId | '';
@@ -329,6 +258,10 @@ export interface TestDefinitionPayload {
   sections?: TestSection[];
   /** Where result entry starts this analysis's note; '' clears it. */
   reportComment?: string;
+  /** Its results take pictures; stored false when left out. */
+  acceptsImages?: boolean;
+  /** A culture and sensitivity; stored false when left out. */
+  isCulture?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Sent whole: an empty array clears them.
@@ -349,7 +282,7 @@ export interface TestDefinitionPayload {
 
 /**
  * A parameter sent by CODE rather than by id — "create a parameter from this
- * test" (`parameterFromTest` in `@space/core-lab-catalogue`). The server links
+ * test" (`parameterFromTest` in `@lab-shared/catalogue`). The server links
  * the existing parameter with that code untouched, or creates it.
  */
 export interface TestParameterInlinePayload {

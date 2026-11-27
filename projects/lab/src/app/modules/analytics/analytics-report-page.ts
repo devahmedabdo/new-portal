@@ -107,8 +107,6 @@ export class AnalyticsReportPage {
   protected readonly PERM = PERM;
   protected readonly periods = ANALYTICS_PERIODS;
   protected readonly exportFormats: { format: ExportFormat; icon: string }[] = [
-    { format: 'xlsx', icon: 'xls' },
-    { format: 'csv', icon: 'csv' },
     { format: 'pdf', icon: 'pdf' },
     { format: 'print', icon: 'print' },
   ];

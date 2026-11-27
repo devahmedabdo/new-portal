@@ -58,6 +58,9 @@ test('identify: the laboratory and its setup key — or the platform’s reason,
   assert.equal(result.ok === false && result.reason, 'unreachable');
 });
 
+/** What the server answers when it has taken the platform library at activation (D30). */
+const LIBRARY_TAKEN = { outcome: 'updated', relinked: 0, unmatched: 0, catalogue: { replaced: true, tests: 180 } };
+
 /** The routes of a server that came up, and a platform that licenses it. */
 function happyRoutes() {
   const request = { schema: 1, laboratory: { id: 'x', code: 'alnoor', name: 'Al-Noor' }, installation: 'inst-1', installationKey: 'k', createdAt: '2026-10-26T00:00:00Z', signature: 's' };
@@ -69,6 +72,7 @@ function happyRoutes() {
       [`GET ${LOCAL}/license/activation-request`]: () => ({ status: 200, json: request }),
       [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 200, json: { file: '{"payload":{}}', fileName: 'alnoor.slic' } }),
       [`POST ${LOCAL}/license`]: () => ({ status: 201, json: { state: 'valid' } }),
+      [`POST ${LOCAL}/catalogue/library/refresh`]: () => ({ status: 200, json: LIBRARY_TAKEN }),
     },
   };
 }
@@ -78,7 +82,7 @@ const activate = (/** @type {any} */ fetchImpl, extra = {}) =>
 test('activate: signs in as the owner, sends the server’s OWN request with the key, installs what comes back', async () => {
   const { routes, request } = happyRoutes();
   const { fetchImpl, calls } = fakeFetch(routes);
-  assert.deepEqual(await activate(fetchImpl), { ok: true });
+  assert.deepEqual(await activate(fetchImpl), { ok: true, library: LIBRARY_TAKEN });
   const login = calls.find((c) => c.url.endsWith('/auth/login'));
   assert.deepEqual(login?.body, { serviceCode: 'alnoor', username: 'owner', password: 'OwnerPass!1' });
   assert.equal(calls.find((c) => c.url.endsWith('/license/activation-request'))?.auth, 'Bearer tok');
@@ -90,11 +94,28 @@ test('activate: signs in as the owner, sends the server’s OWN request with the
   assert.ok(calls.filter((c) => c.url.startsWith(PLATFORM)).every((c) => !JSON.stringify(c.body).includes('OwnerPass!1')));
 });
 
+test('activate: then the laboratory takes the platform library, as its owner, starting FRESH — and a library it cannot take is no failed activation', async () => {
+  const { routes } = happyRoutes();
+  const { fetchImpl, calls } = fakeFetch(routes);
+  await activate(fetchImpl);
+  const taken = calls.find((c) => c.url === `${LOCAL}/catalogue/library/refresh`);
+  assert.deepEqual(taken?.body, { fresh: true });
+  assert.equal(taken?.auth, 'Bearer tok');
+  // Asked only once the licence is in: before it the server is read-only.
+  assert.ok(calls.findIndex((c) => c.url === `${LOCAL}/catalogue/library/refresh`) > calls.findIndex((c) => c.method === 'POST' && c.url === `${LOCAL}/license`));
+
+  const refused = fakeFetch({ ...routes, [`POST ${LOCAL}/catalogue/library/refresh`]: () => ({ status: 500, json: {} }) });
+  assert.deepEqual(await activate(refused.fetchImpl), { ok: true, library: { outcome: 'failed', reason: 'http-500' } });
+  const down = fakeFetch({ ...routes, [`POST ${LOCAL}/catalogue/library/refresh`]: () => new TypeError('socket hang up') });
+  const result = await activate(down.fetchImpl);
+  assert.equal(result.ok && result.library.outcome, 'failed');
+});
+
 test('activate: waits for the new server to answer; one that never does is said so', async () => {
   const { routes } = happyRoutes();
   let polls = 0;
   const slow = fakeFetch({ ...routes, [`GET ${LOCAL}/health`]: () => (++polls < 3 ? new TypeError('ECONNREFUSED') : { status: 200 }) });
-  assert.deepEqual(await activate(slow.fetchImpl), { ok: true });
+  assert.deepEqual(await activate(slow.fetchImpl), { ok: true, library: LIBRARY_TAKEN });
   assert.equal(polls, 3);
   const never = fakeFetch({ ...routes, [`GET ${LOCAL}/health`]: () => new TypeError('ECONNREFUSED') });
   assert.deepEqual(await activate(never.fetchImpl), { ok: false, step: 'server', reason: 'not-answering' });

@@ -9,7 +9,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { printPageCss } from '@space/core-print';
-import { Letterhead, ReportPreview, letterheadPreset, reportFileName, sampleReport } from '@space/lab-reports';
+import { Letterhead, ReportPreview, letterheadPreset, reportFileName, sampleReport } from '@lab-shared/reports';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
 import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';

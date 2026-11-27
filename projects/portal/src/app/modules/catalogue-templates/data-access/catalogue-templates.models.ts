@@ -1,8 +1,8 @@
-import { ClinicalQuestionKey, TubeCode } from '@space/core-lab-catalogue';
+import { ClinicalQuestionKey, TubeCode } from '@lab-shared/catalogue';
 
-import type { TestSection } from '@space/core-lab-catalogue';
+import type { TestSection } from '@lab-shared/catalogue';
 
-import type { TestInterpretationRule } from '@space/lab-reports';
+import type { TestInterpretationRule } from '@lab-shared/reports';
 
 import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/admin.models';
 
@@ -138,9 +138,10 @@ export interface TemplateProfilePayload {
  * The server stores `select`; a screen decides that `select` is an `<sa-select>`.
  * Storing a component name would tie every laboratory's data to one UI toolkit.
  */
-export type InputType = 'number' | 'text' | 'textarea' | 'select' | 'radio' | 'boolean';
+/** `combo` — text with suggestions: the options offered as it is typed, any text kept. */
+export type InputType = 'number' | 'text' | 'textarea' | 'select' | 'radio' | 'boolean' | 'combo';
 
-export const INPUT_TYPES: InputType[] = ['number', 'text', 'textarea', 'select', 'radio', 'boolean'];
+export const INPUT_TYPES: InputType[] = ['number', 'text', 'textarea', 'select', 'radio', 'boolean', 'combo'];
 
 export type ResultFlag =
   | 'normal'
@@ -208,6 +209,11 @@ export interface TemplateMasterParameterRow {
   entryMax?: number | null;
   /** The pick-list, for `select` / `radio`. */
   options: string[];
+  /**
+   * What a NEW result starts at — `Yellow` for a urine colour. Copied to the
+   * laboratory on import; the server holds it to the list and the bounds.
+   */
+  defaultValue?: string | null;
   references: TemplateReference[];
   calculation?: TemplateCalculation | null;
   interpretation: TemplateInterpretationRule[];
@@ -231,6 +237,8 @@ export interface TemplateMasterParameterPayload {
   entryMin?: number | null;
   entryMax?: number | null;
   options?: string[];
+  /** `''` clears it. */
+  defaultValue?: string;
   references?: TemplateReference[];
   /** `null` is not sent: omit the key to leave a parameter measured. */
   calculation?: { formula: string; precision?: number | null };
@@ -368,6 +376,8 @@ export interface TemplateTestRow extends SoftDeletable {
   /** Hours. */
   turnaroundTime?: number;
   method?: LocalizedText;
+  /** What the analysis is and what it is for; copied to a laboratory on import. */
+  description?: LocalizedText;
   defaultPrice?: number;
   /** Print position within its category, lowest first; copied on import. */
   order?: number;
@@ -379,6 +389,10 @@ export interface TemplateTestRow extends SoftDeletable {
    * edits its own copy afterwards.
    */
   reportComment?: string;
+  /** Its results take pictures (a urine sediment); copied to a laboratory on import. */
+  acceptsImages?: boolean;
+  /** A culture and sensitivity (a urine culture); copied to a laboratory on import. */
+  isCulture?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Copied to a laboratory on import, and evaluated there when a
@@ -400,6 +414,8 @@ export interface TemplateTestPayload {
   sampleVolume?: number;
   turnaroundTime?: number;
   method?: LocalizedText;
+  /** Both halves; `''` clears one. */
+  description?: LocalizedText;
   defaultPrice?: number;
   order?: number;
   /**
@@ -409,6 +425,10 @@ export interface TemplateTestPayload {
   sections?: TestSection[];
   /** Where result entry starts this test's note at an importing lab; '' clears it. */
   reportComment?: string;
+  /** Its results take pictures (a urine sediment); copied to a laboratory on import. */
+  acceptsImages?: boolean;
+  /** A culture and sensitivity (a urine culture); copied to a laboratory on import. */
+  isCulture?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Copied to a laboratory on import, and evaluated there when a
@@ -422,7 +442,7 @@ export interface TemplateTestPayload {
    * Created with the test, in the same call. Rejected by `PATCH`.
    *
    * A linked master by id, or a parameter made from the test by code
-   * (`parameterFromTest` in `@space/core-lab-catalogue`) — which the server
+   * (`parameterFromTest` in `@lab-shared/catalogue`) — which the server
    * resolves by code: the master that already has it is linked untouched.
    */
   parameters?: (TemplateParameter | TemplateTestParameterLink | TemplateInlineParameter)[];
@@ -513,9 +533,9 @@ export function categoryOf(
  * How much of the template a lab is still missing.
  *
  * A re-export, not a second implementation: the dashboard's import screen asks
- * the same question, and the answer lives once in `@space/core-lab-catalogue`.
+ * the same question, and the answer lives once in `@lab-shared/catalogue`.
  */
-export { outstandingTests as outstanding } from '@space/core-lab-catalogue';
+export { outstandingTests as outstanding } from '@lab-shared/catalogue';
 
 /**
  * A parameter sent by CODE when a test is created — "create a parameter from

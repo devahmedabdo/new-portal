@@ -1,0 +1,288 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-5">
+    <!-- ----- which block, and a ready layout ----------------------------------- -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <sa-btns-group>
+        @for (item of parts; track item) {
+          <sa-btn [color]="part() === item ? 'success' : ''" [variant]="part() === item ? 'semi-primary' : ''"
+            [attr.aria-pressed]="part() === item" [attr.data-part]="item" (clicked)="part.set(item)">
+            {{ t('reportDesign.parts.' + item) }}
+          </sa-btn>
+        }
+      </sa-btns-group>
+
+      <sa-popup #presetMenu [width]="240">
+        <sa-btn popup-trigger icon="star" variant="edge">{{ t('reportDesign.presets.title') }}</sa-btn>
+        <p class="border-b border-edge px-3 py-2 text-xs text-ink-secondary">{{ t('reportDesign.presets.hint') }}</p>
+        @for (preset of presets; track preset) {
+          <menu-item (clicked)="applyPreset(preset); presetMenu.close()">
+            {{ t('reportDesign.presets.' + preset) }}
+          </menu-item>
+        }
+      </sa-popup>
+    </div>
+
+    <!-- Both blocks are rendered and the other is hidden, rather than torn down and
+         rebuilt: switching used to re-create every row, editor and uploader at once. -->
+    @for (item of parts; track item) {
+    <div class="grid gap-5" [style.display]="part() === item ? null : 'none'" [attr.data-letterhead-part]="item">
+    <!-- ----- the block's style ------------------------------------------------ -->
+    <details class="rounded-lg border border-edge" open>
+      <summary class="cursor-pointer px-3 py-2 text-sm font-medium text-ink">{{ t('reportDesign.style.title') }}</summary>
+      <div [formGroup]="blockOf(item)" class="grid gap-3 border-t border-edge p-3 sm:grid-cols-2">
+        @for (field of ['bgColor', 'textColor', 'borderColor']; track field) {
+          <sa-color-picker [formControlName]="field" [label]="t('reportDesign.style.' + field)"></sa-color-picker>
+        }
+        @for (field of ['borderWidth', 'minHeight', 'paddingX', 'paddingY', 'fontSize']; track field) {
+          <sa-control type="number" [formControlName]="field" [show_spinner]="true"
+            [min]="bounds[field].min" [max]="bounds[field].max"
+            [label]="t('reportDesign.style.' + field)"></sa-control>
+        }
+      </div>
+    </details>
+
+    <!-- ----- rows ------------------------------------------------------------- -->
+    <div class="grid gap-3">
+      <span class="text-sm font-medium text-ink">{{ t('reportDesign.rows.title') }}</span>
+
+      <div cdkDropList class="grid gap-3" (cdkDropListDropped)="dropRow(item, $event)" data-letterhead-rows>
+      @for (row of rowsOf(item); track row; let r = $index) {
+        @let open = !collapsed(row);
+        <div [formGroup]="row" cdkDrag class="rounded-lg border border-edge bg-panel" data-letterhead-row>
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2" [class.border-b]="open" [class.border-edge]="open">
+            <button type="button" cdkDragHandle
+              class="flex size-7 cursor-grab items-center justify-center rounded-md text-ink-secondary duration-200 hover:bg-panel-secondary active:cursor-grabbing"
+              [attr.aria-label]="t('reportDesign.rows.drag')" [saTooltip]="t('reportDesign.rows.drag')"
+              (keydown.arrowup)="$event.preventDefault(); moveRow(item, r, -1)"
+              (keydown.arrowdown)="$event.preventDefault(); moveRow(item, r, 1)"
+              data-row-handle>
+              <sa-icon icon="drag-drop-vertical" [size]="16"></sa-icon>
+            </button>
+            <!-- Collapsed, a row is one line: a long letterhead stays draggable. -->
+            <button type="button"
+              class="flex items-center gap-2 rounded-md px-1 text-sm font-medium text-ink duration-200 hover:bg-panel-secondary"
+              [attr.aria-expanded]="open" (click)="toggleRow(row)" data-row-toggle>
+              <sa-icon [icon]="open ? 'up' : 'down'" [size]="16" class="text-ink-secondary"></sa-icon>
+              {{ t('reportDesign.rows.row', { n: r + 1 }) }}
+            </button>
+            @if (!open) {
+              <span class="text-xs text-ink-muted">{{ t('reportDesign.rows.summary', { n: countOf(row) }) }}</span>
+            }
+            <div class="ms-auto flex items-center gap-1">
+              <sa-btn variant="" color="error" icon="delete" [saTooltip]="t('reportDesign.elements.remove')"
+                (clicked)="removeRow(item, r)"></sa-btn>
+            </div>
+          </div>
+
+          <div class="grid gap-3 p-3" [style.display]="open ? null : 'none'" data-row-body>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <!--
+                One alignment per column. The outer two used to be fixed to the
+                edge they sit on — which is still what they default to, so no
+                letterhead changes until somebody asks it to.
+              -->
+              @for (side of columnAligns; track side.control) {
+                <sa-select [formControlName]="side.control" [label]="t('reportDesign.rows.' + side.control)">
+                  @for (align of aligns; track align) {
+                    <sa-option [value]="align" [label]="t('reportDesign.align.' + align)"></sa-option>
+                  }
+                </sa-select>
+              }
+              <div class="flex items-end pb-2">
+                <sa-selection formControlName="divider" type="switch">{{ t('reportDesign.rows.divider') }}</sa-selection>
+              </div>
+              <!-- Empty means "the block's colour", which is what clearing one gives back. -->
+              @for (field of ['bgColor', 'textColor']; track field) {
+                <sa-color-picker [formControlName]="field" [allow_clear]="true"
+                  [label]="t('reportDesign.rows.' + field)"></sa-color-picker>
+              }
+            </div>
+
+            <!--
+              The row's three columns, stacked one per line.
+
+              Side by side they were three narrow strips, and every element's
+              settings — a colour, a size, a pick-list — had to fold into them;
+              a button to widen one was a way of asking for the width back. Each
+              having the width to begin with is the same answer without the
+              button, and it reads top to bottom the way the row is built.
+
+              One drop-list group per row: an element drags within a column or
+              across to another.
+            -->
+            <div class="grid gap-3" cdkDropListGroup data-letterhead-columns>
+              @for (column of columns; track column) {
+                <div class="grid min-w-0 content-start gap-2 rounded-lg bg-panel-secondary p-2"
+                  [attr.data-letterhead-column]="column">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-medium text-ink-secondary">{{ t('reportDesign.columns.' + column) }}</span>
+                    <span class="ms-auto flex items-center gap-1">
+                      <sa-popup #addMenu [width]="220">
+                        <sa-btn popup-trigger variant="edge" icon="plus">{{ t('reportDesign.elements.add') }}</sa-btn>
+                        @for (type of elementTypes(); track type) {
+                          <menu-item (clicked)="addElement(row, column, type); addMenu.close()">
+                            {{ t('reportDesign.elements.types.' + type) }}
+                          </menu-item>
+                        }
+                      </sa-popup>
+                    </span>
+                  </div>
+
+                  <div cdkDropList class="grid min-h-10 content-start gap-3"
+                    [cdkDropListData]="{ row: row, column: column }"
+                    (cdkDropListDropped)="dropElement($event)" data-letterhead-drop>
+                  @for (element of elements(row, column); track element; let e = $index) {
+                    <fieldset [formGroup]="element" cdkDrag
+                      class="grid min-w-0 gap-2 rounded-lg border border-edge bg-panel px-2 pb-2" data-letterhead-element>
+                      <!-- The element's name, its handle and its delete — on the frame's own line. -->
+                      <legend class="ms-1 flex items-center gap-1 px-1" data-element-legend>
+                        <button type="button" cdkDragHandle
+                          class="flex size-7 cursor-grab items-center justify-center rounded-md text-ink-secondary duration-200 hover:bg-panel-secondary active:cursor-grabbing"
+                          [attr.aria-label]="t('reportDesign.elements.drag')" [saTooltip]="t('reportDesign.elements.drag')"
+                          (keydown.arrowup)="$event.preventDefault(); moveElement(row, column, e, -1)"
+                          (keydown.arrowdown)="$event.preventDefault(); moveElement(row, column, e, 1)"
+                          data-element-handle>
+                          <sa-icon icon="drag-drop-vertical" [size]="16"></sa-icon>
+                        </button>
+                        <span class="text-xs font-medium text-ink">{{ t('reportDesign.elements.types.' + typeOf(element)) }}</span>
+                        <sa-btn variant="" color="error" icon="delete" [saTooltip]="t('reportDesign.elements.remove')"
+                          (clicked)="removeElement(row, column, e)" data-element-remove></sa-btn>
+                      </legend>
+
+                      @switch (typeOf(element)) {
+                        @case ('logo') {
+                          <p class="text-xs text-ink-secondary">{{ t('reportDesign.elements.logoHint') }}</p>
+                        }
+                        @case ('signatures') {
+                          <p class="text-xs text-ink-secondary" data-signing-hint>{{ t('reportDesign.elements.signaturesHint') }}</p>
+                        }
+                        @case ('stamp') {
+                          <p class="text-xs text-ink-secondary" data-signing-hint>{{ t('reportDesign.elements.stampHint') }}</p>
+                        }
+                        @case ('labField') {
+                          <sa-select formControlName="field" [label]="t('reportDesign.elements.field')">
+                            @for (field of labFields; track field) {
+                              <sa-option [value]="field" [label]="t('reportDesign.labFields.' + field)"></sa-option>
+                            }
+                          </sa-select>
+                          <sa-control formControlName="label" [label]="t('reportDesign.elements.label')"></sa-control>
+                        }
+                        @case ('customField') {
+                          @if (customFields()?.length) {
+                            <sa-select formControlName="key" [label]="t('reportDesign.elements.customField')" data-custom-field-key>
+                              @for (field of customFields() ?? []; track field.key) {
+                                <sa-option [value]="field.key" [label]="field.label"></sa-option>
+                              }
+                            </sa-select>
+                            @if (element.get('key')?.value && !customKind(element)) {
+                              <p class="text-xs text-error-600 dark:text-error-400">{{ t('reportDesign.elements.customFieldMissing') }}</p>
+                            }
+                          } @else {
+                            <p class="text-xs text-ink-secondary">{{ t('reportDesign.elements.customFieldNone') }}</p>
+                          }
+                          <!-- A label prints before text; a picture has none. -->
+                          @if (customKind(element) !== 'image') {
+                            <sa-control formControlName="label" [label]="t('reportDesign.elements.label')"></sa-control>
+                          }
+                        }
+                        @case ('text') {
+                          <sa-editor formControlName="html" min_height="4rem" [label]="t('reportDesign.elements.html')"></sa-editor>
+                        }
+                        @case ('image') {
+                          <sa-uploader formControlName="image" accept="image/*" [max_size]="MAX_IMAGE_MB"
+                            [existing]="storedImage(element.get('image')?.value)" [allow_remove_existing]="true"
+                            [preview_on_white]="true" (removeExisting)="clear(element.get('image'))"
+                            [label]="t('reportDesign.elements.image')"></sa-uploader>
+                        }
+                      }
+
+                      @if (sized(element)) {
+                        <div class="grid grid-cols-2 gap-2">
+                          <sa-control type="number" formControlName="height" [show_spinner]="true"
+                            [min]="bounds['elementHeight'].min" [max]="bounds['elementHeight'].max"
+                            [label]="t(typeOf(element) === 'divider' ? 'reportDesign.elements.thickness' : 'reportDesign.elements.height')"></sa-control>
+                        </div>
+                      }
+                      @if (texty(element)) {
+                        <sa-control type="number" formControlName="fontSize" [show_spinner]="true"
+                          [min]="bounds['elementFontSize'].min" [max]="bounds['elementFontSize'].max"
+                          [label]="t('reportDesign.elements.fontSize')"></sa-control>
+                      }
+
+                      <!--
+                        Only a means of CONTACT can print an icon — a telephone, a
+                        WhatsApp number, an email, an address, a website. The drawing
+                        is fixed for each; the laboratory chooses its size and colour.
+                      -->
+                      @if (contactField(element)) {
+                        <sa-selection formControlName="icon" type="switch" data-contact-icon>
+                          {{ t('reportDesign.elements.icon') }}
+                        </sa-selection>
+                        @if (element.get('icon')?.value) {
+                          <div class="grid grid-cols-2 gap-2">
+                            <sa-control type="number" formControlName="iconSize" [show_spinner]="true"
+                              [min]="bounds['elementFontSize'].min" [max]="bounds['elementFontSize'].max"
+                              [label]="t('reportDesign.elements.iconSize')"></sa-control>
+                            <sa-select formControlName="iconPlacement"
+                              [label]="t('reportDesign.elements.iconPlacement')">
+                              @for (side of iconPlacements; track side) {
+                                <sa-option [value]="side" [label]="t('reportDesign.elements.iconPlacements.' + side)"></sa-option>
+                              }
+                            </sa-select>
+                            <sa-color-picker formControlName="iconColor"
+                              [label]="t('reportDesign.elements.iconColor')"></sa-color-picker>
+                            <!-- Set, the icon becomes a round chip; cleared, it prints on its own. -->
+                            <sa-color-picker formControlName="iconBgColor"
+                              [label]="t('reportDesign.elements.iconBgColor')"
+                              [hint]="t('reportDesign.elements.iconBgColorHint')"></sa-color-picker>
+                          </div>
+                        }
+                      }
+
+                      @if (texty(element)) {
+                        <div class="flex flex-wrap gap-4">
+                          <sa-selection formControlName="bold" type="checkbox">{{ t('reportDesign.elements.bold') }}</sa-selection>
+                          <sa-selection formControlName="italic" type="checkbox">{{ t('reportDesign.elements.italic') }}</sa-selection>
+                        </div>
+                      }
+
+                      @if (coloured(element)) {
+                        <sa-color-picker formControlName="color" [allow_clear]="true"
+                          [label]="t('reportDesign.elements.color')"></sa-color-picker>
+                      }
+
+                      @if (element.hasError('fieldRequired')) {
+                        <p class="text-xs text-error-600 dark:text-error-400">{{ t('reportDesign.elements.fieldRequired') }}</p>
+                      }
+                      @if (element.hasError('customFieldRequired')) {
+                        <p class="text-xs text-error-600 dark:text-error-400">{{ t('reportDesign.elements.customFieldRequired') }}</p>
+                      }
+                      @if (element.hasError('imageRequired')) {
+                        <p class="text-xs text-error-600 dark:text-error-400">{{ t('reportDesign.elements.imageRequired') }}</p>
+                      }
+                    </fieldset>
+                  } @empty {
+                    <!-- Still a drop target: an element can be dragged into an empty column. -->
+                    <p class="py-2 text-center text-xs text-ink-muted">{{ t('reportDesign.columns.empty') }}</p>
+                  }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      } @empty {
+        <p class="rounded-lg border border-dashed border-edge py-6 text-center text-sm text-ink-secondary">
+          {{ t('reportDesign.rows.empty') }}
+        </p>
+      }
+      </div>
+
+      <sa-btn icon="plus" variant="edge" class="justify-self-start" (clicked)="addRow(item)">
+        {{ t('reportDesign.rows.add') }}
+      </sa-btn>
+    </div>
+    </div>
+    }
+  </div>
+</ng-container>

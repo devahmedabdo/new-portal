@@ -22,6 +22,10 @@
               <p class="text-xs text-ink-secondary">{{ t('portal.tenants.fields.type') }}</p>
               <p class="text-sm text-ink">{{ t('portal.tenants.types.' + (tenant.type || 'lab')) }}</p>
             </div>
+            <div>
+              <p class="text-xs text-ink-secondary">{{ t('portal.countries.label') }}</p>
+              <p class="text-sm text-ink" data-tenant-country>{{ t('portal.countries.' + (tenant.country || 'EG')) }}</p>
+            </div>
           </div>
           <div class="flex items-center gap-2">
             <app-status-badge kind="activation" [value]="activationOf(tenant)"></app-status-badge>
@@ -131,6 +135,25 @@
                 {{ t('portal.catalogue.import.action') }}
               </sa-btn>
 
+              <!--
+                The platform's catalogue IN PLACE of this customer's — a cloud
+                customer only: one on its own server takes the platform library
+                there. Rewrites what a laboratory works from, so a preview and the
+                customer's code come first.
+              -->
+              @if (tenant.hosting !== 'offline') {
+                <sa-btn
+                  *appHasPerm="PERM.catalogueImport"
+                  icon="reload"
+                  color="warning"
+                  [disabled]="!!tenant.isSystem"
+                  classes="w-full" (clicked)="replaceCatalogue()"
+                  data-replace-catalogue
+                >
+                  {{ t('portal.tenants.replaceCatalogue.action') }}
+                </sa-btn>
+              }
+
               <sa-btn
                 *appHasPerm="PERM.tenantsUpdate"
                 icon="lock-password"
@@ -181,11 +204,11 @@
 
       <!-- Its licences, issued here from its server's activation request (the admin API signs). -->
       <div class="lg:col-span-3">
-        <app-tenant-licence-panel [tenantId]="tenantId" [code]="tenant.code"></app-tenant-licence-panel>
+        <app-tenant-licence-panel [tenantId]="tenantId" [code]="tenant.code" [country]="tenant.country"></app-tenant-licence-panel>
       </div>
 
       <div class="lg:col-span-3">
-        <app-tenant-subscription-panel [tenantId]="tenantId"></app-tenant-subscription-panel>
+        <app-tenant-subscription-panel [tenantId]="tenantId" [country]="tenant.country" (planSet)="planSet(tenant)"></app-tenant-subscription-panel>
       </div>
     </div>
   }

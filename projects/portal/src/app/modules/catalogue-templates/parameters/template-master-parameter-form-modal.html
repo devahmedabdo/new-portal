@@ -76,6 +76,49 @@
                 [hint]="t('portal.catalogue.parameters.fields.optionsHint')"></sa-control>
             }
 
+            <!--
+              Where a NEW result starts — "Yellow" — picked the way the result
+              is: from the list above for a fixed list, with its suggestions for
+              a combo. None on a calculated parameter. Copied to a lab on import.
+            -->
+            @switch (defaultKind()) {
+              @case ('list') {
+                <sa-select formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('portal.catalogue.parameters.fields.defaultValue')"
+                  [hint]="t('portal.catalogue.parameters.fields.defaultValueHint')">
+                  <sa-option value="" [label]="t('portal.catalogue.parameters.fields.noDefault')"></sa-option>
+                  @for (option of optionList(); track option) {
+                    <sa-option [value]="option" [label]="option"></sa-option>
+                  }
+                </sa-select>
+              }
+              @case ('boolean') {
+                <sa-select formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('portal.catalogue.parameters.fields.defaultValue')"
+                  [hint]="t('portal.catalogue.parameters.fields.defaultValueHint')">
+                  <sa-option value="" [label]="t('portal.catalogue.parameters.fields.noDefault')"></sa-option>
+                  <sa-option value="yes" [label]="t('portal.catalogue.parameters.fields.defaultYes')"></sa-option>
+                  <sa-option value="no" [label]="t('portal.catalogue.parameters.fields.defaultNo')"></sa-option>
+                </sa-select>
+              }
+              @case ('combo') {
+                <sa-combobox formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [options]="optionList()"
+                  [label]="t('portal.catalogue.parameters.fields.defaultValue')"
+                  [hint]="t('portal.catalogue.parameters.fields.defaultValueHint')"></sa-combobox>
+              }
+              @case ('number') {
+                <sa-control type="number" formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('portal.catalogue.parameters.fields.defaultValue')"
+                  [hint]="t('portal.catalogue.parameters.fields.defaultValueHint')"></sa-control>
+              }
+              @case ('text') {
+                <sa-control formControlName="defaultValue" class="sm:col-span-2" data-default-value
+                  [label]="t('portal.catalogue.parameters.fields.defaultValue')"
+                  [hint]="t('portal.catalogue.parameters.fields.defaultValueHint')"></sa-control>
+              }
+            }
+
             <!-- NOT the reference interval. See the note. -->
             <sa-alert color="primary" class="sm:col-span-2">
               {{ t('portal.catalogue.parameters.fields.entryHint') }}

@@ -57,14 +57,15 @@ async function open(path: string, granted: Record<string, boolean>) {
 describe('a menu page', () => {
   it('shows the screens the role may open, under their headings', async () => {
     const { root, links } = await open('/catalogue', { [PERM.testDefinitionsView]: true, [PERM.labParametersView]: true, [PERM.priceListsView]: true });
-    expect(links()).toEqual(['/test-definitions', '/lab-parameters', '/price-lists']);
+    // The microbiology lists are part of the test catalogue, under its permission.
+    expect(links()).toEqual(['/test-definitions', '/lab-parameters', '/microbiology', '/price-lists']);
     expect([...root.querySelectorAll('[data-menu-section]')].map((s) => s.getAttribute('data-menu-section'))).toEqual(['tests', 'prices']);
   });
 
   it('keeps out what the role may not open, and what only the desktop app or an offline lab has', async () => {
     const { links } = await open('/settings', { [PERM.usersView]: true, [PERM.labProfileView]: true });
-    // Exports needs no permission; the licence is an offline lab's, This PC the desktop app's.
-    expect(links()).toEqual(['/lab-profile', '/users', '/exports']);
+    // The licence is an offline lab's, This PC the desktop app's.
+    expect(links()).toEqual(['/lab-profile', '/lab-site', '/users']); // the website: the profile's permission
   });
 
   it('says so when nothing on it is open to the role', async () => {
@@ -78,6 +79,6 @@ describe('a menu page', () => {
     expect(links()).toEqual(['/invoices']);
     await harness.navigateByUrl('/catalogue');
     harness.detectChanges();
-    expect(links()).toEqual(['/test-definitions']);
+    expect(links()).toEqual(['/test-definitions', '/microbiology']);
   });
 });

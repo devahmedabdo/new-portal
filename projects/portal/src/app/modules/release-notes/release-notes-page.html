@@ -1,0 +1,94 @@
+<ng-container *transloco="let t">
+  @if (audience(); as reach) {
+    <sa-alert color="primary" icon="bell" class="mb-4" data-release-notes-audience>
+      {{ t('portal.releaseNotes.audience', { customers: reach.customers, users: reach.users }) }}
+    </sa-alert>
+  }
+
+  <app-data-table [stickyHeader]="true">
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="state" [label]="t('portal.releaseNotes.fields.state')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            <sa-option value="draft" [label]="t('portal.releaseNotes.state.draft')"></sa-option>
+            <sa-option value="published" [label]="t('portal.releaseNotes.state.published')"></sa-option>
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+
+      <sa-btn
+        toolbar-end
+        variant="primary"
+        color="success"
+        icon="plus"
+        *appHasPerm="PERM.releaseNotesCreate"
+        (clicked)="noteRoute.open('new')"
+      >
+        {{ t('portal.releaseNotes.add') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td class="px-4 py-3 text-ink">
+        <span class="block font-medium">{{ row.title | localized }}</span>
+        @if (row.summary?.ar || row.summary?.en) {
+          <span class="block text-xs text-ink-secondary">{{ row.summary | localized }}</span>
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge color="primary">{{ row.items?.length || 0 }}</sa-badge>
+      </td>
+
+      <td class="px-4 py-3">
+        <sa-badge [color]="row.state === 'published' ? 'success' : 'neutral'" [full_rounded]="true">
+          {{ t('portal.releaseNotes.state.' + row.state) }}
+        </sa-badge>
+      </td>
+
+      <td class="px-4 py-3 text-sm text-ink-secondary">
+        {{ row.publishedAt ? (row.publishedAt | date: 'yyyy-MM-dd HH:mm') : '—' }}
+      </td>
+
+      <td class="px-4 py-3 text-xs text-ink-secondary">
+        @if (row.state === 'published') {
+          {{ t('portal.releaseNotes.reached', { customers: row.customers ?? 0, users: row.users ?? 0 }) }}
+        } @else {
+          —
+        }
+      </td>
+
+      <td class="px-4 py-3">
+        <div class="flex items-center gap-1">
+          @if (row.state === 'draft') {
+            <sa-btn
+              *appHasPerm="PERM.releaseNotesCreate"
+              variant="primary"
+              icon="bell"
+              data-publish
+              (clicked)="publish(row)"
+            >
+              {{ t('portal.releaseNotes.publish') }}
+            </sa-btn>
+          }
+          <sa-btn
+            *appHasPerm="PERM.releaseNotesUpdate"
+            variant=""
+            icon="edit"
+            [attr.aria-label]="t('common.edit')"
+            (clicked)="noteRoute.open(row._id)"
+          ></sa-btn>
+          <sa-btn
+            *appHasPerm="PERM.releaseNotesDelete"
+            variant=""
+            color="error"
+            icon="delete"
+            [attr.aria-label]="t('common.delete')"
+            (clicked)="remove(row)"
+          ></sa-btn>
+        </div>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

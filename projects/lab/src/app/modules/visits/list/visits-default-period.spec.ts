@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting, TestRequest } from '@angular/common/http/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { ViewportService } from '@space/core-bootstrap';
 import { PermissionsService } from '@space/core-permissions';
 import { provideModal } from '@space/ui-modal';
 import {
@@ -42,6 +43,8 @@ async function open(url: string) {
       provideRouter([{ path: 'visits', component: VisitsPage }]),
       ...provideModal(),
       { provide: PermissionsService, useValue: { has: () => true, hasAny: () => true, hasAll: () => true } },
+      // The open visit folds its rows' actions on a phone; this is a desk.
+      { provide: ViewportService, useValue: { isMobile: signal(false) } },
       { provide: EXPORT_API_CLIENT, useValue: { get: () => of({}), post: () => of({}) } },
     ] as never[],
   });

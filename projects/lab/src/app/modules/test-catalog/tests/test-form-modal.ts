@@ -35,7 +35,7 @@ import {
   ClinicalQuestionKey,
   TUBES,
   TubeCode,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { ApiError } from '@space/core-http';
 import { HasPermDirective } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
@@ -51,7 +51,7 @@ import {
   interpretationRuleGroup,
   interpretationRulesArray,
   interpretationRulesPayload,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 
 import { LocalizedText, ObjectId } from '../../../core/models/lis.models';
 import { PERM } from '../../../core/permissions/perm-keys';
@@ -136,7 +136,7 @@ interface RowValue {
  * section, whether each is required, and whether it prints.
  *
  * Three ways to add one, the same three the portal offers for template tests
- * (both follow `@space/core-lab-catalogue`):
+ * (both follow `@lab-shared/catalogue`):
  *
  *  - **Link** an existing parameter from the picker.
  *  - **New parameter** — define it, and it is linked when the form closes.
@@ -211,6 +211,11 @@ interface RowValue {
             ar: fb.control(''),
             en: fb.control(''),
           }),
+          // What the analysis is and what it is for — catalogue information only.
+          description: fb.group({
+            ar: fb.control(''),
+            en: fb.control(''),
+          }),
           defaultPrice: fb.control<number>(0),
           // The tax it is billed under; null inherits the category's, then the lab's default.
           taxCode: fb.control<ObjectId | null>(null),
@@ -218,6 +223,10 @@ interface RowValue {
           // Where result entry STARTS this analysis's note; the report prints
           // whatever the technician left saved on the result.
           reportComment: fb.control(''),
+          // Its results take pictures (a urine sediment); off, entry offers no picker.
+          acceptsImages: fb.control(false),
+          // A culture and sensitivity: entered and printed as one.
+          isCulture: fb.control(false),
           parameters: fb.array<FormGroup>([]),
         });
       },
@@ -249,10 +258,13 @@ interface RowValue {
               sampleVolume: row.sampleVolume ?? null,
               turnaroundTime: row.turnaroundTime ?? 24,
               method: row.method ?? { ar: '', en: '' },
+              description: { ar: row.description?.ar ?? '', en: row.description?.en ?? '' },
               defaultPrice: row.defaultPrice ?? 0,
               taxCode: row.taxCode ?? null,
               order: row.order ?? 0,
               reportComment: row.reportComment ?? '',
+              acceptsImages: row.acceptsImages === true,
+              isCulture: row.isCulture === true,
             }
           : {
               id: null,
@@ -265,10 +277,13 @@ interface RowValue {
               sampleVolume: null,
               turnaroundTime: 24,
               method: { ar: '', en: '' },
+              description: { ar: '', en: '' },
               defaultPrice: 0,
               taxCode: null,
               order: 0,
               reportComment: '',
+              acceptsImages: false,
+              isCulture: false,
             },
       submit: (value) => {
         const v = value as {
@@ -282,10 +297,13 @@ interface RowValue {
           sampleVolume: number | null;
           turnaroundTime: number;
           method: { ar: string; en: string };
+          description: { ar: string; en: string };
           defaultPrice: number;
           taxCode: ObjectId | null;
           order: number;
           reportComment: string;
+          acceptsImages: boolean;
+          isCulture: boolean;
           parameters?: RowValue[];
         };
         const api = inject(TestDefinitionsApi);
@@ -299,12 +317,16 @@ interface RowValue {
           sampleVolume: v.sampleVolume ?? null,
           turnaroundTime: v.turnaroundTime,
           method: v.method.ar || v.method.en ? v.method : null,
+          // Always sent, both halves: `''` is how one is cleared (a null never reaches the API).
+          description: { ar: v.description.ar.trim(), en: v.description.en.trim() },
           defaultPrice: v.defaultPrice,
           // Always sent: cleared, the test inherits its category's code again.
           // `''` is what clears — the API drops a null from the body as "not sent".
           taxCode: v.taxCode || '',
           order: Number(v.order) || 0,
           reportComment: v.reportComment?.trim() ?? '',
+          acceptsImages: v.acceptsImages === true,
+          isCulture: v.isCulture === true,
         };
         // Sent only once the editor has produced rules — otherwise a save from
         // another tab would clear the ones the analysis already has.

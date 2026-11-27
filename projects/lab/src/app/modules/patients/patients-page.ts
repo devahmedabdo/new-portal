@@ -64,7 +64,6 @@ import { PatientFormModal } from './patient-form-modal';
       limiter: true,
       search: { placeholder: 'lis.patients.searchPlaceholder' },
       filter: { active: true, columns: ['gender', 'bloodGroup', 'status'] },
-      export: { path: PatientsApi.PATH, title: 'lis.patients.title' },
 
       bulkActions: {
         actions: [

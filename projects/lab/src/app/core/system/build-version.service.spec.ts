@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { buildVersionInterceptor } from '../http/build-version.interceptor';
 import { VersionBanner } from '../layout/components/version-banner/version-banner';
 import { BuildVersionService } from './build-version.service';
+import { VersionedTranslationLoader, translationUrl } from './versioned-translation-loader';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -65,6 +66,36 @@ describe('BuildVersionService', () => {
     expect(versions.mismatch()).toBe(true);
     versions.server.set('1.4.0');
     expect(versions.mismatch()).toBe(false);
+  });
+
+  it('translations are asked for under the page’s version — a new address each build, past any copy kept before', async () => {
+    expect(translationUrl('ar', '1.1.2')).toBe('/i18n/ar.json?v=1.1.2');
+    expect(translationUrl('en', null)).toBe('/i18n/en.json');
+
+    const { versions, backend } = setup();
+    let release!: () => void;
+    // The page's version arrives AFTER the translations were asked for: they wait for it.
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    void versions.load((async () => {
+      await pending;
+      return { ok: true, json: async () => ({ version: '1.1.2' }) };
+    }) as unknown as typeof fetch);
+    const loader = TestBed.inject(VersionedTranslationLoader);
+    let got: unknown = null;
+    loader.getTranslation('ar').subscribe((translation) => (got = translation));
+    backend.expectNone('/i18n/ar.json');
+    release();
+    await new Promise((resolve) => setTimeout(resolve));
+    backend.expectOne('/i18n/ar.json?v=1.1.2').flush({ lis: {} });
+    expect(got).toEqual({ lis: {} });
+  });
+
+  it('in the cloud (no version) the plain address, as before', async () => {
+    const { versions, backend } = setup();
+    await versions.load(answering(null, false));
+    TestBed.inject(VersionedTranslationLoader).getTranslation('en').subscribe();
+    await new Promise((resolve) => setTimeout(resolve));
+    backend.expectOne('/i18n/en.json').flush({});
   });
 
   it('the banner says so, and offers the reload', () => {

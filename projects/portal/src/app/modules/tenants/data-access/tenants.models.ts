@@ -38,6 +38,8 @@ export interface TenantRow extends SoftDeletable {
   code: string;
   /** Defaults to `lab` server-side — which is what every older row is. */
   type?: TenantType;
+  /** Where the customer is (`core/models/countries.ts`): which packages, in which money. Absent: Egypt. */
+  country?: CountryCode;
   phone?: string;
   email?: string;
   address?: string;
@@ -97,6 +99,8 @@ export interface TenantPayload {
    * the wrong kind is a correction, not a new customer.
    */
   type?: TenantType;
+  /** Changeable, like the type. Qatar: only a reservation (offline) — the server refuses to provision one. */
+  country?: CountryCode;
   phone?: string;
   email?: string;
   address?: string;
@@ -150,6 +154,42 @@ export interface PurgeTenantDataResult {
   total: number;
 }
 
+/** One analysis of the customer's, as the replace names it. */
+export interface ReplacedTest {
+  _id: ObjectId;
+  code: string;
+  name: string;
+  /** Visit items that ordered it — why it is switched off rather than deleted. */
+  visits?: number;
+}
+
+/** `GET /tenants/:id/catalogue/replace` — what replacing the catalogue would do. Writes nothing. */
+export interface CatalogueReplacePreview {
+  /** The platform's live analyses. */
+  platform: number;
+  /** The customer's analyses that take the platform's version, in place. */
+  update: number;
+  /** …of which deleted or switched off there, brought back. */
+  revive: number;
+  /** Platform analyses the customer lacks: imported, priced. */
+  add: number;
+  /** Its own analyses nobody ever ordered: deleted (restorable). */
+  remove: ReplacedTest[];
+  /** Its own analyses with visits: switched off, kept with their history. */
+  deactivate: ReplacedTest[];
+}
+
+/** `POST /tenants/:id/catalogue/replace` — what it did. */
+export interface CatalogueReplaceSummary {
+  backup: string;
+  tests: { updated: number; revived: number; added: number; deleted: number; deactivated: number };
+  parameters: { updated: number; added: number; deleted: number };
+  links: { updated: number; added: number; hidden: number; keptForReadings: number };
+  priced: number;
+  deleted: ReplacedTest[];
+  deactivated: ReplacedTest[];
+}
+
 export interface ResetOwnerPasswordPayload {
   /** A user id INSIDE that tenant — 24 hex characters. */
   userId: ObjectId;
@@ -176,7 +216,11 @@ export interface OfflineLicence {
   kid: string;
   edition: LicenceEdition;
   features: string[] | 'all';
-  limits: { maxDevices?: number; users?: number; branches?: number };
+  /**
+   * Absent on a licence with no limits at all — a one-PC licence for any number of users, say:
+   * Mongoose drops an empty object when it saves, so `{}` never came back. Read it with `?.`.
+   */
+  limits?: { maxDevices?: number; users?: number; branches?: number };
   issuedAt: string;
   /** null: no end. */
   expiresAt: string | null;

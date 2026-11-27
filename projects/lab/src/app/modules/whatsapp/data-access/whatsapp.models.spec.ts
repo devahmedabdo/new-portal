@@ -61,11 +61,11 @@ function row(over: Partial<WhatsappMessageRow> = {}): WhatsappMessageRow {
 }
 
 describe('renderResultMessage — the server’s own substitution', () => {
-  const values = { patientName: 'منى أحمد', visitCode: 'V-00001', labName: 'معمل المحور', date: '2026-09-27' };
+  const values = { patientName: 'منى أحمد', visitCode: 'V-00001', labName: 'معمل المحور', date: '2026-09-27', resultLink: 'https://lab.example/r/x' };
 
   it('fills every placeholder the server knows', () => {
     const template = RESULT_MESSAGE_PLACEHOLDERS.map(placeholderToken).join(' | ');
-    expect(renderResultMessage(template, values)).toBe('منى أحمد | V-00001 | معمل المحور | 2026-09-27');
+    expect(renderResultMessage(template, values)).toBe('منى أحمد | V-00001 | معمل المحور | 2026-09-27 | https://lab.example/r/x');
   });
 
   it('allows spaces inside the braces, as the server does', () => {

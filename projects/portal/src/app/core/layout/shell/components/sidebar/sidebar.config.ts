@@ -88,6 +88,58 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         icon: 'cloud-download',
         permission: PERM.desktopReleasesView,
       },
+      {
+        // What's new in an update, published to every laboratory's bell and Updates page.
+        id: '/release-notes',
+        name: { ar: 'ملاحظات التحديثات', en: 'Release notes' },
+        link: '/release-notes',
+        icon: 'bell',
+        permission: PERM.releaseNotesView,
+      },
+      {
+        // What failed at the customers — their screens, the cloud's servers, their
+        // own servers and desktop apps. The number beside it is the open ones.
+        id: '/errors',
+        name: { ar: 'سجل الأخطاء', en: 'Error reports' },
+        link: '/errors',
+        icon: 'circle-warning',
+        permission: PERM.errorReportsView,
+        countKey: 'openErrors',
+      },
+    ],
+  },
+  {
+    // Winning customers: the people we went after, what works, and the demo
+    // requests that came in by themselves. Leaves, not one parent: each carries
+    // its own number, and a submenu line has no room for one.
+    id: 'sidebar.sections.sales',
+    name: { ar: 'المبيعات', en: 'Sales' },
+    items: [
+      {
+        // The number is the follow-ups due today.
+        id: '/prospects',
+        name: { ar: 'العملاء المحتملين', en: 'Prospects' },
+        link: '/prospects',
+        icon: 'user-add',
+        permission: PERM.prospectsView,
+        countKey: 'dueProspects',
+      },
+      {
+        id: '/prospects/analysis',
+        name: { ar: 'تحليل المبيعات', en: 'Sales analysis' },
+        link: '/prospects/analysis',
+        icon: 'chart-up',
+        permission: PERM.prospectsView,
+      },
+      {
+        // Demo requests from the landing; the number is those nobody has called yet.
+        id: '/leads',
+        name: { ar: 'طلبات الديمو', en: 'Demo requests' },
+        link: '/leads',
+        icon: 'call',
+        permission: PERM.siteLeadsView,
+        countKey: 'newLeads',
+      },
     ],
   },
   {

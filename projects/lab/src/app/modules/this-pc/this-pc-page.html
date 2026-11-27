@@ -50,6 +50,11 @@
             <ng-template tabContent><app-this-pc-server /></ng-template>
           </tab>
         }
+        @if (state.isServer() && backupsSupported) {
+          <tab [label]="t('lis.thisPc.tabs.backups')" url="backups" [badge]="backupTrouble() ? '!' : ''">
+            <ng-template tabContent><app-this-pc-backups /></ng-template>
+          </tab>
+        }
         @if (state.isHost()) {
           <tab [label]="t('lis.thisPc.tabs.network')" url="network">
             <ng-template tabContent><app-this-pc-network /></ng-template>
@@ -57,6 +62,9 @@
         }
         <tab [label]="t('lis.thisPc.tabs.settings')" url="settings">
           <ng-template tabContent><app-this-pc-settings /></ng-template>
+        </tab>
+        <tab [label]="t('lis.thisPc.tabs.printing')" url="printing">
+          <ng-template tabContent><app-this-pc-printing /></ng-template>
         </tab>
         <tab [label]="t('lis.thisPc.tabs.updates')" url="updates" [badge]="state.updateWaiting() ? 1 : ''">
           <ng-template tabContent><app-this-pc-updates /></ng-template>

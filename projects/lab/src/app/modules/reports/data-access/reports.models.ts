@@ -4,7 +4,7 @@ import type {
   ReportBodyConfig,
   ReportPageConfig,
   ReportPrintConfig,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 
 import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/lis.models';
 
@@ -13,7 +13,7 @@ import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/lis
  * 5.8), the lab's letterhead, and the platform's design library.
  *
  * The look itself — letterhead, body, page, print — and the report data it is
- * drawn over live in `@space/lab-reports`, shared with the portal.
+ * drawn over live in `@lab-shared/reports`, shared with the portal.
  */
 
 /** A test a template prints, as the list and detail reads populate it. */
@@ -59,7 +59,7 @@ export interface ReportTemplatePayload {
  */
 export interface LabLetterhead extends Letterhead {
   /** What the lab's reports print their own words in; English until chosen. */
-  language?: import('@space/lab-reports').ReportLanguage;
+  language?: import('@lab-shared/reports').ReportLanguage;
   saved: boolean;
 }
 

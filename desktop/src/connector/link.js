@@ -151,14 +151,29 @@ class Link extends EventEmitter {
     this.socket = socket;
     socket.setKeepAlive(true, 30_000);
     socket.setNoDelay(true);
+    // EVERY socket has an 'error' listener, for its whole life. Without one, an
+    // analyser that hangs up the moment it has sent (a Finecare sending its
+    // history: connect, send, reset) made ECONNRESET / ECONNABORTED an uncaught
+    // exception in the main process — and Electron's modal error box froze the
+    // connector, queue and heartbeat, until somebody clicked OK. 'close' follows.
+    socket.on('error', (error) => {
+      const code = /** @type {any} */ (error).code;
+      this.hooks.log(`${this.instrument.name}: the connection ended (${code || error.message})`);
+    });
     const session = this.hooks.createSession((bytes) => {
-      if (!socket.destroyed) socket.write(bytes);
+      // The analyser may have hung up already: a reply to it is dropped, never thrown.
+      if (socket.destroyed || !socket.writable) return;
+      try {
+        socket.write(bytes);
+      } catch (error) {
+        this.hooks.log(`${this.instrument.name}: could not reply (${/** @type {Error} */ (error).message})`);
+      }
     });
     this.session = session;
     const ready = () => this.setState('connected');
     if (socket.readyState === 'open') ready();
     else socket.once('connect', ready);
-    socket.on('data', (chunk) => session.receive(chunk));
+    socket.on('data', (chunk) => this.receive(session, chunk));
     socket.on('close', () => {
       session.dispose();
       if (this.socket === socket) {
@@ -168,6 +183,20 @@ class Link extends EventEmitter {
       }
       if (!this.stopped) onClose?.();
     });
+  }
+
+  /**
+   * What the analyser sent, to its session. A message the session chokes on is
+   * logged and dropped: whatever an analyser sends, it must never become an
+   * uncaught exception in the main process, whose error box stops everything.
+   * @param {{ receive(chunk: Buffer): void }} session @param {Buffer} chunk
+   */
+  receive(session, chunk) {
+    try {
+      session.receive(chunk);
+    } catch (error) {
+      this.hooks.log(`${this.instrument.name}: could not read what it sent (${/** @type {Error} */ (error).message})`);
+    }
   }
 
   // ── serial ────────────────────────────────────────────────────────────────
@@ -206,10 +235,12 @@ class Link extends EventEmitter {
       }
       this.retryMs = RETRY_MIN;
       this.hooks.log(`${this.instrument.name}: ${serial.port} open`);
-      const session = this.hooks.createSession((bytes) => port.write(bytes));
+      const session = this.hooks.createSession((bytes) => {
+        if (port.isOpen) port.write(bytes);
+      });
       this.session = session;
       this.setState('connected');
-      port.on('data', (/** @type {Buffer} */ chunk) => session.receive(chunk));
+      port.on('data', (/** @type {Buffer} */ chunk) => this.receive(session, chunk));
       port.on('close', () => {
         session.dispose();
         this.session = null;

@@ -121,7 +121,7 @@
                   </td>
                   <td class="py-2">
                     @if (licence.edition === 'offline-host') {
-                      {{ licence.limits.maxDevices ?? t('portal.tenants.licence.noLimit') }}
+                      {{ licence.limits?.maxDevices ?? t('portal.tenants.licence.noLimit') }}
                     } @else {
                       —
                     }

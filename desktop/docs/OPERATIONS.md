@@ -47,6 +47,11 @@ work offline for ever after). One download, one key, no USB stick and no licence
    and **licensed online** by itself — for one PC or serving the network, as the key's licence
    says.
 
+Activation also takes the **platform library** (D30): the analyses and report designs the portal
+curates. The new laboratory starts on the platform's catalogue rather than the seed the installer
+carries. Designs or analyses added in the portal later arrive by **Update the library from the
+platform** — in the catalogue import and in the report designs' *Import from the library*.
+
 Then the **recovery sheet**, shown once: the **backup administrator** (a second way in when the
 owner's password is lost) and the **recovery passphrase** (it opens the backups — without it none
 can be restored, and nobody, not the supplier, can recover it). The installation makes both; nobody
@@ -119,6 +124,13 @@ npx ts-node -r tsconfig-paths/register tools/license/license-tool.ts issue --pri
 
 **The other PCs** (a laboratory with several):
 
+0. **A server installed for one PC** (the laboratory adds a PC later): first the licence —
+   **Portal** → the customer → *Licences* → **تعديل الترخيص** (*Change the terms*) → *Server for the
+   laboratory's PCs* and how many → on the server PC, *Licence* → **Check for an update**. Then
+   *This PC* → *Laboratory server* (or *Paired PCs*) → **Serve the laboratory's other PCs** → Windows
+   asks → the server opens its port (8443) to private networks and restarts, about a minute. No data
+   or password changes. (A server older than 1.1.3 is updated first, from the app.) The server PC's
+   Windows network must be **Private**: the firewall rule is for private networks only.
 1. On the server PC: in the lab app, *This PC* → *Paired PCs* → **Pair a new PC** (Windows asks
    for administrator rights) → the app's own window shows a code, valid ten minutes, and the
    server's fingerprint; the addresses to use are on the same tab.
@@ -162,12 +174,31 @@ the number again — the laboratory's own record of what was sent is kept.
 
 ## Backups and restoring one
 
-Every night at 02:30 the server backs itself up, encrypted, into
-`C:\ProgramData\SpaceLab\server\backups`, keeping 14. Copy that folder elsewhere regularly: a
-backup on the same disk does not survive the disk. *This PC → Laboratory server* shows the last
-backup; the tray warns when one fails.
+The server backs itself up, encrypted, into `C:\ProgramData\SpaceLab\server\backups` — every
+day at 02:30 and keeping 14, unless the laboratory chose otherwise. A backup missed because the
+PC was off is made when it is next on (server 1.1.11 on, D34; before that, a PC switched off at
+night had none).
 
-To bring a backup back (**as administrator**, with the owner and the recovery passphrase):
+**On the server PC, *This PC → Backups*** (server 1.1.11 and an app that has the tab):
+
+- **When**: every 6 or 12 hours, every day or every week, from a time; how many to keep here.
+  *Back up now* takes one within a minute.
+- **Where else** — do this for every laboratory, since a backup on the same disk does not
+  survive the disk: *Add a USB stick, a disk or a folder* (the app's own folder dialog; the
+  backups go into a `Space Lab backups` folder there), or *Link Google Drive* (the person signs in
+  to the laboratory's Google account in the browser). Each place keeps its own number of copies
+  and shows how its last copy went: *not connected* means the stick is out — plugged back in, the
+  copy goes by itself, even under another drive letter. Save: Windows asks.
+- **Restore a backup**: from this PC, a stick or disk, the Drive, or *Choose a backup file* (a
+  stick brought from elsewhere). Pick one, type the recovery passphrase, *Restore*: the app asks,
+  Windows asks, the backup is opened and checked while the laboratory runs, then the server stops
+  for about a minute and comes back on it — every paired PC with it. The previous data is kept
+  beside it, never deleted.
+
+Google Drive needs, once, the platform's Google client: see the admin API's
+`desktop-releases/FRONTEND.md` (*Link Google Drive* says "not available yet" until then).
+
+By hand, without the app (**as administrator**, with the owner and the recovery passphrase):
 
 ```cmd
 cd /d "C:\Program Files\SpaceLab\Server\current"
@@ -186,7 +217,20 @@ laboratory untouched; `use` (service stopped) switches to it and sets the curren
 
 ## Updating a laboratory
 
-**The server** — from new media or a downloaded bundle, **as administrator**:
+**The server, by the app (D29)** — the usual way. Every installer carries the laboratory server,
+so once the app on the server PC has updated itself (below), the server it carries is newer than
+the one installed. At its next start the app asks *Update the laboratory server to version x?* →
+**Update now** → Windows asks for administrator rights → the window shows *Updating the laboratory
+server…* for a few minutes and opens the laboratory again on its new screens, and a message says
+how it went. *Later* leaves it in the tray (*Update the laboratory server to x…*) and in *This PC →
+Updates*, and the app asks again at its next start. Choose a quiet moment: the laboratory stops
+for about a minute — on a LAN host, for every paired PC too. Exactly the steps below run (the
+backup, the health check, the way back by itself); the program that runs them is the server
+already installed, never the copy that came with the app. The other PCs of a LAN laboratory have
+no server and nothing to do. (A server on 1.1.0 or older updates the same way; its updater cannot
+report back, so the app judges by the version installed afterwards.)
+
+**The server, by hand** — from new media or a downloaded bundle, **as administrator**:
 
 ```cmd
 cd /d "C:\Program Files\SpaceLab\Server\current"
@@ -241,8 +285,9 @@ Releasing one — **developer**, with the release key's media plugged in:
 The permanent download link — for a new laboratory, a website, a message — is
 `https://portal.spacea.dev/api/desktop/download/latest`.
 
-The app updating does **not** update an offline laboratory's server: that is still
-`update.js apply`, above.
+The app updating does not update an offline laboratory's server by itself: it **offers** the
+server it carries at its next start (*The server, by the app*, above), and only applies it when
+someone at the server PC says yes and Windows agrees.
 
 **Removing the server** — on the server PC: Space Lab's settings → *Remove the server program
 from this PC* (it asks, then Windows asks for administrator rights). Or *(admin)*:
@@ -296,6 +341,7 @@ new key and start again.
 | *The laboratory's server has a problem* | the database or the disk | on the server PC: `C:\ProgramData\SpaceLab\server\logs` — `server.log`, `api.log`, `mongod.log` (and `whatsapp.log`) |
 | *The server's program files were changed or damaged* | a file of the installed server no longer matches its release — edited, changed by an antivirus, or a disk fault — so the server will not run it (`server.log` names the file) | *Repairing the server* below; the data is not touched |
 | *The licence is not valid: the laboratory is read-only* | expired, or for another laboratory or server | the licence steps above |
+| A PC pairing says *The server did not answer* | the server PC's firewall drops the connection: its Windows network is **Public**, or its rule was made before 1.1.4 (bound to `current\node\node.exe`, a path Windows never matches) | on the server PC: Settings → Network → the connection → **Private**; then, **as administrator**, `"C:\Program Files\SpaceLab\Server\current\node\node.exe" "C:\Program Files\SpaceLab\Server\current\server\admin.js" lan` lays the rule down again, by port. On the PC: `Test-NetConnection <server> -Port 8443` must say `TcpTestSucceeded : True` |
 | *Check for an update* says the platform could not be reached | the server PC has no internet | connect it and check again — or install the licence file from the portal |
 | WhatsApp says *not available* although the licence includes it | the gateway is starting (seconds), or will not start | wait a minute; then `logs\whatsapp.log` and `server.log` (`whatsapp:` lines) |
 | *The last backup failed* | usually the disk is full | free space; the next night's backup retries |
@@ -336,13 +382,27 @@ healthy. The data folder is not touched.
 code is bytecode. Whoever builds releases decodes it with that release's symbols folder:
 `node tools\decode-stack.js --symbols=<the release's symbols> api.log`.
 
+**The platform sees a laboratory's errors without anyone asking for `api.log`.** The server keeps
+what failed on it — its API's 500s and its screens' errors — and ships them every 15 minutes, signed
+with its installation's key, to the portal's *Error reports*; the desktop app sends its own (a
+crash, a window that died) the same way. To have those stacks read as files and lines there, put
+each release's symbols on the platform once, when the release is built:
+
+```cmd
+npm run symbols:upload -- --symbols=C:\SpaceLab-release\<date>\server-<version>-symbols
+```
+
+It names the release from the bundle beside the folder, and refuses a release the platform already
+holds (another build under the same version would decode every stack wrongly, without a sign) —
+a rebuild takes a new version.
+
 ## Who keeps which secret
 
 | Secret | Kept by | Never |
 |---|---|---|
 | The licence signing key | the admin API host, as a read-only mounted file (`LICENSE_SIGNING_KEY_FILE`, `LICENSE_SIGNING_KID`) so the portal can issue; a backup offline | in a repository, an image, an environment variable, an e-mail |
 | The update signing key | the machine that builds releases | as above |
-| A release's symbols folder (`<bundle>-symbols`: the source maps of its bytecode) | the machine that builds releases, one per release, beside its bundle | on media, in an installer, sent to a laboratory: it maps the bytecode back to the source |
+| A release's symbols folder (`<bundle>-symbols`: the source maps of its bytecode) | the machine that builds releases, one per release, beside its bundle; and the platform's host, `~/error-symbols/<version>` (`npm run symbols:upload`), outside every folder the API serves | on media, in an installer, sent to a laboratory: it maps the bytecode back to the source |
 | The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
 | A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |
 | The owner's password | the laboratory | — online, the platform can reset it in the portal. **Offline it cannot**: the users live on the laboratory's own server — the backup administrator made at installation, then *Administrator accounts* on the server PC |

@@ -1,0 +1,350 @@
+[
+ {
+  "file": "projects/factory/src/app/modules/accounting/accounts/chart-of-accounts-page.html",
+  "link": "/accounting/accounts/deleted",
+  "perm": "accountsViewDeleted",
+  "block": "<sa-btn\n          icon=\"delete\"\n          *appHasPerm=\"PERM.accountsViewDeleted\"\n          routerLink=\"/accounting/accounts/deleted\"\n        >\n          {{ t('factory.deleted.title') }}\n        </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/accounting/currencies/currencies-page.html",
+  "link": "/accounting/currencies/deleted",
+  "perm": "currenciesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.currenciesViewDeleted\"\n        routerLink=\"/accounting/currencies/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/accounting/exchange-rates/exchange-rates-page.html",
+  "link": "/accounting/exchange-rates/deleted",
+  "perm": "exchangeRatesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.exchangeRatesViewDeleted\"\n        routerLink=\"/accounting/exchange-rates/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/accounting/fiscal-years/fiscal-years-page.html",
+  "link": "/accounting/fiscal-years/deleted",
+  "perm": "fiscalYearsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.fiscalYearsViewDeleted\"\n        routerLink=\"/accounting/fiscal-years/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/accounting/journal/journal-entries-page.html",
+  "link": "/accounting/journal-entries/deleted",
+  "perm": "journalEntriesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.journalEntriesViewDeleted\"\n        routerLink=\"/accounting/journal-entries/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/costing/cost-sheets/cost-sheets-page.html",
+  "link": "/costing/cost-sheets/deleted",
+  "perm": "costSheetsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.costSheetsViewDeleted\"\n        routerLink=\"/costing/cost-sheets/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/devices/device-profiles/device-profiles-page.html",
+  "link": "/devices/profiles/deleted",
+  "perm": "deviceProfilesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.deviceProfilesViewDeleted\"\n        routerLink=\"/devices/profiles/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/devices/devices/devices-page.html",
+  "link": "/devices/deleted",
+  "perm": "devicesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.devicesViewDeleted\"\n        routerLink=\"/devices/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/devices/weighbridge/weighing-tickets-page.html",
+  "link": "/weighbridge/tickets/deleted",
+  "perm": "weighingTicketsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.weighingTicketsViewDeleted\"\n        routerLink=\"/weighbridge/tickets/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/attendance/attendance-page.html",
+  "link": "/hr/attendance/deleted",
+  "perm": "attendanceViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.attendanceViewDeleted\"\n        routerLink=\"/hr/attendance/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/devices/devices-page.html",
+  "link": "/hr/devices/deleted",
+  "perm": "attendanceDevicesViewDeleted",
+  "block": "<sa-btn\n          toolbar-end\n          icon=\"delete\"\n          *appHasPerm=\"PERM.attendanceDevicesViewDeleted\"\n          routerLink=\"/hr/devices/deleted\"\n        >\n          {{ t('factory.deleted.title') }}\n        </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/documents/documents-page.html",
+  "link": "/hr/documents/deleted",
+  "perm": "employeeDocumentsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.employeeDocumentsViewDeleted\"\n        routerLink=\"/hr/documents/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/employees/employees-page.html",
+  "link": "/hr/employees/deleted",
+  "perm": "employeesViewDeleted",
+  "block": "<sa-btn toolbar-end icon=\"delete\" *appHasPerm=\"PERM.employeesViewDeleted\" routerLink=\"/hr/employees/deleted\">\r\n        {{ t('factory.deleted.title') }}\r\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/leaves/leave-balances-page.html",
+  "link": "/hr/leave-balances/deleted",
+  "perm": "leaveBalancesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.leaveBalancesViewDeleted\"\n        routerLink=\"/hr/leave-balances/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/leaves/leave-requests-page.html",
+  "link": "/hr/leave-requests/deleted",
+  "perm": "leaveRequestsViewDeleted",
+  "block": "<sa-btn\n          toolbar-end\n          icon=\"delete\"\n          *appHasPerm=\"PERM.leaveRequestsViewDeleted\"\n          routerLink=\"/hr/leave-requests/deleted\"\n        >\n          {{ t('factory.deleted.title') }}\n        </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/leaves/leave-types-page.html",
+  "link": "/hr/leave-types/deleted",
+  "perm": "leaveTypesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.leaveTypesViewDeleted\"\n        routerLink=\"/hr/leave-types/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/organization/departments-page.html",
+  "link": "/hr/departments/deleted",
+  "perm": "departmentsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.departmentsViewDeleted\"\n        routerLink=\"/hr/departments/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/organization/positions-page.html",
+  "link": "/hr/positions/deleted",
+  "perm": "positionsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.positionsViewDeleted\"\n        routerLink=\"/hr/positions/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/organization/sections-page.html",
+  "link": "/hr/sections/deleted",
+  "perm": "sectionsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.sectionsViewDeleted\"\n        routerLink=\"/hr/sections/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/overtime/overtime-page.html",
+  "link": "/hr/overtime/deleted",
+  "perm": "overtimeViewDeleted",
+  "block": "<sa-btn\n          toolbar-end\n          icon=\"delete\"\n          *appHasPerm=\"PERM.overtimeViewDeleted\"\n          routerLink=\"/hr/overtime/deleted\"\n        >\n          {{ t('factory.deleted.title') }}\n        </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/payroll/advances-page.html",
+  "link": "/hr/advances/deleted",
+  "perm": "advancesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.advancesViewDeleted\"\n        routerLink=\"/hr/advances/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/payroll/deductions-page.html",
+  "link": "/hr/deductions/deleted",
+  "perm": "deductionsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.deductionsViewDeleted\"\n        routerLink=\"/hr/deductions/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/payroll/payroll-inputs-page.html",
+  "link": "/hr/payroll-inputs/deleted",
+  "perm": "payrollInputsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.payrollInputsViewDeleted\"\n        routerLink=\"/hr/payroll-inputs/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/payroll/payroll-periods-page.html",
+  "link": "/hr/payroll/deleted",
+  "perm": "payrollPeriodsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.payrollPeriodsViewDeleted\"\n        routerLink=\"/hr/payroll/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/shift-assignments/shift-assignments-page.html",
+  "link": "/hr/shift-assignments/deleted",
+  "perm": "shiftAssignmentsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.shiftAssignmentsViewDeleted\"\n        routerLink=\"/hr/shift-assignments/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/hr/shifts/shifts-page.html",
+  "link": "/hr/shifts/deleted",
+  "perm": "shiftsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.shiftsViewDeleted\"\n        routerLink=\"/hr/shifts/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/item-categories/item-categories-page.html",
+  "link": "/inventory/categories/deleted",
+  "perm": "itemCategoriesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.itemCategoriesViewDeleted\"\n        routerLink=\"/inventory/categories/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/items/items-page.html",
+  "link": "/inventory/items/deleted",
+  "perm": "itemsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.itemsViewDeleted\"\n        routerLink=\"/inventory/items/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/stock-lots/stock-lots-page.html",
+  "link": "/inventory/stock-lots/deleted",
+  "perm": "stockLotsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.stockLotsViewDeleted\"\n        routerLink=\"/inventory/stock-lots/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/stock-movements/stock-movements-page.html",
+  "link": "/inventory/stock-movements/deleted",
+  "perm": "stockMovementsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.stockMovementsViewDeleted\"\n        routerLink=\"/inventory/stock-movements/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/units/units-page.html",
+  "link": "/inventory/units/deleted",
+  "perm": "unitsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.unitsViewDeleted\"\n        routerLink=\"/inventory/units/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/inventory/warehouses/warehouses-page.html",
+  "link": "/inventory/warehouses/deleted",
+  "perm": "warehousesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.warehousesViewDeleted\"\n        routerLink=\"/inventory/warehouses/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/maintenance/downtime-events/downtime-events-page.html",
+  "link": "/maintenance/downtime-events/deleted",
+  "perm": "downtimeEventsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.downtimeEventsViewDeleted\"\n        routerLink=\"/maintenance/downtime-events/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/maintenance/downtime-reasons/downtime-reasons-page.html",
+  "link": "/maintenance/downtime-reasons/deleted",
+  "perm": "downtimeReasonsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.downtimeReasonsViewDeleted\"\n        routerLink=\"/maintenance/downtime-reasons/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/maintenance/maintenance-orders/maintenance-orders-page.html",
+  "link": "/maintenance/maintenance-orders/deleted",
+  "perm": "maintenanceOrdersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.maintenanceOrdersViewDeleted\"\n        routerLink=\"/maintenance/maintenance-orders/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/cost-components/cost-components-page.html",
+  "link": "/manufacturing/cost-components/deleted",
+  "perm": "costComponentsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.costComponentsViewDeleted\"\n        routerLink=\"/manufacturing/cost-components/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/machines/machines-page.html",
+  "link": "/manufacturing/machines/deleted",
+  "perm": "machinesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.machinesViewDeleted\"\n        routerLink=\"/manufacturing/machines/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/production-lines/production-lines-page.html",
+  "link": "/manufacturing/production-lines/deleted",
+  "perm": "productionLinesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.productionLinesViewDeleted\"\n        routerLink=\"/manufacturing/production-lines/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/production-stages/production-stages-page.html",
+  "link": "/manufacturing/production-stages/deleted",
+  "perm": "productionStagesViewDeleted",
+  "block": "<sa-btn\n        icon=\"delete\"\n        *appHasPerm=\"PERM.productionStagesViewDeleted\"\n        routerLink=\"/manufacturing/production-stages/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/quality-parameters/quality-parameters-page.html",
+  "link": "/manufacturing/quality-parameters/deleted",
+  "perm": "qualityParametersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.qualityParametersViewDeleted\"\n        routerLink=\"/manufacturing/quality-parameters/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/recipes/recipes-page.html",
+  "link": "/manufacturing/recipes/deleted",
+  "perm": "recipesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.recipesViewDeleted\"\n        routerLink=\"/manufacturing/recipes/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/manufacturing/waste-types/waste-types-page.html",
+  "link": "/manufacturing/waste-types/deleted",
+  "perm": "wasteTypesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.wasteTypesViewDeleted\"\n        routerLink=\"/manufacturing/waste-types/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/production/production-runs/production-runs-page.html",
+  "link": "/production/production-runs/deleted",
+  "perm": "productionRunsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.productionRunsViewDeleted\"\n        routerLink=\"/production/production-runs/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/purchasing/goods-receipts/goods-receipts-page.html",
+  "link": "/purchasing/goods-receipts/deleted",
+  "perm": "goodsReceiptsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.goodsReceiptsViewDeleted\"\n        routerLink=\"/purchasing/goods-receipts/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/purchasing/partners/partners-page.html",
+  "link": "/purchasing/partners/deleted",
+  "perm": "partnersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.partnersViewDeleted\"\n        routerLink=\"/purchasing/partners/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/purchasing/purchase-orders/purchase-orders-page.html",
+  "link": "/purchasing/purchase-orders/deleted",
+  "perm": "purchaseOrdersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.purchaseOrdersViewDeleted\"\n        routerLink=\"/purchasing/purchase-orders/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/quality/quality-inspections/quality-inspections-page.html",
+  "link": "/quality/inspections/deleted",
+  "perm": "qualityInspectionsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.qualityInspectionsViewDeleted\"\n        routerLink=\"/quality/inspections/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/receivables/payments/payments-page.html",
+  "link": "/receivables/payments/deleted",
+  "perm": "paymentsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.paymentsViewDeleted\"\n        routerLink=\"/receivables/payments/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/receivables/purchase-invoices/purchase-invoices-page.html",
+  "link": "/receivables/purchase-invoices/deleted",
+  "perm": "purchaseInvoicesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.purchaseInvoicesViewDeleted\"\n        routerLink=\"/receivables/purchase-invoices/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/receivables/sales-invoices/sales-invoices-page.html",
+  "link": "/receivables/sales-invoices/deleted",
+  "perm": "salesInvoicesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.salesInvoicesViewDeleted\"\n        routerLink=\"/receivables/sales-invoices/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/roles/roles-page.html",
+  "link": "/roles/deleted",
+  "perm": "rolesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.rolesViewDeleted\"\n        routerLink=\"/roles/deleted\"\n      >\n        {{ t('factory.roles.deletedTitle') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/sales/delivery-notes/delivery-notes-page.html",
+  "link": "/sales/delivery-notes/deleted",
+  "perm": "deliveryNotesViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.deliveryNotesViewDeleted\"\n        routerLink=\"/sales/delivery-notes/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/sales/product-specs/product-specs-page.html",
+  "link": "/sales/product-specs/deleted",
+  "perm": "productSpecsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.productSpecsViewDeleted\"\n        routerLink=\"/sales/product-specs/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/sales/sales-orders/sales-orders-page.html",
+  "link": "/sales/orders/deleted",
+  "perm": "salesOrdersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.salesOrdersViewDeleted\"\n        routerLink=\"/sales/orders/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/sales/sales-returns/sales-returns-page.html",
+  "link": "/sales/returns/deleted",
+  "perm": "salesReturnsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.salesReturnsViewDeleted\"\n        routerLink=\"/sales/returns/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/slitting/cutting-orders/cutting-orders-page.html",
+  "link": "/slitting/cutting-orders/deleted",
+  "perm": "cuttingOrdersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.cuttingOrdersViewDeleted\"\n        routerLink=\"/slitting/cutting-orders/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/slitting/cutting-patterns/cutting-patterns-page.html",
+  "link": "/slitting/cutting-patterns/deleted",
+  "perm": "cuttingPatternsViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.cuttingPatternsViewDeleted\"\n        routerLink=\"/slitting/cutting-patterns/deleted\"\n      >\n        {{ t('factory.deleted.title') }}\n      </sa-btn>"
+ },
+ {
+  "file": "projects/factory/src/app/modules/users/users-page.html",
+  "link": "/users/deleted",
+  "perm": "usersViewDeleted",
+  "block": "<sa-btn\n        toolbar-end\n        icon=\"delete\"\n        *appHasPerm=\"PERM.usersViewDeleted\"\n        routerLink=\"/users/deleted\"\n      >\n        {{ t('factory.users.deletedTitle') }}\n      </sa-btn>"
+ }
+]

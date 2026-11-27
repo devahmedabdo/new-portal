@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import {
   excludesFemaleConditions,
   withoutExcludedConditions,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Option, SaControl, Select, Selection } from '@space/ui';
@@ -65,7 +65,7 @@ interface ProfileFormValue {
  * menopausal status, cycle phase — are hidden, cleared when gender becomes
  * male, and stripped again on submit. A male profile that kept one would match
  * no patient at all, silently. The rule is shared with the dashboard's profile
- * form (`@space/core-lab-catalogue`).
+ * form (`@lab-shared/catalogue`).
  */
 @Component({
   selector: 'app-template-profile-form-modal',

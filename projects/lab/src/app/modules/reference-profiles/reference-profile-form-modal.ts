@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import {
   excludesFemaleConditions,
   withoutExcludedConditions,
-} from '@space/core-lab-catalogue';
+} from '@lab-shared/catalogue';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Option, SaControl, Select } from '@space/ui';
@@ -73,7 +73,7 @@ interface ProfileFormValue {
  *    trimester, menopausal status, cycle phase). They are hidden, cleared the
  *    moment gender becomes male, and stripped from the payload — a male profile
  *    that kept one would match no patient at all, and nothing would say so. The
- *    rule is shared with the portal's profile form (`@space/core-lab-catalogue`).
+ *    rule is shared with the portal's profile form (`@lab-shared/catalogue`).
  */
 @Component({
   selector: 'app-reference-profile-form-modal',

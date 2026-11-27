@@ -13,7 +13,7 @@ import { TranslocoHttpLoader } from '@space/core-translate';
 import { provideSpaceBootstrap } from '@space/core-bootstrap';
 import { cacheInvalidationInterceptor, provideCache } from '@space/core-http';
 import { PERMISSIONS_STORAGE_ADAPTER, PermissionsStore } from '@space/core-permissions';
-import { ar_EG, providePageHead, provideSaI18n } from '@space/ui';
+import { ar_EG, providePageHead, provideSaI18n, provideChunkErrorRecovery } from '@space/ui';
 
 import { routes } from './app.routes';
 import { AuthService } from './core/auth/auth.service';
@@ -200,6 +200,8 @@ export const appConfig: ApplicationConfig = {
       loader: TranslocoHttpLoader,
     }),
 
+    // A tab left open across a deploy asks for screens the server no longer has: say so, then reload.
+    provideChunkErrorRecovery(),
     provideRouter(routes),
     // Binds the shared breadcrumb/title to the router, so the shell renders one
     // head for every screen from each route's `pageHead({ … })` data.

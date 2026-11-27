@@ -101,18 +101,16 @@ describe('the expense screens render', () => {
   }
 
   /**
-   * The lab's exports are a workbook a worker builds — Excel, whatever is
-   * picked. The toolbar offered CSV, Excel, PDF and Print, and all four
-   * downloaded the same .xlsx; with the app's real client it is one button.
+   * No Excel export on the lists (the owner, 2026-11-26: the export failed to
+   * download on the cloud, and the launch goes without it). The list declares
+   * no `export`, so the toolbar draws no export button at all.
    */
-  it('offers the export as ONE Excel button, with the app’s real API client', () => {
+  it('offers no export button', () => {
     configure([{ provide: EXPORT_API_CLIENT, useExisting: ApiService }]);
-    expect(TestBed.inject(ApiService).exportFormats).toEqual(['xlsx']);
     const fixture = TestBed.createComponent(ExpensesPage);
     fixture.detectChanges();
     const host = fixture.nativeElement as HTMLElement;
-    expect(host.querySelector('app-export-item [data-export-single]')).not.toBeNull();
-    expect(host.querySelector('app-export-item sa-popup')).toBeNull();
+    expect(host.querySelector('app-export-item')).toBeNull();
   });
 
   for (const [name, component] of [

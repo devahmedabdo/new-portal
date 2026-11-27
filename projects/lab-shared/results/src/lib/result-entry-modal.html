@@ -1,0 +1,440 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell size="xl"
+    [title]="amendsVerified ? t('lis.results.amendVerified.action') : isAmendment() ? t('lis.results.amend') : t('lis.results.enter')"
+    [subtitle]="item.test.name | localized"   variant="top" [busy]="saving()">
+
+    @if (loading()) {
+      <sa-loading></sa-loading>
+    } @else {
+      @if (trial) {
+        <!-- A trial: the form is the laboratory's, and nothing typed here is kept. -->
+        <sa-alert color="primary" class="mb-4" data-entry-trial>{{ t('lis.results.trial.hint') }}</sa-alert>
+      }
+      @if (amendsVerified) {
+        <!--
+          A signed result: saving reopens it for sign-off, and the reason is
+          what the next verifier reads. Asked first, above the values, so it is
+          not the thing discovered at the bottom when Save will not press.
+        -->
+        <sa-alert color="warning" class="mb-3" data-amend-verified>{{ t('lis.results.amendVerified.hint') }}</sa-alert>
+        <sa-control type="textarea" [rows]="2" class="mb-4 block" [ngModel]="reason()"
+          [ngModelOptions]="{ standalone: true }" (ngModelChange)="reason.set($event ?? '')"
+          [label]="t('lis.results.amendVerified.reason')" [required]="true" [error]="reasonError()"
+          data-amend-reason></sa-control>
+      } @else if (isAmendment()) {
+        <sa-alert color="warning" class="mb-4">{{ t('lis.results.amendHint') }}</sa-alert>
+      }
+      @if (fromAnalyser; as analyser) {
+        <sa-alert color="primary" class="mb-4" data-entry-instrument>
+          {{ t('lis.results.enteredByAnalyser', { name: analyser }) }}
+        </sa-alert>
+      }
+      @if (serverError(); as message) {
+        <sa-alert color="error" class="mb-4">{{ message }}</sa-alert>
+      }
+
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <!-- Who the intervals were resolved for. "Normal" means nothing without it. -->
+        @if (contextLabel(); as who) {
+          <p class="text-xs text-ink-secondary">
+            {{ t('lis.results.judgedFor') }}: <span class="font-medium text-ink">{{ who }}</span>
+          </p>
+        } @else {
+          <span></span>
+        }
+        <!-- The patient's earlier results, under each field, to compare while typing. -->
+        @if (offersPrevious) {
+          <sa-btn size="sm" icon="history" [variant]="showPrevious() ? 'primary' : 'edge'"
+            [loading]="loadingPrevious()" (clicked)="togglePrevious()" data-toggle-previous>
+            {{ t('lis.results.previous.show') }}
+          </sa-btn>
+        }
+      </div>
+      @if (showPrevious() && previous()?.length === 0) {
+        <sa-alert color="neutral" class="mb-3">{{ t('lis.results.previous.none') }}</sa-alert>
+      }
+
+      <!--
+        A first entry started some fields at their defaults — "Yellow", "Clear",
+        "Nil". Said once, above the sheet, with the count of those still
+        untouched, so a field nobody looked at is never mistaken for one
+        somebody read; and undone in one press for a sample nothing like normal.
+      -->
+      @if (untouchedDefaults(); as count) {
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-panel-secondary px-3 py-2"
+          data-defaults-filled>
+          <p class="text-xs text-ink-secondary">{{ t('lis.results.defaults.filled', { count }) }}</p>
+          <sa-btn size="sm" variant="edge" icon="undo" (clicked)="clearDefaults()" data-clear-defaults>
+            {{ t('lis.results.defaults.clear') }}
+          </sa-btn>
+        </div>
+      }
+
+      <!--
+        One field per parameter, laid out as a grid rather than as a table.
+
+        A table gave every parameter a row of five cells — name, value, unit,
+        interval, reading — which reads as a spreadsheet and fits about eight of
+        them on a screen. A sheet is a FORM: each parameter is a labelled
+        control with its unit beside the label, its interval under it and its
+        reading ON it, so three columns of them fit where one column of rows did
+        and nothing has to be read across. How wide each one sits depends on how
+        many its section has — one, two, three across (`spans`).
+      -->
+      <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2 xl:grid-cols-6" dir="ltr" data-result-grid>
+        @for (group of groups(); track group.section?._id ?? '') {
+          <!-- The test's section heading, as the report prints it. -->
+          @if (group.section) {
+            <h3 data-result-section
+              class="col-span-full rounded-lg py-1.5 text-xs font-semibold text-ink">
+              {{ group.section.name }}
+            </h3>
+          }
+
+          @for (column of group.items; track column._id) {
+            <div data-result-field class="flex flex-col gap-1.5 {{ spans().get(column._id) }}">
+
+              @if (column.isCalculated) {
+                <!--
+                  Displayed, never typed and never sent: the server computes it.
+
+                  A read-only <sa-control> rather than a box of its own, so a
+                  derived value looks like every other value on the sheet and
+                  carries the same arrow. While it cannot be computed yet, the
+                  placeholder says what it is waiting for — inside the empty
+                  field, not on a line under it.
+                -->
+                <sa-control [readonly]="true" [ngModel]="valueOf(column)"
+                  [ngModelOptions]="{ standalone: true }"
+                  [label]="columnLabel(column)" [hint]="unitOf(column)"
+                  [title]="fieldTooltip(column)" [placeholder]="calculatedNote(column)">
+                    <span control-extra class="flex items-center {{ flagIcon(column) ? 'pe-2.5' : '' }} {{ flagTone(column) }}">
+                      @if (flagIcon(column); as icon) {
+                        <sa-icon [size]="18" [icon]="icon"></sa-icon>
+                      }
+                    </span>
+                </sa-control>
+              } @else {
+                <!--
+                  The control the parameter asks for. `inputType` is a domain
+                  word from the server; this switch is the only place it becomes
+                  a component.
+
+                  The label carries the name and the unit, and its tooltip the
+                  code and the interval — so nothing prints under the field. A
+                  message the server returned for this row goes to the control's
+                  own error line through `[error]`, where every other form in
+                  this app puts one.
+                -->
+                @switch (controlOf(column)) {
+                  @case ('select') {
+                    <sa-select [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)">
+                      <sa-option value="" [label]="t('lis.results.choose')"></sa-option>
+                      @for (option of column.options; track option) {
+                        <sa-option [value]="option" [label]="option"></sa-option>
+                      }
+                    <span sa-select-btn class="flex items-center py-1 {{ flagTone(column) }}">
+                      @if (flagIcon(column); as icon) {
+                        <sa-icon [size]="18" [icon]="icon"></sa-icon>
+                      }
+                    </span>
+                    </sa-select>
+                  }
+                  @case ('radio') {
+                    <!--
+                      The options ARE the answer, so they are buttons to press
+                      rather than a list to open: on a bench, "Clear / Turbid /
+                      Cloudy" is one tap, and every choice is readable without
+                      opening anything.
+                    -->
+                    <status-changer [statuses]="optionStatuses(column)"
+                      [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)"></status-changer>
+                  }
+                  @case ('boolean') {
+                    <status-changer [statuses]="booleanStatuses()"
+                      [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)"></status-changer>
+                  }
+                  @case ('combo') {
+                    <!--
+                      Text with suggestions: its options are offered as it is
+                      typed, and whatever is typed is the value — "Calcium
+                      oxalate" picked, then "++" typed after it.
+                    -->
+                    <sa-combobox [options]="column.options" [ngModel]="valueOf(column)"
+                      [ngModelOptions]="{ standalone: true }" (ngModelChange)="setValue(column, $event)"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)" data-entry-combo>
+                      <span control-extra class="flex items-center {{ flagTone(column) }}">
+                        @if (flagIcon(column); as icon) {
+                          <sa-icon [size]="18" [icon]="icon"></sa-icon>
+                        }
+                      </span>
+                    </sa-combobox>
+                  }
+                  @case ('textarea') {
+                    <sa-control type="textarea" [rows]="3" [ngModel]="valueOf(column)"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)"></sa-control>
+                  }
+                  @case ('text') {
+                    <sa-control [ngModel]="valueOf(column)" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)" autocomplete="off"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)">
+                      <!--
+                        The out-of-range mark, inside the field it belongs to.
+
+                        The wrapper is always here and the arrow appears inside
+                        it, rather than the `@if` sitting on the projected
+                        element: content projection matches the nodes the
+                        component was DECLARED with, and a block is a template
+                        of its own — a slot claimed from inside one is a slot
+                        nothing fills.
+                      -->
+                    <span control-extra class="flex items-center {{ flagIcon(column) ? 'pe-2.5' : '' }} {{ flagTone(column) }}">
+                      @if (flagIcon(column); as icon) {
+                        <sa-icon [size]="18" [icon]="icon"></sa-icon>
+                      }
+                    </span>
+                    </sa-control>
+                  }
+                  @default {
+                    <sa-control type="number" [ngModel]="valueOf(column)"
+                      [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setValue(column, $event)" autocomplete="off"
+                      [label]="columnLabel(column)" [hint]="unitOf(column)"
+                      [title]="fieldTooltip(column)" [required]="column.required"
+                      [error]="rowMessage(column)">
+                    <span control-extra class="flex items-center {{ flagIcon(column) ? 'pe-2.5' : '' }} {{ flagTone(column) }}">
+                      @if (flagIcon(column); as icon) {
+                        <sa-icon [size]="18" [icon]="icon"></sa-icon>
+                      }
+                    </span>
+                    </sa-control>
+                  }
+                }
+
+                <!--
+                  A one-value analysis writes its normal range out under the
+                  field: there is room for it on a sheet of one, and it is the
+                  thing the technician checks. A blood count keeps it in the
+                  tooltip — twenty lines of small print doubled the sheet.
+                -->
+                @if (single()) {
+                  @if (rangeNote(column); as note) {
+                    <p class="text-xs text-ink-secondary" data-normal-range>
+                      @if (note.none) {
+                        {{ t('lis.results.noInterval') }}
+                      } @else {
+                        {{ t('lis.results.fields.normalRange') }}:
+                        <bdi class="font-medium text-ink" data-normal-range-value>{{ note.range }}</bdi>
+                        @if (note.custom) {
+                          ({{ t('lis.results.custom.short') }})
+                        } @else if (note.whose) {
+                          · {{ note.whose }}
+                        }
+                      }
+                    </p>
+                  } @else if (!customOf(column)?.unitOn) {
+                    <p class="text-xs text-ink-secondary" data-normal-range>{{ t('lis.results.fields.normalRange') }}: —</p>
+                  }
+                }
+
+                <!--
+                  A unit or a range for THIS result alone — a sample sent out,
+                  another method — while the catalogue stays as it is. Off by
+                  default; on, the boxes start from what the catalogue says.
+                  Under a one-value analysis's field, and on a longer sheet only
+                  where the stored reading already has them (`showsCustom`).
+                -->
+                @if (showsCustom(column) && customOf(column); as own) {
+                  <div class="flex flex-wrap items-center gap-x-4 gap-y-1" data-custom-switches>
+                    <sa-selection size="xs" [ngModel]="own.unitOn" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { unitOn: $event })" data-custom-unit-switch>
+                      <span class="text-xs text-ink-secondary">{{ t('lis.results.custom.unit') }}</span>
+                    </sa-selection>
+                    <sa-selection size="xs" [ngModel]="own.rangeOn" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { rangeOn: $event })" data-custom-range-switch>
+                      <span class="text-xs text-ink-secondary">{{ t('lis.results.custom.range') }}</span>
+                    </sa-selection>
+                  </div>
+                  @if (own.unitOn) {
+                    <sa-control [ngModel]="own.unit" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="setCustom(column, { unit: $event })" autocomplete="off"
+                      [label]="t('lis.results.custom.unitLabel')" data-custom-unit></sa-control>
+                  }
+                  @if (own.rangeOn) {
+                    <div class="grid grid-cols-2 gap-2" data-custom-range>
+                      @if (takesBounds(column)) {
+                        <sa-control type="number" [ngModel]="own.from" [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="setCustom(column, { from: $event })" autocomplete="off"
+                          [label]="t('lis.results.custom.from')" data-custom-from></sa-control>
+                        <sa-control type="number" [ngModel]="own.to" [ngModelOptions]="{ standalone: true }"
+                          (ngModelChange)="setCustom(column, { to: $event })" autocomplete="off"
+                          [label]="t('lis.results.custom.to')" data-custom-to></sa-control>
+                      }
+                      <sa-control class="col-span-2" [ngModel]="own.text" [ngModelOptions]="{ standalone: true }"
+                        (ngModelChange)="setCustom(column, { text: $event })" autocomplete="off"
+                        [label]="t(takesBounds(column) ? 'lis.results.custom.textOptional' : 'lis.results.custom.text')"
+                        data-custom-text></sa-control>
+                    </div>
+                  }
+                  @if (customMessage(column); as message) {
+                    <p class="text-xs text-error-500 dark:text-error-400" data-custom-problem>{{ message }}</p>
+                  } @else if (own.unitOn && !own.rangeOn) {
+                    <!-- The server's rule: a reading in another unit is not judged against this one's numbers. -->
+                    <p class="text-xs text-ink-secondary" data-custom-unjudged>{{ t('lis.results.custom.unitWithoutRange') }}</p>
+                  }
+                }
+              }
+              @if (analyserFlagsOf(column); as flags) {
+                <p class="text-xs text-ink-secondary" data-entry-instrument-flags>
+                  {{ t('lis.results.analyserFlags') }}: <bdi class="font-mono">{{ flags }}</bdi>
+                </p>
+              }
+              @if (showPrevious() && previous()?.length) {
+                <!-- Newest first; only the visits that entered this field. -->
+                <p class="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-ink-secondary" data-previous-readings>
+                  @for (earlier of previousOf(column); track $index) {
+                    <span class="whitespace-nowrap">
+                      {{ earlier.date | date: 'dd/MM/yy' }}:
+                      <span class="font-medium {{ toneOf(earlier.flag) || 'text-ink' }}">{{ earlier.value }}</span>
+                    </span>
+                  } @empty {
+                    <span>{{ t('lis.results.previous.noneForField') }}</span>
+                  }
+                </p>
+              }
+            </div>
+          }
+        } @empty {
+          <!-- A culture with no parameters of its own is entered below, not missing anything. -->
+          @if (!isCulture()) {
+            <p class="col-span-full px-3 py-8 text-center text-ink-secondary">
+              {{ t('lis.results.noParameters') }}
+            </p>
+          }
+        }
+      </div>
+
+      <!-- A culture: what grew, and each organism's sensitivities. -->
+      @if (isCulture()) {
+        <lab-culture-entry [lists]="microLists()" [(draft)]="culture"></lab-culture-entry>
+      }
+
+      <sa-control type="textarea" [rows]="2" class="mt-4" [ngModel]="notes()"
+        [ngModelOptions]="{ standalone: true }" (ngModelChange)="notes.set($event)"
+        [label]="t('lis.results.fields.notes')"></sa-control>
+
+      <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.results.flagHint') }}</p>
+
+      <!--
+        Pictures attached to this result — urine sediment, an analyser's
+        histogram.
+
+        On a result that already exists each one is sent the moment it is
+        picked. On a first entry there is nothing on the server to hang it off
+        yet, so it waits here and goes up with the save — the technician
+        attaches the picture when they have it, not after a round trip through
+        Save and Reopen.
+      -->
+      <!-- Only for an analysis that takes pictures (a urine sediment), or a result that already has some. -->
+      @if (showsImages()) {
+      <section class="mt-5 border-t border-edge pt-4" data-result-images>
+        <span class="mb-1 block text-sm font-medium text-ink">{{ t('lis.results.images.title') }}</span>
+        <p class="mb-3 text-xs text-ink-secondary">{{ t('lis.results.images.hint') }}</p>
+
+        @if (images().length || waiting().length) {
+          <ul class="mb-3 grid gap-3 sm:grid-cols-2">
+            @for (image of images(); track image._id) {
+              <li class="flex gap-3 rounded-lg border border-edge p-2">
+                <img [src]="imageUrl(image._id)" alt="" class="size-20 shrink-0 rounded object-cover" />
+                <div class="flex min-w-0 grow flex-col justify-between">
+                  <span class="truncate text-sm text-ink">{{ image.caption || image.name }}</span>
+                  <sa-btn size="sm" variant="edge" color="error" icon="delete"
+                    [loading]="removing() === image._id" (clicked)="removeImage(image._id)">
+                    {{ t('common.delete') }}
+                  </sa-btn>
+                </div>
+              </li>
+            }
+            <!--
+              Picked before there was a result to hang it off. It is already
+              here and already scaled; the save sends it. Marked, so nobody
+              takes it for one the laboratory is holding.
+            -->
+            @for (picture of waiting(); track picture.key) {
+              <li class="flex gap-3 rounded-lg border border-dashed border-edge p-2" data-waiting-image>
+                <img [src]="picture.url" alt="" class="size-20 shrink-0 rounded object-cover" />
+                <div class="flex min-w-0 grow flex-col justify-between">
+                  <span class="truncate text-sm text-ink">{{ picture.caption || picture.name }}</span>
+                  <span class="text-xs text-ink-secondary">{{ t('lis.results.images.withSave') }}</span>
+                  <sa-btn size="sm" variant="edge" color="error" icon="delete"
+                    (clicked)="removeWaiting(picture.key)">
+                    {{ t('common.delete') }}
+                  </sa-btn>
+                </div>
+              </li>
+            }
+          </ul>
+        }
+
+        @if (takesImages()) {
+        <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_max-content] sm:items-end">
+          <sa-control [ngModel]="caption()" [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="caption.set($event)"
+            [label]="t('lis.results.images.caption')"
+            [hint]="t('lis.results.images.captionHint')"></sa-control>
+          <sa-btn icon="image" [loading]="uploading()" (clicked)="picker.click()">
+            {{ t('lis.results.images.add') }}
+          </sa-btn>
+        </div>
+        <!-- The real input, driven by the button: a file input cannot be styled. -->
+        <input #picker type="file" accept="image/*" class="hidden"
+          (change)="pickImage($event)" />
+        } @else {
+          <!-- Kept and removable; no new ones, since the analysis no longer takes them. -->
+          <p class="text-xs text-ink-secondary" data-images-closed>{{ t('lis.results.images.closed') }}</p>
+        }
+
+        @if (imageError(); as message) {
+          <p class="mt-2 text-xs text-error-500 dark:text-error-400">{{ message }}</p>
+        }
+      </section>
+      }
+    }
+
+    <div modalFooter class="flex flex-wrap gap-2">
+      <!-- The visit's report, with the earlier results printed under each analysis. -->
+      @if (canPrintWithPrevious()) {
+        <sa-btn icon="print" variant="edge" (clicked)="printWithPrevious()" data-print-previous>
+          {{ t('lis.results.previous.print') }}
+        </sa-btn>
+      }
+      <sa-btn (clicked)="close()">{{ trial ? t('lis.results.trial.close') : t('common.cancel') }}</sa-btn>
+      @if (!trial) {
+        <sa-btn variant="primary" color="success" [loading]="saving()" [disabled]="!canSave()"
+          (clicked)="submit()" data-entry-save>
+          {{ t('common.save') }}
+        </sa-btn>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

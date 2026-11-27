@@ -3,7 +3,7 @@ import type {
   ReportBodyConfig,
   ReportPageConfig,
   ReportPrintConfig,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 
 import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/admin.models';
 
@@ -19,7 +19,7 @@ import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/adm
  *
  * The letterhead and the three blocks are exactly the shapes a laboratory's own
  * letterhead and templates use, which is why both apps draw them with the same
- * `@space/lab-reports` components.
+ * `@lab-shared/reports` components.
  */
 export interface TemplateReportDesignRow extends SoftDeletable {
   name: LocalizedText;

@@ -29,6 +29,7 @@ import {
   supplierState,
 } from '../../suppliers/data-access/suppliers.models';
 import { ExpensesApi } from '../data-access/accounting.api';
+import { CurrentBranchService } from '../../../core/branch/current-branch.service';
 import {
   ExpensePayload,
   ExpenseRow,
@@ -251,7 +252,8 @@ export function payeePreview(payee: string, previous: string | null, next: strin
           amount: fb.control<number | null>(null, [Validators.required, Validators.min(0.01)]),
           method: fb.control<ExpenseMethod>('cash', Validators.required),
           expenseDate: fb.control(localDay(), Validators.required),
-          branch: fb.control<ObjectId | null>(null),
+          // This device's branch; an edit loads the expense's own over it.
+          branch: fb.control<ObjectId | null>(inject(CurrentBranchService).id()),
           supplier: fb.control<ObjectId | null>(null),
           payee: fb.control(''),
           reference: fb.control(''),

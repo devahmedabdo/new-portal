@@ -31,7 +31,7 @@ import {
   reportSettingsPayload,
   reportSettingsValue,
   sampleReport,
-} from '@space/lab-reports';
+} from '@lab-shared/reports';
 import { Alert, Btn, Card, Option, SaControl, Select, Selection, Tab, Tabs, ToastService } from '@space/ui';
 import { catchError, finalize, forkJoin, map, of, startWith, switchMap, tap } from 'rxjs';
 

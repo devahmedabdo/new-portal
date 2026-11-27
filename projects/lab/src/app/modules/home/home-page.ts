@@ -5,12 +5,12 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { LangService, localize, LocalizedPipe } from '@space/core-translate';
-import { Alert, Btn, Icon, Option, Select } from '@space/ui';
+import { Alert, Btn, Icon, Loading, Option, Select } from '@space/ui';
 import { of } from 'rxjs';
 import { catchError, filter, switchMap, tap } from 'rxjs/operators';
 
 import { AuthService } from '../../core/auth/auth.service';
-import { PERM, PermKey } from '../../core/permissions/perm-keys';
+import { PERM } from '../../core/permissions/perm-keys';
 import { SystemInitService } from '../../core/system/system-init.service';
 import {
   ChartMode,
@@ -43,6 +43,7 @@ import { DASHBOARD_PRESETS, DashboardPreset, localTimeZone, presetWindow } from 
 import { DashboardApi } from './data-access/dashboard.api';
 import { DashboardOverview, PaymentMethodKey } from './data-access/dashboard.models';
 import { StatTile } from './stat-tile';
+import { onLabChanges } from '../../core/realtime/live-changes';
 
 /** A "right now" tile: a count that links to the list it counts. */
 interface NowTile {
@@ -109,8 +110,9 @@ const asPreset = (value: string | null): DashboardPreset =>
  * ONE request — `GET /dashboard` — carries every figure below. The server
  * answers only the blocks this role may see (payments without `payments:view`
  * are simply absent), so each section here renders when its block is present,
- * never as a zero. Without `dashboard:view` the page is the greeting, the
- * alerts and the quick actions.
+ * never as a zero. Without `dashboard:view` the page is the greeting and the
+ * alerts. The quick actions — a new visit, patient or expense — are in the
+ * header, on every page (`core/layout/components/quick-actions`).
  *
  * The window and the branch live in the URL (`?period=` / `?branch=`), so a
  * reload or a shared link opens on the same view.
@@ -124,6 +126,7 @@ const asPreset = (value: string | null): DashboardPreset =>
     RouterLink,
     ReactiveFormsModule,
     Icon,
+    Loading,
     Btn,
     Alert,
     Select,
@@ -144,12 +147,6 @@ export class HomePage {
   protected readonly formatWhole = formatWhole;
   protected readonly formatMoney = formatMoney;
 
-  /** Any one of these makes the quick-actions panel worth showing. */
-  protected readonly quickActionPerms: readonly PermKey[] = [
-    PERM.visitsCreate,
-    PERM.patientsCreate,
-    PERM.resultsUpdate,
-  ];
 
   private readonly api = inject(DashboardApi);
   private readonly system = inject(SystemInitService);
@@ -175,13 +172,22 @@ export class HomePage {
   protected readonly branch = new FormControl<string | null>(this.route.snapshot.queryParamMap.get('branch') || null);
   private readonly branchId = toSignal(this.branch.valueChanges, { initialValue: this.branch.value });
   private readonly reloads = signal(0);
+  /** The day's figures move with every PC's visits, results and payments — gathered, so a busy hour is not a reload a second. */
+  private readonly live = onLabChanges(['visits', 'results', 'payments', 'alerts'], () => this.reloads.update((n) => n + 1), { quietMs: 3000 });
 
   protected readonly data = signal<DashboardOverview | null>(null);
-  protected readonly loading = signal(false);
+  /**
+   * Loading from the first paint where the dashboard will load: the request
+   * starts a tick after the page draws, and without this the page showed an
+   * empty space for that tick rather than the placeholder.
+   */
+  protected readonly loading = signal(this.canDashboard());
   protected readonly failed = signal(false);
 
   /** Alerts come from the badge the shell already keeps — no extra request. */
   protected readonly pendingAlerts = computed(() => this.system.pendingAlerts().slice(0, 5));
+  /** Still reading them, with none to show yet — a placeholder, not "nothing pending". */
+  protected readonly alertsLoading = computed(() => !!this.system.alertsLoading?.() && !this.system.pendingAlerts().length);
 
   protected readonly userName = computed(() => {
     const user = this.auth.user();

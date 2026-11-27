@@ -14,6 +14,8 @@ export const COUNTRIES = {
   EG: { currency: 'EGP', money: { ar: 'ج.م', en: 'EGP' }, online: true, lab: { ar: 'المعمل', en: 'the lab' } },
   IQ: { currency: 'IQD', money: { ar: 'د.ع', en: 'IQD' }, online: true, lab: { ar: 'المختبر', en: 'the lab' } },
   QA: { currency: 'QAR', money: { ar: 'ر.ق', en: 'QAR' }, online: false, lab: { ar: 'المختبر', en: 'the lab' } },
+  // Priced in DOLLARS: the Yemeni rial trades at two rates, Aden's about three times Sanaa's.
+  YE: { currency: 'USD', money: { ar: 'دولار', en: 'USD' }, online: true, lab: { ar: 'المختبر', en: 'the lab' } },
 } as const;
 
 export type CountryCode = keyof typeof COUNTRIES;

@@ -204,6 +204,15 @@ describe('Packages — by country', () => {
     expect(said.en).toContain('350,000 IQD once');
     expect(offlinePriceText({ ...iraqi, country: 'QA', currency: 'QAR', oneTimePrice: 4500, offerPrice: 3500, yearlyPrice: 1800 } as PlanRow, '2026-11-27').en).toContain('3,500 QAR once');
   });
+
+  it('says a Yemeni offer in dollars — the rial has two rates', () => {
+    const yemeni = { ...offline, country: 'YE', currency: 'USD', oneTimePrice: 150, offerPrice: 120, yearlyPrice: 40 } as PlanRow;
+    const said = offlinePriceText(yemeni, '2026-11-28');
+    expect(said.ar).toContain('120 دولار مرة واحدة');
+    expect(said.ar).toContain('40 دولار في السنة');
+    expect(said.ar).toContain('المختبر');
+    expect(said.en).toContain('120 USD once');
+  });
 });
 
 describe('an offer', () => {

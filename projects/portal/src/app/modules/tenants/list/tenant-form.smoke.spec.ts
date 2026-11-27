@@ -58,7 +58,7 @@ describe('A customer’s country — smoke', () => {
   it('a laboratory provisioned on our servers is never in Qatar; its country is sent', async () => {
     const provision = vi.fn((_body: unknown) => of({}));
     const { chips, modal, tap } = await open('new', { provision });
-    expect(chips()).toEqual(['EG', 'IQ']);
+    expect(chips()).toEqual(['EG', 'IQ', 'YE']);
     await tap('IQ');
     modal.form.patchValue({ name: NAME, code: 'rafidain', ownerUsername: 'owner', ownerPassword: 'password1', ownerName: NAME });
     modal.store.save();
@@ -68,7 +68,7 @@ describe('A customer’s country — smoke', () => {
   it('a laboratory reserved for its own server may be in any country — Qatar’s included', async () => {
     const reserve = vi.fn((_body: unknown) => of({}));
     const { chips, modal, tap } = await open('reserve', { reserve });
-    expect(chips()).toEqual(['EG', 'IQ', 'QA']);
+    expect(chips()).toEqual(['EG', 'IQ', 'QA', 'YE']);
     await tap('QA');
     modal.form.patchValue({ name: NAME, code: 'doha-lab' });
     modal.store.save();
@@ -79,7 +79,7 @@ describe('A customer’s country — smoke', () => {
     const reserved = { _id: 't1', name: NAME, code: 'doha-lab', country: 'QA', hosting: 'offline', isActive: false, status: 'active' } as unknown as TenantRow;
     const update = vi.fn((_id: unknown, _body: unknown) => of(reserved));
     const offline = await open('t1', { get: () => of(reserved), update });
-    expect(offline.chips()).toEqual(['EG', 'IQ', 'QA']);
+    expect(offline.chips()).toEqual(['EG', 'IQ', 'QA', 'YE']);
     expect(offline.modal.form.getRawValue()['country']).toBe('QA');
     offline.modal.store.save();
     expect(update.mock.calls[0]?.[1]).toMatchObject({ country: 'QA' });
@@ -87,7 +87,7 @@ describe('A customer’s country — smoke', () => {
     const older = { _id: 't2', name: NAME, code: 'alnoor', isActive: true, status: 'active' } as unknown as TenantRow;
     const online = await open('t2', { get: () => of(older) });
     expect(online.modal.form.getRawValue()['country']).toBe('EG');
-    expect(online.chips()).toEqual(['EG', 'IQ']);
+    expect(online.chips()).toEqual(['EG', 'IQ', 'YE']);
   });
 });
 

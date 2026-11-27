@@ -1,8 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { ModalService, provideModal } from '@space/ui-modal';
-import { Badge, Btn, Option, Select } from '@space/ui';
+import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
+import { HasPermDirective } from '@space/core-permissions';
+import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space/ui';
+import { TranslocoService } from '@jsverse/transloco';
+import { PERM } from '../../core/permissions/perm-keys';
 import { DataTable, FilterColumn, FilterField, FilterMenu, injectDataTable, provideDataTable, Toolbar } from '@space/ui-entity';
 
 import { LeadCountsService } from '../../core/errors/lead-counts.service';
@@ -26,7 +29,7 @@ const TONE: Record<LeadState, 'warning' | 'primary' | 'success' | 'neutral' | 'e
 @Component({
   selector: 'app-site-leads-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, Toolbar, DataTable, FilterMenu, FilterField, FilterColumn, Select, Option, Badge, Btn, DatePipe],
+  imports: [TranslocoDirective, Toolbar, DataTable, FilterMenu, FilterField, FilterColumn, Select, Option, Badge, Btn, DatePipe, HasPermDirective, TooltipDirective],
   providers: [
     ...provideModal(),
     provideDataTable<SiteLeadRow>({
@@ -88,7 +91,12 @@ const TONE: Record<LeadState, 'warning' | 'primary' | 'success' | 'neutral' | 'e
             <sa-badge [color]="tone(row.leadState)" [full_rounded]="true">{{ t('portal.leads.states.' + row.leadState) }}</sa-badge>
           </td>
           <td class="px-4 py-3">
-            <sa-btn variant="" icon="edit" (clicked)="open(row)" data-lead-open>{{ t('portal.leads.follow') }}</sa-btn>
+            <div class="flex items-center gap-1">
+              <sa-btn variant="" icon="edit" (clicked)="open(row)" data-lead-open>{{ t('portal.leads.follow') }}</sa-btn>
+              <!-- A test, spam, the same person twice: off the list, after a confirmation. -->
+              <sa-btn *appHasPerm="PERM.siteLeadsDelete" variant="" color="error" icon="delete"
+                [saTooltip]="t('common.delete')" (clicked)="remove(row)" data-lead-delete></sa-btn>
+            </div>
           </td>
         </ng-template>
       </app-data-table>
@@ -102,6 +110,11 @@ export class SiteLeadsPage {
   private readonly modals = inject(ModalService);
   private readonly store = injectDataTable<SiteLeadRow>();
   private readonly counts = inject(LeadCountsService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly toaster = inject(ToastService);
+  private readonly transloco = inject(TranslocoService);
+  private readonly api = inject(SiteLeadsApi);
+  protected readonly PERM = PERM;
 
   protected tone(state: LeadState) {
     return TONE[state] ?? 'neutral';
@@ -109,6 +122,23 @@ export class SiteLeadsPage {
 
   protected digits(phone: string): string {
     return String(phone ?? '').replace(/\D/g, '');
+  }
+
+  /** Soft: the request leaves the list and the sidebar's count; the database keeps it. */
+  protected remove(lead: SiteLeadRow): void {
+    void this.confirm
+      .ask({
+        titleKey: 'portal.leads.deleteTitle',
+        messageKey: 'portal.leads.deleteMessage',
+        color: 'error',
+        action: () => this.api.remove(lead._id),
+      })
+      .then((ok) => {
+        if (!ok) return;
+        this.toaster.show({ icon: 'delete', message: this.transloco.translate('portal.leads.deleted'), type: 'error' });
+        this.store.revalidate();
+        this.counts.refresh();
+      });
   }
 
   protected open(lead: SiteLeadRow): void {

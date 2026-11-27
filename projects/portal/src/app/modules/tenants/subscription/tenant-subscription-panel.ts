@@ -18,7 +18,7 @@ import { ModalService } from '@space/ui-modal';
 import { Alert, Badge, Btn, Loading } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/admin.models';
-import { CountryCode } from '../../../core/models/countries';
+import { CountryCode, countryOf } from '../../../core/models/countries';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { SubscriptionsApi } from '../../plans/data-access/plans.api';
@@ -84,6 +84,7 @@ export class TenantSubscriptionPanel {
   readonly planSet = output<void>();
 
   protected readonly PERM = PERM;
+  protected readonly countryOf = countryOf;
 
   private readonly api = inject(SubscriptionsApi);
   private readonly modals = inject(ModalService);

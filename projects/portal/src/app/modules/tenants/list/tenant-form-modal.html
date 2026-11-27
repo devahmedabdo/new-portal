@@ -44,15 +44,20 @@
       </sa-select>
 
       <!-- Its packages and their money. Qatar only for a laboratory on its own server. -->
-      <app-choice-chips
+      <!-- A list, not chips: every Arab country is one of them, searchable by name. -->
+      <sa-select
         class="sm:col-span-2"
         formControlName="country"
-        [options]="countries()"
-        labelPrefix="portal.countries."
+        [show_search]="true"
+        [can_clear]="false"
         [label]="t('portal.countries.label')"
         [hint]="isReserve ? t('portal.tenants.fields.countryHint') : t('portal.tenants.fields.countryOnlineHint')"
         data-tenant-country
-      />
+      >
+        @for (country of countries(); track country) {
+          <sa-option [value]="country" [label]="t('portal.countries.' + country)" [attr.data-choice]="country"></sa-option>
+        }
+      </sa-select>
 
       <sa-control
         formControlName="email"

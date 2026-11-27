@@ -1689,7 +1689,10 @@
         "online": "Online",
         "offline": "On their computer",
         "unsure": "Not sure"
-      }
+      },
+      "deleteTitle": "Delete this demo request?",
+      "deleteMessage": "It leaves the list and the count in the sidebar. For tests, spam and the same request twice.",
+      "deleted": "Demo request deleted"
     },
     "prospects": {
       "title": "Prospects",
@@ -1885,7 +1888,26 @@
       "EG": "Egypt",
       "IQ": "Iraq",
       "QA": "Qatar",
-      "YE": "Yemen"
+      "YE": "Yemen",
+      "SA": "Saudi Arabia",
+      "AE": "UAE",
+      "KW": "Kuwait",
+      "BH": "Bahrain",
+      "OM": "Oman",
+      "JO": "Jordan",
+      "PS": "Palestine",
+      "LB": "Lebanon",
+      "SY": "Syria",
+      "LY": "Libya",
+      "TN": "Tunisia",
+      "DZ": "Algeria",
+      "MA": "Morocco",
+      "SD": "Sudan",
+      "MR": "Mauritania",
+      "SO": "Somalia",
+      "DJ": "Djibouti",
+      "KM": "Comoros",
+      "all": "All countries"
     }
   },
   "lis": {

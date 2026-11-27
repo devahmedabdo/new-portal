@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
+import { ConfirmService } from '@space/ui-modal';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -60,6 +61,54 @@ describe('Demo requests — smoke', () => {
     expect(el.querySelectorAll('[data-lead-row]').length).toBe(1);
     expect(el.textContent).toContain('معمل الشفاء');
     expect(el.querySelector('a[href="https://wa.me/201000000000"]')).toBeTruthy();
+  });
+
+  it('deletes one — after asking — and counts again', async () => {
+    const remove = vi.fn(() => of(null));
+    configure({ list: () => of({ items: [lead], pagination: null }) as never, remove } as never);
+    const ask = vi.fn(async (options: { action: () => unknown }) => {
+      await options.action();
+      return true;
+    });
+    TestBed.overrideProvider(ConfirmService, { useValue: { ask } });
+    const fixture = TestBed.createComponent(SiteLeadsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+
+    const button = el.querySelector('[data-lead-delete] button') as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    await fixture.whenStable();
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ titleKey: 'portal.leads.deleteTitle', color: 'error' }));
+    expect(remove).toHaveBeenCalledWith('l1');
+    expect(TestBed.inject(LeadCountsService).refresh).toHaveBeenCalled();
+  });
+
+  it('offers no delete to a role without the permission', async () => {
+    configure({ list: () => of({ items: [lead], pagination: null }) as never });
+    TestBed.overrideProvider(PermissionsService, {
+      // `*appHasPerm` asks `hasAny`.
+      useValue: {
+        has: (code: string) => code !== 'site-leads:delete',
+        hasAny: (codes: string[]) => codes.some((code) => code !== 'site-leads:delete'),
+        hasAll: () => true,
+      },
+    });
+    const fixture = TestBed.createComponent(SiteLeadsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-lead-delete]')).toBeNull();
+  });
+
+  it('keeps the delete wording in both languages', () => {
+    for (const bundle of [arBundle, enBundle] as any[]) {
+      expect(bundle.portal.leads.deleteTitle).toBeTruthy();
+      expect(bundle.portal.leads.deleteMessage).toBeTruthy();
+      expect(bundle.portal.leads.deleted).toBeTruthy();
+    }
   });
 
   it('follows one up: its state and a note', async () => {

@@ -1,16 +1,16 @@
 <ng-container *transloco="let t">
   <app-data-table [stickyHeader]="true">
     <app-toolbar>
-      <app-filter-menu>
-        <ng-template filterField="country" [label]="t('portal.countries.label')">
-          <sa-select class="w-full" filterColumn>
-            <sa-option value="" [label]="t('common.all')"></sa-option>
-            @for (country of COUNTRY_CODES; track country) {
-              <sa-option [value]="country" [label]="t('portal.countries.' + country)"></sa-option>
-            }
-          </sa-select>
-        </ng-template>
+      <!-- The country in sight, not in the filter menu: 22 countries sell their own packages. -->
+      <sa-select class="w-52" filterColumn="country" [show_search]="true" icon="location"
+        [placeholder]="t('portal.countries.all')" data-plan-country-filter>
+        <sa-option value="" [label]="t('portal.countries.all')"></sa-option>
+        @for (country of COUNTRY_CODES; track country) {
+          <sa-option [value]="country" [label]="t('portal.countries.' + country)"></sa-option>
+        }
+      </sa-select>
 
+      <app-filter-menu>
         <ng-template filterField="hosting" [label]="t('portal.plans.fields.hosting')">
           <sa-select class="w-full" filterColumn>
             <sa-option value="" [label]="t('common.all')"></sa-option>
@@ -50,17 +50,23 @@
 
     <ng-template #rowTpl let-row>
       <td class="px-4 py-3 text-ink" [attr.data-plan-row]="row.code">
-        <span class="flex items-center gap-2">
-          {{ row.name | localized }}
+        <span class="flex flex-wrap items-center gap-2">
+          <!--
+            The country is written IN the package's name: every country sells
+            «أونلاين — فرع واحد», and only the country tells the three apart.
+          -->
+          <span>
+            {{ row.name | localized }}
+            <span class="font-semibold" [attr.data-plan-country]="countryOf(row.country)">— {{ t('portal.countries.' + countryOf(row.country)) }}</span>
+          </span>
           <sa-badge [color]="isOffline(row) ? 'secondary' : 'primary'" [full_rounded]="true" data-plan-hosting>
             {{ t('portal.plans.hosting.' + (isOffline(row) ? 'offline' : 'online')) }}
           </sa-badge>
-          <sa-badge color="neutral" [full_rounded]="true" [attr.data-plan-country]="countryOf(row.country)">
-            {{ t('portal.countries.' + countryOf(row.country)) }}
-          </sa-badge>
         </span>
         @if (row.description) {
-          <span class="block text-xs text-ink-secondary">{{ row.description | localized }}</span>
+          <!-- A narrow column and two lines at most: the whole text is the hover's, and the form's. -->
+          <span class="mt-0.5 block max-w-md text-xs text-ink-secondary line-clamp-2" [title]="row.description | localized"
+            data-plan-description>{{ row.description | localized }}</span>
         }
       </td>
 

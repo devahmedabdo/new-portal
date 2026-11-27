@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
@@ -57,6 +57,17 @@ export class PatientSignInPage {
   protected readonly labCode = new FormControl('', { nonNullable: true });
   protected readonly phone = new FormControl('', { nonNullable: true });
   protected readonly code = new FormControl('', { nonNullable: true });
+
+  /**
+   * One group per step, bound with `[formGroup]` — which is what makes Angular
+   * own the `<form>`: it catches the submit, prevents the browser's, and fires
+   * `(ngSubmit)`. A bare `<form>` with only ReactiveFormsModule has no directive
+   * on it, so its submit button made the BROWSER submit it — the page reloaded,
+   * the `?lab=` was lost, and no code was ever asked for (2026-11-28).
+   */
+  protected readonly labStep = new FormGroup({ labCode: this.labCode });
+  protected readonly phoneStep = new FormGroup({ phone: this.phone });
+  protected readonly codeStep = new FormGroup({ code: this.code });
 
   protected readonly canResend = computed(() => this.wait() <= 0 && !this.busy());
 

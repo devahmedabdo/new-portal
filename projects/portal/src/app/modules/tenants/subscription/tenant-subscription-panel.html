@@ -67,6 +67,7 @@
           <dt class="text-xs text-ink-secondary">{{ t('portal.subscription.fields.plan') }}</dt>
           <dd class="text-sm text-ink">
             {{ plan()!.name | localized }}
+            <span class="font-semibold" data-plan-country>— {{ t('portal.countries.' + countryOf(plan()!.country)) }}</span>
             <span class="ms-1 font-mono text-xs text-ink-secondary">{{ plan()!.code }}</span>
           </dd>
         </div>

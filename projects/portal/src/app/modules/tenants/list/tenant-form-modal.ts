@@ -26,7 +26,6 @@ import { Alert, Option, SaControl, Select } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../../core/models/admin.models';
 import { COUNTRY_CODES, CountryCode, countryOf, sellsOnline } from '../../../core/models/countries';
-import { ChoiceChips } from '../../../shared/choice-chips/choice-chips';
 import { TenantsApi } from '../data-access/tenants.api';
 import { ProvisionResult, TENANT_TYPES, TenantRow, TenantType } from '../data-access/tenants.models';
 
@@ -79,7 +78,6 @@ interface TenantFormValue {
     Select,
     Option,
     Alert,
-    ChoiceChips,
   ],
   providers: [
     provideFormStore<TenantRow | null, TenantRow | ProvisionResult>({

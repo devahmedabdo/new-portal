@@ -11,15 +11,20 @@
       -->
       @if (isNew) {
         <!-- Where it is sold, chosen once: its subscribers bought it in that money. -->
-        <app-choice-chips
-          class="mb-4"
+        <!-- A list, not chips: every Arab country is one of them, searchable by name. -->
+        <sa-select
+          class="mb-4 block"
           formControlName="country"
-          [options]="countries"
-          labelPrefix="portal.countries."
+          [show_search]="true"
+          [can_clear]="false"
           [label]="t('portal.countries.label')"
           [hint]="t('portal.plans.countryHint')"
           data-plan-country-choice
-        />
+        >
+          @for (country of countries; track country) {
+            <sa-option [value]="country" [label]="t('portal.countries.' + country)" [attr.data-choice]="country"></sa-option>
+          }
+        </sa-select>
         <app-choice-chips
           class="mb-4"
           formControlName="hosting"

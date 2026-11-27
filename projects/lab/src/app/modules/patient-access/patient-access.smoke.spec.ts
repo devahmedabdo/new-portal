@@ -136,6 +136,28 @@ describe('the patient sign-in', () => {
     expect(navigate).toHaveBeenCalledWith(['/patient/results'], { replaceUrl: true });
   });
 
+  it('asks for the code when the FORM is submitted — and the browser does not reload the page', async () => {
+    const { fixture, http, host } = setUp(PatientSignInPage, { lab: 'alnour' });
+    http.expectOne((req) => req.url.endsWith('/labs/alnour')).flush({ lab: LAB, signIn: true });
+    await settle(fixture);
+    (fixture.componentInstance as any).phone.setValue('01012345678');
+    await settle(fixture);
+
+    // What the button does: submits its form. Angular must own it and cancel the browser's
+    // submit — a bare <form> let it through, and the page reloaded with nothing sent.
+    const submit = new Event('submit', { cancelable: true });
+    host.querySelector('[data-patient-step="phone"]')!.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    http.expectOne((req) => req.url.endsWith('/patient-access/code')).flush({ sentTo: '•••• 5678', expiresInSeconds: 600, resendInSeconds: 60 });
+    await settle(fixture);
+
+    const code = new Event('submit', { cancelable: true });
+    (fixture.componentInstance as any).code.setValue('123456');
+    host.querySelector('[data-patient-step="code"]')!.dispatchEvent(code);
+    expect(code.defaultPrevented).toBe(true);
+    http.expectOne((req) => req.url.endsWith('/patient-access/sign-in'));
+  });
+
   it('says plainly when the laboratory cannot send a code', async () => {
     const { fixture, http, host } = setUp(PatientSignInPage, { lab: 'alnour' });
     http.expectOne((req) => req.url.endsWith('/labs/alnour')).flush({ lab: LAB, signIn: false });

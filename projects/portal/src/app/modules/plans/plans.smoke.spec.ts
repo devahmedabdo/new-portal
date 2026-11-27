@@ -89,7 +89,14 @@ async function openForm(value: string, api: Partial<Record<keyof PlansApi, unkno
     form: { patchValue(v: Record<string, unknown>): void; getRawValue(): Record<string, unknown> };
     store: { save(): void };
   };
-  return { fixture, el, tap, modal };
+  /** The country is a searchable list now (22 of them): choosing is setting its control. */
+  const choose = async (country: string) => {
+    modal.form.patchValue({ country });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+  return { fixture, el, tap, choose, modal };
 }
 
 describe('Packages — smoke', () => {
@@ -107,6 +114,16 @@ describe('Packages — smoke', () => {
     expect(offer).toContain('4,500');
     // Each says where it is sold; one from before says nothing, and is Egypt's.
     expect(el.querySelector('[data-plan-row="OFFLINE-2"] [data-plan-country]')?.getAttribute('data-plan-country')).toBe('EG');
+    // The country to filter by sits in the toolbar, in sight — not inside the filter menu.
+    expect(el.querySelector('app-toolbar [data-plan-country-filter]')).toBeTruthy();
+    // …in the package's own line, beside its name — not in a badge apart.
+    expect(el.querySelector('[data-plan-row="OFFLINE-2"] [data-plan-country]')?.textContent).toContain('portal.countries.EG');
+    // A long description keeps to a narrow column and two lines; the whole of it is on hover.
+    for (const description of Array.from(el.querySelectorAll<HTMLElement>('[data-plan-description]'))) {
+      expect(description.classList).toContain('max-w-md');
+      expect(description.classList).toContain('line-clamp-2');
+      expect(description.getAttribute('title')).toBe(description.textContent?.trim());
+    }
     // Priced once, it is not "unpriced" for having no month.
     expect(el.textContent).not.toContain('portal.plans.unpriced');
   });
@@ -166,10 +183,10 @@ describe('Packages — smoke', () => {
 });
 
 describe('Packages — by country', () => {
-  it('makes an Iraqi package: chosen with a tap, priced in dinars', async () => {
+  it('makes an Iraqi package: chosen from the list, priced in dinars', async () => {
     const create = vi.fn((_body: unknown) => of(offline));
-    const { el, tap, modal } = await openForm('new', { create });
-    await tap('[data-plan-country-choice] [data-choice="IQ"]');
+    const { el, tap, choose, modal } = await openForm('new', { create });
+    await choose('IQ');
     expect(modal.form.getRawValue()['currency']).toBe('IQD');
     await tap('[data-plan-hosting-choice] [data-choice="offline"]');
     expect(el.querySelector('[data-offline-pricing]')).toBeTruthy();
@@ -179,9 +196,9 @@ describe('Packages — by country', () => {
   });
 
   it('sells nothing online in Qatar: choosing it leaves offline alone, and chooses it', async () => {
-    const { el, tap, modal } = await openForm('new', {});
+    const { el, choose, modal } = await openForm('new', {});
     expect(el.querySelector('[data-plan-hosting-choice] [data-choice="online"]')).toBeTruthy();
-    await tap('[data-plan-country-choice] [data-choice="QA"]');
+    await choose('QA');
     expect(el.querySelector('[data-plan-hosting-choice] [data-choice="online"]')).toBeNull();
     expect(modal.form.getRawValue()).toMatchObject({ country: 'QA', currency: 'QAR', hosting: 'offline' });
     expect(el.querySelector('[data-offline-pricing]')).toBeTruthy();

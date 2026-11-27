@@ -14,7 +14,7 @@ import { of, startWith } from 'rxjs';
 import { LocalizedPipe } from '@space/core-translate';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
-import { Alert, Badge, Btn, Datepicker, SaControl, Selection } from '@space/ui';
+import { Alert, Badge, Btn, Datepicker, Option, SaControl, Select, Selection } from '@space/ui';
 
 import { LocalizedText, ObjectId } from '../../core/models/admin.models';
 import { COUNTRIES, COUNTRY_CODES, CountryCode, countryOf, sellsOnline } from '../../core/models/countries';
@@ -101,6 +101,8 @@ interface PlanFormValue {
     Alert,
     LocalizedPipe,
     ChoiceChips,
+    Select,
+    Option,
     Datepicker,
   ],
   providers: [

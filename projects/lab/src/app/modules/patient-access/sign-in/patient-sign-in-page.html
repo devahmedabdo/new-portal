@@ -16,7 +16,7 @@
         @switch (step()) {
           @case ('lab') {
             <!-- No laboratory in the link: the patient types its code, as printed on the receipt or its page. -->
-            <form class="flex flex-col gap-4" (ngSubmit)="chooseLab()" data-patient-step="lab">
+            <form [formGroup]="labStep" class="flex flex-col gap-4" (ngSubmit)="chooseLab()" data-patient-step="lab">
               <sa-control [formControl]="labCode" icon="flask" [label]="t('patientAccess.signIn.labCode')"
                 [hint]="t('patientAccess.signIn.labCodeHint')" autocomplete="off" data-patient-lab-code></sa-control>
               <sa-btn type="submit" variant="primary" classes="w-full" class="w-full">{{ t('patientAccess.signIn.continue') }}</sa-btn>
@@ -26,7 +26,7 @@
             @if (!signInOffered()) {
               <sa-alert color="warning" data-patient-no-sign-in>{{ t('patientAccess.signIn.unavailable') }}</sa-alert>
             } @else {
-              <form class="flex flex-col gap-4" (ngSubmit)="sendCode()" data-patient-step="phone">
+              <form [formGroup]="phoneStep" class="flex flex-col gap-4" (ngSubmit)="sendCode()" data-patient-step="phone">
                 <sa-control [formControl]="phone" type="tel" icon="whatsapp" autocomplete="tel"
                   [label]="t('patientAccess.signIn.phone')" [hint]="t('patientAccess.signIn.phoneHint')" data-patient-phone></sa-control>
                 <sa-btn type="submit" variant="primary" icon="whatsapp" classes="w-full" class="w-full" [loading]="busy()"
@@ -37,7 +37,7 @@
             }
           }
           @case ('code') {
-            <form class="flex flex-col gap-4" (ngSubmit)="signIn()" data-patient-step="code">
+            <form [formGroup]="codeStep" class="flex flex-col gap-4" (ngSubmit)="signIn()" data-patient-step="code">
               <!-- Never "we sent it": a number that is nobody's gets the same words. -->
               <sa-alert color="neutral">{{ t('patientAccess.signIn.codeSent', { to: sent()?.sentTo }) }}</sa-alert>
               <sa-control [formControl]="code" type="tel" icon="lock-password" autocomplete="one-time-code"

@@ -49,6 +49,7 @@ export const PERM = {
   // Demo requests from the landing (spacea.dev); update = follow one up.
   siteLeadsView: 'site-leads:view',
   siteLeadsUpdate: 'site-leads:update',
+  siteLeadsDelete: 'site-leads:delete',
   // The people we reach out to (`/prospects`); VIEW covers the sales analysis too.
   prospectsView: 'prospects:view',
   prospectsCreate: 'prospects:create',

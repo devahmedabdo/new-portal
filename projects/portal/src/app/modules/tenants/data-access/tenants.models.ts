@@ -1,4 +1,5 @@
 import { LocalizedText, ObjectId, SoftDeletable } from '../../../core/models/admin.models';
+import { CountryCode } from '../../../core/models/countries';
 
 /**
  * Tenants — the labs the platform hosts.

@@ -14,6 +14,14 @@
     <span class="block truncate text-xs text-ink-secondary">{{ tenantName() }}</span>
   </div>
 
+  <!-- Your own account: your name and your password, never your role or username. -->
+  <menu-item icon="user" data-my-profile (clicked)="editProfile(menu)">
+    {{ t('auth.myProfile') }}
+  </menu-item>
+  <menu-item icon="lock-password" [divider]="true" data-change-password (clicked)="changePassword(menu)">
+    {{ t('auth.changePassword') }}
+  </menu-item>
+
   <!-- Every release note the platform has published (the Updates page). -->
   <menu-item icon="star" [divider]="true" data-whats-new-link (clicked)="whatsNew(menu)">
     {{ t('lis.releaseNotes.whatsNew') }}

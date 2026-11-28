@@ -388,6 +388,8 @@ const SETTINGS: MenuDefinition = {
           link: '/online-results',
           icon: 'qr-code',
           permission: PERM.labProfileView,
+          // Cloud only: an offline server offers no link and prints no QR (CLAUDE.md).
+          deployment: 'cloud',
         },
         {
           id: '/instruments',

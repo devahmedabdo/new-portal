@@ -23,10 +23,11 @@ export interface SidebarLink {
   feature?: string;
   /**
    * Shown on this deployment only (`/init`'s `deployment`): the licence page
-   * exists on an offline laboratory's server, never in the cloud. Hidden until
-   * `/init` says which.
+   * exists on an offline laboratory's server, never in the cloud; patients'
+   * results online in the cloud, never on a laboratory's own server. Hidden
+   * until `/init` says which.
    */
-  deployment?: 'offline';
+  deployment?: 'offline' | 'cloud';
   /**
    * Shown in the desktop app only — where its bridge to this PC exists (D21):
    * the This PC screens. Never in a browser.

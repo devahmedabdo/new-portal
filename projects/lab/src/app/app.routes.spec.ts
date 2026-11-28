@@ -124,6 +124,10 @@ describe('the heads the routes declare', () => {
     expect(headless.sort()).toEqual([
       '/', // the lab landing screen: its greeting and tiles are the heading
       '/forbidden',
+      // A patient's pages, before the shell: their own frame carries the lab's name.
+      '/patient',
+      '/patient/results',
+      '/r/:token',
     ]);
   });
 

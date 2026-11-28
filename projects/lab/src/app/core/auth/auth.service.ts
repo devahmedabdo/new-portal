@@ -103,6 +103,33 @@ export class AuthService {
     return this.api.get<LoginResponse['user']>('auth/profile');
   }
 
+  /**
+   * Your own name (`PATCH /auth/profile`). The header reads it from the stored
+   * session, so the saved name is written there too — or it would show the old
+   * one until the next sign-in.
+   */
+  updateOwnProfile(payload: { name: { ar: string; en: string } }): Observable<LoginResponse['user']> {
+    return this.api.patch<LoginResponse['user']>('auth/profile', payload).pipe(
+      tap((saved) => {
+        const session = this.sessionState();
+        if (!session) return;
+        this.persistSession({ ...session, user: { ...session.user, name: saved?.name ?? payload.name } });
+      }),
+    );
+  }
+
+  /**
+   * Your own password (`PATCH /auth/change-password`). The server ends EVERY
+   * session of the account on success, this one included — so this signs out,
+   * rather than letting the next request do it as if something broke.
+   */
+  changePassword(payload: { oldPassword: string; newPassword: string }): Observable<unknown> {
+    return this.api.patch('auth/change-password', payload).pipe(
+      tap(() => this.forceLogout()),
+      catchError((error: unknown) => throwError(() => error)),
+    );
+  }
+
   /** Activate another stored workspace and reload the app. */
   switchAccount(serviceCode: string): void {
     if (!this.accounts.get(serviceCode)) return;
@@ -118,7 +145,11 @@ export class AuthService {
   patchTenant(patch: Partial<Pick<AuthTenant, 'name' | 'logo'>>): void {
     const session = this.sessionState();
     if (!session?.tenant) return;
-    const next: AuthSession = { ...session, tenant: { ...session.tenant, ...patch } };
+    this.persistSession({ ...session, tenant: { ...session.tenant, ...patch } });
+  }
+
+  /** The session in memory AND in the stored accounts, so a reload keeps it. */
+  private persistSession(next: AuthSession): void {
     this.sessionState.set(next);
 
     const code = this.tenant.serviceCode();

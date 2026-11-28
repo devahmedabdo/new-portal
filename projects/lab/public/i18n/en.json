@@ -22,7 +22,18 @@
     "logoutAll": "Sign out everywhere",
     "refreshSession": "Refresh session",
     "sessionRefreshed": "Session refreshed — your permissions are up to date.",
-    "sessionExpired": "Your session has expired. Please sign in again."
+    "sessionExpired": "Your session has expired. Please sign in again.",
+    "myProfile": "My profile",
+    "changePassword": "Change password",
+    "changePasswordNote": "Changing your password ends every session, including this one, so you will be asked to sign in again.",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "newPasswordHint": "At least 6 characters",
+    "passwordChanged": "Password changed. Please sign in again.",
+    "profileSaved": "Profile updated",
+    "myProfileNote": "Your username, role and branch are set by the lab’s administrator on the Users screen and cannot be changed here.",
+    "nameAr": "Name in Arabic",
+    "nameEn": "Name in English"
   },
   "quickSearch": {
     "placeholder": "Search the system…",

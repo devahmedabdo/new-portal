@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ThemeService } from '@space/core-bootstrap';
 import { LangService } from '@space/core-translate';
+import { ModalService } from '@space/ui-modal';
 import { Icon, MenuItem, Popup, Selection, ToastService } from '@space/ui';
 
 import { AuthService } from '../../../auth/auth.service';
@@ -39,6 +40,7 @@ export class UserActions {
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
+  private readonly modals = inject(ModalService);
 
   protected readonly refreshing = signal(false);
 
@@ -129,6 +131,26 @@ export class UserActions {
   protected whatsNew(menu: Popup): void {
     menu.close();
     void this.router.navigate(['/updates']);
+  }
+
+  /**
+   * Your own name, and your own password — beside the session rows because
+   * neither is a privilege a role grants: `/auth/profile` and
+   * `/auth/change-password` act on the signed-in account only.
+   *
+   * Loaded when opened: the header is in the initial bundle, and the form
+   * machinery behind these windows would push it past its budget.
+   */
+  protected async editProfile(menu: Popup): Promise<void> {
+    menu.close();
+    const { MyProfileModal } = await import('../../../../modules/auth/my-profile-modal');
+    this.modals.open(MyProfileModal, {}, 'center');
+  }
+
+  protected async changePassword(menu: Popup): Promise<void> {
+    menu.close();
+    const { ChangePasswordModal } = await import('../../../../modules/auth/change-password-modal');
+    this.modals.open(ChangePasswordModal, {}, 'center');
   }
 
   protected signOut(): void {

@@ -28,7 +28,14 @@
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <h2 class="truncate text-lg font-medium text-ink">
-                {{ patient()?.name || t('lis.visits.fields.patient') }}
+                <!-- To the patient's page: their visits, invoices and results together. -->
+                @if (patientLink(); as link) {
+                  <a [routerLink]="link" class="hover:text-brand hover:underline" data-visit-patient-link>
+                    {{ patient()?.name || t('lis.visits.fields.patient') }}
+                  </a>
+                } @else {
+                  {{ patient()?.name || t('lis.visits.fields.patient') }}
+                }
               </h2>
               <app-status-badge kind="priority" [value]="v.priority"></app-status-badge>
               <app-status-badge kind="visit" [value]="status()"></app-status-badge>
@@ -54,7 +61,13 @@
                 }
                 @if (facts.doctor || facts.referring) {
                   @if (facts.age || facts.gender) { <span aria-hidden="true">·</span> }
-                  <span>{{ t('lis.visits.fields.doctor') }}: {{ facts.doctor ?? (facts.referring | localized) }}</span>
+                  <span>{{ t('lis.visits.fields.doctor') }}:
+                    @if (facts.doctorLink; as link) {
+                      <a [routerLink]="link" class="text-ink hover:text-brand hover:underline" data-visit-doctor-link>{{ facts.doctor }}</a>
+                    } @else {
+                      {{ facts.doctor ?? (facts.referring | localized) }}
+                    }
+                  </span>
                 }
               </p>
             }

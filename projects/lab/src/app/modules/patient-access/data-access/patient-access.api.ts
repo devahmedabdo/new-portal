@@ -13,6 +13,7 @@ import {
   PatientReportAnswer,
   PatientSession,
   PatientVisits,
+  RevealedCode,
 } from './patient-access.models';
 
 const PATH = 'patient-access';
@@ -74,6 +75,11 @@ export class PatientAccessSettingsApi {
   /** A visit's link, to copy and send by SMS or any other way. */
   visitLink(visitId: string): Observable<{ url: string }> {
     return this.api.get<{ url: string }>(`${PATH}/visits/${visitId}/link`);
+  }
+
+  /** The patient's sign-in code while valid, to read out by phone — the server records who saw it. */
+  revealCode(patientId: string): Observable<RevealedCode> {
+    return this.api.post<RevealedCode>(`${PATH}/patients/${patientId}/code`, {});
   }
 }
 

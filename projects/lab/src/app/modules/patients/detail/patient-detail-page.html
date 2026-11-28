@@ -101,6 +101,11 @@
             </div>
           }
         </dl>
+
+        <!-- The code sent to see their results online — to read out when WhatsApp did not deliver it. -->
+        @if (patient.phone && patient.status !== 'deleted') {
+          <app-patient-sign-in-code class="mt-4" [patientId]="patient._id" />
+        }
       </section>
 
       <!-- ----- the headline figures ------------------------------------------ -->

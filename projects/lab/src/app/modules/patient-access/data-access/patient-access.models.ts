@@ -161,3 +161,23 @@ export function labFromHost(hostname: string | null | undefined, domain = PATIEN
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label) || RESERVED_SITE_CODES.has(label)) return null;
   return label;
 }
+
+/**
+ * `POST /patient-access/patients/:id/code` — the patient's sign-in code while a
+ * sign-in would still accept it; `code: null` when there is none (never asked,
+ * used, expired, spent by wrong guesses) or the patient has no phone.
+ */
+export interface RevealedCode {
+  code: string | null;
+  reason?: 'none' | 'no-phone';
+  expiresAt?: string;
+  askedAt?: string;
+  sentTo?: string;
+}
+
+/** `mm:ss` left until `expiresAt`, or null once it has passed. */
+export function timeLeft(expiresAt: string | null | undefined, now = Date.now()): string | null {
+  const left = Math.floor((new Date(expiresAt ?? '').getTime() - now) / 1000);
+  if (!Number.isFinite(left) || left <= 0) return null;
+  return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+}

@@ -16,6 +16,7 @@ import {
   dayRangeInstants,
   labFromHost,
   sessionUsable,
+  timeLeft,
   visitReadiness,
 } from './data-access/patient-access.models';
 import { PATIENT_SESSION_KEY } from './data-access/patient-session';
@@ -25,6 +26,7 @@ import { PatientResultsPage } from './results/patient-results-page';
 import { OnlineResultsPage } from './settings/online-results-page';
 import { referenceText } from './shared/patient-report-view';
 import { PatientSignInPage } from './sign-in/patient-sign-in-page';
+import { PatientSignInCode } from './shared/patient-sign-in-code';
 
 /**
  * Every patient screen, and the laboratory's settings screen, rendered for
@@ -381,5 +383,45 @@ describe('the helpers', () => {
   it('reads an open end of a range as open', () => {
     expect(dayRangeInstants({ from: null, to: null })).toEqual({ from: null, to: null });
     expect(dayRangeInstants({ from: '2026-11-01', to: 'nonsense' }).to).toBeNull();
+  });
+});
+
+describe('the code on the patient’s page', () => {
+  async function card(answer: object) {
+    const { fixture, http, host } = setUp(PatientSignInCode);
+    fixture.componentRef.setInput('patientId', 'p1');
+    fixture.detectChanges();
+    expect(host.querySelector('[data-sign-in-code]')).toBeNull(); // hidden until asked for
+    (host.querySelector('[data-sign-in-code-reveal] button') as HTMLButtonElement).click();
+    const request = http.expectOne((req) => req.method === 'POST' && req.url.endsWith('/patient-access/patients/p1/code'));
+    request.flush(answer);
+    await settle(fixture);
+    return host;
+  }
+
+  it('shows the valid code, how long it lasts, and the rule for reading it out', async () => {
+    const host = await card({ code: '390635', expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(), sentTo: '•••• 5441' });
+    expect(host.querySelector('[data-sign-in-code]')?.textContent?.trim()).toBe('390635');
+    expect(host.querySelector('[data-sign-in-code-warning]')).toBeTruthy();
+    expect(host.textContent).toContain('lis.patients.detail.signInCode.expires');
+  });
+
+  it('says there is none to read out', async () => {
+    const host = await card({ code: null, reason: 'none' });
+    expect(host.querySelector('[data-sign-in-code-none]')).toBeTruthy();
+    expect(host.querySelector('[data-sign-in-code-warning]')).toBeNull();
+  });
+
+  it('stops showing a code the moment it expires', async () => {
+    const host = await card({ code: '390635', expiresAt: new Date(Date.now() - 1000).toISOString() });
+    expect(host.querySelector('[data-sign-in-code]')).toBeNull();
+    expect(host.querySelector('[data-sign-in-code-expired]')).toBeTruthy();
+  });
+
+  it('counts down as mm:ss', () => {
+    const now = Date.parse('2026-11-28T10:00:00Z');
+    expect(timeLeft('2026-11-28T10:09:05Z', now)).toBe('09:05');
+    expect(timeLeft('2026-11-28T09:59:59Z', now)).toBeNull();
+    expect(timeLeft(undefined, now)).toBeNull();
   });
 });

@@ -420,6 +420,30 @@ describe('the open visit, at a glance', () => {
   it('a doctor typed before the doctors list still shows, by the name as typed', async () => {
     const { host } = await openVisit([ITEMS[0]], { referringDoctor: { ar: 'د. سامي', en: 'Dr Sami' } });
     expect(host.querySelector('[data-visit-patient-facts]')!.textContent).toMatch(/د\. سامي|Dr Sami/);
+    // A typed name has no page to open.
+    expect(host.querySelector('[data-visit-doctor-link]')).toBeNull();
+  });
+
+  it('opens the patient’s page and the doctor’s from their names', async () => {
+    const { host } = await openVisit([ITEMS[0]], { doctor: { _id: 'd1', name: 'Dr Hany' } });
+    const patient = host.querySelector<HTMLAnchorElement>('[data-visit-patient-link]');
+    const doctor = host.querySelector<HTMLAnchorElement>('[data-visit-doctor-link]');
+    expect(patient?.getAttribute('href')).toBe('/patients/p-v1');
+    expect(patient?.textContent).toContain('Sara Ali');
+    expect(doctor?.getAttribute('href')).toBe('/doctors/d1');
+    expect(doctor?.textContent).toContain('Dr Hany');
+  });
+
+  it('leaves the names as text for a role that may not open those pages', async () => {
+    const { host } = await openVisit(
+      [ITEMS[0]],
+      { doctor: { _id: 'd1', name: 'Dr Hany' } },
+      (key) => key !== 'patients:view' && key !== 'doctors:view',
+    );
+    expect(host.querySelector('[data-visit-patient-link]')).toBeNull();
+    expect(host.querySelector('[data-visit-doctor-link]')).toBeNull();
+    expect(host.textContent).toContain('Sara Ali');
+    expect(host.textContent).toContain('Dr Hany');
   });
 
   it('says what is still owed — or that it is paid — to whoever handles the money', async () => {

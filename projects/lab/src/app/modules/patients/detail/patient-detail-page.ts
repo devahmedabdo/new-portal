@@ -46,6 +46,7 @@ import { PatientInvoicesTab } from './patient-invoices-tab';
 import { PatientOverviewTab } from './patient-overview-tab';
 import { PatientPaymentsTab } from './patient-payments-tab';
 import { PatientResultsTab } from './patient-results-tab';
+import { PatientSignInCode } from '../../patient-access/shared/patient-sign-in-code';
 import { PatientVisitsTab } from './patient-visits-tab';
 
 /** Newest first, as every list on the page reads. */
@@ -101,6 +102,7 @@ const NEWEST: ListQuery['sort'] = { key: 'createdAt', type: 'desc' };
     PatientInvoicesTab,
     PatientPaymentsTab,
     PatientResultsTab,
+    PatientSignInCode,
   ],
   providers: [...provideModal()],
 })

@@ -2525,6 +2525,16 @@
         "results": {
           "date": "Date",
           "verified": "Verified"
+        },
+        "signInCode": {
+          "title": "Code to see the results online",
+          "hint": "If the patient asked for a code and it did not arrive on WhatsApp, you can show it here.",
+          "show": "Show the code",
+          "again": "Refresh",
+          "none": "There is no valid code now. Ask the patient to request a new one from their results page, then show it here.",
+          "expires": "Expires in {{time}}",
+          "expired": "This code has expired. Ask the patient to request a new one.",
+          "warning": "Call the patient’s registered number yourself and read the code there. Never read it to someone who calls asking for it — they may not own the number. Showing the code is recorded under your name."
         }
       }
     },

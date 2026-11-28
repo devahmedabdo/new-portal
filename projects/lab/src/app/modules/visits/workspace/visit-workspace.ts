@@ -11,7 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ViewportService } from '@space/core-bootstrap';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
@@ -52,6 +52,7 @@ import {
   deriveVisitStatus,
   isVisitCancelled,
   visitPatient,
+  visitPatientId,
 } from '../data-access/visits.models';
 import { SampleLabelPrinter } from '../labels/sample-label-printer';
 
@@ -134,6 +135,7 @@ function ageOf(dateOfBirth: string | null | undefined): { unit: 'years' | 'month
     MoneyPipe,
     StatusBadge,
     TubeChips,
+    RouterLink,
   ],
 })
 export class VisitWorkspace {
@@ -184,6 +186,11 @@ export class VisitWorkspace {
   protected readonly error = signal<string | null>(null);
 
   protected readonly patient = computed(() => visitPatient(this.visit()));
+  /** The patient's page, for a role that may open it. */
+  protected readonly patientLink = computed(() => {
+    const id = visitPatientId(this.visit());
+    return id && this.permissions.has(PERM.patientsView) ? ['/patients', id] : null;
+  });
   /**
    * Cancelled — the one status the items cannot derive. Nothing more is done
    * on such a visit, so every step it would otherwise offer is withdrawn.
@@ -224,6 +231,11 @@ export class VisitWorkspace {
       age: ageOf(patient?.dateOfBirth),
       gender: patient?.gender ?? null,
       doctor,
+      // The doctor's page, for a role that may open it — a name typed before the list links nowhere.
+      doctorLink:
+        visit?.doctor && typeof visit.doctor !== 'string' && this.permissions.has(PERM.doctorsView)
+          ? ['/doctors', visit.doctor._id]
+          : null,
       // From before the doctors list: the name as it was typed.
       referring: doctor ? null : (visit?.referringDoctor ?? null),
     };

@@ -120,7 +120,22 @@ export class PatientHomeVisitPage {
   });
 
   /** `?lab=` for the way back, on the lab app's host; nothing on the laboratory's own. */
-  protected readonly labQuery = computed(() => (this.hostLab || !this.lab() ? {} : { lab: this.lab()!.code }));
+  protected readonly labQuery = computed((): Record<string, string> => {
+    const lab = this.lab();
+    return this.hostLab || !lab ? {} : { lab: lab.code };
+  });
+
+  /** Signed in on this phone to this laboratory: the way back is to the results list. */
+  protected readonly signedInHere = computed(() => {
+    const session = this.sessions.session();
+    const lab = this.lab();
+    return !!session && !!lab && session.lab.code === lab.code;
+  });
+
+  /** Where the frame's back button, and "back" under a booking, go. */
+  protected readonly backTo = computed(() =>
+    this.signedInHere() ? { link: ['/patient/results'] } : { link: ['/patient'], query: this.labQuery() },
+  );
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((query) => {

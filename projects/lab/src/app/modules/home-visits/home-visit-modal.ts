@@ -79,7 +79,7 @@ function localStamp(iso: string | null | undefined): string | null {
             <!-- The call first: it is what makes the request real. -->
             <div class="grid gap-2 sm:grid-cols-2">
               <a [href]="'tel:' + r.phone" class="flex items-center gap-3 rounded-xl border border-panel-active p-3 transition hover:bg-panel-hover" data-home-visit-call>
-                <span class="flex size-10 items-center justify-center rounded-full bg-primary-600 text-white"><sa-icon icon="call" [size]="20"></sa-icon></span>
+                <span class="flex size-10 items-center justify-center rounded-full bg-primary-600 text-on-brand"><sa-icon icon="call" [size]="20"></sa-icon></span>
                 <span class="grid">
                   <span class="text-xs text-ink-secondary">{{ t('lis.homeVisits.call') }}</span>
                   <bdi dir="ltr" class="font-mono font-semibold text-ink">{{ r.phone }}</bdi>
@@ -87,7 +87,7 @@ function localStamp(iso: string | null | undefined): string | null {
               </a>
               @if (whatsappUrl(); as wa) {
                 <a [href]="wa" target="_blank" rel="noopener" class="flex items-center gap-3 rounded-xl border border-panel-active p-3 transition hover:bg-panel-hover" data-home-visit-whatsapp>
-                  <span class="flex size-10 items-center justify-center rounded-full bg-[#25D366] text-white"><sa-icon icon="whatsapp" [size]="20"></sa-icon></span>
+                  <span class="flex size-10 items-center justify-center rounded-full bg-[#25D366] text-on-brand"><sa-icon icon="whatsapp" [size]="20"></sa-icon></span>
                   <span class="grid">
                     <span class="text-xs text-ink-secondary">{{ t('lis.homeVisits.whatsapp') }}</span>
                     <span class="text-sm font-medium text-ink">{{ t(r.requestStatus === 'confirmed' ? 'lis.homeVisits.whatsappConfirm' : 'lis.homeVisits.whatsappHello') }}</span>
@@ -174,15 +174,27 @@ function localStamp(iso: string | null | undefined): string | null {
               </dl>
             }
 
-            @if (r.hasPrescription) {
+            @if (r.hasPrescription && photoGone()) {
+              <p class="flex items-center gap-2 rounded-xl bg-panel-alt p-3 text-sm text-ink-secondary" data-home-visit-prescription-gone>
+                <sa-icon icon="image" [size]="18"></sa-icon>
+                {{ t('lis.homeVisits.prescriptionGone') }}
+              </p>
+            } @else if (r.hasPrescription) {
               @if (photoUrl(); as src) {
                 <a [href]="src" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl ring-1 ring-panel-active" data-home-visit-prescription>
                   <img [src]="src" [alt]="t('lis.homeVisits.prescription')" class="max-h-96 w-full bg-panel-secondary object-contain" />
                 </a>
               } @else {
-                <sa-btn icon="image" [loading]="photoLoading()" (clicked)="loadPhoto()" data-home-visit-show-prescription>
-                  {{ t('lis.homeVisits.showPrescription') }}
-                </sa-btn>
+                <div class="flex flex-wrap items-center gap-3">
+                  <sa-btn icon="image" [loading]="photoLoading()" (clicked)="loadPhoto()" data-home-visit-show-prescription>
+                    {{ t('lis.homeVisits.showPrescription') }}
+                  </sa-btn>
+                  @if (r.prescriptionUntil) {
+                    <span class="text-xs text-ink-secondary" data-home-visit-prescription-until>
+                      {{ t('lis.homeVisits.prescriptionUntil', { date: (r.prescriptionUntil | date: 'd MMM y') }) }}
+                    </span>
+                  }
+                </div>
               }
             }
 
@@ -255,6 +267,12 @@ export class HomeVisitModal {
   protected readonly error = signal('');
   protected readonly photoUrl = signal<string | null>(null);
   protected readonly photoLoading = signal(false);
+  /** Deleted by itself — past its date, or the server no longer has it. */
+  private readonly photoMissing = signal(false);
+  protected readonly photoGone = computed(() => {
+    const until = this.row()?.prescriptionUntil;
+    return this.photoMissing() || (!!until && new Date(until).getTime() <= Date.now());
+  });
   /** Something was saved: the list asks again when this closes. */
   private changed = false;
 
@@ -332,9 +350,10 @@ export class HomeVisitModal {
         this.photoLoading.set(false);
         this.photoUrl.set(URL.createObjectURL(blob));
       },
-      error: () => {
+      error: (error: unknown) => {
         this.photoLoading.set(false);
-        this.error.set(this.transloco.translate('lis.homeVisits.prescriptionFailed'));
+        if ((error as { status?: number } | null)?.status === 404) this.photoMissing.set(true);
+        else this.error.set(this.transloco.translate('lis.homeVisits.prescriptionFailed'));
       },
     });
   }

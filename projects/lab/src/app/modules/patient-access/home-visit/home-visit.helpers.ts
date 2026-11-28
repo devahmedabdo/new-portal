@@ -81,11 +81,11 @@ export function canLocate(win: (Window & typeof globalThis) | null | undefined):
 
 /**
  * A photo from the phone, made small enough to send: its longer side at most
- * `maxSide` pixels, as a JPEG data URL. A camera's 8 MB picture becomes a few
- * hundred kB and stays readable — a prescription is handwriting, so not
- * smaller than that.
+ * `maxSide` pixels, as a JPEG data URL. A camera's 8 MB picture becomes about
+ * 150 kB and a doctor's handwriting stays readable (the owner, 2026-11-28: the
+ * photos are kept on the platform's own disk, and in its nightly backup).
  */
-export async function shrinkPhoto(file: File, maxSide = 1600, quality = 0.82): Promise<string> {
+export async function shrinkPhoto(file: File, maxSide = 1280, quality = 0.72): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const image = await new Promise<HTMLImageElement>((resolve, reject) => {

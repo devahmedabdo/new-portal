@@ -29,6 +29,7 @@ import { HomeVisitSettings, HomeVisitSettingsPatch } from './data-access/home-vi
         <div>
           <h2 class="font-semibold text-ink">{{ t('lis.homeVisits.settings.title') }}</h2>
           <p class="text-sm text-ink-secondary">{{ t('lis.homeVisits.settings.intro') }}</p>
+          <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.homeVisits.settings.photosKept') }}</p>
         </div>
 
         @if (loading()) {

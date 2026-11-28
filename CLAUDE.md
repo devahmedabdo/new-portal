@@ -130,7 +130,8 @@ under `/patient-access/` (`home-visits`, `geocode`) because that is all a lab's 
 The phone's location fills the address through OUR server (`geocode` asks OpenStreetMap's Nominatim,
 one request a second, cached; only the point is sent) and the map is OSM's own embed — no map script,
 no key; show "© OpenStreetMap contributors" beside an address filled from it. The prescription photo is
-shrunk on the phone and kept apart from the request (`home_visit_photos`, staff-only bytes). Off by
+shrunk on the phone (1280 px, ~150 kB), kept apart from the request (`home_visit_photos`, staff-only bytes),
+and DELETED by a TTL index 60 days after booking or 30 after the request closes — never keep it longer. Off by
 default; switched on (with a fee and a note) on *Patients' results online*. Either feature alone opens
 the patient page: `labs/:code` answers `results` and `homeVisit`.
 

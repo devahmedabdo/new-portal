@@ -1,6 +1,21 @@
 <ng-container *transloco="let t">
   <app-patient-frame [lab]="lab()" [signedIn]="true" (signOut)="signOut()">
     <div class="flex flex-col gap-4">
+      @if (homeVisit()) {
+        <a routerLink="/patient/home-visit" [queryParams]="bookingQuery()"
+          class="group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-linear-to-l from-success-500 to-success-700 p-4 text-on-brand shadow-lg shadow-success-700/25 transition hover:shadow-xl active:scale-[0.99]"
+          data-patient-home-visit>
+          <span aria-hidden="true" class="absolute -end-10 -top-12 size-36 rounded-full bg-on-brand/10"></span>
+          <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-on-brand/20">
+            <sa-icon icon="home" [size]="26"></sa-icon>
+          </span>
+          <span class="relative grow">
+            <span class="block font-semibold">{{ t('patientAccess.homeVisit.cta') }}</span>
+            <span class="block text-xs text-on-brand/85">{{ t('patientAccess.homeVisit.ctaHint') }}</span>
+          </span>
+          <sa-icon icon="right" [size]="20" class="relative shrink-0 transition group-hover:translate-x-1 rtl:group-hover:-translate-x-1"></sa-icon>
+        </a>
+      }
       <div>
         <h1 class="text-2xl font-bold text-ink">{{ t('patientAccess.results.title') }}</h1>
         @if (family()) {

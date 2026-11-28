@@ -1,22 +1,25 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
-import { Alert, Badge, Btn, Datepicker, Loading } from '@space/ui';
+import { Alert, Badge, Btn, Datepicker, Icon, Loading } from '@space/ui';
 
 import { PatientAccessApi } from '../data-access/patient-access.api';
 import {
+  HomeVisitOffer,
   PatientReportAnswer,
   PatientVisitRow,
   PatientVisits,
   VisitReadiness,
   dayRangeInstants,
   errorStatus,
+  labFromHost,
   visitReadiness,
 } from '../data-access/patient-access.models';
 import { PatientSessionStore } from '../data-access/patient-session';
+import { PAGE_HOST } from '../data-access/page-host';
 import { PatientFrame } from '../shared/patient-frame';
 import { PatientReportView } from '../shared/patient-report-view';
 
@@ -36,7 +39,7 @@ interface DayRange {
 @Component({
   selector: 'app-patient-results-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, FormsModule, DatePipe, Alert, Badge, Btn, Datepicker, Loading, PatientFrame, PatientReportView],
+  imports: [TranslocoDirective, FormsModule, DatePipe, RouterLink, Alert, Badge, Btn, Datepicker, Icon, Loading, PatientFrame, PatientReportView],
   templateUrl: './patient-results-page.html',
 })
 export class PatientResultsPage {
@@ -58,6 +61,14 @@ export class PatientResultsPage {
   protected readonly openError = signal('');
 
   protected readonly lab = computed(() => this.data()?.lab ?? this.session()?.lab ?? null);
+  /** The laboratory takes home visits: a signed-in patient books from here (they never see the sign-in page). */
+  protected readonly homeVisit = signal<HomeVisitOffer | null>(null);
+  /** On the laboratory's own host it is known by the host; on the lab app's, by `?lab=`. */
+  private readonly onOwnHost = !!labFromHost(inject(PAGE_HOST));
+  protected readonly bookingQuery = computed((): Record<string, string> => {
+    const lab = this.lab();
+    return this.onOwnHost || !lab ? {} : { lab: lab.code };
+  });
   /** More than one person on the number: each row names whose visit it is. */
   protected readonly family = computed(() => (this.data()?.patients ?? this.session()?.patients ?? []).length > 1);
   protected readonly filtered = computed(() => !!(this.range().from || this.range().to));
@@ -70,11 +81,17 @@ export class PatientResultsPage {
   };
 
   constructor() {
-    if (!this.session()) {
+    const session = this.session();
+    if (!session) {
       void this.router.navigate(['/patient'], { replaceUrl: true });
       return;
     }
     this.load();
+    this.api.lab(session.lab.code).subscribe({
+      next: (context) => this.homeVisit.set(context.homeVisit ?? null),
+      // No button rather than an error: the results are what this page is for.
+      error: () => undefined,
+    });
   }
 
   protected load(): void {

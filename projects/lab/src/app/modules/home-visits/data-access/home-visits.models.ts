@@ -37,6 +37,8 @@ export interface HomeVisitRow {
   tests: string;
   notes: string;
   hasPrescription: boolean;
+  /** When the photo is deleted by itself: 60 days after booking, or 30 after the request closed. */
+  prescriptionUntil?: string | null;
   /** The language the patient booked in — the one to call back in. */
   lang: string;
   /** Never `status` — that is soft-delete on the server. */

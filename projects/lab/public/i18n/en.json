@@ -6321,10 +6321,13 @@
         "note": "A note shown to patients",
         "notePlaceholder": "The areas we cover, the hours, fasting…",
         "bookingUrl": "The booking link — for your page, a post, a message:",
-        "openList": "Home-visit requests"
+        "openList": "Home-visit requests",
+        "photosKept": "Prescription photos are deleted automatically 30 days after the request is done or cancelled, and 60 days after booking at most."
       },
       "knownAs": "This number is registered to:",
-      "newNumber": "A new number — not registered at the lab"
+      "newNumber": "A new number — not registered at the lab",
+      "prescriptionGone": "The prescription photo was deleted automatically when its keeping period ended.",
+      "prescriptionUntil": "Deleted automatically on {{date}}"
     }
   },
   "notification": {
@@ -6461,7 +6464,9 @@
         "testsPlaceholder": "Write them if you have no prescription",
         "notes": "Notes",
         "notesPlaceholder": "Elderly, a child, a preferred time…"
-      }
-    }
+      },
+      "backToResults": "Back to my results"
+    },
+    "back": "Back"
   }
 }

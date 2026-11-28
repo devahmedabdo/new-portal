@@ -2,22 +2,22 @@
   <app-patient-frame [lab]="lab()">
     <div patientHero>
       <h1 class="text-3xl font-bold leading-tight sm:text-4xl">{{ t('patientAccess.signIn.title') }}</h1>
-      <p class="mt-2 max-w-md text-sm text-white/85">{{ t('patientAccess.signIn.intro') }}</p>
+      <p class="mt-2 max-w-md text-sm text-on-brand/85">{{ t('patientAccess.signIn.intro') }}</p>
     </div>
 
     <div class="flex flex-col gap-6">
       @if (homeVisit() && !loadingLab()) {
         <!-- The laboratory's other door: someone comes to the house. -->
         <a routerLink="/patient/home-visit" [queryParams]="labQuery()"
-          class="group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-linear-to-l from-success-500 to-success-700 p-4 text-white shadow-lg shadow-success-700/25 transition hover:shadow-xl active:scale-[0.99]"
+          class="group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-linear-to-l from-success-500 to-success-700 p-4 text-on-brand shadow-lg shadow-success-700/25 transition hover:shadow-xl active:scale-[0.99]"
           data-patient-home-visit>
-          <span aria-hidden="true" class="absolute -end-10 -top-12 size-36 rounded-full bg-white/10"></span>
-          <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/20">
+          <span aria-hidden="true" class="absolute -end-10 -top-12 size-36 rounded-full bg-on-brand/10"></span>
+          <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-on-brand/20">
             <sa-icon icon="home" [size]="26"></sa-icon>
           </span>
           <span class="relative grow">
             <span class="block font-semibold">{{ t('patientAccess.homeVisit.cta') }}</span>
-            <span class="block text-xs text-white/85">{{ t('patientAccess.homeVisit.ctaHint') }}</span>
+            <span class="block text-xs text-on-brand/85">{{ t('patientAccess.homeVisit.ctaHint') }}</span>
           </span>
           <!-- Drawn for left-to-right and mirrored in Arabic by the sprite, so "right" is forward in both. -->
           <sa-icon icon="right" [size]="20" class="relative shrink-0 transition group-hover:translate-x-1 rtl:group-hover:-translate-x-1"></sa-icon>
@@ -40,7 +40,7 @@
           <ol class="flex items-center gap-2 text-xs font-medium" data-patient-steps>
             <li class="flex items-center gap-1.5" [class]="step() === 'phone' ? 'text-primary-700 dark:text-primary-300' : 'text-ink-secondary'">
               <span class="flex size-6 items-center justify-center rounded-full"
-                [class]="step() === 'phone' ? 'bg-primary-600 text-white' : 'bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300'">
+                [class]="step() === 'phone' ? 'bg-primary-600 text-on-brand' : 'bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300'">
                 @if (step() === 'code') {
                   <sa-icon icon="check-mark" [size]="14"></sa-icon>
                 } @else {
@@ -52,7 +52,7 @@
             <li aria-hidden="true" class="h-0.5 grow rounded-full" [class]="step() === 'code' ? 'bg-primary-400' : 'bg-panel-active'"></li>
             <li class="flex items-center gap-1.5" [class]="step() === 'code' ? 'text-primary-700 dark:text-primary-300' : 'text-ink-secondary'">
               <span class="flex size-6 items-center justify-center rounded-full"
-                [class]="step() === 'code' ? 'bg-primary-600 text-white' : 'bg-panel-active text-ink-secondary'">2</span>
+                [class]="step() === 'code' ? 'bg-primary-600 text-on-brand' : 'bg-panel-active text-ink-secondary'">2</span>
               {{ t('patientAccess.signIn.stepCode') }}
             </li>
           </ol>

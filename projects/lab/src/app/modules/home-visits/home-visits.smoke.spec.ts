@@ -153,6 +153,20 @@ describe('one request', () => {
     expect(fresh.host.querySelector('[data-home-visit-known]')).toBeNull();
   });
 
+  it('says when the photo goes, and that it went', async () => {
+    const kept = modal();
+    kept.http.expectOne((req) => req.url.endsWith(`/home-visits/${ROW._id}`)).flush({ ...ROW, prescriptionUntil: new Date(Date.now() + 5 * 86_400_000).toISOString() });
+    await settle(kept.fixture);
+    expect(kept.host.querySelector('[data-home-visit-prescription-until]')).toBeTruthy();
+    expect(kept.host.querySelector('[data-home-visit-show-prescription]')).toBeTruthy();
+
+    const gone = modal();
+    gone.http.expectOne((req) => req.url.endsWith(`/home-visits/${ROW._id}`)).flush({ ...ROW, prescriptionUntil: new Date(Date.now() - 1000).toISOString() });
+    await settle(gone.fixture);
+    expect(gone.host.querySelector('[data-home-visit-prescription-gone]')).toBeTruthy();
+    expect(gone.host.querySelector('[data-home-visit-show-prescription]')).toBeNull();
+  });
+
   it('offers no answer to a role that may only look', async () => {
     const { fixture, http, host } = modal(ROW, ['visits:view']);
     http.expectOne((req) => req.url.endsWith(`/home-visits/${ROW._id}`)).flush(ROW);

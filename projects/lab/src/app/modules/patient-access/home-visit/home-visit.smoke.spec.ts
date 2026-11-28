@@ -4,6 +4,7 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
+import { ThemeService } from '@space/core-bootstrap';
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { of } from 'rxjs';
@@ -11,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PATIENT_CALL } from '../../../core/http/patient-call';
 import { PAGE_HOST } from '../data-access/page-host';
+import { PATIENT_SESSION_KEY } from '../data-access/patient-session';
+import { PatientResultsPage } from '../results/patient-results-page';
 import { PatientSignInPage } from '../sign-in/patient-sign-in-page';
 import { asciiDigits, bookingDays, codeDigits, localDay, mapEmbedUrl, mapsLink } from './home-visit.helpers';
 import { PatientHomeVisitPage } from './patient-home-visit-page';
@@ -151,6 +154,58 @@ describe('booking a home visit', () => {
     (fixture.componentInstance as any).point.set({ lat: 30.04, lng: 31.21, accuracy: 12 });
     await settle(fixture);
     expect(host.querySelector('[data-home-visit-map] iframe')?.getAttribute('src')).toContain('openstreetmap.org/export/embed.html');
+  });
+});
+
+const signedIn = () =>
+  localStorage.setItem(
+    PATIENT_SESSION_KEY,
+    JSON.stringify({
+      access_token: 'patient-token',
+      expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      lab: LAB,
+      patients: [{ _id: 'p1', name: 'منى أحمد', code: 'P-00001' }],
+    }),
+  );
+
+describe('the way around the patient pages', () => {
+  it('goes back to the results from the booking, for a patient signed in here', async () => {
+    signedIn();
+    const { fixture, http, host } = setUp(PatientHomeVisitPage, { lab: 'alnour' });
+    http.expectOne((req) => req.url.endsWith('/labs/alnour')).flush({ lab: LAB, homeVisit: OFFER, signIn: true });
+    await settle(fixture);
+    expect(host.querySelector('[data-patient-back]')?.getAttribute('href')).toBe('/patient/results');
+    // Signed in: the name is already known.
+    expect((fixture.componentInstance as any).form.controls.name.value).toBe('منى أحمد');
+  });
+
+  it('goes back to the laboratory\'s page for anyone else', async () => {
+    const { fixture, http, host } = setUp(PatientHomeVisitPage, { lab: 'alnour' });
+    http.expectOne((req) => req.url.endsWith('/labs/alnour')).flush({ lab: LAB, homeVisit: OFFER, signIn: true });
+    await settle(fixture);
+    expect(host.querySelector('[data-patient-back]')?.getAttribute('href')).toBe('/patient?lab=alnour');
+  });
+
+  it('offers the booking on the results page, which is all a signed-in patient sees', async () => {
+    signedIn();
+    const { fixture, http, host } = setUp(PatientResultsPage);
+    http.expectOne((req) => req.url.endsWith('/patient-access/me/visits')).flush({ lab: LAB, patients: [], visits: [], truncated: false });
+    http.expectOne((req) => req.url.endsWith('/patient-access/labs/alnour')).flush({ lab: LAB, results: true, signIn: true, homeVisit: OFFER });
+    await settle(fixture);
+    expect(host.querySelector('[data-patient-home-visit]')?.getAttribute('href')).toBe('/patient/home-visit?lab=alnour');
+  });
+
+  it('switches dark mode from the page itself', async () => {
+    const { fixture, http, host } = setUp(PatientHomeVisitPage, { lab: 'alnour' });
+    http.expectOne((req) => req.url.endsWith('/labs/alnour')).flush({ lab: LAB, homeVisit: OFFER, signIn: true });
+    await settle(fixture);
+    const theme = TestBed.inject(ThemeService);
+    theme.set('light');
+    (host.querySelector('[data-patient-theme]') as HTMLButtonElement).click();
+    expect(theme.mode()).toBe('dark');
+    await settle(fixture);
+    (host.querySelector('[data-patient-theme]') as HTMLButtonElement).click();
+    expect(theme.mode()).toBe('light');
   });
 });
 

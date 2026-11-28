@@ -20,8 +20,59 @@ export interface PatientPerson {
 /** `GET /patient-access/labs/:code` */
 export interface PatientLabContext {
   lab: PatientLab;
+  /** False: the laboratory does not show results online — the page is open for its home visits. Absent = true. */
+  results?: boolean;
   /** False: no code can be sent (the lab has no WhatsApp) — the link and the QR still work. */
   signIn: boolean;
+  /** The laboratory takes home visits booked here; null or absent when it does not. */
+  homeVisit?: HomeVisitOffer | null;
+}
+
+/** What the page says about a laboratory's home visits. */
+export interface HomeVisitOffer {
+  /** The visit's charge; null when the laboratory says it on the phone. */
+  fee: number | null;
+  money: { ar: string; en: string };
+  /** The laboratory's own words: the areas it covers, its hours, "fast from midnight"… */
+  note: string;
+  /** Its country's calling code, for the phone field's hint. */
+  dialCode: string;
+}
+
+export type HomeVisitPeriod = 'morning' | 'afternoon' | 'evening';
+export const HOME_VISIT_PERIODS: readonly HomeVisitPeriod[] = ['morning', 'afternoon', 'evening'];
+
+/** `POST /patient-access/home-visits` */
+export interface HomeVisitBooking {
+  lab: string;
+  name: string;
+  phone: string;
+  persons: number;
+  address: { line: string; area: string; building: string; floor: string; apartment: string; landmark: string };
+  location: { lat: number; lng: number; accuracy: number | null } | null;
+  /** `yyyy-MM-dd`, a day on this phone's calendar. */
+  preferredDate: string;
+  preferredPeriod: HomeVisitPeriod;
+  tests: string;
+  notes: string;
+  /** A data URL of the prescription photo, already shrunk; null when none. */
+  prescription: string | null;
+  lang: 'ar' | 'en';
+  /** The field no person sees. */
+  website: string;
+}
+
+export interface HomeVisitBooked {
+  /** What the patient quotes on the phone. */
+  ref: string;
+  preferredDate: string;
+  preferredPeriod: HomeVisitPeriod;
+}
+
+/** `GET /patient-access/geocode` — the address at the phone's location. */
+export interface GeocodeAnswer {
+  address: { line: string; area: string; city: string; full: string } | null;
+  attribution: string;
 }
 
 /** `POST /patient-access/code` */

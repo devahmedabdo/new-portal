@@ -87,6 +87,12 @@ export const routes: Routes = withMenuCrumbs([
         loadComponent: () =>
           import('./modules/patient-access/results/patient-results-page').then((m) => m.PatientResultsPage),
       },
+      {
+        // Booking a home visit: `/patient/home-visit?lab=<service code>`, or on the laboratory's own host.
+        path: 'home-visit',
+        loadComponent: () =>
+          import('./modules/patient-access/home-visit/patient-home-visit-page').then((m) => m.PatientHomeVisitPage),
+      },
     ],
   },
   {
@@ -231,6 +237,15 @@ export const routes: Routes = withMenuCrumbs([
         canMatch: [permissionGuard(PERM.resultsView)],
         data: pageHead({ crumbs: [{ labelKey: 'lis.cultures.title', link: ['/cultures'] }] }),
         loadComponent: () => import('./modules/microbiology/cultures/cultures-page').then((m) => m.CulturesPage),
+      },
+      {
+        // Home visits patients booked on the laboratory's page — answered by reception.
+        path: 'home-visits',
+        canMatch: [permissionGuard(PERM.visitsView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.homeVisits.title', link: ['/home-visits'] }],
+        }),
+        loadComponent: () => import('./modules/home-visits/home-visits-page').then((m) => m.HomeVisitsPage),
       },
       {
         path: 'critical-alerts',

@@ -47,6 +47,15 @@ export const DEFAULT_SIDEBAR: SidebarSection[] = [
         permission: PERM.visitsView,
       },
       {
+        // Booked by patients on the laboratory's page; cloud only, as the page is.
+        id: '/home-visits',
+        name: { ar: 'الزيارات المنزلية', en: 'Home visits' },
+        link: '/home-visits',
+        icon: 'home',
+        permission: PERM.visitsView,
+        deployment: 'cloud',
+      },
+      {
         // The doctors a visit names.
         id: '/doctors',
         name: { ar: 'الأطباء', en: 'Doctors' },

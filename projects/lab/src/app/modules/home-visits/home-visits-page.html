@@ -1,0 +1,48 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="open($event)" data-home-visits>
+    <app-toolbar>
+      <app-filter-menu>
+        <ng-template filterField="requestStatus" [label]="t('common.status')">
+          <sa-select class="w-full" filterColumn>
+            <sa-option value="" [label]="t('common.all')"></sa-option>
+            @for (status of statuses; track status) {
+              <sa-option [value]="status" [label]="t('lis.homeVisits.status.' + status)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
+      </app-filter-menu>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <div class="flex items-center gap-2">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300">
+            <sa-icon icon="home" [size]="18"></sa-icon>
+          </span>
+          <div class="grid">
+            <span class="font-medium text-ink">{{ row.name }}</span>
+            <span class="text-xs text-ink-secondary"><bdi dir="ltr">{{ row.phone }}</bdi> · <span class="font-mono">{{ row.ref }}</span></span>
+          </div>
+        </div>
+      </td>
+      <td>
+        <div class="grid">
+          <span class="text-ink">{{ row.preferredDate | date: 'EEE d MMM' }} · {{ t('lis.homeVisits.periods.' + row.preferredPeriod) }}</span>
+          @if (row.scheduledAt) {
+            <span class="text-xs text-primary-700 dark:text-primary-300">{{ t('lis.homeVisits.agreed') }} {{ row.scheduledAt | date: 'EEE d MMM, h:mm a' }}</span>
+          }
+        </div>
+      </td>
+      <td class="max-w-56 truncate text-ink-secondary">
+        <span class="inline-flex items-center gap-1">
+          @if (row.location) {
+            <sa-icon icon="location" [size]="14" class="text-primary-600"></sa-icon>
+          }
+          {{ areaOf(row) || '—' }}
+        </span>
+      </td>
+      <td><app-home-visit-status-badge [status]="row.requestStatus" /></td>
+      <td class="text-ink-secondary">{{ row.createdAt | date: 'short' }}</td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

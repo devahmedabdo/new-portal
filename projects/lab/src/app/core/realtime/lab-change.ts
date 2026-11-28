@@ -9,7 +9,7 @@ import { HttpInterceptorFn } from '@angular/common/http';
  * `all` is this app's own: the socket came back after a gap, and whatever was
  * announced meanwhile was missed — every live screen refreshes.
  */
-export type LabArea = 'visits' | 'results' | 'payments' | 'alerts';
+export type LabArea = 'visits' | 'results' | 'payments' | 'alerts' | 'homeVisits';
 
 export interface LabChange {
   area: LabArea | 'all';
@@ -18,7 +18,7 @@ export interface LabChange {
   at: string;
 }
 
-const AREAS = new Set(['visits', 'results', 'payments', 'alerts']);
+const AREAS = new Set(['visits', 'results', 'payments', 'alerts', 'homeVisits']);
 
 /** Whether a socket payload is a change this app understands. */
 export function isLabChange(value: unknown): value is LabChange {

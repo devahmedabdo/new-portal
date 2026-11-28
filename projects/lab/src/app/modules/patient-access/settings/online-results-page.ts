@@ -9,6 +9,7 @@ import { PERM } from '../../../core/permissions/perm-keys';
 import { PatientAccessSettingsApi } from '../data-access/patient-access.api';
 import { PatientAccessSettings, PatientAccessSettingsPatch } from '../data-access/patient-access.models';
 import { copyText } from '../shared/copy-text';
+import { HomeVisitSettingsCard } from '../../home-visits/home-visit-settings';
 
 /**
  * `/online-results` — whether the laboratory's patients can read their results
@@ -22,7 +23,7 @@ import { copyText } from '../shared/copy-text';
 @Component({
   selector: 'app-online-results-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, FormsModule, RouterLink, Alert, Btn, Loading, Selection],
+  imports: [TranslocoDirective, FormsModule, RouterLink, Alert, Btn, Loading, Selection, HomeVisitSettingsCard],
   templateUrl: './online-results-page.html',
 })
 export class OnlineResultsPage {

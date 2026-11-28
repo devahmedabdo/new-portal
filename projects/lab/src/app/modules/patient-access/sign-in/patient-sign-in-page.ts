@@ -1,17 +1,19 @@
+import { DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
-import { Alert, Btn, Loading, SaControl } from '@space/ui';
+import { Alert, Btn, Icon, Loading, SaControl } from '@space/ui';
 import { interval } from 'rxjs';
 
 import { PatientAccessApi } from '../data-access/patient-access.api';
-import { CodeSent, PatientLab, labFromHost } from '../data-access/patient-access.models';
+import { CodeSent, HomeVisitOffer, PatientLab, labFromHost } from '../data-access/patient-access.models';
 import { PAGE_HOST } from '../data-access/page-host';
 import { PatientSessionStore } from '../data-access/patient-session';
 import { PatientFrame } from '../shared/patient-frame';
+import { asciiDigits, codeDigits } from '../home-visit/home-visit.helpers';
 
 type Step = 'lab' | 'phone' | 'code';
 
@@ -26,11 +28,19 @@ type Step = 'lab' | 'phone' | 'code';
  * What the code request answers is the same for any number — "if it is
  * registered, a code is on its way" — so this page never says a number is
  * unknown: that would tell a stranger who is a patient here.
+ *
+ * It is also the laboratory's front door for patients: where it takes home
+ * visits, the booking is the first thing on the page, and a laboratory that
+ * shows no results online but takes home visits opens here for that alone.
+ *
+ * The code is six boxes over one real input — one field for the phone's
+ * keyboard, its paste and its one-time-code autofill — and any digits typed
+ * on an Arabic keyboard are read as the digits they are.
  */
 @Component({
   selector: 'app-patient-sign-in-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Btn, Loading, SaControl, PatientFrame],
+  imports: [TranslocoDirective, ReactiveFormsModule, RouterLink, Alert, Btn, Icon, Loading, SaControl, PatientFrame],
   templateUrl: './patient-sign-in-page.html',
 })
 export class PatientSignInPage {
@@ -40,6 +50,7 @@ export class PatientSignInPage {
   private readonly route = inject(ActivatedRoute);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
   /** The laboratory whose own host this is — null on the lab app's. */
   private readonly hostLab = labFromHost(inject(PAGE_HOST));
 
@@ -47,6 +58,14 @@ export class PatientSignInPage {
   protected readonly lab = signal<PatientLab | null>(null);
   /** False: this laboratory cannot send a code — the link and the QR are the way in. */
   protected readonly signInOffered = signal(true);
+  /** False: the laboratory shows no results online; the page is here for its home visits. */
+  protected readonly results = signal(true);
+  /** The laboratory takes home visits booked online. */
+  protected readonly homeVisit = signal<HomeVisitOffer | null>(null);
+  /** The code as typed, digits only — what the six boxes show. */
+  protected readonly codeValue = signal('');
+  protected readonly codeFocused = signal(false);
+  protected readonly slots = [0, 1, 2, 3, 4, 5];
   protected readonly loadingLab = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal('');
@@ -71,7 +90,18 @@ export class PatientSignInPage {
 
   protected readonly canResend = computed(() => this.wait() <= 0 && !this.busy());
 
+  /** `?lab=` for the booking link on the lab app's host; nothing on the laboratory's own. */
+  protected readonly labQuery = computed(() => (this.hostLab || !this.lab() ? {} : { lab: this.lab()!.code }));
+
   constructor() {
+    // Digits only, six at most, Arabic-keyboard digits read as theirs — and the sixth signs in.
+    this.code.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
+      const digits = codeDigits(value);
+      if (digits !== value) this.code.setValue(digits, { emitEvent: false });
+      this.codeValue.set(digits);
+      if (digits.length === 6 && this.step() === 'code') this.signIn();
+    });
+
     interval(1000)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.wait.update((left) => (left > 0 ? left - 1 : 0)));
@@ -102,13 +132,15 @@ export class PatientSignInPage {
     if (!lab || !phone || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.requestCode(lab.code, phone).subscribe({
+    this.api.requestCode(lab.code, asciiDigits(phone)).subscribe({
       next: (sent) => {
         this.sent.set(sent);
         this.wait.set(sent.resendInSeconds);
         this.code.reset('');
         this.step.set('code');
         this.busy.set(false);
+        // The keyboard up on the code, without a second tap.
+        setTimeout(() => this.document.querySelector<HTMLInputElement>('[data-patient-code]')?.focus(), 60);
       },
       error: (error: unknown) => this.fail(error),
     });
@@ -120,7 +152,7 @@ export class PatientSignInPage {
     if (!lab || !code || this.busy()) return;
     this.busy.set(true);
     this.error.set('');
-    this.api.signIn(lab.code, this.phone.value.trim(), code).subscribe({
+    this.api.signIn(lab.code, asciiDigits(this.phone.value.trim()), code).subscribe({
       next: (session) => {
         this.sessions.set(session);
         void this.router.navigate(['/patient/results'], { replaceUrl: true });
@@ -141,6 +173,8 @@ export class PatientSignInPage {
       next: (context) => {
         this.lab.set(context.lab);
         this.signInOffered.set(context.signIn);
+        this.results.set(context.results !== false);
+        this.homeVisit.set(context.homeVisit ?? null);
         this.step.set('phone');
         this.loadingLab.set(false);
       },

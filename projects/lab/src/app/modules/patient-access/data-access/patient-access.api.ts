@@ -6,6 +6,9 @@ import { patientCall } from '../../../core/http/patient-call';
 import { ApiService } from '../../../core/services/api.service';
 import {
   CodeSent,
+  GeocodeAnswer,
+  HomeVisitBooked,
+  HomeVisitBooking,
   PatientAccessSettings,
   PatientAccessSettingsPatch,
   PatientLabContext,
@@ -49,6 +52,17 @@ export class PatientAccessApi {
     if (range.from) params = params.set('from', range.from);
     if (range.to) params = params.set('to', range.to);
     return this.http.get<PatientVisits>(`${this.base}/me/visits`, { params, headers: bearer(token), context: patientCall() });
+  }
+
+  /** A home visit, booked. No token: anyone with the laboratory's page may ask; the laboratory calls back. */
+  bookHomeVisit(booking: HomeVisitBooking): Observable<HomeVisitBooked> {
+    return this.http.post<HomeVisitBooked>(`${this.base}/home-visits`, booking, { context: patientCall() });
+  }
+
+  /** The address at a point — asked of our server, which asks the map service (only the point is sent). */
+  geocode(lat: number, lng: number, lang: 'ar' | 'en'): Observable<GeocodeAnswer> {
+    const params = new HttpParams().set('lat', lat).set('lng', lng).set('lang', lang);
+    return this.http.get<GeocodeAnswer>(`${this.base}/geocode`, { params, context: patientCall() });
   }
 
   report(token: string, visitId: string): Observable<PatientReportAnswer> {

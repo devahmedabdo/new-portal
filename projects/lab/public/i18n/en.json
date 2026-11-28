@@ -6255,6 +6255,76 @@
       "copyFailed": "Could not copy — select the link and copy it by hand.",
       "patientLink": "Patient link",
       "patientLinkHint": "Opens this visit’s results on the patient’s phone. Send it by SMS, or however you like."
+    },
+    "homeVisits": {
+      "title": "Home visits",
+      "close": "Close",
+      "fields": {
+        "request": "Request",
+        "when": "Asked for",
+        "area": "Area",
+        "bookedAt": "Booked",
+        "persons": "People",
+        "address": "Address",
+        "landmark": "Landmark",
+        "tests": "Tests",
+        "notes": "Patient’s notes",
+        "scheduledAt": "Time agreed",
+        "staffNote": "Lab’s note",
+        "staffNotePlaceholder": "Who goes, what was agreed, why it was cancelled…",
+        "building": "Building",
+        "floor": "Floor",
+        "apartment": "Flat"
+      },
+      "periods": {
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "evening": "Evening"
+      },
+      "status": {
+        "new": "New",
+        "confirmed": "Confirmed",
+        "done": "Done",
+        "cancelled": "Cancelled"
+      },
+      "agreed": "Agreed:",
+      "emptyTitle": "No home-visit requests yet",
+      "emptyHint": "When a patient books a visit on the lab’s page, it appears here and you are notified.",
+      "noMatch": "No requests with this status",
+      "refLabel": "Request {{ref}}",
+      "bookedOn": "Booked {{date}}",
+      "call": "Call to confirm",
+      "whatsapp": "WhatsApp",
+      "whatsappHello": "A greeting",
+      "whatsappConfirm": "Send the confirmation",
+      "map": "The patient’s location",
+      "accuracy": "Accurate to {{metres}} m",
+      "directions": "Directions in Google Maps",
+      "prescription": "The prescription",
+      "showPrescription": "Show the prescription",
+      "prescriptionFailed": "The prescription photo could not be loaded.",
+      "handledBy": "Last updated by {{name}} — {{date}}",
+      "cancel": "Cancel the request",
+      "confirm": "Confirm the visit",
+      "markDone": "Visit done",
+      "saved": "Saved",
+      "messageHello": "Hello {{name}}, this is {{lab}} about your home visit request {{ref}}.",
+      "messageConfirmed": "Hello {{name}}, your home visit from {{lab}} is confirmed for {{when}}. Request {{ref}}.",
+      "settings": {
+        "title": "Home visits",
+        "intro": "Patients book a home visit on the lab’s page — the address with its place on the map, a time, a photo of the prescription — and reception receives the requests.",
+        "unavailable": "Booking online needs the cloud edition: patients cannot reach a lab’s own server from the internet.",
+        "enabled": "Take home-visit bookings",
+        "enabledHint": "A “Book a home visit” button appears on the patients’ page.",
+        "fee": "Visit fee ({{money}})",
+        "feeHint": "Leave it empty to say the lab will tell them.",
+        "note": "A note shown to patients",
+        "notePlaceholder": "The areas we cover, the hours, fasting…",
+        "bookingUrl": "The booking link — for your page, a post, a message:",
+        "openList": "Home-visit requests"
+      },
+      "knownAs": "This number is registered to:",
+      "newNumber": "A new number — not registered at the lab"
     }
   },
   "notification": {
@@ -6264,6 +6334,9 @@
     },
     "whatsapp": {
       "failed": "Couldn’t send {{whatEn}} on WhatsApp to {{phone}} — {{whyEn}}"
+    },
+    "homeVisit": {
+      "new": "Home visit request from {{name}} — {{area}}, {{date}} ({{periodEn}})"
     }
   },
   "patientAccess": {
@@ -6287,7 +6360,10 @@
       "resend": "Send a new code",
       "resendIn": "A new code in {{seconds}} s",
       "noCode": "Nothing arrived? Check the number, or ask the lab to register it.",
-      "linkHint": "Have the result link or the printed report? Open the link, or scan its code, to see that visit straight away."
+      "linkHint": "Have the result link or the printed report? Open the link, or scan its code, to see that visit straight away.",
+      "stepPhone": "Phone number",
+      "stepCode": "Sign-in code",
+      "resultsOff": "This lab does not show results online at the moment — you can book a home visit here."
     },
     "results": {
       "title": "My results",
@@ -6319,6 +6395,73 @@
       "allTitle": "Want all your earlier results?",
       "all": "All my results",
       "askLab": "Ask the lab for each visit’s link, or scan the code on each report."
+    },
+    "homeVisit": {
+      "cta": "Book a home visit",
+      "ctaHint": "We take the sample at your home, when it suits you",
+      "badge": "Home visit",
+      "title": "We come to you",
+      "intro": "Choose your address and a time that suits you — the lab will call you to confirm.",
+      "fee": "Visit fee {{fee}} {{money}}",
+      "feeOnCall": "The lab will tell you the fee",
+      "weCall": "We call you to confirm",
+      "unavailable": "This lab is not taking home visits here at the moment.",
+      "back": "Back to the lab’s page",
+      "where": "Your address",
+      "useLocation": "Use my current location",
+      "useLocationHint": "We fill the address from where you are; you add the rest",
+      "locating": "Finding you…",
+      "located": "Location found",
+      "accuracy": "Within {{metres}} m",
+      "relocate": "Update",
+      "mapTitle": "Your location on the map",
+      "denied": "Location access was not allowed. Turn it on in the browser’s settings, or type the address yourself.",
+      "locateFailed": "Your location could not be found right now — please type the address.",
+      "when": "When",
+      "day": "Day",
+      "period": "Time of day",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "periods": {
+        "morning": "Morning",
+        "afternoon": "Afternoon",
+        "evening": "Evening"
+      },
+      "whenHint": "The lab agrees the exact time with you when it calls.",
+      "who": "Your details",
+      "what": "The tests",
+      "photo": "Photograph the prescription",
+      "photoHint": "Or pick its photo — the lab reads the tests and the preparation from it",
+      "photoAlt": "The prescription",
+      "removePhoto": "Remove",
+      "photoError": "That picture could not be read — try another.",
+      "fasting": "Some tests need 8–12 hours of fasting — the lab will tell you when it calls.",
+      "submit": "Confirm the booking",
+      "personsCount": "{{count}} people",
+      "incomplete": "Please fill in the address, your name and your phone number.",
+      "bookedTitle": "Your request is in",
+      "bookedHint": "The lab will call you on {{phone}} to confirm the time.",
+      "ref": "Request number",
+      "again": "Book another",
+      "fields": {
+        "line": "Address",
+        "linePlaceholder": "Street and number",
+        "area": "Area / district",
+        "building": "Building",
+        "floor": "Floor",
+        "apartment": "Flat",
+        "landmark": "Landmark",
+        "landmarkPlaceholder": "Next to a pharmacy, opposite a mosque…",
+        "name": "Name",
+        "phone": "Phone number",
+        "phoneHint": "The number the lab will call",
+        "persons": "People",
+        "personsHint": "How many at the address need a sample taken",
+        "tests": "Tests",
+        "testsPlaceholder": "Write them if you have no prescription",
+        "notes": "Notes",
+        "notesPlaceholder": "Elderly, a child, a preferred time…"
+      }
     }
   }
 }

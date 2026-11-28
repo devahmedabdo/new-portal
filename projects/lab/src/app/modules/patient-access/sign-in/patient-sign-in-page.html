@@ -1,10 +1,28 @@
 <ng-container *transloco="let t">
   <app-patient-frame [lab]="lab()">
-    <div class="mx-auto flex max-w-sm flex-col gap-4 pt-4">
-      <div>
-        <h1 class="text-2xl font-bold text-ink">{{ t('patientAccess.signIn.title') }}</h1>
-        <p class="mt-1 text-sm text-ink-secondary">{{ t('patientAccess.signIn.intro') }}</p>
-      </div>
+    <div patientHero>
+      <h1 class="text-3xl font-bold leading-tight sm:text-4xl">{{ t('patientAccess.signIn.title') }}</h1>
+      <p class="mt-2 max-w-md text-sm text-white/85">{{ t('patientAccess.signIn.intro') }}</p>
+    </div>
+
+    <div class="flex flex-col gap-6">
+      @if (homeVisit() && !loadingLab()) {
+        <!-- The laboratory's other door: someone comes to the house. -->
+        <a routerLink="/patient/home-visit" [queryParams]="labQuery()"
+          class="group relative flex items-center gap-4 overflow-hidden rounded-2xl bg-linear-to-l from-success-500 to-success-700 p-4 text-white shadow-lg shadow-success-700/25 transition hover:shadow-xl active:scale-[0.99]"
+          data-patient-home-visit>
+          <span aria-hidden="true" class="absolute -end-10 -top-12 size-36 rounded-full bg-white/10"></span>
+          <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/20">
+            <sa-icon icon="home" [size]="26"></sa-icon>
+          </span>
+          <span class="relative grow">
+            <span class="block font-semibold">{{ t('patientAccess.homeVisit.cta') }}</span>
+            <span class="block text-xs text-white/85">{{ t('patientAccess.homeVisit.ctaHint') }}</span>
+          </span>
+          <!-- Drawn for left-to-right and mirrored in Arabic by the sprite, so "right" is forward in both. -->
+          <sa-icon icon="right" [size]="20" class="relative shrink-0 transition group-hover:translate-x-1 rtl:group-hover:-translate-x-1"></sa-icon>
+        </a>
+      }
 
       @if (error(); as message) {
         <sa-alert color="error" data-patient-error>{{ message }}</sa-alert>
@@ -12,14 +30,41 @@
 
       @if (loadingLab()) {
         <sa-loading classes="h-32"></sa-loading>
+      } @else if (step() !== 'lab' && !results()) {
+        <p class="rounded-2xl bg-panel-secondary p-4 text-sm text-ink-secondary" data-patient-results-off>
+          {{ t('patientAccess.signIn.resultsOff') }}
+        </p>
       } @else {
+        @if (step() !== 'lab' && signInOffered()) {
+          <!-- Two steps, and where the patient is in them. -->
+          <ol class="flex items-center gap-2 text-xs font-medium" data-patient-steps>
+            <li class="flex items-center gap-1.5" [class]="step() === 'phone' ? 'text-primary-700 dark:text-primary-300' : 'text-ink-secondary'">
+              <span class="flex size-6 items-center justify-center rounded-full"
+                [class]="step() === 'phone' ? 'bg-primary-600 text-white' : 'bg-primary-100 text-primary-700 dark:bg-primary-950 dark:text-primary-300'">
+                @if (step() === 'code') {
+                  <sa-icon icon="check-mark" [size]="14"></sa-icon>
+                } @else {
+                  1
+                }
+              </span>
+              {{ t('patientAccess.signIn.stepPhone') }}
+            </li>
+            <li aria-hidden="true" class="h-0.5 grow rounded-full" [class]="step() === 'code' ? 'bg-primary-400' : 'bg-panel-active'"></li>
+            <li class="flex items-center gap-1.5" [class]="step() === 'code' ? 'text-primary-700 dark:text-primary-300' : 'text-ink-secondary'">
+              <span class="flex size-6 items-center justify-center rounded-full"
+                [class]="step() === 'code' ? 'bg-primary-600 text-white' : 'bg-panel-active text-ink-secondary'">2</span>
+              {{ t('patientAccess.signIn.stepCode') }}
+            </li>
+          </ol>
+        }
+
         @switch (step()) {
           @case ('lab') {
             <!-- No laboratory in the link: the patient types its code, as printed on the receipt or its page. -->
             <form [formGroup]="labStep" class="flex flex-col gap-4" (ngSubmit)="chooseLab()" data-patient-step="lab">
               <sa-control [formControl]="labCode" icon="flask" [label]="t('patientAccess.signIn.labCode')"
                 [hint]="t('patientAccess.signIn.labCodeHint')" autocomplete="off" data-patient-lab-code></sa-control>
-              <sa-btn type="submit" variant="primary" classes="w-full" class="w-full">{{ t('patientAccess.signIn.continue') }}</sa-btn>
+              <sa-btn type="submit" variant="primary" classes="w-full py-3" class="w-full">{{ t('patientAccess.signIn.continue') }}</sa-btn>
             </form>
           }
           @case ('phone') {
@@ -29,7 +74,7 @@
               <form [formGroup]="phoneStep" class="flex flex-col gap-4" (ngSubmit)="sendCode()" data-patient-step="phone">
                 <sa-control [formControl]="phone" type="tel" icon="whatsapp" autocomplete="tel"
                   [label]="t('patientAccess.signIn.phone')" [hint]="t('patientAccess.signIn.phoneHint')" data-patient-phone></sa-control>
-                <sa-btn type="submit" variant="primary" icon="whatsapp" classes="w-full" class="w-full" [loading]="busy()"
+                <sa-btn type="submit" variant="primary" icon="whatsapp" classes="w-full py-3" class="w-full" [loading]="busy()"
                   [disabled]="!phone.value.trim()" data-patient-send-code>
                   {{ t('patientAccess.signIn.sendCode') }}
                 </sa-btn>
@@ -39,11 +84,35 @@
           @case ('code') {
             <form [formGroup]="codeStep" class="flex flex-col gap-4" (ngSubmit)="signIn()" data-patient-step="code">
               <!-- Never "we sent it": a number that is nobody's gets the same words. -->
-              <sa-alert color="neutral">{{ t('patientAccess.signIn.codeSent', { to: sent()?.sentTo }) }}</sa-alert>
-              <sa-control [formControl]="code" type="tel" icon="lock-password" autocomplete="one-time-code"
-                [maxLength]="7" [label]="t('patientAccess.signIn.code')" data-patient-code></sa-control>
-              <sa-btn type="submit" variant="primary" classes="w-full" class="w-full" [loading]="busy()"
-                [disabled]="code.value.replace(' ', '').length < 6" data-patient-sign-in>
+              <p class="flex gap-2 rounded-2xl bg-primary-50 p-3 text-sm text-primary-900 dark:bg-primary-950/40 dark:text-primary-100">
+                <sa-icon icon="whatsapp" [size]="18" class="mt-0.5 shrink-0"></sa-icon>
+                <span>{{ t('patientAccess.signIn.codeSent', { to: sent()?.sentTo }) }}</span>
+              </p>
+
+              <div class="flex flex-col gap-2">
+                <label for="patient-code" class="text-sm font-medium text-ink">{{ t('patientAccess.signIn.code') }}</label>
+                <!-- Six boxes, one real field beneath them: the keyboard, a paste and autofill all land in it. -->
+                <div class="relative" dir="ltr">
+                  <div class="grid grid-cols-6 gap-2" aria-hidden="true">
+                    @for (i of slots; track i) {
+                      <span class="flex h-14 items-center justify-center rounded-xl border-2 text-2xl font-bold text-ink transition sm:h-16"
+                        [class]="codeFocused() && codeValue().length === i
+                          ? 'border-primary-500 bg-primary-50 ring-4 ring-primary-500/15 dark:bg-primary-950/50'
+                          : codeValue()[i]
+                            ? 'border-primary-300 bg-panel dark:border-primary-800'
+                            : 'border-panel-active bg-panel-secondary'">
+                        {{ codeValue()[i] ?? '' }}
+                      </span>
+                    }
+                  </div>
+                  <input id="patient-code" [formControl]="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+                    maxlength="12" class="absolute inset-0 size-full cursor-text opacity-0" (focus)="codeFocused.set(true)"
+                    (blur)="codeFocused.set(false)" data-patient-code />
+                </div>
+              </div>
+
+              <sa-btn type="submit" variant="primary" classes="w-full py-3" class="w-full" [loading]="busy()"
+                [disabled]="codeValue().length < 6" data-patient-sign-in>
                 {{ t('patientAccess.signIn.submit') }}
               </sa-btn>
               <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -51,7 +120,10 @@
                 @if (canResend()) {
                   <sa-btn variant="link" (clicked)="sendCode()" data-patient-resend>{{ t('patientAccess.signIn.resend') }}</sa-btn>
                 } @else {
-                  <span class="text-ink-secondary">{{ t('patientAccess.signIn.resendIn', { seconds: wait() }) }}</span>
+                  <span class="inline-flex items-center gap-1 text-ink-secondary">
+                    <sa-icon icon="clock" [size]="14"></sa-icon>
+                    {{ t('patientAccess.signIn.resendIn', { seconds: wait() }) }}
+                  </span>
                 }
               </div>
               <p class="text-xs text-ink-secondary">{{ t('patientAccess.signIn.noCode') }}</p>
@@ -60,7 +132,10 @@
         }
       }
 
-      <p class="border-t border-panel-active pt-4 text-xs text-ink-secondary">{{ t('patientAccess.signIn.linkHint') }}</p>
+      <p class="flex gap-2 border-t border-panel-active pt-4 text-xs text-ink-secondary">
+        <sa-icon icon="qr-code" [size]="16" class="mt-0.5 shrink-0"></sa-icon>
+        <span>{{ t('patientAccess.signIn.linkHint') }}</span>
+      </p>
     </div>
   </app-patient-frame>
 </ng-container>

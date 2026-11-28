@@ -126,6 +126,7 @@ describe('the heads the routes declare', () => {
       '/forbidden',
       // A patient's pages, before the shell: their own frame carries the lab's name.
       '/patient',
+      '/patient/home-visit',
       '/patient/results',
       '/r/:token',
     ]);

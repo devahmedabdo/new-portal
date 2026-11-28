@@ -1,0 +1,286 @@
+<ng-container *transloco="let t">
+  <app-patient-frame [lab]="lab()">
+    <div patientHero>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-medium backdrop-blur">
+        <sa-icon icon="home" [size]="14"></sa-icon>
+        {{ t('patientAccess.homeVisit.badge') }}
+      </span>
+      <h1 class="mt-3 text-3xl font-bold leading-tight sm:text-4xl">{{ t('patientAccess.homeVisit.title') }}</h1>
+      <p class="mt-2 max-w-md text-sm text-white/85">{{ t('patientAccess.homeVisit.intro') }}</p>
+      @if (offer(); as o) {
+        <div class="mt-4 flex flex-wrap gap-2 text-xs">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-semibold text-primary-800 shadow" data-home-visit-fee>
+            <sa-icon icon="money" [size]="14"></sa-icon>
+            @if (o.fee !== null) {
+              {{ t('patientAccess.homeVisit.fee', { fee: o.fee, money: money(o) }) }}
+            } @else {
+              {{ t('patientAccess.homeVisit.feeOnCall') }}
+            }
+          </span>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 backdrop-blur">
+            <sa-icon icon="call" [size]="14"></sa-icon>
+            {{ t('patientAccess.homeVisit.weCall') }}
+          </span>
+        </div>
+      }
+    </div>
+
+    @if (loadingLab()) {
+      <sa-loading classes="h-48"></sa-loading>
+    } @else if (notOffered()) {
+      <div class="flex flex-col items-center gap-3 py-8 text-center" data-home-visit-unavailable>
+        <span class="flex size-16 items-center justify-center rounded-full bg-panel-secondary text-ink-secondary">
+          <sa-icon icon="home" [size]="32"></sa-icon>
+        </span>
+        <p class="font-semibold text-ink">{{ error() || t('patientAccess.homeVisit.unavailable') }}</p>
+        <a routerLink="/patient" [queryParams]="labQuery()" class="text-sm font-medium text-primary-700 underline-offset-4 hover:underline dark:text-primary-300">
+          {{ t('patientAccess.homeVisit.back') }}
+        </a>
+      </div>
+    } @else if (booked(); as done) {
+      <!-- Booked: the reference to quote, and what happens next. -->
+      <div class="flex flex-col items-center gap-4 py-4 text-center" data-home-visit-booked>
+        <div class="relative flex size-24 items-center justify-center">
+          <span class="absolute inset-0 animate-ping rounded-full bg-primary-400/20"></span>
+          <span class="relative flex size-20 items-center justify-center rounded-full bg-linear-to-br from-primary-400 to-primary-700 text-white shadow-lg shadow-primary-700/30">
+            <sa-icon icon="check-mark" [size]="40"></sa-icon>
+          </span>
+        </div>
+        <div>
+          <h2 class="text-2xl font-bold text-ink">{{ t('patientAccess.homeVisit.bookedTitle') }}</h2>
+          <p class="mt-1 text-sm text-ink-secondary">{{ t('patientAccess.homeVisit.bookedHint', { phone: form.controls.phone.value }) }}</p>
+        </div>
+        <div class="w-full max-w-xs rounded-2xl border border-dashed border-primary-300 bg-primary-50 px-5 py-4 dark:border-primary-800 dark:bg-primary-950/40">
+          <p class="text-xs text-ink-secondary">{{ t('patientAccess.homeVisit.ref') }}</p>
+          <p class="mt-1 font-mono text-3xl font-bold tracking-[0.3em] text-primary-800 dark:text-primary-200" dir="ltr" data-home-visit-ref>{{ done.ref }}</p>
+        </div>
+        <p class="inline-flex items-center gap-2 rounded-full bg-panel-secondary px-4 py-2 text-sm text-ink">
+          <sa-icon icon="calendar" [size]="16" class="text-primary-600"></sa-icon>
+          {{ dayLabel(done.preferredDate) }} · {{ periodOf(done.preferredPeriod) }}
+        </p>
+        <div class="mt-2 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
+          <sa-btn variant="edge" icon="plus" classes="w-full" class="w-full sm:w-auto" (clicked)="again()" data-home-visit-again>{{ t('patientAccess.homeVisit.again') }}</sa-btn>
+          <a routerLink="/patient" [queryParams]="labQuery()"
+            class="inline-flex items-center justify-center rounded-lg px-4 py-2 text-sm font-medium text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-950">
+            {{ t('patientAccess.homeVisit.back') }}
+          </a>
+        </div>
+      </div>
+    } @else {
+      <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-8" novalidate data-home-visit-form>
+        @if (offer()?.note; as note) {
+          <p class="flex gap-2 rounded-2xl bg-secondary-50 p-3 text-sm text-secondary-900 dark:bg-secondary-950/40 dark:text-secondary-200" data-home-visit-note>
+            <sa-icon icon="circle-info" [size]="18" class="mt-0.5 shrink-0"></sa-icon>
+            <span class="whitespace-pre-line">{{ note }}</span>
+          </p>
+        }
+
+        <!-- 1 · Where -->
+        <section class="flex flex-col gap-4" formGroupName="address">
+          <h2 class="flex items-center gap-2 text-lg font-bold text-ink">
+            <span class="flex size-7 items-center justify-center rounded-full bg-primary-100 text-sm text-primary-700 dark:bg-primary-950 dark:text-primary-300">1</span>
+            {{ t('patientAccess.homeVisit.where') }}
+          </h2>
+
+          @if (point(); as at) {
+            <div class="relative overflow-hidden rounded-2xl ring-1 ring-panel-active" data-home-visit-map>
+              <iframe [src]="mapUrl()" class="block h-44 w-full border-0 sm:h-56" loading="lazy" [title]="t('patientAccess.homeVisit.mapTitle')"
+                referrerpolicy="no-referrer-when-downgrade"></iframe>
+              <div class="pointer-events-none absolute inset-x-0 top-0 flex justify-between p-2">
+                <span class="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-panel/95 px-2.5 py-1 text-xs font-medium text-ink shadow">
+                  <sa-icon icon="location" [size]="14" class="text-primary-600"></sa-icon>
+                  @if (at.accuracy !== null) {
+                    {{ t('patientAccess.homeVisit.accuracy', { metres: at.accuracy }) }}
+                  } @else {
+                    {{ t('patientAccess.homeVisit.located') }}
+                  }
+                </span>
+                <span class="pointer-events-auto flex gap-1">
+                  <button type="button" (click)="locate()" class="rounded-full bg-panel/95 px-2.5 py-1 text-xs font-medium text-primary-700 shadow dark:text-primary-300" data-home-visit-relocate>
+                    {{ t('patientAccess.homeVisit.relocate') }}
+                  </button>
+                  <button type="button" (click)="forgetPoint()" [attr.aria-label]="t('common.delete')" class="flex size-6 items-center justify-center rounded-full bg-panel/95 text-ink-secondary shadow">
+                    <sa-icon icon="x" [size]="14"></sa-icon>
+                  </button>
+                </span>
+              </div>
+            </div>
+          } @else if (locatable) {
+            <button type="button" (click)="locate()" [disabled]="locating() === 'locating'"
+              class="group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl bg-linear-to-l from-primary-500 to-primary-700 p-4 text-start text-white shadow-lg shadow-primary-700/25 transition active:scale-[0.99] disabled:opacity-80"
+              data-home-visit-locate>
+              <span aria-hidden="true" class="absolute -end-8 -top-10 size-32 rounded-full bg-white/10"></span>
+              <span class="relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/20">
+                @if (locating() === 'locating') {
+                  <span class="size-6 animate-spin rounded-full border-2 border-white/40 border-t-white"></span>
+                } @else {
+                  <sa-icon icon="location" [size]="26"></sa-icon>
+                }
+              </span>
+              <span class="relative grow">
+                <span class="block font-semibold">{{ t(locating() === 'locating' ? 'patientAccess.homeVisit.locating' : 'patientAccess.homeVisit.useLocation') }}</span>
+                <span class="block text-xs text-white/80">{{ t('patientAccess.homeVisit.useLocationHint') }}</span>
+              </span>
+            </button>
+            @if (locating() === 'denied') {
+              <sa-alert color="warning" data-home-visit-denied>{{ t('patientAccess.homeVisit.denied') }}</sa-alert>
+            } @else if (locating() === 'failed') {
+              <sa-alert color="warning">{{ t('patientAccess.homeVisit.locateFailed') }}</sa-alert>
+            }
+          }
+
+          <sa-control formControlName="line" type="textarea" [rows]="2" icon="location" [required]="true"
+            [label]="t('patientAccess.homeVisit.fields.line')" [placeholder]="t('patientAccess.homeVisit.fields.linePlaceholder')"
+            autocomplete="street-address" data-home-visit-line></sa-control>
+          <sa-control formControlName="area" [label]="t('patientAccess.homeVisit.fields.area')" autocomplete="address-level3"></sa-control>
+          <div class="grid grid-cols-3 gap-3">
+            <sa-control formControlName="building" [label]="t('patientAccess.homeVisit.fields.building')"></sa-control>
+            <sa-control formControlName="floor" [label]="t('patientAccess.homeVisit.fields.floor')"></sa-control>
+            <sa-control formControlName="apartment" [label]="t('patientAccess.homeVisit.fields.apartment')"></sa-control>
+          </div>
+          <sa-control formControlName="landmark" [label]="t('patientAccess.homeVisit.fields.landmark')"
+            [placeholder]="t('patientAccess.homeVisit.fields.landmarkPlaceholder')"></sa-control>
+          @if (attribution()) {
+            <p class="-mt-2 text-[11px] text-ink-secondary" dir="ltr" data-home-visit-attribution>{{ attribution() }}</p>
+          }
+        </section>
+
+        <!-- 2 · When -->
+        <section class="flex flex-col gap-4">
+          <h2 class="flex items-center gap-2 text-lg font-bold text-ink">
+            <span class="flex size-7 items-center justify-center rounded-full bg-primary-100 text-sm text-primary-700 dark:bg-primary-950 dark:text-primary-300">2</span>
+            {{ t('patientAccess.homeVisit.when') }}
+          </h2>
+          <div class="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-2" role="radiogroup" [attr.aria-label]="t('patientAccess.homeVisit.day')" data-home-visit-days>
+            @for (day of days; track day.value) {
+              <button type="button" role="radio" [attr.aria-checked]="form.controls.preferredDate.value === day.value" (click)="pickDay(day.value)"
+                class="flex w-[4.5rem] shrink-0 snap-start flex-col items-center gap-0.5 rounded-2xl border px-2 py-2.5 transition"
+                [class]="form.controls.preferredDate.value === day.value
+                  ? 'border-primary-600 bg-primary-600 text-white shadow-md shadow-primary-700/30'
+                  : 'border-panel-active bg-panel text-ink hover:border-primary-300'"
+                [attr.data-home-visit-day]="day.value">
+                <span class="text-[11px] opacity-80">{{ day.relative ? t('patientAccess.homeVisit.' + day.relative) : day.weekday }}</span>
+                <span class="text-xl font-bold leading-none">{{ day.day }}</span>
+                <span class="text-[11px] opacity-80">{{ day.month }}</span>
+              </button>
+            }
+          </div>
+          <div class="grid grid-cols-3 gap-2" role="radiogroup" [attr.aria-label]="t('patientAccess.homeVisit.period')">
+            @for (period of periods; track period) {
+              <button type="button" role="radio" [attr.aria-checked]="chosenPeriod() === period" (click)="pickPeriod(period)"
+                class="flex flex-col items-center gap-1 rounded-2xl border p-3 text-sm transition"
+                [class]="chosenPeriod() === period
+                  ? 'border-primary-600 bg-primary-50 font-semibold text-primary-800 ring-2 ring-primary-600/20 dark:bg-primary-950/50 dark:text-primary-200'
+                  : 'border-panel-active bg-panel text-ink hover:border-primary-300'"
+                [attr.data-home-visit-period]="period">
+                <sa-icon [icon]="period === 'morning' ? 'sun' : period === 'afternoon' ? 'clock' : 'moon'" [size]="22"></sa-icon>
+                {{ t('patientAccess.homeVisit.periods.' + period) }}
+              </button>
+            }
+          </div>
+          <p class="text-xs text-ink-secondary">{{ t('patientAccess.homeVisit.whenHint') }}</p>
+        </section>
+
+        <!-- 3 · Who -->
+        <section class="flex flex-col gap-4">
+          <h2 class="flex items-center gap-2 text-lg font-bold text-ink">
+            <span class="flex size-7 items-center justify-center rounded-full bg-primary-100 text-sm text-primary-700 dark:bg-primary-950 dark:text-primary-300">3</span>
+            {{ t('patientAccess.homeVisit.who') }}
+          </h2>
+          <sa-control formControlName="name" icon="user" [required]="true" autocomplete="name"
+            [label]="t('patientAccess.homeVisit.fields.name')" data-home-visit-name></sa-control>
+          <sa-control formControlName="phone" type="tel" icon="call" [required]="true" autocomplete="tel"
+            [label]="t('patientAccess.homeVisit.fields.phone')" [hint]="t('patientAccess.homeVisit.fields.phoneHint')" data-home-visit-phone></sa-control>
+          <div class="flex items-center justify-between gap-3 rounded-2xl border border-panel-active p-3">
+            <div>
+              <p class="text-sm font-medium text-ink">{{ t('patientAccess.homeVisit.fields.persons') }}</p>
+              <p class="text-xs text-ink-secondary">{{ t('patientAccess.homeVisit.fields.personsHint') }}</p>
+            </div>
+            <div class="flex items-center gap-3" data-home-visit-persons>
+              <button type="button" (click)="step(-1)" [disabled]="persons() <= 1" [attr.aria-label]="'−'"
+                class="flex size-9 items-center justify-center rounded-full border border-panel-active text-xl font-bold leading-none text-ink disabled:opacity-40">
+                −
+              </button>
+              <span class="w-6 text-center text-lg font-bold text-ink">{{ persons() }}</span>
+              <button type="button" (click)="step(1)" [disabled]="persons() >= 10" [attr.aria-label]="'+'"
+                class="flex size-9 items-center justify-center rounded-full bg-primary-600 text-white disabled:opacity-40">
+                <sa-icon icon="plus" [size]="18"></sa-icon>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4 · What for -->
+        <section class="flex flex-col gap-4">
+          <h2 class="flex items-center gap-2 text-lg font-bold text-ink">
+            <span class="flex size-7 items-center justify-center rounded-full bg-primary-100 text-sm text-primary-700 dark:bg-primary-950 dark:text-primary-300">4</span>
+            {{ t('patientAccess.homeVisit.what') }}
+          </h2>
+
+          @if (photo(); as src) {
+            <div class="relative overflow-hidden rounded-2xl ring-1 ring-panel-active" data-home-visit-photo>
+              <img [src]="src" [alt]="t('patientAccess.homeVisit.photoAlt')" class="max-h-64 w-full bg-panel-secondary object-contain" />
+              <button type="button" (click)="removePhoto()"
+                class="absolute end-2 top-2 inline-flex items-center gap-1 rounded-full bg-panel/95 px-3 py-1 text-xs font-medium text-error-600 shadow">
+                <sa-icon icon="delete" [size]="14"></sa-icon>
+                {{ t('patientAccess.homeVisit.removePhoto') }}
+              </button>
+            </div>
+          } @else {
+            <label class="flex cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed border-primary-300 bg-primary-50/60 p-4 transition hover:bg-primary-50 dark:border-primary-800 dark:bg-primary-950/30"
+              data-home-visit-photo-pick>
+              <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white text-primary-600 shadow-sm dark:bg-primary-900 dark:text-primary-200">
+                @if (photoBusy()) {
+                  <span class="size-5 animate-spin rounded-full border-2 border-primary-200 border-t-primary-600"></span>
+                } @else {
+                  <sa-icon icon="image" [size]="24"></sa-icon>
+                }
+              </span>
+              <span class="grow">
+                <span class="block font-semibold text-ink">{{ t('patientAccess.homeVisit.photo') }}</span>
+                <span class="block text-xs text-ink-secondary">{{ t('patientAccess.homeVisit.photoHint') }}</span>
+              </span>
+              <input type="file" accept="image/*" class="sr-only" (change)="choosePhoto($event)" />
+            </label>
+            @if (photoError()) {
+              <p class="text-xs text-error-600">{{ t('patientAccess.homeVisit.photoError') }}</p>
+            }
+          }
+
+          <sa-control formControlName="tests" type="textarea" [rows]="2" [label]="t('patientAccess.homeVisit.fields.tests')"
+            [placeholder]="t('patientAccess.homeVisit.fields.testsPlaceholder')" data-home-visit-tests></sa-control>
+          <sa-control formControlName="notes" type="textarea" [rows]="2" [label]="t('patientAccess.homeVisit.fields.notes')"
+            [placeholder]="t('patientAccess.homeVisit.fields.notesPlaceholder')"></sa-control>
+
+          <p class="flex gap-2 rounded-2xl bg-success-50 p-3 text-xs text-success-900 dark:bg-success-950/40 dark:text-success-200">
+            <sa-icon icon="clock-alert" [size]="16" class="mt-0.5 shrink-0"></sa-icon>
+            {{ t('patientAccess.homeVisit.fasting') }}
+          </p>
+        </section>
+
+        <!-- No person sees this; a bot filling every field fills it too. -->
+        <div class="absolute -start-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+          <label>Website <input type="text" formControlName="website" tabindex="-1" autocomplete="off" /></label>
+        </div>
+
+        @if (error(); as message) {
+          <sa-alert color="error" data-home-visit-error>{{ message }}</sa-alert>
+        }
+
+        <!-- On a phone the button stays under the thumb, with what is being booked above it. -->
+        <div class="sticky bottom-0 z-10 -mx-5 -mb-5 rounded-b-3xl border-t border-panel-active bg-panel/95 p-4 backdrop-blur sm:static sm:mx-0 sm:mb-0 sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+          <p class="mb-2 flex items-center justify-center gap-2 text-xs text-ink-secondary" data-home-visit-summary>
+            <sa-icon icon="calendar" [size]="14"></sa-icon>
+            {{ dayLabel(form.controls.preferredDate.value) }} · {{ periodOf(chosenPeriod()) }}
+            @if (persons() > 1) {
+              · {{ t('patientAccess.homeVisit.personsCount', { count: persons() }) }}
+            }
+          </p>
+          <sa-btn type="submit" variant="primary" icon="home" classes="w-full py-3 text-base" class="w-full" [loading]="busy()" data-home-visit-submit>
+            {{ t('patientAccess.homeVisit.submit') }}
+          </sa-btn>
+        </div>
+      </form>
+    }
+  </app-patient-frame>
+</ng-container>

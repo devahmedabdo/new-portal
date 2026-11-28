@@ -185,6 +185,14 @@ export class Notifications {
       return;
     }
 
+    // A home visit a patient booked: the request, opened.
+    if (item.data?.['kind'] === 'home-visit') {
+      this.open.set(false);
+      const requestId = item.data['requestId'];
+      void this.router.navigate(['/home-visits'], typeof requestId === 'string' ? { queryParams: { open: requestId } } : {});
+      return;
+    }
+
     // A WhatsApp message refused with no visit behind it (a patient's sign-in code): the send log.
     if (item.data?.['kind'] === 'whatsapp-failed') {
       this.open.set(false);

@@ -122,6 +122,18 @@ which keeps the staff token and the refresh off it. **Cloud only**: an offline s
 and prints no QR. Staff side: *Connections → Patients' results online* (`/online-results`), and the
 report page's *Patient link* for SMS. Routes `/patient` and `/r/:token` sit BEFORE the shell.
 
+**Patients book home visits on the same page** (2026-11-28; lab API `modules/home-visits`, contract in its
+`FRONTEND.md`; lab app `modules/patient-access/home-visit` at `/patient/home-visit`, and
+`modules/home-visits` for reception at `/home-visits`). A booking is a REQUEST — nothing becomes a
+patient or a visit until reception CALLS the number, which is the verification. Its public routes live
+under `/patient-access/` (`home-visits`, `geocode`) because that is all a lab's own host forwards.
+The phone's location fills the address through OUR server (`geocode` asks OpenStreetMap's Nominatim,
+one request a second, cached; only the point is sent) and the map is OSM's own embed — no map script,
+no key; show "© OpenStreetMap contributors" beside an address filled from it. The prescription photo is
+shrunk on the phone and kept apart from the request (`home_visit_photos`, staff-only bytes). Off by
+default; switched on (with a fee and a note) on *Patients' results online*. Either feature alone opens
+the patient page: `labs/:code` answers `results` and `homeVisit`.
+
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
 
@@ -272,7 +284,7 @@ use; `lab-shared` keeps what is a laboratory's, and goes with the lab apps when 
   behind it is a `RESULT_ENTRY_BACKEND` each app provides, with no default, in the dialog's
   `providers` where it opens the form: the lab app's `provideLabResultEntry()`, the portal's over a
   sample patient. NOT in `app.config.ts` — a root provider pulls the form into the initial bundle
-  (~230 kB) and `ng build lab` fails its 1.30 MB budget. The lab's model files RE-EXPORT the
+  (~230 kB) and `ng build lab` fails its 1.40 MB budget (raised from 1.30 on 2026-11-28, when the patient pages' and home visits' Tailwind classes — global CSS, counted in the first load — took it to 1.31; still well under what that mistake adds). The lab's model files RE-EXPORT the
   shared types, so one type has one declaration: change it in `lab-shared`, never by
   redeclaring it in the app.
 - **The portal TRIES the form** (template tests → ▶ *Try entry*): a sample patient, then

@@ -40,18 +40,24 @@ import { DESKTOP_DOWNLOAD_URL, DesktopService, canUpdate } from '../../../deskto
         <div class="w-[min(24rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-edge bg-panel shadow-xl"
           data-notifications-panel>
 
-          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-edge px-4 py-3">
+          <!-- Two TABS over one list (the owner, 2026-11-29: "tabs, not two buttons"); unread first, with its count. -->
+          <header class="border-b border-edge px-4 pt-3">
             <span class="font-medium text-ink">{{ t('lis.notifications.title') }}</span>
-            <span class="flex items-center gap-2">
-              <sa-btn (clicked)="notifications.selectTab('unread')"
-                [variant]="notifications.tab() === 'unread' ? 'primary' : ''">
-                {{ t('lis.notifications.unread') }}
-              </sa-btn>
-              <sa-btn (clicked)="notifications.selectTab('all')"
-                [variant]="notifications.tab() === 'all' ? 'primary' : ''">
-                {{ t('common.all') }}
-              </sa-btn>
-            </span>
+            <div role="tablist" class="mt-2 flex gap-5" data-notifications-tabs>
+              @for (tab of tabs; track tab) {
+                <button type="button" role="tab" [attr.aria-selected]="notifications.tab() === tab"
+                  class="-mb-px flex items-center gap-1.5 border-b-2 px-1 pb-2 text-sm font-medium transition"
+                  [class]="notifications.tab() === tab
+                    ? 'border-primary-600 text-primary-700 dark:text-primary-300'
+                    : 'border-transparent text-ink-secondary hover:text-ink'"
+                  [attr.data-notifications-tab]="tab" (click)="notifications.selectTab(tab)">
+                  {{ tab === 'unread' ? t('lis.notifications.unread') : t('common.all') }}
+                  @if (tab === 'unread' && notifications.unreadCount()) {
+                    <span class="min-w-5 rounded-full bg-primary-600 px-1.5 text-center text-[11px] leading-5 text-on-brand">{{ notifications.unreadCount() }}</span>
+                  }
+                </button>
+              }
+            </div>
           </header>
 
           <!-- Short of the screen's height too, so the footer stays on it on a phone held sideways. -->
@@ -121,10 +127,15 @@ export class Notifications {
     { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
   ];
 
+  protected readonly tabs = ['unread', 'all'] as const;
+
+  /** Opens on "Unread" whenever something is unread: what arrived is the first thing seen. */
   protected toggle(): void {
     const next = !this.open();
     this.open.set(next);
-    if (next) this.notifications.refresh();
+    if (!next) return;
+    if (this.notifications.unreadCount() && this.notifications.tab() !== 'unread') this.notifications.tab.set('unread');
+    this.notifications.refresh();
   }
 
   /** Drawn in red: something the laboratory has to look at. */

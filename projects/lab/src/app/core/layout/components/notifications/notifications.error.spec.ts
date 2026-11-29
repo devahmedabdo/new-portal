@@ -51,7 +51,9 @@ function render(items: AppNotification[]) {
         useValue: {
           refresh: vi.fn(), markRead: vi.fn(), markAllRead: vi.fn(), selectTab: vi.fn(), loadMore: vi.fn(),
           unreadCount: () => items.length, items: () => items, loading: () => false, loadingMore: () => false,
-          hasMore: () => false, tab: () => 'all',
+          hasMore: () => false,
+          // A signal: opening the bell turns it to 'unread' when something is unread (this stays on 'all').
+          tab: Object.assign(() => 'all', { set: vi.fn() }),
         },
       },
       { provide: ExportsService, useValue: { saveFile: vi.fn() } },

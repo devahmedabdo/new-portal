@@ -75,4 +75,19 @@ describe('the notifications panel on a narrow screen', () => {
     expect(panel.className).not.toMatch(/(^|\s)w-96(\s|$)/);
     expect(panel.querySelector('.overflow-y-auto')!.className).toContain('max-h-[min(24rem,calc(100dvh-12rem))]');
   });
+
+  // The owner, 2026-11-29: "tabs, not two buttons" — unread first.
+  it('switches between unread and all with TABS, unread first', async () => {
+    const fixture = render();
+    (fixture.componentInstance as unknown as { toggle(): void }).toggle();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-notifications-tabs] [role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute('data-notifications-tab'))).toEqual(['unread', 'all']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    tabs[1].click();
+    const service = TestBed.inject(NotificationsService) as unknown as { selectTab: ReturnType<typeof vi.fn> };
+    expect(service.selectTab).toHaveBeenCalledWith('all');
+  });
 });

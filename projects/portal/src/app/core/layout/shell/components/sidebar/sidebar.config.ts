@@ -72,6 +72,16 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         ],
       },
       {
+        // Each laboratory's page at <code>.spacea.dev and the day its free first year ends.
+        // A leaf, not a line of Customers: it carries a number — the pages whose year is over.
+        id: '/lab-sites',
+        name: { ar: 'مواقع المعامل', en: 'Lab websites' },
+        link: '/lab-sites',
+        icon: 'website',
+        permission: PERM.tenantsView,
+        countKey: 'dueSites',
+      },
+      {
         // The platform's own servers, live: every API, the databases, the job
         // queues and the machine. Its own permission — it names internal addresses.
         id: '/system',

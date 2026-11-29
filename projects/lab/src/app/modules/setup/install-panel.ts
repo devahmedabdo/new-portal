@@ -15,7 +15,7 @@ const IDENTIFY_AFTER_MS = 600;
 /** The fields the installer refuses by name, as `lis.setup.install.problems.*` words them. */
 const PROBLEM_FIELDS = ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'mongod'] as const;
 /** Why an installation did not happen, as `lis.setup.install.failed.*` words them; anything else is "failed: why". */
-const FAILURES = new Set(['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused']);
+const FAILURES = new Set(['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'light-media']);
 /** Why a key names no laboratory, as `lis.setup.install.keyFailed.*` words them. */
 const KEY_REFUSALS =new Set(['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']);
 

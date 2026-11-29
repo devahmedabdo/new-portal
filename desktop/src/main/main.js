@@ -22,7 +22,7 @@ const { grantAndStartScript, serviceSddl, serviceState, startService } = require
 const { pairWithHost } = require('../../server/pairing-client');
 const { trustedKeys, verifyBundle } = require('../../server/bundle');
 const { canApply } = require('../../server/versions');
-const { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild } = require('./server-install');
+const { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, serverLabBuild } = require('./server-install');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
@@ -129,6 +129,9 @@ const updater = new Updater({
   current: app.getVersion(),
   keys: trustedKeys(),
   dir: path.join(app.getPath('userData'), 'updates'),
+  // Which laboratory server this PC runs, for the LIGHT channel (updates.js chooseRelease): none on a
+  // PC online or a client; '' on a server PC whose version cannot be read — then only the full installer.
+  serverVersion: () => (isServerPc() ? installedServer(serverDataDir())?.version ?? '' : null),
 });
 /**
  * This app's own failures — its main process, a window that crashed, a helper
@@ -1239,7 +1242,7 @@ answer('lab:connection', () => connectionView(), { lab: true });
 // ── setting this PC up as the laboratory's server ───────────────────────────
 
 /** The media chosen in the dialog, or the one the installer carries — kept here: the page never names a path to run. */
-/** @type {{ bundle: string, winsw: string | null, version: string, mongodb?: string | null, bundled?: boolean } | null} */
+/** @type {{ bundle: string, winsw: string | null, version: string, mongodb?: string | null, bundled?: boolean, light?: boolean } | null} */
 let chosenMedia = null;
 /** @type {string | null} */
 let installLog = null;
@@ -1289,15 +1292,32 @@ async function useBundledMedia() {
   if (!found) return;
   const checked = await verifyBundle(found.bundle, { contents: false, allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
   if (!checked.ok) return;
-  chosenMedia = { ...found, version: checked.manifest.version, mongodb: typeof checked.manifest.mongodb === 'string' ? checked.manifest.mongodb : null, bundled: true };
+  chosenMedia = {
+    ...found,
+    version: checked.manifest.version,
+    mongodb: typeof checked.manifest.mongodb === 'string' ? checked.manifest.mongodb : null,
+    bundled: true,
+    // An UPDATE installer (the light channel) carries only what changed: it updates a server, never installs one.
+    light: isLightBundle(found.bundle, checked.manifest),
+  };
 }
+
+/** Where the full installer is downloaded — what a light one tells a PC with no server to get. */
+const fullDownloadUrl = () => `${platformApi({ packaged: PACKAGED })}/desktop/download/latest`;
 
 answer('server:install-info', async () => {
   await useBundledMedia();
   return {
     installed: serverInstalled(),
     media: chosenMedia
-      ? { version: chosenMedia.version, folder: chosenMedia.bundle, winsw: !!chosenMedia.winsw, mongodb: chosenMedia.mongodb ?? null, bundled: !!chosenMedia.bundled }
+      ? {
+          version: chosenMedia.version,
+          folder: chosenMedia.bundle,
+          winsw: !!chosenMedia.winsw,
+          mongodb: chosenMedia.mongodb ?? null,
+          bundled: !!chosenMedia.bundled,
+          ...(chosenMedia.light ? { light: true, fullDownload: fullDownloadUrl() } : {}),
+        }
       : null,
     mongods: installedMongods(),
   };
@@ -1364,6 +1384,8 @@ answer('server:install', async (_event, given) => {
   if (serverInstalled()) return { ok: false, reason: 'installed' };
   await useBundledMedia();
   if (!chosenMedia) return { ok: false, reason: 'no-media' };
+  // Said plainly before anything is asked of the platform or Windows: install.js would refuse it anyway (a file missing).
+  if (chosenMedia.light) return { ok: false, reason: 'light-media', fullDownload: fullDownloadUrl() };
   if (!chosenMedia.winsw) return { ok: false, reason: 'no-winsw' };
   const input = { ...(given ?? {}) };
   const platform = platformApi({ packaged: PACKAGED });

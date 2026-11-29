@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 
-const { Updater, compareVersions, downloadInstaller, fetchRelease, verifyRelease } = require('../src/main/updates');
+const { Updater, chooseRelease, compareVersions, downloadInstaller, fetchRelease, verifyRelease } = require('../src/main/updates');
 const { UPDATE_PUBLIC_KEYS } = require('../server/update-keys');
 
 const PLATFORM = 'https://platform.test/api';
@@ -230,4 +230,78 @@ test('the updater: older downloads are cleared once a newer release is known', a
   await updater.check();
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+// ── the light channel (2026-11-29: "a link to update and a link to download") ──
+
+const lightOf = (over = {}) =>
+  published({ version: '1.0.15', file: 'Space-Lab-Setup-1.0.15-update.exe', light: { serverVersion: '1.1.12', serverBase: '1.1.11' }, ...over });
+
+/** The platform with both channels: `/desktop/latest` (full) and `/desktop/update` (light). */
+function twoChannels({ latest = published({ version: '1.0.15' }), update = lightOf() } = {}) {
+  /** @type {string[]} */
+  const calls = [];
+  const fetchImpl = async (/** @type {string} */ url) => {
+    calls.push(url);
+    const answer = url === `${PLATFORM}/desktop/latest` ? latest : url === `${PLATFORM}/desktop/update` ? update : undefined;
+    if (answer === undefined) return new Response('{}', { status: 404 });
+    return new Response(JSON.stringify({ manifest: answer?.text ?? null, signature: answer?.signature ?? null }), { status: 200 });
+  };
+  return { fetchImpl, calls };
+}
+
+test('each channel holds only its own kind: a light installer is never the download, a full one never the update', async () => {
+  const light = lightOf();
+  assert.deepEqual(verifyRelease(light.text, light.signature, KEYS).ok && verifyRelease(light.text, light.signature, KEYS).release.light, { serverVersion: '1.1.12', serverBase: '1.1.11' });
+  const badLight = published({ light: { serverVersion: '1.1.12' } });
+  assert.equal(verifyRelease(badLight.text, badLight.signature, KEYS).ok, false);
+
+  const wrongWay = twoChannels({ latest: lightOf(), update: published({ version: '1.0.15' }) });
+  assert.deepEqual(await fetchRelease({ fetchImpl: wrongWay.fetchImpl, platform: PLATFORM, keys: KEYS }), { ok: false, reason: 'light-on-latest' });
+  assert.deepEqual(await fetchRelease({ fetchImpl: wrongWay.fetchImpl, platform: PLATFORM, keys: KEYS, channel: 'update' }), { ok: false, reason: 'not-light' });
+});
+
+test('the light installer is chosen only where its server can be assembled; anywhere else the full one', () => {
+  const full = /** @type {any} */ ({ version: '1.0.15', file: 'full.exe' });
+  const light = /** @type {any} */ ({ version: '1.0.15', file: 'light.exe', light: { serverVersion: '1.1.12', serverBase: '1.1.11' } });
+  // The server PC on the base: light.
+  assert.equal(chooseRelease({ current: '1.0.14', full, light, serverVersion: '1.1.11' }), light);
+  // No server on this PC (online, or a client): light — its server is never used.
+  assert.equal(chooseRelease({ current: '1.0.14', full, light, serverVersion: null }), light);
+  // A server on another version, or one that cannot be read: full.
+  assert.equal(chooseRelease({ current: '1.0.14', full, light, serverVersion: '1.1.10' }), full);
+  assert.equal(chooseRelease({ current: '1.0.14', full, light, serverVersion: '' }), full);
+  // A full release LATER than the light one wins: the light one is stale.
+  assert.equal(chooseRelease({ current: '1.0.14', full: { ...full, version: '1.0.16' }, light, serverVersion: '1.1.11' }).version, '1.0.16');
+  // Nothing newer: nothing.
+  assert.equal(chooseRelease({ current: '1.0.15', full, light, serverVersion: '1.1.11' }), null);
+  // No light channel at all: the full one, as before.
+  assert.equal(chooseRelease({ current: '1.0.14', full, light: null, serverVersion: '1.1.11' }), full);
+});
+
+test('the updater reads the light channel only when told which server this PC has, and falls back to the full one', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'updates-light-'));
+  try {
+    const both = twoChannels();
+    const onBase = new Updater({ fetchImpl: both.fetchImpl, platform: PLATFORM, current: '1.0.14', keys: KEYS, dir, serverVersion: () => '1.1.11' });
+    assert.equal((await onBase.check()).release?.file, 'Space-Lab-Setup-1.0.15-update.exe');
+
+    const elsewhere = new Updater({ fetchImpl: both.fetchImpl, platform: PLATFORM, current: '1.0.14', keys: KEYS, dir, serverVersion: () => '1.1.9' });
+    assert.equal((await elsewhere.check()).release?.file, 'Space-Lab-Setup-1.0.1.exe');
+
+    // An app that is not told (as every app before this one): the update channel is never even asked.
+    const plain = twoChannels();
+    const old = new Updater({ fetchImpl: plain.fetchImpl, platform: PLATFORM, current: '1.0.14', keys: KEYS, dir });
+    assert.equal((await old.check()).release?.file, 'Space-Lab-Setup-1.0.1.exe');
+    assert.deepEqual(plain.calls, [`${PLATFORM}/desktop/latest`]);
+
+    // A broken or missing light channel is no error: the full one decides.
+    const noLight = twoChannels({ update: null });
+    const fallback = new Updater({ fetchImpl: noLight.fetchImpl, platform: PLATFORM, current: '1.0.14', keys: KEYS, dir, serverVersion: () => '1.1.11' });
+    const status = await fallback.check();
+    assert.equal(status.state, 'available');
+    assert.equal(status.release?.file, 'Space-Lab-Setup-1.0.1.exe');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

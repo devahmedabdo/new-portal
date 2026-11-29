@@ -89,6 +89,20 @@ async function loaded() {
 }
 
 describe('LabSitePage — smoke', () => {
+  it('a page the platform stopped says so, and offers no Publish', async () => {
+    const { fixture, http } = render();
+    http.expectOne((r) => r.url.endsWith('/lab-site') && r.method === 'GET').flush({ ...VIEW, held: true });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-site-held]')).toBeTruthy();
+    expect(el.querySelector('[data-site-state]')?.textContent).toContain('lis.labSite.state.held');
+    expect(el.querySelector('[data-site-publish] button')?.hasAttribute('disabled')).toBe(true);
+    expect(el.querySelector('[data-site-unpublish]')).toBeNull();
+    http.match(() => true).forEach((r) => r.flush({ html: '' }));
+    fixture.destroy();
+  });
+
   it('renders the sections in order, the branches (active ones), the chosen tests, and the preview', async () => {
     const { fixture, http, el } = await loaded();
     expect(el.querySelector('[data-site-url]')?.textContent).toContain('https://rawaa.spacea.dev/');

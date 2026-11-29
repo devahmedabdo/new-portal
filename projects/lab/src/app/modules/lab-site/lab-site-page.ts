@@ -175,7 +175,8 @@ export class LabSitePage {
     { initialValue: this.form.getRawValue() as Record<string, any> },
   );
   protected readonly dirty = toSignal(this.form.valueChanges.pipe(map(() => this.form.dirty)), { initialValue: false });
-  protected readonly live = computed(() => this.row()?.siteState === 'published');
+  /** On the internet now: published, and not stopped by the platform. */
+  protected readonly live = computed(() => this.row()?.siteState === 'published' && !this.row()?.held);
   /** A page has one branches section at most: its records are one list. */
   protected readonly hasBranchesSection = computed(() => (this.value()['sections'] ?? []).some((s: { type: string }) => s.type === 'branches'));
 
@@ -331,7 +332,7 @@ export class LabSitePage {
   // ── publishing ───────────────────────────────────────────────────────────
   /** Publishes what is SAVED: with unsaved changes, the button is not offered (save first). */
   protected publish(): void {
-    if (this.form.dirty || this.busy()) return;
+    if (this.form.dirty || this.busy() || this.row()?.held) return;
     this.busy.set('publish');
     this.api
       .publish()

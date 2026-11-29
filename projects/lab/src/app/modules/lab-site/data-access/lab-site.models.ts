@@ -80,6 +80,11 @@ export interface LabSiteView {
   url: string | null;
   /** Published through the platform (a laboratory's own server). */
   offline: boolean;
+  /**
+   * The PLATFORM stopped the page (its free year over, say): Publish is refused until it runs it
+   * again. Cloud only — a laboratory's own server is told when it publishes (the error says so).
+   */
+  held?: boolean;
   lab: { name: Localized; logo: string; phone: string; whatsapp: string; email: string };
   branches: { _id: string; name: Localized; address: string; phone: string; isActive: boolean }[];
   /** Every active test, for choosing the ones a `tests` section shows. */

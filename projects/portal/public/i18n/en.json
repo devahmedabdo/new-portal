@@ -1659,6 +1659,49 @@
         "reopen": "Reopen"
       }
     },
+    "labSites": {
+      "title": "Lab websites",
+      "description": "Each laboratory's page at its own address, and when its free year ends. Stop a page whose time is up, or run it again.",
+      "freeYearTitle": "A laboratory's first year of its page is free",
+      "freeYearHint": "The year counts from the day the customer joined. When it ends the page keeps running until you stop it; the number beside «Lab websites» is how many pages are past their year. Stopping deletes nothing, and the laboratory cannot publish the page again until you run it.",
+      "loadFailed": "The lab websites could not be loaded.",
+      "empty": "No laboratory has published its page yet.",
+      "counts": "{{all}} pages — {{due}} past their year",
+      "fields": {
+        "lab": "Laboratory",
+        "page": "Page",
+        "joinedAt": "Joined",
+        "until": "Runs until",
+        "state": "Status"
+      },
+      "hosting": {
+        "cloud": "Online",
+        "offline": "Offline"
+      },
+      "states": {
+        "due": "Year over",
+        "soon": "Ending soon",
+        "live": "Running",
+        "held": "Stopped"
+      },
+      "untilFree": "The free year",
+      "untilSet": "A day you set",
+      "daysLeft": "{{days}} days left",
+      "daysOver": "{{days}} days over",
+      "heldLine": "Stopped by {{who}} on {{at}}",
+      "changeUntil": "Period",
+      "untilHint": "The day the page's period ends. If the laboratory paid for a year, press «+ 1 year».",
+      "addYear": "+ 1 year",
+      "backToFreeYear": "Back to the free year",
+      "stop": "Stop",
+      "resume": "Run",
+      "stopTitle": "Stop the laboratory's page?",
+      "stopMessage": "The page leaves the internet now, and is not deleted. The laboratory cannot publish it again until you run it. The patients' results page is not affected.",
+      "stopped": "The page was stopped",
+      "resumeTitle": "Run the laboratory's page again?",
+      "resumeMessage": "The page comes back as it was, and the laboratory can publish again.",
+      "resumed": "The page is running again"
+    },
     "leads": {
       "title": "Demo requests",
       "description": "Who asked for a demo on the Space Lab page, and where they stand with us.",

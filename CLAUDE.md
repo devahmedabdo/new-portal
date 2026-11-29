@@ -135,6 +135,21 @@ and DELETED by a TTL index 60 days after booking or 30 after the request closes 
 default; switched on (with a fee and a note) on *Patients' results online*. Either feature alone opens
 the patient page: `labs/:code` answers `results` and `homeVisit`.
 
+**A laboratory's page is free for its FIRST YEAR, and the portal follows it** (2026-11-29; admin API
+`modules/lab-sites`, contract in its `FRONTEND.md`; portal `modules/lab-sites` at `/lab-sites`, *Lab websites*,
+with the count of pages past their year beside it). The year counts from the customer's joining day unless
+the operator sets another (`lab_sites.siteUntil`, a paid year). Nothing happens by itself on that day.
+**Stop** moves the page aside (`<SITES_DIR>/<code>.held`, a name no host reaches) and sets `heldAt`; while
+it is set the laboratory's Publish is refused (`errors.site: 'held'`, the cloud lab API and the
+platform's `/activation/site` alike), and **Run** puts the very page back. Never delete a stopped page's
+folder: it is the only copy of a cloud laboratory's page as it was published, results button and all.
+
+**The desktop app has TWO download channels** (D35, 2026-11-29). `/desktop/download/latest` is ALWAYS the
+full installer — the link to give a new laboratory, and the update every app since 1.0.1 reads.
+`/desktop/download/update` is a LIGHT one for laboratories whose server is its base. The release tool, the
+admin API and the app each refuse a light installer on the full channel: a laboratory installed from it
+would fail. Publish a light one with `--channel=update --base=…` only (`desktop/docs/OPERATIONS.md`).
+
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
 

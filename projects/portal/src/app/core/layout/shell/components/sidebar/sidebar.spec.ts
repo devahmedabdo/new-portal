@@ -67,9 +67,8 @@ describe('the portal sidebar', () => {
 
   it('keeps the whole laboratory catalogue in the library, letterheads included', () => {
     const { host } = render(true);
-    const parent = Array.from(host.querySelectorAll('a')).find((link) =>
-      link.textContent?.includes('المعامل'),
-    );
+    // Exactly «المعامل»: «مواقع المعامل» (Lab websites) is an entry of its own above it.
+    const parent = Array.from(host.querySelectorAll('a')).find((link) => link.textContent?.trim() === 'المعامل');
     const children = Array.from(
       (parent!.nextElementSibling as HTMLElement).querySelectorAll('a'),
     ).map((link) => link.textContent?.trim());

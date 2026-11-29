@@ -283,7 +283,23 @@ Releasing one — **developer**, with the release key's media plugged in:
    downloads the installer anywhere else. Once per version (sending again asks first).
 
 The permanent download link — for a new laboratory, a website, a message — is
-`https://portal.spacea.dev/api/desktop/download/latest`.
+`https://portal.spacea.dev/api/desktop/download/latest`. It is ALWAYS the full installer.
+
+**The update link — a light installer** (D35, 2026-11-29): `https://portal.spacea.dev/api/desktop/download/update`.
+For a laboratory whose server is already on the base release: about half the download (the app
+whole, and only the server files that changed). Publish one AFTER the full release of the same
+version, from the build folders as electron-builder left them:
+
+1. `node tools/light-bundle.js --full=<server-x.y.z> --base=<server of the release most laboratories run> --out=<server-x.y.z-light>`,
+   then the installer built with that light bundle (as for 1.0.13-light).
+2. `npm run release:publish -- --installer="<…light…\Space Lab Setup x.y.z.exe>" --channel=update --base=<the base's FULL server bundle> --key=… --kid=2026-1 --upload`
+
+The tool refuses a light installer on the download channel, a full one on the update channel, and
+a light one whose left-out files the base does not have as signed. Apps from 1.0.15 find the light
+one by themselves where their server is the base (else the full one); an older app (1.0.14) only
+sees the full one — send its laboratory the update link instead. On a PC with no laboratory server
+installed, the light installer installs the app and says the full one is needed to install a
+laboratory. Check a channel with `GET …/api/desktop/update` (portal → *Desktop app* shows both).
 
 The app updating does not update an offline laboratory's server by itself: it **offers** the
 server it carries at its next start (*The server, by the app*, above), and only applies it when

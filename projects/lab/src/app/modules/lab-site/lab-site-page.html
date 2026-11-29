@@ -14,7 +14,7 @@
             <span class="rounded-full px-2 py-0.5 text-xs font-semibold"
               [class]="live() ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-panel-secondary text-ink-secondary'"
               data-site-state>
-              {{ t('lis.labSite.state.' + site.siteState) }}
+              {{ t('lis.labSite.state.' + (site.held ? 'held' : site.siteState)) }}
             </span>
           }
         </div>
@@ -33,13 +33,15 @@
             {{ t('lis.labSite.unpublish') }}
           </sa-btn>
         }
-        <sa-btn variant="primary" icon="cloud-upload" [disabled]="!site?.code || dirty()" [loading]="busy() === 'publish'"
+        <sa-btn variant="primary" icon="cloud-upload" [disabled]="!site?.code || dirty() || !!site?.held" [loading]="busy() === 'publish'"
           (clicked)="publish()" data-site-publish>
           {{ live() ? t('lis.labSite.republish') : t('lis.labSite.publish') }}
         </sa-btn>
       </div>
     </div>
-    @if (site && !site.code) {
+    @if (site?.held) {
+      <sa-alert color="warning" class="mt-3 block" data-site-held>{{ t('lis.labSite.held') }}</sa-alert>
+    } @else if (site && !site.code) {
       <sa-alert color="warning" class="mt-3 block">{{ t('lis.labSite.codeUnusable') }}</sa-alert>
     } @else if (dirty()) {
       <p class="mt-3 text-xs text-ink-secondary" data-site-save-first>{{ t('lis.labSite.saveFirst') }}</p>

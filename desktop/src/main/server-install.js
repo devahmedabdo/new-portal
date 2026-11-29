@@ -49,6 +49,19 @@ function findBundle(folder) {
 }
 
 /**
+ * Whether a bundle is LIGHT (tools/light-bundle.js): files its signed manifest
+ * names are not in the folder — the ones an update takes from the server
+ * already installed. Such a bundle updates a server and can never install one;
+ * an installer from the update channel carries one.
+ *
+ * @param {string} bundle
+ * @param {{ files?: Record<string, string> }} manifest
+ */
+function isLightBundle(bundle, manifest) {
+  return Object.keys(manifest?.files ?? {}).some((name) => !fs.existsSync(path.join(bundle, ...name.split('/'))));
+}
+
+/**
  * The MongoDB servers installed in the usual place, newest first.
  *
  * @param {string} [programFiles]
@@ -152,4 +165,4 @@ function serverLabBuild(dataDir) {
   return candidates.find((dir) => typeof dir === 'string' && dir && fs.existsSync(path.join(dir, 'index.html'))) ?? null;
 }
 
-module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, recoveryCredentials, serverLabBuild };
+module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, serverLabBuild };

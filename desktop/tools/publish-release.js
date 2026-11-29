@@ -7,7 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync, spawn } = require('node:child_process');
 
-const { trustedKeys } = require('../server/bundle');
+const { trustedKeys, verifyBundle } = require('../server/bundle');
+const { findBundle, isLightBundle } = require('../src/main/server-install');
 const { PRODUCT, verifyRelease, fetchRelease } = require('../src/main/updates');
 const { PLATFORM_API } = require('../src/main/activation');
 
@@ -17,6 +18,7 @@ const { PLATFORM_API } = require('../src/main/activation');
  *
  *   node tools/publish-release.js --installer="<Space Lab Setup x.y.z.exe>" --key=<release key .pem> --kid=2026-1
  *        [--notes-ar="…"] [--notes-en="…"]   what changed, shown before the download
+ *        [--channel=update --base=<folder>]  the LIGHT installer instead: see below
  *        [--upload]                          put it on the platform (else: only the signed files, locally)
  *        [--out=<folder>]                    where the signed files go (default: beside the installer)
  *
@@ -39,6 +41,23 @@ const { PLATFORM_API } = require('../src/main/activation');
  *
  * Publishing does not tell anyone: the portal's *Desktop app* page does, when
  * the operator chooses.
+ *
+ * TWO CHANNELS (2026-11-29, the owner: "a link to update and a link to
+ * download — and nothing may break for the customers on 1.0.14"):
+ *
+ *   latest   (default) the FULL installer: the download link, and the update
+ *            every installed app checks. A light installer is REFUSED here —
+ *            it cannot install a laboratory, and every new customer would get it.
+ *   update   --channel=update --base=<the base release's FULL server bundle>:
+ *            an installer carrying a LIGHT server (tools/light-bundle.js).
+ *            Refused unless every file it leaves out is in the base with the
+ *            same hash; signed with `light: { serverVersion, serverBase }`, as
+ *            `update.json` and `Space-Lab-Setup-<v>-update.exe`. Apps from
+ *            1.0.15 take it where their server is the base; the link
+ *            `/desktop/download/update` is for the others.
+ *
+ * Which server an installer carries is read from electron-builder's
+ * `win-unpacked` beside it (resources/server-media): the build folder as it is.
  */
 
 const args = new Map(process.argv.slice(2).map((arg) => {
@@ -104,6 +123,37 @@ function send(local, remotePath) {
   const released = /** @type {RegExpExecArray} */ (named)[1];
   if (released !== version) console.warn(`  ! package.json says ${version}; publishing the installer's ${released}.`);
 
+  const channel = args.get('channel') ?? 'latest';
+  if (channel !== 'latest' && channel !== 'update') fail(`--channel is latest or update, not "${channel}".`);
+
+  // What server the installer carries, from its build folder — checked before anything is signed.
+  const media = path.join(path.dirname(installer), 'win-unpacked', 'resources', 'server-media');
+  const carried = fs.existsSync(media) ? findBundle(media) : null;
+  if (!carried) fail(`No server found in ${media}: publish from the build folder (win-unpacked beside the installer), so the tool can see what it carries.`);
+  const carriedCheck = await verifyBundle(/** @type {{ bundle: string }} */ (carried).bundle, { contents: false });
+  if (!carriedCheck.ok) fail(`The server the installer carries does not verify (${carriedCheck.reason}).`);
+  const carriedManifest = /** @type {{ ok: true, manifest: any }} */ (carriedCheck).manifest;
+  const light = isLightBundle(/** @type {{ bundle: string }} */ (carried).bundle, carriedManifest);
+  /** @type {{ serverVersion: string, serverBase: string } | null} */
+  let lightInfo = null;
+  if (channel === 'latest' && light) {
+    fail(`This installer carries a LIGHT server (${carriedManifest.version}): it cannot install a laboratory, and the download link must. Publish it with --channel=update --base=<base server bundle>.`);
+  }
+  if (channel === 'update') {
+    if (!light) fail('This installer carries a FULL server: publish it on the latest channel (no --channel).');
+    const baseDir = args.get('base');
+    if (!baseDir) fail('--channel=update needs --base=<the FULL server bundle of the release it updates>, e.g. C:\\SpaceLab-release\\2026-11-26\\server-1.1.11.');
+    const base = await verifyBundle(path.resolve(/** @type {string} */ (baseDir)), { contents: false });
+    if (!base.ok) fail(`The base does not verify (${base.reason}).`);
+    const baseFiles = /** @type {{ ok: true, manifest: any }} */ (base).manifest.files ?? {};
+    const left = Object.keys(carriedManifest.files).filter((name) => !fs.existsSync(path.join(/** @type {{ bundle: string }} */ (carried).bundle, ...name.split('/'))));
+    const unfit = left.filter((name) => baseFiles[name] !== carriedManifest.files[name]);
+    if (unfit.length) fail(`The light server leaves out ${unfit.length} file(s) the base ${base.ok ? /** @type {any} */ (base).manifest.version : ''} does not have as signed (first: ${unfit[0]}). Cut the light bundle over this base.`);
+    lightInfo = { serverVersion: String(carriedManifest.version), serverBase: String(/** @type {any} */ (base).manifest.version) };
+    console.log(`  ✓ light server ${lightInfo.serverVersion} over ${lightInfo.serverBase}: ${left.length} files taken from the base`);
+  }
+  const MANIFEST_NAME = channel === 'update' ? 'update.json' : 'latest.json';
+
   const trusted = trustedKeys();
   const expected = trusted[/** @type {string} */ (kid)];
   if (!expected) fail(`No key "${kid}" in server/update-keys.js: an installed app would refuse the release.`);
@@ -114,7 +164,7 @@ function send(local, remotePath) {
   console.log(`\n▸ Measuring ${path.basename(installer)}`);
   const size = fs.statSync(installer).size;
   const sha256 = /** @type {string} */ (await sha256Of(installer));
-  const file = `Space-Lab-Setup-${released}.exe`;
+  const file = channel === 'update' ? `Space-Lab-Setup-${released}-update.exe` : `Space-Lab-Setup-${released}.exe`;
   const manifest = {
     product: PRODUCT,
     version: released,
@@ -124,6 +174,7 @@ function send(local, remotePath) {
     size,
     sha256,
     notes: { ar: args.get('notes-ar') ?? '', en: args.get('notes-en') ?? '' },
+    ...(lightInfo ? { light: lightInfo } : {}),
   };
   const text = JSON.stringify(manifest, null, 2) + '\n';
   const signature = crypto.sign(null, Buffer.from(text), privateKey).toString('base64');
@@ -133,10 +184,10 @@ function send(local, remotePath) {
 
   const out = path.resolve(args.get('out') ?? path.join(path.dirname(installer), `publish-${released}`));
   fs.mkdirSync(out, { recursive: true });
-  fs.writeFileSync(path.join(out, 'latest.json'), text);
-  fs.writeFileSync(path.join(out, 'latest.json.sig'), signature + '\n');
-  console.log(`  ✓ ${released}: ${size} bytes, sha256 ${sha256.slice(0, 16)}…, signed by ${kid}`);
-  console.log(`  ✓ ${path.join(out, 'latest.json')} (+ .sig)`);
+  fs.writeFileSync(path.join(out, MANIFEST_NAME), text);
+  fs.writeFileSync(path.join(out, `${MANIFEST_NAME}.sig`), signature + '\n');
+  console.log(`  ✓ ${released} (${channel}): ${size} bytes, sha256 ${sha256.slice(0, 16)}…, signed by ${kid}`);
+  console.log(`  ✓ ${path.join(out, MANIFEST_NAME)} (+ .sig)`);
 
   if (!args.has('upload')) {
     console.log('\n  Not uploaded (add --upload).\n');
@@ -147,14 +198,16 @@ function send(local, remotePath) {
   remote(`mkdir -p ~/${REMOTE_DIR}`);
   const freeKb = Number(remote(`df -Pk ~/${REMOTE_DIR} | awk 'NR==2 {print $4}'`));
   if (!(freeKb * 1024 > size * 1.2 + 200 * 1024 ** 2)) fail(`Not enough room on the server: ${Math.round(freeKb / 1024)} MB free for a ${Math.round(size / 1024 ** 2)} MB installer.`);
-  const previous = remote(`cat ~/${REMOTE_DIR}/latest.json 2>/dev/null || true`);
-  const previousFile = (() => {
+  const fileOf = (/** @type {string} */ name) => {
     try {
-      return String(JSON.parse(previous).file ?? '');
+      return String(JSON.parse(remote(`cat ~/${REMOTE_DIR}/${name} 2>/dev/null || true`)).file ?? '');
     } catch {
       return '';
     }
-  })();
+  };
+  // This channel's previous installer is kept one round; the OTHER channel's current one is never touched.
+  const previousFile = fileOf(MANIFEST_NAME);
+  const otherChannelFile = fileOf(channel === 'update' ? 'latest.json' : 'update.json');
 
   const started = Date.now();
   await send(installer, `~/${REMOTE_DIR}/${file}.part`);
@@ -166,23 +219,28 @@ function send(local, remotePath) {
   remote(`mv -f ~/${REMOTE_DIR}/${file}.part ~/${REMOTE_DIR}/${file}`);
   console.log(`  ✓ installer, ${Math.round((Date.now() - started) / 1000)} s, its sha256 checked on the server`);
 
-  await send(path.join(out, 'latest.json'), `~/${REMOTE_DIR}/latest.json.new`);
-  await send(path.join(out, 'latest.json.sig'), `~/${REMOTE_DIR}/latest.json.sig.new`);
-  remote(`cd ~/${REMOTE_DIR} && mv -f latest.json.sig.new latest.json.sig && mv -f latest.json.new latest.json`);
-  console.log('  ✓ manifest and signature');
+  await send(path.join(out, MANIFEST_NAME), `~/${REMOTE_DIR}/${MANIFEST_NAME}.new`);
+  await send(path.join(out, `${MANIFEST_NAME}.sig`), `~/${REMOTE_DIR}/${MANIFEST_NAME}.sig.new`);
+  remote(`cd ~/${REMOTE_DIR} && mv -f ${MANIFEST_NAME}.sig.new ${MANIFEST_NAME}.sig && mv -f ${MANIFEST_NAME}.new ${MANIFEST_NAME}`);
+  console.log(`  ✓ ${MANIFEST_NAME} and its signature`);
 
-  const keep = new Set([file, previousFile].filter(Boolean));
+  const keep = new Set([file, previousFile, otherChannelFile].filter(Boolean));
   const removed = remote(
     `cd ~/${REMOTE_DIR} && for f in *.exe *.part; do [ -e "$f" ] || continue; case " ${[...keep].join(' ')} " in *" $f "*) ;; *) rm -f -- "$f"; echo "$f";; esac; done`,
   );
   if (removed) console.log(`  ✓ removed older: ${removed.split('\n').join(', ')}`);
 
   if (args.has('no-check')) return;
-  console.log(`\n▸ Reading it back through ${PLATFORM_API}/desktop/latest`);
-  const back = await fetchRelease({ fetchImpl: fetch, platform: PLATFORM_API, keys: trusted });
+  console.log(`\n▸ Reading it back through ${PLATFORM_API}/desktop/${channel}`);
+  const back = await fetchRelease({ fetchImpl: fetch, platform: PLATFORM_API, keys: trusted, channel });
   if (!back.ok) fail(`The platform does not serve it as an installed app needs: ${back.reason}. (Is the admin API deployed with /desktop?)`);
   if (back.release.version !== released || back.release.sha256 !== sha256) fail(`The platform serves ${back.release.version}, not ${released}.`);
   console.log(`  ✓ installed apps will find ${released}`);
+  if (channel === 'update') {
+    console.log(`\n  Update link (PCs whose server is ${lightInfo?.serverBase}): ${PLATFORM_API}/desktop/download/update`);
+    console.log(`  The download link is unchanged: ${PLATFORM_API}/desktop/download/latest\n`);
+    return;
+  }
   console.log(`\n  Download: ${PLATFORM_API}/desktop/download/latest`);
   console.log('  To tell every customer: the portal → Desktop app → Notify all customers.\n');
 })().catch((error) => fail(error instanceof Error ? error.message : String(error)));

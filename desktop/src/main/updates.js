@@ -33,7 +33,14 @@ const { EventEmitter } = require('node:events');
 
 const PRODUCT = 'space-lab-desktop';
 
-/** @typedef {{ product: string, version: string, publishedAt: string, kid: string, file: string, size: number, sha256: string, notes: { ar: string, en: string } }} Release */
+/**
+ * `light` is set on the UPDATE channel only: the installer carries a light
+ * laboratory server — the files changed since `serverBase` — so it updates a PC
+ * whose server is that base, and installs none (see `chooseRelease`).
+ *
+ * @typedef {{ product: string, version: string, publishedAt: string, kid: string, file: string, size: number, sha256: string, notes: { ar: string, en: string }, light?: { serverVersion: string, serverBase: string } }} Release
+ */
+/** @typedef {'latest' | 'update'} Channel */
 /** @typedef {(url: string, init?: RequestInit) => Promise<Response>} Fetch */
 
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]{1,40})?$/;
@@ -109,6 +116,10 @@ function verifyRelease(text, signature, keys) {
   }
   if (!good) return { ok: false, reason: 'bad-signature' };
   const notes = manifest.notes && typeof manifest.notes === 'object' ? manifest.notes : {};
+  const light = manifest.light && typeof manifest.light === 'object' ? manifest.light : null;
+  if (light && !(typeof light.serverVersion === 'string' && VERSION.test(light.serverVersion) && typeof light.serverBase === 'string' && VERSION.test(light.serverBase))) {
+    return { ok: false, reason: 'bad-light' };
+  }
   return {
     ok: true,
     release: {
@@ -120,6 +131,7 @@ function verifyRelease(text, signature, keys) {
       size: manifest.size,
       sha256: manifest.sha256,
       notes: { ar: typeof notes.ar === 'string' ? notes.ar : '', en: typeof notes.en === 'string' ? notes.en : '' },
+      ...(light ? { light: { serverVersion: light.serverVersion, serverBase: light.serverBase } } : {}),
     },
   };
 }
@@ -128,15 +140,16 @@ function verifyRelease(text, signature, keys) {
 const unwrap = (/** @type {any} */ json) => (json && typeof json === 'object' && 'data' in json && 'success' in json ? json.data : json);
 
 /**
- * What the platform publishes now, verified.
+ * What the platform publishes now on a channel, verified: `latest` (the full
+ * installer — what every app since 1.0.1 reads) or `update` (the light one).
  *
- * @param {{ fetchImpl: Fetch, platform: string, keys: Record<string, string>, timeoutMs?: number }} input
+ * @param {{ fetchImpl: Fetch, platform: string, keys: Record<string, string>, timeoutMs?: number, channel?: Channel }} input
  * @returns {Promise<{ ok: true, release: Release } | { ok: false, reason: string, detail?: string }>}
  */
-async function fetchRelease({ fetchImpl, platform, keys, timeoutMs = 20_000 }) {
+async function fetchRelease({ fetchImpl, platform, keys, timeoutMs = 20_000, channel = 'latest' }) {
   let response;
   try {
-    response = await fetchImpl(`${platform}/desktop/latest`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
+    response = await fetchImpl(`${platform}/desktop/${channel === 'update' ? 'update' : 'latest'}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(timeoutMs) });
   } catch (error) {
     return { ok: false, reason: 'unreachable', detail: /** @type {Error} */ (error).message };
   }
@@ -147,7 +160,30 @@ async function fetchRelease({ fetchImpl, platform, keys, timeoutMs = 20_000 }) {
   } catch {
     return { ok: false, reason: 'malformed' };
   }
-  return verifyRelease(typeof body?.manifest === 'string' ? body.manifest : null, typeof body?.signature === 'string' ? body.signature : null, keys);
+  const found = verifyRelease(typeof body?.manifest === 'string' ? body.manifest : null, typeof body?.signature === 'string' ? body.signature : null, keys);
+  // Each channel holds its own kind, signed so: a light installer is never taken for the full one, nor the other way round.
+  if (found.ok && channel === 'latest' && found.release.light) return { ok: false, reason: 'light-on-latest' };
+  if (found.ok && channel === 'update' && !found.release.light) return { ok: false, reason: 'not-light' };
+  return found;
+}
+
+/**
+ * Which release this PC takes. The LIGHT one only when it is newer and its
+ * server can be assembled here: the PC's laboratory server is exactly the
+ * light one's base — or the PC has no server at all (online, or a client of a
+ * laboratory's server), where the server it carries is never used. Anything
+ * else takes the full one, which updates from any version. Neither newer: null.
+ *
+ * @param {{ current: string, full: Release | null, light: Release | null, serverVersion: string | null }} input
+ *   `serverVersion`: the server installed on this PC; '' when it has one that cannot be read; null when it has none
+ * @returns {Release | null}
+ */
+function chooseRelease({ current, full, light, serverVersion }) {
+  const newer = (/** @type {Release | null} */ r) => !!r && compareVersions(r.version, current) > 0;
+  const fits = !!light?.light && (serverVersion === null || serverVersion === light.light.serverBase);
+  const fullIsLater = !!full && !!light && compareVersions(full.version, light.version) > 0;
+  if (newer(light) && fits && !fullIsLater) return light;
+  return newer(full) ? full : null;
 }
 
 /**
@@ -289,7 +325,8 @@ async function pruneDownloads(dir, keep) {
  */
 class Updater extends EventEmitter {
   /**
-   * @param {{ fetchImpl: Fetch, platform: string, current: string, keys: Record<string, string>, dir: string, now?: () => Date }} options
+   * @param {{ fetchImpl: Fetch, platform: string, current: string, keys: Record<string, string>, dir: string, now?: () => Date, serverVersion?: () => string | null }} options
+   *   `serverVersion`: the laboratory server on this PC (see `chooseRelease`); absent, only the full channel is read
    */
   constructor(options) {
     super();
@@ -325,23 +362,34 @@ class Updater extends EventEmitter {
   }
 
   async look() {
-    const { fetchImpl, platform, keys, current, now = () => new Date() } = this.options;
+    const { fetchImpl, platform, keys, current, now = () => new Date(), serverVersion } = this.options;
     this.set({ state: 'checking', error: null });
-    const found = await fetchRelease({ fetchImpl, platform, keys });
+    // The light channel is a saving, never a requirement: failing to read it is no error — the full one decides.
+    const [found, light] = await Promise.all([
+      fetchRelease({ fetchImpl, platform, keys }),
+      serverVersion ? fetchRelease({ fetchImpl, platform, keys, channel: 'update' }) : Promise.resolve(null),
+    ]);
     const checkedAt = now().toISOString();
-    if (!found.ok) {
+    const lightRelease = light && light.ok ? light.release : null;
+    if (!found.ok && !lightRelease) {
       // Nothing published is an answer, not a failure.
       if (found.reason === 'no-release') this.set({ state: 'up-to-date', release: null, checkedAt });
       else this.set({ state: 'error', checkedAt, error: { during: 'check', reason: found.reason, ...(found.detail ? { detail: found.detail } : {}) } });
       return this.status();
     }
-    if (compareVersions(found.release.version, current) <= 0) {
+    const chosen = chooseRelease({
+      current,
+      full: found.ok ? found.release : null,
+      light: lightRelease,
+      serverVersion: serverVersion ? serverVersion() : null,
+    });
+    if (!chosen) {
       this.set({ state: 'up-to-date', release: null, checkedAt });
       void pruneDownloads(this.options.dir, null);
       return this.status();
     }
-    this.set({ state: 'available', release: found.release, checkedAt });
-    void pruneDownloads(this.options.dir, found.release);
+    this.set({ state: 'available', release: chosen, checkedAt });
+    void pruneDownloads(this.options.dir, chosen);
     return this.status();
   }
 
@@ -405,4 +453,4 @@ class Updater extends EventEmitter {
  */
 const INSTALLER_ARGS = Object.freeze(['--updated']);
 
-module.exports = { PRODUCT, INSTALLER_ARGS, compareVersions, verifyRelease, fetchRelease, downloadInstaller, isTheInstaller, pruneDownloads, Updater };
+module.exports = { PRODUCT, INSTALLER_ARGS, compareVersions, verifyRelease, fetchRelease, chooseRelease, downloadInstaller, isTheInstaller, pruneDownloads, Updater };

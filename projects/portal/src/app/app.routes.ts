@@ -414,6 +414,17 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/prospects/prospects-page').then((m) => m.ProspectsPage),
       },
 
+      // ----- each laboratory's own page and its free year ------------------------------
+      {
+        path: 'lab-sites',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.labSites.title' }],
+          descriptionKey: 'portal.labSites.description',
+        }),
+        canMatch: [permissionGuard(PERM.tenantsView)],
+        loadComponent: () => import('./modules/lab-sites/lab-sites-page').then((m) => m.LabSitesPage),
+      },
+
       // ----- demo requests from the landing -------------------------------------------
       {
         path: 'leads',

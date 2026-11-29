@@ -484,8 +484,11 @@ export function canUpdate(bridge: SpaceDesktop | null | undefined): bridge is Up
 /** What `serverInstallInfo` says: the server here or not, the media chosen, the MongoDB servers found. */
 export interface InstallInfo {
   installed: boolean;
-  /** `bundled`: the server the installer carries — nothing to choose. */
-  media: { version: string; folder: string; winsw: boolean; mongodb: string | null; bundled?: boolean } | null;
+  /**
+   * `bundled`: the server the installer carries — nothing to choose. `light`: it is an UPDATE
+   * installer's (only the files that changed): it cannot install a laboratory — `fullDownload` can.
+   */
+  media: { version: string; folder: string; winsw: boolean; mongodb: string | null; bundled?: boolean; light?: boolean; fullDownload?: string } | null;
   mongods: { binary: string; version: string }[];
 }
 

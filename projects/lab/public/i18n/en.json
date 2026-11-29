@@ -5756,7 +5756,8 @@
           "invalid": "Check the fields marked.",
           "cancelled": "Not installed: administrator rights were refused.",
           "refused": "Nothing was installed: the server’s files on the media do not match what was signed ({{why}}) — the media may be damaged or altered.",
-          "failed": "The installation failed: {{why}}"
+          "failed": "The installation failed: {{why}}",
+          "light-media": "This is an update installer: it cannot install a laboratory. Download the full program and install it."
         },
         "problems": {
           "setupKey": "The setup key is not right",
@@ -5768,7 +5769,9 @@
         },
         "ownerHint": "The laboratory owner’s account — you sign in with it.",
         "activate": "Activate",
-        "lan": "Serve the laboratory’s other PCs on the network"
+        "lan": "Serve the laboratory’s other PCs on the network",
+        "lightMedia": "This is an update installer: it cannot install a laboratory",
+        "lightMediaHint": "An update installer carries only what changed, so it updates a laboratory server that is already installed. To install a laboratory on this PC, download the full program from this link and install it:"
       },
       "done": {
         "title": "The laboratory server is installed — {{name}}",
@@ -6134,7 +6137,8 @@
       "state": {
         "draft": "Draft",
         "published": "Published",
-        "unpublished": "Taken down"
+        "unpublished": "Taken down",
+        "held": "Stopped"
       },
       "sections": {
         "basics": "Top of the page",
@@ -6229,7 +6233,8 @@
       "preview": "Website preview",
       "previewHint": "This is how the page will look — it follows your typing.",
       "previewing": "Updating the preview…",
-      "refresh": "Refresh"
+      "refresh": "Refresh",
+      "held": "The platform stopped this laboratory’s page, perhaps because its free year is over. It is not deleted, and it cannot be published again until the platform runs it. Contact us to bring it back."
     },
     "onlineResults": {
       "title": "Patients’ results online",

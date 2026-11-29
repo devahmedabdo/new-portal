@@ -9,6 +9,7 @@ import { Brand } from '../../../components/brand/brand';
 import { SidebarService } from './sidebar.service';
 import { ErrorCountsService } from '../../../../errors/error-counts.service';
 import { LeadCountsService } from '../../../../errors/lead-counts.service';
+import { SiteCountsService } from '../../../../errors/site-counts.service';
 import { ProspectCountsService } from '../../../../errors/prospect-counts.service';
 import { ResolvedSidebarLink } from './sidebar.interface';
 
@@ -49,6 +50,7 @@ export class Sidebar {
   private readonly errorCounts = inject(ErrorCountsService);
   private readonly leadCounts = inject(LeadCountsService);
   private readonly prospectCounts = inject(ProspectCountsService);
+  private readonly siteCounts = inject(SiteCountsService);
   protected readonly sections = this.sidebar.sections;
 
   constructor() {
@@ -57,6 +59,7 @@ export class Sidebar {
     this.errorCounts.watch(destroyRef);
     this.leadCounts.watch(destroyRef);
     this.prospectCounts.watch(destroyRef);
+    this.siteCounts.watch(destroyRef);
   }
 
   /** The number beside an entry, or 0 for none. */
@@ -64,6 +67,7 @@ export class Sidebar {
     if (item.countKey === 'openErrors') return this.errorCounts.open();
     if (item.countKey === 'newLeads') return this.leadCounts.fresh();
     if (item.countKey === 'dueProspects') return this.prospectCounts.due();
+    if (item.countKey === 'dueSites') return this.siteCounts.due();
     return 0;
   }
   protected readonly pinned = this.sidebar.pinned;

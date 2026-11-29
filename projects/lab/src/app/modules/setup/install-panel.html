@@ -1,6 +1,16 @@
 <ng-container *transloco="let t">
   <sa-card [title]="t('lis.setup.install.title')" [description]="t('lis.setup.install.hint')" data-install-panel>
     <form [formGroup]="form" class="grid gap-4" (ngSubmit)="install()">
+      @if (media()?.light) {
+        <!-- An UPDATE installer: it updates a laboratory server and can never install one. -->
+        <sa-alert color="warning" data-install-light>
+          <strong class="block">{{ t('lis.setup.install.lightMedia') }}</strong>
+          <span class="text-sm">{{ t('lis.setup.install.lightMediaHint') }}</span>
+          @if (media()!.fullDownload) {
+            <a class="mt-1 block text-sm font-medium underline" dir="ltr" [href]="media()!.fullDownload" target="_blank" rel="noopener" data-full-download>{{ media()!.fullDownload }}</a>
+          }
+        </sa-alert>
+      }
       @if (!media()?.bundled) {
         <!-- A copy that carries no server (a developer's): the installation media, chosen. -->
         <div class="flex flex-wrap items-center gap-3">
@@ -52,7 +62,7 @@
         }
 
         <div class="flex flex-wrap items-center gap-3">
-          <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" data-install>
+          <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" [disabled]="!!media()?.light" data-install>
             {{ t(activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
           </sa-btn>
           @if (message()) {

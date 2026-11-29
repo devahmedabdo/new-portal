@@ -339,6 +339,16 @@ describe('Setting up this PC — installing the server', () => {
     expect(panel.form.controls['setupKey'].errors).toEqual({ server: 'lis.setup.install.keyFailed.revoked' });
   });
 
+  it('an UPDATE installer says it cannot install a laboratory, and where the full one is', async () => {
+    const media = { version: '1.1.12', folder: 'C:\app\server-media', winsw: true, mongodb: '8.0.34', bundled: true, light: true, fullDownload: 'https://portal.test/api/desktop/download/latest' };
+    const { bridge } = fakeBridge({}, SETTINGS, { ...NOT_INSTALLED, media });
+    const fixture = await renderPanel(bridge);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-install-light]')).toBeTruthy();
+    expect(el.querySelector('[data-full-download]')?.getAttribute('href')).toBe('https://portal.test/api/desktop/download/latest');
+    expect(text(fixture)).toContain('lis.setup.install.lightMedia');
+  });
+
   it('asks which MongoDB until the media carries one', async () => {
     const { bridge } = fakeBridge();
     const fixture = await renderPanel(bridge);

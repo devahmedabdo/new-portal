@@ -9,7 +9,7 @@ import {
   model,
   signal,
 } from '@angular/core';
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormArray, FormGroup, NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
@@ -25,6 +25,9 @@ import {
   SaControl,
   Select,
   Selection,
+  Tab,
+  TabContent,
+  Tabs,
   TooltipDirective,
   Uploader,
 } from '@space/ui';
@@ -117,7 +120,10 @@ const UNCOLOURED: readonly LetterheadElementType[] = ['logo', 'image', 'stamp', 
     Uploader,
     Icon,
     ColorPicker,
-    CdkDropListGroup,
+    Tabs,
+    Tab,
+    // Without it every `<ng-template tabContent>` pane renders EMPTY (CLAUDE.md).
+    TabContent,
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
@@ -143,13 +149,17 @@ export class LetterheadDesigner implements OnInit {
   protected readonly labFields = LETTERHEAD_LAB_FIELDS;
   protected readonly aligns = LETTERHEAD_ALIGNS;
   protected readonly iconPlacements = LETTERHEAD_ICON_PLACEMENTS;
-  /** The row's three columns, each with its own alignment control. */
-  protected readonly columnAligns = [
-    { control: 'startAlign' },
-    { control: 'centerAlign' },
-    { control: 'endAlign' },
-  ] as const;
   protected readonly columns = LETTERHEAD_COLUMNS;
+
+  /** The row's control that aligns this column — on the column's own tab. */
+  protected alignOf(column: LetterheadColumn): 'startAlign' | 'centerAlign' | 'endAlign' {
+    return `${column}Align`;
+  }
+
+  /** Where else an element of this column can go. */
+  protected otherColumns(column: LetterheadColumn): readonly LetterheadColumn[] {
+    return this.columns.filter((other) => other !== column);
+  }
   /**
    * What each number may be. Every one of them is nudged until the block looks
    * right, so every one gets its own up and down — and each stops where the
@@ -287,6 +297,17 @@ export class LetterheadDesigner implements OnInit {
   /** ArrowUp / ArrowDown on an element's handle — the keyboard's way to drag. */
   protected moveElement(row: FormGroup, column: LetterheadColumn, index: number, delta: -1 | 1): void {
     move(row.get(column) as FormArray<FormGroup>, index, delta);
+    this.changed();
+  }
+
+  /** An element's "move to" menu: to the end of another column of the same row. */
+  protected moveToColumn(row: FormGroup, from: LetterheadColumn, index: number, to: LetterheadColumn): void {
+    if (from === to) return;
+    const source = row.get(from) as FormArray<FormGroup>;
+    const element = source.at(index);
+    if (!element) return;
+    source.removeAt(index, { emitEvent: false });
+    (row.get(to) as FormArray<FormGroup>).push(element);
     this.changed();
   }
 

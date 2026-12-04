@@ -12,9 +12,11 @@ const { ConnectorService } = require('../connector/service');
 const { GatewayClient } = require('../connector/gateway-client');
 const { listSerialPorts } = require('../connector/link');
 const { CONTENT_TYPES, STANDALONE_PORT, serveBuild } = require('./offline-server');
+const { COPY_PROBE_EVERY_MS, copyCall, copyDecision, copyLaboratory, readCopySettings } = require('./branch-copy');
 const { ConfigStore } = require('./config/store');
 const { ConfigError, LOCAL_API, PROFILES, apiFromAppUrl, normalizeUrl } = require('./config/schema');
 const { guardContents, hardenSession, isFromLab, isFromPage, webPreferences } = require('./security/harden');
+const { linkCodePage } = require('./link-code-window');
 const { APP_ORIGIN, originOf } = require('./security/url-policy');
 const { dataUrl, startingPage, unreachablePage, updatingServerPage } = require('./pages');
 const { grantAndStartScript, serviceSddl, serviceState, startService } = require('../../server/service-control');
@@ -90,6 +92,14 @@ let settingsWindow = null;
 let tray = null;
 /** @type {{ url: string, close(): void } | null} */
 let offline = null;
+/**
+ * Whether the lab window shows this PC's BRANCH COPY (D37) rather than the
+ * cloud — an online laboratory's PC while its internet is cut. Not saved: an
+ * app started again opens the cloud, and comes back here if it does not answer.
+ */
+let onCopy = false;
+/** Set when the copy refused the connector's results as no longer taking any, while the window still shows it. */
+let connectorOffCopy = false;
 let quitting = false;
 let toldAboutTray = false;
 /**
@@ -199,7 +209,46 @@ function startConnector() {
   });
   connector.on('status', pushStatus);
   connector.on('log', pushStatus);
+  // The copy takes nothing now (it follows the cloud again, or another PC keeps the branch's): results go online.
+  connector.on('copy-following', () => {
+    connectorOffCopy = true;
+    retargetConnector();
+  });
+  const target = connectorTarget();
+  if (target.via) connector.retarget(target);
   connector.start();
+}
+
+
+/**
+ * Where the connector sends right now (D37): to the branch's copy while the
+ * window shows it — this PC's own server, or the copy PC's gateway — so the
+ * analysers' results and host queries keep working without the internet, and
+ * to the laboratory's own API otherwise. Only a connector that sends to this
+ * PC's online laboratory moves: an address typed for it is left alone.
+ *
+ * @returns {{ serverUrl: string, headers?: Record<string, string>, fetchImpl?: typeof fetch, via: string | null }}
+ */
+function connectorTarget() {
+  const { deployment } = store.config;
+  const primary = connectorServer();
+  const home = {
+    serverUrl: primary,
+    via: null,
+    ...(deployment.profile === 'client'
+      ? { headers: { 'x-space-device': store.hostCredential() }, fetchImpl: /** @type {typeof fetch} */ ((url, init) => net.fetch(String(url), init)) }
+      : {}),
+  };
+  if (!onCopy || connectorOffCopy || deployment.profile !== 'online' || broken('deployment.cloudUrl')) return home;
+  if (!primary || primary !== apiFromAppUrl(deployment.cloudUrl)) return home;
+  const target = copyTarget();
+  if (!target) return home;
+  return { serverUrl: target.api.localApi, headers: target.api.headers, fetchImpl: target.api.fetchImpl, via: 'copy' };
+}
+
+/** Points the running connector where `connectorTarget` says — its queue and its open lines stay as they are. */
+function retargetConnector() {
+  connector?.retarget(connectorTarget());
 }
 
 /** The settings window and the lab page follow the connector live — a few times a second at most. */
@@ -293,11 +342,154 @@ async function probeLab() {
   labConnection = next;
   tell('lab:connection', connectionView());
   updateTray();
+  if (profile === 'online' && copyTarget()) await followCloud(next.state === 'unreachable' ? 'unreachable' : 'reachable');
 }
 
 /** The connection as the settings window and the lab page show it, in both languages. */
 function connectionView() {
-  return labConnection ? { ...labConnection, label: { ar: describeConnection(labConnection, 'ar'), en: describeConnection(labConnection, 'en') } } : null;
+  return labConnection ? { ...labConnection, onCopy, label: { ar: describeConnection(labConnection, 'ar'), en: describeConnection(labConnection, 'en') } } : null;
+}
+
+// ── the branch copy (D37) ───────────────────────────────────────────────────
+
+/** Whether this PC holds a branch copy of the online laboratory it shows. */
+const copyHere = () => store.config.deployment.profile === 'online' && serverInstalled() && readCopySettings(serverDataDir()) !== null;
+
+/** Whether this online PC is paired with the PC of its branch that holds the copy (D37 step 3). */
+const copyPaired = () => {
+  const { profile, host } = store.config.deployment;
+  return profile === 'online' && host.copy === true && !!host.url && !!store.hostCredential();
+};
+
+/**
+ * Where this PC reaches its branch's copy: on this PC, or on the branch's
+ * copy PC through that PC's gateway — its certificate pinned at pairing, with
+ * this PC's device credential, which the gateway turns into the paired PC's
+ * id the copy accepts (`fromBranch` in the lab API). Null when it has neither.
+ *
+ * @returns {{ where: 'here' | 'paired', api: { localApi: string, fetchImpl?: typeof fetch, headers?: Record<string, string> } } | null}
+ */
+function copyTarget() {
+  if (copyHere()) return { where: 'here', api: { localApi: LOCAL_API } };
+  if (!copyPaired()) return null;
+  const { host } = store.config.deployment;
+  return {
+    where: 'paired',
+    api: {
+      localApi: `${host.url}/api`,
+      fetchImpl: /** @type {typeof fetch} */ ((url, init) => net.fetch(String(url), init)),
+      headers: { 'x-space-device': store.hostCredential() },
+    },
+  };
+}
+
+/** The copy's page while the window shows it: this PC's served build, or the copy PC's gateway. */
+let copyPage = '';
+/** Said once per return of the cloud while the window shows the copy. */
+let toldCloudBack = false;
+
+/**
+ * After a look at the cloud: the window moves to the copy when the cloud is
+ * gone, and a copy left working on its own is brought back once the window
+ * shows the cloud again (branch-copy.js) — the same on the copy's PC and on
+ * the branch's other PCs.
+ *
+ * @param {'reachable' | 'unreachable'} cloud
+ */
+async function followCloud(cloud) {
+  const target = copyTarget();
+  if (!target) return;
+  const view = await copyCall(target.api, 'GET');
+  const decision = copyDecision({ cloud, onCopy, view });
+  if (cloud === 'unreachable') toldCloudBack = false;
+  if (decision === 'move') await moveToCopy();
+  else if (decision === 'finish') await copyCall(target.api, 'POST', '/finish', 150_000);
+  else if (decision === 'tell' && !toldCloudBack) {
+    toldCloudBack = true;
+    tray?.displayBalloon?.({
+      title: 'Space Lab',
+      content: t('رجع الإنترنت. شغل الفرع بيتبعت للمعمل أونلاين — اضغط «الرجوع للأونلاين» لما تخلص اللي بتعمله.', 'The internet is back. The branch’s work is being sent online — press “Back online” when you are done with what you are doing.'),
+      iconType: 'info',
+    });
+  }
+}
+
+/** @type {Promise<boolean> | null} */
+let movingToCopy = null;
+
+/**
+ * Shows the copy: it is told the cloud is gone (it checks for itself, and
+ * refuses when the cloud answers IT — then this PC's own line is the problem,
+ * and the window says the laboratory cannot be reached), and the window loads
+ * it — on the copy's PC the server's own lab build served on 127.0.0.1, on the
+ * branch's other PCs the copy PC's gateway — a sign-in with the same
+ * passwords as online.
+ *
+ * @returns {Promise<boolean>} whether the window shows the copy now
+ */
+function moveToCopy() {
+  movingToCopy ??= (async () => {
+    if (onCopy) return true;
+    const target = copyTarget();
+    if (!target) return false;
+    const went = await copyCall(target.api, 'POST', '/offline', 20_000);
+    if (!went?.ok) return false;
+    let page;
+    if (target.where === 'here') {
+      const root = [serverLabBuild(serverDataDir()), bundledLabBuild()].find((dir) => typeof dir === 'string' && fs.existsSync(path.join(dir, 'index.html')));
+      if (!root) return false;
+      try {
+        offline ??= await serveBuild(root, { apiOrigin: LOCAL_API });
+      } catch {
+        return false;
+      }
+      page = offline.url;
+    } else {
+      await syncDeviceCookie();
+      page = `${store.config.deployment.host.url}/`;
+    }
+    copyPage = page;
+    onCopy = true;
+    toldCloudBack = false;
+    connectorOffCopy = false;
+    retargetConnector();
+    tray?.displayBalloon?.({
+      title: 'Space Lab',
+      content: t('الإنترنت مفصول: كمّل شغلك على نسخة الفرع. كل اللي هيتعمل هيتبعت للمعمل أونلاين أول ما النت يرجع.', 'No internet: carry on on the branch’s copy. Everything done here goes online as soon as the internet is back.'),
+      iconType: 'warning',
+    });
+    if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(page).catch(() => undefined);
+    tell('lab:connection', connectionView());
+    updateTray();
+    return true;
+  })().finally(() => {
+    movingToCopy = null;
+  });
+  return movingToCopy;
+}
+
+/**
+ * Back online: the copy sends what is left and follows the cloud again (it
+ * refuses while the cloud does not answer it, or something is still waiting —
+ * then the window stays, and nothing is lost), and the window shows the cloud.
+ * From any PC of the branch: the copy stops being written to, so the others'
+ * banners offer the way back too.
+ *
+ * @returns {Promise<{ ok: boolean, reason?: string, pending?: number }>}
+ */
+async function returnToCloud() {
+  if (!onCopy) return { ok: true };
+  const target = copyTarget();
+  const finished = target ? await copyCall(target.api, 'POST', '/finish', 150_000) : null;
+  if (!finished?.ok) return { ok: false, reason: finished?.reason ?? 'no-answer', ...(finished?.pending ? { pending: finished.pending } : {}) };
+  onCopy = false;
+  copyPage = '';
+  retargetConnector();
+  const { cloudUrl } = store.config.deployment;
+  if (mainWindow && !mainWindow.isDestroyed()) await mainWindow.loadURL(cloudUrl).catch(() => undefined);
+  tell('lab:connection', connectionView());
+  updateTray();
+  return { ok: true };
 }
 
 // ── the dashboard window ────────────────────────────────────────────────────
@@ -338,15 +530,16 @@ function appOrigin() {
   const { profile, cloudUrl, host } = store.config.deployment;
   if (deploymentBroken()) return null;
   if (profile === 'standalone' || profile === 'host') return offline ? originOf(offline.url) : null;
-  if (profile === 'online') return originOf(cloudUrl);
+  // While the branch works on its copy (D37), the copy's page is the laboratory's — and the cloud is not shown.
+  if (profile === 'online') return onCopy && copyPage ? originOf(copyPage) : originOf(cloudUrl);
   if (profile === 'client') return originOf(host.url);
   return null;
 }
 
-/** The paired server's host name, as Chromium names it to the certificate check. */
+/** The paired server's host name — a client's laboratory server, or an online PC's branch copy — as Chromium names it to the certificate check. */
 const pinnedHostname = () => {
   const { profile, host } = store.config.deployment;
-  if (profile !== 'client' || !host.url) return null;
+  if (!host.url || !(profile === 'client' || (profile === 'online' && host.copy === true))) return null;
   try {
     return new URL(host.url).hostname.replace(/^\[|\]$/g, '');
   } catch {
@@ -376,13 +569,15 @@ function pinLaboratoryServer(target) {
 
 /**
  * The device credential, as a cookie only the paired server's origin gets —
- * HttpOnly, so no page can read it. Removed when this PC stops being a client.
+ * HttpOnly, so no page can read it. Removed when this PC stops being a client
+ * (or, online, stops being paired with its branch's copy).
  */
 async function syncDeviceCookie() {
   const { profile, host } = store.config.deployment;
   const cookies = session.defaultSession.cookies;
   const credential = store.hostCredential();
-  if (profile === 'client' && host.url && credential) {
+  const paired = profile === 'client' || (profile === 'online' && host.copy === true);
+  if (paired && host.url && credential) {
     await cookies.set({
       url: host.url,
       name: 'space_device',
@@ -539,7 +734,13 @@ function createMainWindow() {
       // failing is the page's business, not a reason to replace it.
       if (code === -3 || !isMainFrame) return;
       const ar = store.config.preferences.language !== 'en';
-      void mainWindow?.loadURL(dataUrl(unreachablePage({ url: failedUrl, why: description, ar })));
+      const unreachable = () => void mainWindow?.loadURL(dataUrl(unreachablePage({ url: failedUrl, why: description, ar })));
+      // The cloud did not load, and this PC holds the branch's copy (D37): the branch works on it.
+      if (!onCopy && copyTarget() && originOf(failedUrl) === originOf(store.config.deployment.cloudUrl)) {
+        void moveToCopy().then((moved) => moved || unreachable());
+        return;
+      }
+      unreachable();
     });
   }
 }
@@ -635,6 +836,12 @@ function updateTray() {
       { label: t('هذا الجهاز', 'This PC'), click: openThisPc },
       { type: 'separator' },
       ...(lab ? [{ label: `${t('المعمل', 'Laboratory')}: ${lab}`, enabled: false }] : []),
+      ...(onCopy
+        ? [
+            { label: t('شغال على نسخة الفرع (بدون إنترنت)', 'Working on the branch’s copy (no internet)'), enabled: false },
+            { label: t('الرجوع للأونلاين', 'Back online'), click: () => void backOnlineFromTray() },
+          ]
+        : []),
       { label: `${t('الأجهزة', 'Analysers')}: ${t(words[0], words[1])}${waiting}`, enabled: false },
       ...(status?.instruments ?? []).map((i) => ({ label: `${i.name} — ${i.state}`, enabled: false })),
       { type: 'separator' },
@@ -682,6 +889,19 @@ function serverUpdateMenuItems() {
     default:
       return [];
   }
+}
+
+/** "Back online" from the tray: said in a balloon when the copy cannot go back yet. */
+async function backOnlineFromTray() {
+  const result = await returnToCloud();
+  if (result.ok) return;
+  const why =
+    result.reason === 'unreachable'
+      ? t('لسه مفيش إنترنت.', 'There is no internet yet.')
+      : result.reason === 'pending'
+        ? t(`لسه ${result.pending ?? ''} تغيير بيتبعت.`, `${result.pending ?? ''} changes are still being sent.`)
+        : t('النسخة ما ردتش.', 'The copy did not answer.');
+  tray?.displayBalloon?.({ title: 'Space Lab', content: `${t('لسه مش ممكن نرجع للأونلاين:', 'Cannot go back online yet:')} ${why}`, iconType: 'warning' });
 }
 
 function createTray() {
@@ -777,6 +997,41 @@ let showSecret = async (/** @type {BrowserWindow | null} */ owner, /** @type {{ 
   };
   const { response } = owner ? await dialog.showMessageBox(owner, options) : await dialog.showMessageBox(options);
   if (response === 0) clipboard.writeText(secret);
+};
+
+/**
+ * A Space Link code with its QR (D38), in a small window of this process's own:
+ * the page is built by link-code-window.js (no script, CSP `default-src 'none'`),
+ * shown from a `data:` URL with no bridge, no navigation and no popups. Resolves
+ * when it is closed. Replaceable like `showSecret`.
+ */
+let showLinkCode = async (
+  /** @type {BrowserWindow | null} */ owner,
+  /** @type {{ address: string, code: string, qr: { size: number, path: string } }} */ { address, code, qr },
+) => {
+  const win = new BrowserWindow({
+    ...(owner ? { parent: owner, modal: true } : {}),
+    width: 440,
+    height: 620,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#ffffff',
+    title: 'Space Lab',
+    show: false,
+    webPreferences: webPreferences({ packaged: PACKAGED }),
+  });
+  win.setMenuBarVisibility(false);
+  win.webContents.on('will-frame-navigate', (details) => details.preventDefault());
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.once('ready-to-show', () => win.show());
+  const closed = new Promise((resolve) => win.once('closed', resolve));
+  const html = linkCodePage({ language: store.config.preferences.language === 'en' ? 'en' : 'ar', address, code, qr });
+  await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+  await closed;
 };
 
 const publicSettings = () => ({ ...store.public(), suggestedServer: apiFromAppUrl(store.config.deployment.cloudUrl) });
@@ -1360,7 +1615,8 @@ answer('server:install-log', () => {
   } catch {
     return [];
   }
-});
+  // The lab page too: it installs a branch copy (D37). Passwords never reach this log (install.js masks them).
+}, { lab: true });
 
 /**
  * Installs the laboratory server from the chosen media, elevated (Windows
@@ -1576,7 +1832,8 @@ answer('host:pair', async (event, input) => {
     return { ok: false, reason: /** @type {any} */ (error).reason ?? 'unreachable', message: /** @type {Error} */ (error).message };
   }
   try {
-    store.changeDeployment({ profile: 'client', host: paired });
+    // A client's server is never a branch copy: a pairing with one before is replaced whole.
+    store.changeDeployment({ profile: 'client', host: { ...paired, copy: false } });
   } catch (error) {
     if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
     throw error;
@@ -1734,7 +1991,8 @@ answer('server:accounts', async (event, input) => {
  * the lab page is shown by this process, not handed to the page (D21).
  */
 answer('host:admin', async (event, input) => {
-  if (store.config.deployment.profile !== 'host') return { ok: false, reason: 'not-host' };
+  // A LAN host — or a branch copy's PC, pairing the branch's other PCs with it (D37).
+  if (store.config.deployment.profile !== 'host' && !copyHere()) return { ok: false, reason: 'not-host' };
   const action = input?.action === 'revoke' ? 'revoke' : 'pair';
   const deviceId = String(input?.deviceId ?? '');
   if (action === 'revoke' && !/^[0-9a-f]{24}$/.test(deviceId)) return { ok: false, reason: 'bad-device' };
@@ -1772,7 +2030,9 @@ const SERVE_NETWORK_FROM = '1.1.3';
  * is updated first, from the app (D29).
  */
 answer('host:serve-network', async (event) => {
-  if (!isServerPc()) return { ok: false, reason: 'not-server' };
+  // A branch copy's PC too (D37): the branch's other PCs reach the copy while the cloud cannot be reached.
+  const copy = copyHere();
+  if (!isServerPc() && !copy) return { ok: false, reason: 'not-server' };
   const dataDir = serverDataDir();
   const server = installedServer(dataDir);
   if (!server) return { ok: false, reason: 'no-server' };
@@ -1786,11 +2046,18 @@ answer('host:serve-network', async (event) => {
     buttons: [t('نعم، يخدم أجهزة المعمل', 'Yes, serve the laboratory’s PCs'), t('إلغاء', 'Cancel')],
     defaultId: 0,
     cancelId: 1,
-    message: t('جعل هذا الكمبيوتر سيرفر المعمل لأجهزة الشبكة؟', 'Make this PC the laboratory’s server for the network?'),
-    detail: t(
-      'يطلب ويندوز موافقتك، ثم يُفتح منفذ السيرفر (8443) لأجهزة الشبكة الخاصة فقط، ويُعاد تشغيل السيرفر — يتوقف المعمل دقيقة تقريبًا. بعدها يُربط كل كمبيوتر برمز من «ربط جهاز جديد». لا تتغير البيانات ولا كلمات المرور.',
-      'Windows asks for your permission; then the server’s port (8443) is opened to private networks only, and the server restarts — the laboratory stops for about a minute. Then each PC is paired with a code from “Pair a new PC”. No data or password changes.',
-    ),
+    message: copy
+      ? t('أجهزة الفرع التانية توصل للنسخة دي لما النت يفصل؟', 'Let the branch’s other PCs reach this copy when the internet is cut?')
+      : t('جعل هذا الكمبيوتر سيرفر المعمل لأجهزة الشبكة؟', 'Make this PC the laboratory’s server for the network?'),
+    detail: copy
+      ? t(
+          'ويندوز هيطلب موافقتك، وبعدها يتفتح منفذ النسخة (8443) لأجهزة الشبكة الخاصة بس، والنسخة تعيد تشغيلها في دقيقة. بعدها كل جهاز في الفرع يتربط برمز من «ربط جهاز جديد». طول ما النت شغال الأجهزة كلها شغالة أونلاين زي ما هي.',
+          'Windows asks for your permission; then the copy’s port (8443) is opened to private networks only, and the copy restarts within a minute. Then each PC of the branch is paired with a code from “Pair a new PC”. While the internet works, every PC works online as before.',
+        )
+      : t(
+          'يطلب ويندوز موافقتك، ثم يُفتح منفذ السيرفر (8443) لأجهزة الشبكة الخاصة فقط، ويُعاد تشغيل السيرفر — يتوقف المعمل دقيقة تقريبًا. بعدها يُربط كل كمبيوتر برمز من «ربط جهاز جديد». لا تتغير البيانات ولا كلمات المرور.',
+          'Windows asks for your permission; then the server’s port (8443) is opened to private networks only, and the server restarts — the laboratory stops for about a minute. Then each PC is paired with a code from “Pair a new PC”. No data or password changes.',
+        ),
   };
   const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
   if (response !== 0) return { ok: false, reason: 'cancelled' };
@@ -1804,8 +2071,8 @@ answer('host:serve-network', async (event) => {
     restartingServer = false;
   }
   if (!result.ok) return result;
-  // The Paired PCs tab and the pairing itself are a host's.
-  if (store.config.deployment.profile !== 'host') {
+  // The Paired PCs tab and the pairing itself are a host's. A copy's PC stays online: the cloud is still the laboratory.
+  if (!copy && store.config.deployment.profile !== 'host') {
     try {
       store.changeDeployment({ profile: 'host' });
     } catch (error) {
@@ -1847,6 +2114,92 @@ function backupServer() {
   if (compareVersions(server.version, BACKUPS_FROM) < 0) return { ok: false, reason: 'update-server', message: server.version };
   return { ok: true, dataDir, server };
 }
+
+/*
+ * Space Link (D38): This PC → Space Link on the server PC — on or off, and the
+ * devices linked through it. Switched by the INSTALLED server's admin.js,
+ * elevated (Windows asks), after this process's own dialog: letting devices
+ * reach the laboratory from the internet is a decision someone makes on
+ * purpose. A link code is shown in this process's dialog, never handed to the
+ * page — the rule every pairing code follows (D21).
+ */
+
+/** The first server version that carries Space Link. */
+const SPACE_LINK_FROM = '1.1.19';
+
+/** This PC's server, when it can do Space Link — else why not. */
+function linkServer() {
+  if (!isServerPc()) return { ok: false, reason: 'not-server' };
+  const dataDir = serverDataDir();
+  const server = installedServer(dataDir);
+  if (!server) return { ok: false, reason: 'no-server' };
+  if (compareVersions(server.version, SPACE_LINK_FROM) < 0) return { ok: false, reason: 'update-server', message: server.version };
+  return { ok: true, dataDir, server };
+}
+
+answer('space-link:switch', async (event, input) => {
+  const target = linkServer();
+  if (!target.ok) return target;
+  const on = input?.on === true;
+  const owner = ownerOf(event);
+  /** @type {Electron.MessageBoxOptions} */
+  const question = on
+    ? {
+        type: 'question',
+        title: 'Space Lab',
+        noLink: true,
+        buttons: [t('نعم، شغّل سبيس لينك', 'Yes, switch Space Link on'), t('إلغاء', 'Cancel')],
+        defaultId: 0,
+        cancelId: 1,
+        message: t('تشغيل سبيس لينك على هذا السيرفر؟', 'Switch Space Link on for this server?'),
+        detail: t(
+          'يتصل السيرفر بمنصة Space Lab ليصل إليه من الإنترنت كل جهاز تربطه برمز من هذه الشاشة — موبايل، فرع، البيت — بلا IP ثابت ولا ضبط للراوتر. لا يدخل أي جهاز قبل ربطه، ثم يسجّل الدخول بحسابه كالمعتاد. يطلب ويندوز موافقتك.',
+          'The server connects to the Space Lab platform so that every device you link with a code from this screen — a phone, a branch, home — reaches it over the internet, with no fixed IP and nothing set on the router. No device gets in before it is linked, and then it signs in as usual. Windows asks for your permission.',
+        ),
+      }
+    : {
+        type: 'warning',
+        title: 'Space Lab',
+        noLink: true,
+        buttons: [t('إيقاف سبيس لينك', 'Switch Space Link off'), t('إلغاء', 'Cancel')],
+        defaultId: 1,
+        cancelId: 1,
+        message: t('إيقاف سبيس لينك؟', 'Switch Space Link off?'),
+        detail: t(
+          'تنقطع كل الأجهزة المتصلة من خارج المعمل فورًا. تبقى الأجهزة مربوطة، وتعود عند التشغيل مرة أخرى. يطلب ويندوز موافقتك.',
+          'Every device reaching the laboratory from outside is cut off at once. They stay linked, and come back when it is switched on again. Windows asks for your permission.',
+        ),
+      };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  return runServerAdmin(target, [on ? 'link-on' : 'link-off']);
+}, { lab: true });
+
+answer('space-link:admin', async (event, input) => {
+  const target = linkServer();
+  if (!target.ok) return target;
+  const action = input?.action === 'revoke' ? 'revoke' : 'pair';
+  const deviceId = String(input?.deviceId ?? '');
+  if (action === 'revoke' && !/^[0-9a-f]{24}$/.test(deviceId)) return { ok: false, reason: 'bad-device' };
+  const result = await runServerAdmin(target, action === 'revoke' ? ['link-revoke', `--device=${deviceId}`] : ['link-pair']);
+  // The code, its link and its QR stay in this process: the page is told only that it was shown.
+  const { code, url: _url, qr, ...told } = result;
+  if (!result.ok || typeof code !== 'string' || !fromLab(event)) return told;
+  const address = typeof result.address === 'string' ? result.address : '';
+  const drawn = /** @type {any} */ (qr);
+  if (address && drawn && Number.isInteger(drawn.size) && typeof drawn.path === 'string' && /^[MhvzHVZ0-9 -]*$/.test(drawn.path)) {
+    await showLinkCode(ownerOf(event), { address, code, qr: { size: drawn.size, path: drawn.path } });
+    return { ...told, shown: 'dialog' };
+  }
+  await showSecret(ownerOf(event), {
+    message: address
+      ? t(`على الجهاز افتح ${address} واكتب هذا الرمز خلال عشر دقائق:`, `On the device, open ${address} and type this code within ten minutes:`)
+      : t('اكتب هذا الرمز على الجهاز خلال عشر دقائق:', 'Type this code on the device within ten minutes:'),
+    secret: code,
+    detail: t('يُستخدم مرة واحدة لجهاز واحد. بعد الربط يسجّل صاحب الجهاز الدخول بحسابه كالمعتاد.', 'It links one device, once. Once linked, its owner signs in with their own account as usual.'),
+  });
+  return { ...told, shown: 'dialog' };
+}, { lab: true });
 
 /** The server's own report on its backups (status.json, D34), and server.json's settings for what that report lacks. */
 function backupReport(dataDir) {
@@ -2454,6 +2807,176 @@ async function offerServerUpdate({ ask }) {
 answer('server-update:status', () => refreshServerUpdate(), { lab: true });
 answer('server-update:apply', (event) => applyServerUpdate(ownerOf(event)), { lab: true });
 
+// ── the branch copy: what the lab page asks (D37) ───────────────────────────
+
+/**
+ * The copy on this PC, for *This PC → Working without internet* and for the
+ * copy's own banner: whether this PC could hold one, holds one, or has a
+ * laboratory server of its own instead; whether the window shows it; and the
+ * copy's own account of itself (`GET /copy`).
+ */
+answer('copy:status', async () => {
+  const { profile } = store.config.deployment;
+  const settings = readCopySettings(serverDataDir());
+  const installed = serverInstalled();
+  const paired = copyPaired();
+  const target = copyTarget();
+  return {
+    profile,
+    canInstall: profile === 'online' && !installed && !paired,
+    installed: installed && settings !== null,
+    otherServer: installed && settings === null,
+    laboratory: settings ? { id: settings.tenantId, code: settings.code, name: settings.name } : null,
+    // An online PC paired with its branch's copy PC (D37 step 3): where it is.
+    paired: paired ? { url: store.config.deployment.host.url, fingerprint: store.config.deployment.host.fingerprint } : null,
+    onCopy,
+    copy: target ? await copyCall(target.api, 'GET') : null,
+  };
+}, { lab: true });
+
+/**
+ * Pairs this online PC with the PC of its branch that holds the copy (D37 step
+ * 3), with a code from that PC's *This PC → Working without internet* — the
+ * same pairing as a LAN client's (pinned certificate, device token), but this
+ * PC stays ONLINE: the copy PC is only shown while the cloud cannot be
+ * reached. It must be a copy, and of the laboratory the page shows
+ * (`laboratory`, its code); anything else is unpaired again at once.
+ */
+answer('copy:pair', async (_event, input) => {
+  const { profile } = store.config.deployment;
+  if (profile !== 'online') return { ok: false, reason: 'not-online' };
+  if (serverInstalled()) return { ok: false, reason: readCopySettings(serverDataDir()) ? 'installed' : 'server-here' };
+  if (onCopy) return { ok: false, reason: 'on-copy' };
+  const url = normalizeUrl(input?.url);
+  const code = String(input?.code ?? '');
+  const laboratory = String(input?.laboratory ?? '').trim().toLowerCase();
+  if (!/^https:\/\//.test(url)) return { ok: false, reason: 'https-required' };
+  let paired;
+  try {
+    paired = await pairWithHost({ url, code });
+  } catch (error) {
+    return { ok: false, reason: /** @type {any} */ (error).reason ?? 'unreachable', message: /** @type {Error} */ (error).message };
+  }
+  const before = structuredClone(store.config.deployment.host);
+  try {
+    store.changeDeployment({ host: { ...paired, copy: true } });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  const view = await copyCall(/** @type {NonNullable<ReturnType<typeof copyTarget>>} */ (copyTarget()).api, 'GET');
+  const wrong = !view?.enabled ? 'not-a-copy' : laboratory && view.laboratory?.code !== laboratory ? 'other-laboratory' : null;
+  if (wrong) {
+    await session.defaultSession.cookies.remove(url, 'space_device').catch(() => undefined);
+    store.changeDeployment({ host: { ...before, copy: before.copy === true } });
+    return { ok: false, reason: wrong };
+  }
+  return { ok: true, settings: publicSettings() };
+}, { lab: true });
+
+/** No longer paired with the branch's copy: the window then has nowhere to go when the cloud is gone. */
+answer('copy:unpair', async () => {
+  if (!copyPaired()) return { ok: true };
+  if (onCopy) return { ok: false, reason: 'on-copy' };
+  const { url } = store.config.deployment.host;
+  await session.defaultSession.cookies.remove(url, 'space_device').catch(() => undefined);
+  store.changeDeployment({ host: { url: '', fingerprint: '', deviceId: '', token: '', copy: false } });
+  return { ok: true, settings: publicSettings() };
+}, { lab: true });
+
+/**
+ * Installs the server on this PC as a branch copy of the laboratory the page
+ * shows — the media the installer carries, every file checked, elevated
+ * (Windows asks), after a question in this process's own dialog. The cloud's
+ * address is this PC's, never the page's. No password and no recovery sheet:
+ * a copy has no owner of its own; the laboratory registers it next
+ * (`copy:request`, then `POST /branch-copies` online).
+ */
+answer('copy:install', async (event, given) => {
+  const { profile, cloudUrl } = store.config.deployment;
+  if (profile !== 'online' || !cloudUrl) return { ok: false, reason: 'not-online' };
+  if (serverInstalled()) return { ok: false, reason: readCopySettings(serverDataDir()) ? 'installed' : 'server-here' };
+  const lab = copyLaboratory(given?.laboratory);
+  if (!lab) return { ok: false, reason: 'invalid' };
+  await useBundledMedia();
+  if (!chosenMedia) return { ok: false, reason: 'no-media' };
+  if (chosenMedia.light) return { ok: false, reason: 'light-media', fullDownload: fullDownloadUrl() };
+  if (!chosenMedia.winsw || !chosenMedia.mongodb) return { ok: false, reason: 'no-media' };
+  const owner = ownerOf(event);
+  /** @type {Electron.MessageBoxOptions} */
+  const question = {
+    type: 'question',
+    title: 'Space Lab',
+    buttons: [t('احتفظ بنسخة هنا', 'Keep a copy here'), t('إلغاء', 'Cancel')],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true,
+    message: t('نسخة من المعمل على الجهاز ده؟', 'A copy of the laboratory on this PC?'),
+    detail: t(
+      'الجهاز ده هيحتفظ بنسخة كاملة من المعمل — التحاليل والأسعار وتصاميم التقارير والمجموعات والمرضى — بتتحدث مع كل تغيير أونلاين، والفرع يشتغل عليها لو النت فصل. بتاخد حوالي ٤٠٠ ميجا، وويندوز هيطلب صلاحية المسؤول.',
+      'This PC will keep a whole copy of the laboratory — tests, prices, report designs, groups and patients — kept current with every change online, for the branch to work on when the internet is cut. It takes about 400 MB, and Windows will ask for administrator rights.',
+    ),
+  };
+  const { response } = owner ? await dialog.showMessageBox(owner, question) : await dialog.showMessageBox(question);
+  if (response !== 0) return { ok: false, reason: 'cancelled' };
+  // Every file: the bundle's node.exe and install.js are about to run with administrator rights.
+  const checked = await verifyBundle(chosenMedia.bundle, { allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
+  if (!checked.ok) return { ok: false, reason: 'refused', message: checked.detail ? `${checked.reason}: ${checked.detail}` : checked.reason };
+  const temp = app.getPath('temp');
+  const id = randomUUID();
+  const out = path.join(temp, `space-lab-copy-${id}.out.json`);
+  installLog = path.join(temp, `space-lab-copy-${id}.log`);
+  const args = [
+    path.join(chosenMedia.bundle, 'server', 'install.js'),
+    `--bundle=${chosenMedia.bundle}`,
+    `--winsw=${chosenMedia.winsw}`,
+    `--out=${out}`,
+    `--log=${installLog}`,
+    `--copy-of=${apiFromAppUrl(cloudUrl)}`,
+    `--tenant-id=${lab.id}`,
+    `--code=${lab.code}`,
+    `--name-ar=${lab.name.ar}`,
+    `--name-en=${lab.name.en}`,
+  ];
+  const code = await runElevated(path.join(chosenMedia.bundle, 'node', 'node.exe'), args);
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(out, 'utf8'));
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+  if (result.error) return { ok: false, reason: 'failed', message: result.error };
+  updateTray();
+  return { ok: true, version: result.version };
+}, { lab: true });
+
+/**
+ * The copy's own signed request (its installation key, made at setup), for
+ * the page to register it online with `POST /branch-copies` — waited for
+ * while the server starts, up to three minutes.
+ */
+answer('copy:request', async () => {
+  if (!readCopySettings(serverDataDir())) return { ok: false, reason: 'no-copy' };
+  for (const deadline = Date.now() + 180_000; Date.now() < deadline; ) {
+    const request = await copyCall({ localApi: LOCAL_API }, 'GET', '/registration-request');
+    if (request?.installation && request?.signature) return { ok: true, request };
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  return { ok: false, reason: 'server-down' };
+}, { lab: true });
+
+/** A round with the cloud now (the copy's "Sync now"). */
+answer('copy:sync', () => {
+  const target = copyTarget();
+  return target ? copyCall(target.api, 'POST', '/sync', 60_000) : null;
+}, { lab: true });
+
+/** Back online, from the copy's banner. */
+answer('copy:return', () => returnToCloud(), { lab: true });
+
 // ── the app ─────────────────────────────────────────────────────────────────
 
 app.on('second-instance', () => void openDashboard());
@@ -2473,7 +2996,13 @@ app.whenReady().then(async () => {
   if (SELF_TEST) return selfTest();
   errorReporter.start();
   void probeLab();
-  setInterval(() => void probeLab(), PROBE_EVERY_MS);
+  // Every 30 s; every 10 s on an online PC holding a branch copy (D37), so the branch is not kept waiting.
+  let lastProbe = Date.now();
+  setInterval(() => {
+    if (Date.now() - lastProbe < (copyTarget() ? COPY_PROBE_EVERY_MS : PROBE_EVERY_MS) - 1000) return;
+    lastProbe = Date.now();
+    void probeLab();
+  }, COPY_PROBE_EVERY_MS);
   setTimeout(() => void updater.check(), FIRST_UPDATE_CHECK_MS);
   setInterval(() => void updater.check(), UPDATE_CHECK_EVERY_MS);
   if (process.argv.includes('--hidden') && store.config.preferences.startHidden) {

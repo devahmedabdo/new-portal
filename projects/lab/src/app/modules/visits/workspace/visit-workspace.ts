@@ -50,15 +50,36 @@ import {
   canEnterResult,
   canRemoveTest,
   deriveVisitStatus,
+  isHeldForLater,
   isVisitCancelled,
   visitPatient,
   visitPatientId,
 } from '../data-access/visits.models';
 import { SampleLabelPrinter } from '../labels/sample-label-printer';
+import { VisitHistoryModal, VisitHistoryModalData } from '../history/visit-history-modal';
+import { VisitDocumentsPrinter } from '../print/visit-documents-printer';
+import { patientAge } from '../data-access/patient-age';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
+import { AiExplainModal, AiExplainModalData } from '../ai-explain/ai-explain-modal';
+import { clinicalLines, recordedAnswers } from '../clinical-questions/clinical-summary';
+import { ClinicalAnswersModal, ClinicalAnswersModalData } from '../clinical-questions/clinical-answers-modal';
 
 /** One thing the visit can do next — a button in its place, or an entry of its menu. */
 export interface VisitAction {
-  key: 'collect' | 'verifyAll' | 'addTests' | 'edit' | 'report' | 'whatsapp' | 'labels' | 'refresh' | 'cancel';
+  key:
+    | 'collect'
+    | 'verifyAll'
+    | 'addTests'
+    | 'edit'
+    | 'report'
+    | 'whatsapp'
+    | 'labels'
+    | 'jobOrder'
+    | 'aiExplain'
+    | 'invoice'
+    | 'history'
+    | 'refresh'
+    | 'cancel';
   icon: string;
   /** A translation key; `params` fills it. */
   label: string;
@@ -69,7 +90,7 @@ export interface VisitAction {
 
 /** A test's secondary action — an icon on a wide screen, an entry of its row's menu on a phone. */
 export interface RowAction {
-  key: 'amendVerified' | 'reject' | 'label' | 'remove';
+  key: 'amendVerified' | 'reject' | 'label' | 'collectLabel' | 'remove';
   icon: string;
   label: string;
   danger?: boolean;
@@ -83,17 +104,6 @@ interface ProgressSegment {
   share: number;
   /** Written out in full here, so Tailwind finds the class. */
   tone: string;
-}
-
-/** Age from a date of birth, in the unit a laboratory says it in: years, then months, then days. */
-function ageOf(dateOfBirth: string | null | undefined): { unit: 'years' | 'months' | 'days'; n: number } | null {
-  if (!dateOfBirth) return null;
-  const born = new Date(dateOfBirth).getTime();
-  if (Number.isNaN(born)) return null;
-  const days = Math.max(0, Math.floor((Date.now() - born) / 86_400_000));
-  if (days >= 365) return { unit: 'years', n: Math.floor(days / 365.2425) };
-  if (days >= 31) return { unit: 'months', n: Math.floor(days / 30.44) };
-  return { unit: 'days', n: days };
 }
 
 /**
@@ -158,10 +168,10 @@ export class VisitWorkspace {
 
   protected readonly PERM = PERM;
   protected readonly canAddTests = canAddTests;
-  protected readonly canEnterResult = canEnterResult;
   protected readonly verifiableResultId = verifiableResultId;
   protected readonly readingCounts = readingCounts;
   protected readonly awaitingRecollection = awaitingRecollection;
+  protected readonly isHeldForLater = isHeldForLater;
 
   private readonly visitsApi = inject(VisitsApi);
   private readonly resultsApi = inject(ResultsApi);
@@ -176,6 +186,11 @@ export class VisitWorkspace {
   private readonly langService = inject(LangService);
   private readonly router = inject(Router);
   private readonly viewport = inject(ViewportService);
+  private readonly documents = inject(VisitDocumentsPrinter);
+  /** How the laboratory runs its visits: steps it skips, what goes out before approval. */
+  protected readonly visitSettings = inject(VisitSettingsService);
+  /** The laboratory draws one tube per main section (`tubePerSection`) — labels and dialogs follow it. */
+  protected readonly bySection = computed(() => this.visitSettings.settings().tubePerSection);
 
   /** A phone: each test's secondary actions fold into one menu, so its row keeps one line of buttons. */
   protected readonly compact = this.viewport.isMobile;
@@ -228,7 +243,7 @@ export class VisitWorkspace {
     const visit = this.visit();
     const doctor = visit?.doctor && typeof visit.doctor !== 'string' ? visit.doctor.name : null;
     return {
-      age: ageOf(patient?.dateOfBirth),
+      age: patientAge(patient?.dateOfBirth),
       gender: patient?.gender ?? null,
       doctor,
       // The doctor's page, for a role that may open it — a name typed before the list links nowhere.
@@ -240,6 +255,26 @@ export class VisitWorkspace {
       referring: doctor ? null : (visit?.referringDoctor ?? null),
     };
   });
+
+  /**
+   * Which branch the visit was booked at. The server sends it populated; an id
+   * alone (a server from before that) is named from `/init`'s branches, and a
+   * branch neither can name is left out rather than shown as an id.
+   */
+  protected readonly branchName = computed(() => {
+    const branch = this.visit()?.branch;
+    if (!branch) return null;
+    if (typeof branch !== 'string') return branch.name ?? null;
+    return this.features.init()?.branches?.find((known) => String(known._id) === branch)?.name ?? null;
+  });
+
+  /**
+   * What reception answered to the clinical questions the visit's tests ask —
+   * fasting, blood thinners, the last dose — on the visit itself, where the
+   * bench reads it before it enters a value. A "no" is shown too: a glucose
+   * read without knowing the patient was NOT fasting is read wrong.
+   */
+  protected readonly clinical = computed(() => clinicalLines(recordedAnswers(this.visit())));
 
   /**
    * What is still owed on the visit's invoice — said before anyone prints or
@@ -300,7 +335,11 @@ export class VisitWorkspace {
           canRejectSample(item) && can(PERM.visitsUpdate) && {
             key: 'reject', icon: 'unavailable', label: 'lis.visits.rejectSamples.action', danger: true,
           },
-          { key: 'label', icon: 'qr-code', label: 'lis.visits.labels.printTest' },
+          // A tube gets its sample ID when it is drawn: a test still waiting for
+          // its sample is drawn here first, and its label prints that ID.
+          canCollect(item) && can(PERM.visitsUpdate)
+            ? { key: 'collectLabel', icon: 'qr-code', label: 'lis.visits.labels.collectAndPrint' }
+            : { key: 'label', icon: 'qr-code', label: 'lis.visits.labels.printTest' },
           // Only while nothing has been read from it, and never the last one.
           canRemoveTest(item, items) && can(PERM.visitsUpdate) && {
             key: 'remove', icon: 'delete', label: 'lis.visits.removeTest.action', danger: true,
@@ -315,6 +354,7 @@ export class VisitWorkspace {
     switch (action.key) {
       case 'amendVerified': return this.enterResult(item);
       case 'label': return this.printTestLabel(visit, item);
+      case 'collectLabel': return this.collectSamples(visit, item._id);
       case 'reject': return this.rejectSample(visit, item);
       case 'remove': return this.removeTest(item);
     }
@@ -334,7 +374,9 @@ export class VisitWorkspace {
     return stored === 'cancelled' || stored === 'delivered' ? stored : this.status();
   });
   /** ready · confirm · hidden (FRONTEND.md §3). */
-  protected readonly whatsappMode = computed(() => resultSendMode(this.whatsappStatus()));
+  protected readonly whatsappMode = computed(() =>
+    resultSendMode(this.whatsappStatus(), this.visitSettings.settings().whatsappBeforeApproval),
+  );
 
   /**
    * Everything the visit can do next, each offered under exactly the conditions
@@ -348,18 +390,33 @@ export class VisitWorkspace {
     const pending = this.pendingCount();
     const verifiable = this.verifiable().length;
     const editable = canAddTests(visit) && can(PERM.visitsUpdate);
-    const signed = this.progress().verified > 0;
+    const settings = this.visitSettings.settings();
+    const progress = this.progress();
+    const signed = progress.verified > 0;
+    // Entered and not approved: on the report too where the laboratory allows it.
+    const entered = progress.awaitingVerification > 0;
+    const hasInvoice = !!visit.invoice;
 
     const all: (VisitAction | false)[] = [
+      // Where the laboratory has no «collect» step the server collects on save, so
+      // this is what that left waiting: a test held for later, a sample turned away.
       pending > 0 && can(PERM.visitsUpdate) && { key: 'collect', icon: 'check-mark', label: 'lis.visits.collectSamples.action', params: { count: pending } },
-      verifiable > 0 && can(PERM.resultsUpdate) && { key: 'verifyAll', icon: 'double-check', label: 'lis.visits.workspace.verifyAll', params: { count: verifiable } },
+      // Hidden where it has no «approve» step: a result is approved as it is saved.
+      verifiable > 0 && !settings.hideApprove && can(PERM.resultsUpdate) && { key: 'verifyAll', icon: 'double-check', label: 'lis.visits.workspace.verifyAll', params: { count: verifiable } },
       editable && { key: 'addTests', icon: 'plus', label: 'lis.visits.addTests.action' },
       editable && { key: 'edit', icon: 'edit', label: 'common.edit' },
-      // The report prints verified results only; with none it has nothing to show.
-      signed && can(PERM.labReportsView) && { key: 'report', icon: 'print', label: 'common.print' },
-      signed && this.canSendWhatsapp() && this.whatsappMode() !== 'hidden' && { key: 'whatsapp', icon: 'whatsapp', label: 'lis.whatsapp.send.action' },
+      // The report prints verified results — and entered ones where the laboratory allows it.
+      (signed || (entered && settings.printBeforeApproval)) && can(PERM.labReportsView) && { key: 'report', icon: 'print', label: 'common.print' },
+      (signed || (entered && settings.whatsappBeforeApproval)) && this.canSendWhatsapp() && this.whatsappMode() !== 'hidden' && { key: 'whatsapp', icon: 'whatsapp', label: 'lis.whatsapp.send.action' },
       // One label per container, with its tests' codes — for a desk with a barcode printer.
       this.items().length > 0 && !this.cancelled() && { key: 'labels', icon: 'qr-code', label: 'lis.visits.labels.print' },
+      // The bench's paper, and the client's: printed again at any time.
+      this.items().length > 0 && !this.cancelled() && { key: 'jobOrder', icon: 'file-text', label: 'lis.visitPrint.jobOrder.action' },
+      // The results explained by the laboratory's own AI — once any is entered (2026-12-03).
+      (signed || entered) && can(PERM.aiCreate) && can(PERM.labReportsView) && { key: 'aiExplain', icon: 'sparkles', label: 'lis.visits.aiExplain.action' },
+      hasInvoice && !this.cancelled() && this.documents.canPrintInvoice() && { key: 'invoice', icon: 'bills', label: 'lis.visitPrint.invoice.action' },
+      // Who registered it, who drew its samples, who entered and approved each result.
+      { key: 'history', icon: 'history', label: 'lis.visits.history.action' },
       { key: 'refresh', icon: 'reload', label: 'lis.visits.workspace.refresh' },
       this.canCancel() && can(PERM.visitsCancel) && { key: 'cancel', icon: 'unavailable', label: 'lis.visits.cancel.action', danger: true },
     ];
@@ -387,7 +444,7 @@ export class VisitWorkspace {
    * out, so a divider never sits between nothing.
    */
   protected readonly actionGroups = computed<VisitAction[][]>(() =>
-    [['addTests', 'edit'], ['labels'], ['refresh'], ['cancel']]
+    [['addTests', 'edit'], ['labels', 'jobOrder', 'aiExplain', 'invoice'], ['history', 'refresh'], ['cancel']]
       .map((keys) => this.pick(keys as VisitAction['key'][]))
       .filter((group) => group.length > 0),
   );
@@ -402,6 +459,10 @@ export class VisitWorkspace {
       case 'report': void this.router.navigate(['/reports/visits', visit._id]); return;
       case 'whatsapp': return this.sendWhatsapp(visit);
       case 'labels': return this.printLabels(visit);
+      case 'jobOrder': return this.documents.jobOrder(visit._id);
+      case 'aiExplain': return this.explainWithAi(visit);
+      case 'invoice': return this.documents.invoice(visit._id);
+      case 'history': return this.openHistory(visit);
       case 'refresh': return this.refresh();
       case 'cancel': return this.cancelVisit(visit);
     }
@@ -499,7 +560,7 @@ export class VisitWorkspace {
    * tests go back to waiting for a new sample, with the reason kept.
    */
   protected rejectSample(visit: VisitRow, item: VisitItem): void {
-    const data: RejectSamplesModalData = { visit, items: this.items(), item };
+    const data: RejectSamplesModalData = { visit, items: this.items(), item, bySection: this.bySection() };
     this.modalService
       .open(RejectSamplesModal, { data }, 'top')
       .closed.subscribe((rejected) => {
@@ -510,9 +571,11 @@ export class VisitWorkspace {
   /**
    * Collect the visit's samples — every pending tube at once, one row per
    * container. Labels print from the dialog where this computer prints them.
+   * With `only` — a test's own «barcode» before its sample is drawn — that
+   * test's tube alone is ticked, and its label prints with the ID it is given.
    */
-  protected collectSamples(visit: VisitRow): void {
-    const data: CollectSamplesModalData = { visit, items: this.items() };
+  protected collectSamples(visit: VisitRow, only?: ObjectId): void {
+    const data: CollectSamplesModalData = { visit, items: this.items(), bySection: this.bySection(), ...(only ? { only } : {}) };
     this.modalService
       .open(CollectSamplesModal, { data }, 'top')
       .closed.subscribe((collected) => {
@@ -526,18 +589,18 @@ export class VisitWorkspace {
    * visit is all it needs.
    */
   protected printLabels(visit: VisitRow): void {
-    this.labels.print(visit, sampleGroups(this.items()));
+    this.labels.print(visit, sampleGroups(this.items(), visit.code, { bySection: this.bySection() }));
   }
 
   /**
    * One label for one test.
    *
    * What a test added to a visit whose tubes are already in the rack needs: a
-   * label naming that analysis, on the visit's own barcode, so it can go to the
+   * label naming that analysis, on its tube's sample ID, so it can go to the
    * bench without drawing a second sample.
    */
   protected printTestLabel(visit: VisitRow, item: VisitItem): void {
-    const group = sampleGroups(this.items()).find((candidate) =>
+    const group = sampleGroups(this.items(), visit.code, { bySection: this.bySection() }).find((candidate) =>
       candidate.items.some((row) => row._id === item._id),
     );
     if (group) this.labels.printTest(visit, group, item);
@@ -572,7 +635,39 @@ export class VisitWorkspace {
    * the button would not.
    */
   protected rowOpensResult(item: VisitItem): boolean {
-    return !this.cancelled() && canEnterResult(item) && this.permissions.has(PERM.resultsCreate);
+    return !this.cancelled() && this.entersResult(item) && this.permissions.has(PERM.resultsCreate);
+  }
+
+  /**
+   * Whether a test takes its result now: once its sample is in and until it is
+   * signed — and before the sample where the laboratory allows that, or has no
+   * «collect» step at all (a visit saved before it chose so still has pending
+   * tests). Never one held for later: its sample is not there to read, and the
+   * server refuses the result (`sampleNotCollected`) until it is collected.
+   */
+  protected entersResult(item: VisitItem): boolean {
+    if (canEnterResult(item)) return true;
+    if (isHeldForLater(item)) return false;
+    const settings = this.visitSettings.settings();
+    return item.status === 'pending' && (settings.resultsBeforeCollection || settings.hideCollect);
+  }
+
+  /** What reception answered to the clinical questions — in a dialog, from the icon on the visit. */
+  protected openClinical(visit: VisitRow): void {
+    const data: ClinicalAnswersModalData = { code: visit.code, lines: this.clinical() };
+    this.modalService.open(ClinicalAnswersModal, { data }, 'top');
+  }
+
+  /** The visit's results explained by the laboratory's own AI — only the patient's sex and age go with them. */
+  protected explainWithAi(visit: VisitRow): void {
+    const data: AiExplainModalData = { visitId: visit._id, code: visit.code };
+    this.modalService.open(AiExplainModal, { data }, 'top');
+  }
+
+  /** Who registered the visit, drew its samples, entered and approved each result, took its payments. */
+  protected openHistory(visit: VisitRow): void {
+    const data: VisitHistoryModalData = { visitId: visit._id, code: visit.code };
+    this.modalService.open(VisitHistoryModal, { data }, 'top');
   }
 
   protected rowClicked(item: VisitItem): void {

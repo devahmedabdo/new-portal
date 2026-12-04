@@ -219,6 +219,9 @@
               [preferred]="preferredMessage"
               [(text)]="readingText"
               (apply)="applySuggestion($event)" />
+
+            <!-- A cell counter's histograms: what the message above carries, and the codes its names leave unclear. -->
+            <app-instrument-histograms formControlName="histogramCodes" [reading]="reading()" />
           </div>
         </tab>
       </sa-tabs>

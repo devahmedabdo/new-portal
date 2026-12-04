@@ -77,7 +77,7 @@ describe('desktop printing — PRINT_DISPATCHER', () => {
   it('a kind the app does not know is never sent', async () => {
     const { print, bridge } = shell({ printed: true });
     const { dispatch } = setup(bridge);
-    await expect(dispatch!({ kind: 'invoice' })).resolves.toBe(false);
+    await expect(dispatch!({ kind: 'envelope' })).resolves.toBe(false);
     expect(print).not.toHaveBeenCalled();
   });
 });

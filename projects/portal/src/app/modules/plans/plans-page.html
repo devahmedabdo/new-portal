@@ -1,16 +1,17 @@
 <ng-container *transloco="let t">
   <app-data-table [stickyHeader]="true">
     <app-toolbar>
-      <!-- The country in sight, not in the filter menu: 22 countries sell their own packages. -->
-      <sa-select class="w-52" filterColumn="country" [show_search]="true" icon="location"
-        [placeholder]="t('portal.countries.all')" data-plan-country-filter>
-        <sa-option value="" [label]="t('portal.countries.all')"></sa-option>
-        @for (country of COUNTRY_CODES; track country) {
-          <sa-option [value]="country" [label]="t('portal.countries.' + country)"></sa-option>
-        }
-      </sa-select>
 
       <app-filter-menu>
+        <!-- Where the package is sold: 22 countries sell their own packages. -->
+        <ng-template filterField="country" [label]="t('portal.countries.label')">
+          <sa-select class="w-full" filterColumn [show_search]="true" icon="location" [placeholder]="t('portal.countries.all')" data-plan-country-filter>
+            <sa-option value="" [label]="t('portal.countries.all')"></sa-option>
+            @for (country of COUNTRY_CODES; track country) {
+            <sa-option [value]="country" [label]="t('portal.countries.' + country)"></sa-option>
+            }
+          </sa-select>
+        </ng-template>
         <ng-template filterField="hosting" [label]="t('portal.plans.fields.hosting')">
           <sa-select class="w-full" filterColumn>
             <sa-option value="" [label]="t('common.all')"></sa-option>
@@ -36,14 +37,7 @@
         </ng-template>
       </app-filter-menu>
 
-      <sa-btn
-        toolbar-end
-        variant="primary"
-        color="success"
-        icon="plus"
-        *appHasPerm="PERM.plansCreate"
-        (clicked)="planRoute.open('new')"
-      >
+      <sa-btn toolbar-end variant="primary" color="success" icon="plus" *appHasPerm="PERM.plansCreate" (clicked)="planRoute.open('new')">
         {{ t('portal.plans.add') }}
       </sa-btn>
     </app-toolbar>
@@ -64,9 +58,8 @@
           </sa-badge>
         </span>
         @if (row.description) {
-          <!-- A narrow column and two lines at most: the whole text is the hover's, and the form's. -->
-          <span class="mt-0.5 block max-w-md text-xs text-ink-secondary line-clamp-2" [title]="row.description | localized"
-            data-plan-description>{{ row.description | localized }}</span>
+        <!-- A narrow column and two lines at most: the whole text is the hover's, and the form's. -->
+        <span class="mt-0.5 block max-w-md text-xs text-ink-secondary line-clamp-2" [title]="row.description | localized" data-plan-description>{{ row.description | localized }}</span>
         }
       </td>
 
@@ -82,42 +75,42 @@
           so it is shown as an absence rather than as a number.
         -->
         @if (cappedLimits(row).length) {
-          @for (limit of cappedLimits(row); track limit) {
-            <span class="block">{{ limit }}</span>
-          }
+        @for (limit of cappedLimits(row); track limit) {
+        <span class="block">{{ limit }}</span>
+        }
         } @else {
-          <span>{{ t('portal.plans.limits.unlimited') }}</span>
+        <span>{{ t('portal.plans.limits.unlimited') }}</span>
         }
       </td>
 
       <td class="px-4 py-3 text-ink-secondary">
         @if (unpriced(row)) {
-          <!-- Prices ship as 0; a plan is not sellable until they are filled in. -->
-          <sa-badge color="warning">{{ t('portal.plans.unpriced') }}</sa-badge>
+        <!-- Prices ship as 0; a plan is not sellable until they are filled in. -->
+        <sa-badge color="warning">{{ t('portal.plans.unpriced') }}</sa-badge>
         } @else if (isOffline(row)) {
-          <!-- Bought once: the offer while it lasts, beside the official price it is taken from. -->
-          @if (activeOffer(row); as offer) {
-            <span class="block text-sm text-ink" data-plan-offer>
-              {{ amount(offer) }} {{ row.currency }}
-              <s class="ms-1 text-xs text-ink-muted">{{ amount(row.oneTimePrice) }}</s>
-              · {{ t('portal.plans.period.once') }}
-            </span>
-            <span class="block text-xs text-success-600 dark:text-success-400">
-              {{ row.offerEndsOn ? t('portal.plans.offerUntil', { day: row.offerEndsOn }) : t('portal.plans.offerOpen') }}
-            </span>
-          } @else {
-            <span class="block text-sm text-ink">{{ amount(row.oneTimePrice) }} {{ row.currency }} · {{ t('portal.plans.period.once') }}</span>
-          }
-          @if (row.yearlyPrice) {
-            <span class="block text-xs">{{ t('portal.plans.spaceLinkYearly', { price: amount(row.yearlyPrice), currency: row.currency }) }}</span>
-          }
+        <!-- Bought once: the offer while it lasts, beside the official price it is taken from. -->
+        @if (activeOffer(row); as offer) {
+        <span class="block text-sm text-ink" data-plan-offer>
+          {{ amount(offer) }} {{ row.currency }}
+          <s class="ms-1 text-xs text-ink-muted">{{ amount(row.oneTimePrice) }}</s>
+          · {{ t('portal.plans.period.once') }}
+        </span>
+        <span class="block text-xs text-success-600 dark:text-success-400">
+          {{ row.offerEndsOn ? t('portal.plans.offerUntil', { day: row.offerEndsOn }) : t('portal.plans.offerOpen') }}
+        </span>
         } @else {
-          <span class="block text-sm text-ink">
-            {{ amount(row.monthlyPrice) }} {{ row.currency }} / {{ t('portal.plans.period.monthly') }}
-          </span>
-          <span class="block text-xs">
-            {{ amount(row.yearlyPrice) }} {{ row.currency }} / {{ t('portal.plans.period.yearly') }}
-          </span>
+        <span class="block text-sm text-ink">{{ amount(row.oneTimePrice) }} {{ row.currency }} · {{ t('portal.plans.period.once') }}</span>
+        }
+        @if (row.yearlyPrice) {
+        <span class="block text-xs">{{ t('portal.plans.spaceLinkYearly', { price: amount(row.yearlyPrice), currency: row.currency }) }}</span>
+        }
+        } @else {
+        <span class="block text-sm text-ink">
+          {{ amount(row.monthlyPrice) }} {{ row.currency }} / {{ t('portal.plans.period.monthly') }}
+        </span>
+        <span class="block text-xs">
+          {{ amount(row.yearlyPrice) }} {{ row.currency }} / {{ t('portal.plans.period.yearly') }}
+        </span>
         }
       </td>
 
@@ -133,30 +126,12 @@
 
       <td class="px-4 py-3">
         <div class="flex items-center gap-1">
-          <sa-btn
-            *appHasPerm="PERM.plansUpdate"
-            variant=""
-            icon="edit"
-            [saTooltip]="t('common.edit')"
-            (clicked)="planRoute.open(row._id)"
-          ></sa-btn>
+          <sa-btn *appHasPerm="PERM.plansUpdate" variant="" icon="edit" [saTooltip]="t('common.edit')" (clicked)="planRoute.open(row._id)"></sa-btn>
 
-          <sa-btn
-            *appHasPerm="PERM.plansUpdate"
-            variant=""
-            [icon]="row.isPublic ? 'eye-slash' : 'eye'"
-            [saTooltip]="row.isPublic ? t('portal.plans.retire') : t('portal.plans.publish')"
-            (clicked)="toggleVisibility(row)"
-          ></sa-btn>
+          <sa-btn *appHasPerm="PERM.plansUpdate" variant="" [icon]="row.isPublic ? 'eye-slash' : 'eye'" [saTooltip]="row.isPublic ? t('portal.plans.retire') : t('portal.plans.publish')"
+            (clicked)="toggleVisibility(row)"></sa-btn>
 
-          <sa-btn
-            *appHasPerm="PERM.plansDelete"
-            variant=""
-            color="error"
-            icon="delete"
-            [saTooltip]="t('common.delete')"
-            (clicked)="remove(row)"
-          ></sa-btn>
+          <sa-btn *appHasPerm="PERM.plansDelete" variant="" color="error" icon="delete" [saTooltip]="t('common.delete')" (clicked)="remove(row)"></sa-btn>
         </div>
       </td>
     </ng-template>

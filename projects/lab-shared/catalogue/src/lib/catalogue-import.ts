@@ -7,7 +7,10 @@
  *   dashboard  GET /catalogue/available       POST /catalogue/import
  *
  * The import COPIES and is additive: what a lab already has is skipped, never
- * overwritten. That is what makes the button safe to leave enabled.
+ * overwritten. That is what makes the button safe to leave enabled — unless the
+ * person picks the PLATFORM'S VERSION (`takePlatform`, 2026-12-03): then the
+ * selected tests the lab has take the platform's data and their readings'
+ * definitions first, never their code, price or reference ranges.
  */
 
 export interface ImportCount {
@@ -30,6 +33,18 @@ export interface CatalogueImportSummary {
   outdated?: number;
   /** Lab copies whose platform original has been retired since. Never removed. */
   deprecated?: number;
+  /** What taking the platform's version rewrote — present only when it was asked for. */
+  platform?: CataloguePlatformTaken;
+}
+
+/** Tests the laboratory had, given the platform's version (`takePlatform`). */
+export interface CataloguePlatformTaken {
+  tests: number;
+  /** Their readings' definitions — name, unit, options. Reference ranges stay the lab's. */
+  parameters: number;
+  links: { updated: number; added: number; hidden: number; keptForReadings: number };
+  /** The server's copy of the rows before they were rewritten; null when nothing was. */
+  backup: string | null;
 }
 
 export interface CatalogueAvailableCategory {
@@ -65,6 +80,8 @@ export interface CatalogueImportPayload {
   categories?: string[];
   tests?: string[];
   addToPriceList?: boolean;
+  /** The selected tests the lab already has take the platform's version. */
+  takePlatform?: boolean;
 }
 
 /** What the operator chose on the screen. */
@@ -72,6 +89,8 @@ export interface CatalogueImportSelection {
   all: boolean;
   categories: readonly string[];
   addToPriceList: boolean;
+  /** Tests the lab already has: left as they are (false), or the platform's version (true). */
+  takePlatform?: boolean;
 }
 
 /** How many template tests the laboratory does not have yet. */
@@ -93,6 +112,7 @@ export function importPayload(selection: CatalogueImportSelection): CatalogueImp
   return {
     ...(selection.all ? { all: true } : { categories: [...selection.categories] }),
     addToPriceList: selection.addToPriceList,
+    ...(selection.takePlatform ? { takePlatform: true } : {}),
   };
 }
 

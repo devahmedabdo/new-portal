@@ -59,6 +59,8 @@ export class Login {
    */
   protected readonly codeHidden = signal(false);
   protected readonly laboratory = signal<{ code: string; name: LocalizedText | string; logo: string | null } | null>(null);
+  /** A branch copy of an online laboratory (D37): said above the form, with the same passwords as online. */
+  protected readonly copy = signal<{ phase: string; writable: boolean } | null>(null);
   private offline = false;
 
   constructor() {
@@ -78,6 +80,7 @@ export class Login {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (context) => {
+          if (context?.copy) this.copy.set(context.copy);
           if (context?.deployment === 'offline' && context.laboratory) {
             this.offline = true;
             this.laboratory.set(context.laboratory);
@@ -171,6 +174,8 @@ export class Login {
 interface LoginContext {
   deployment: 'cloud' | 'offline';
   laboratory?: { code: string; name: LocalizedText | string; logo: string | null } | null;
+  /** On a branch copy (D37): what it is doing — `writable` while the branch works on it without the internet. */
+  copy?: { phase: string; writable: boolean };
 }
 
 /** Where this PC keeps the code it last signed in with (the desktop app on the cloud). */

@@ -3,134 +3,69 @@
     <form appForm [formGroup]="form" class="grid gap-6">
       <!-- Who: the link copied from the group comes first, and whether we are friends there. -->
       <section class="grid gap-4 sm:grid-cols-2">
-        <sa-control
-          class="sm:col-span-2"
-          formControlName="profileUrl"
-          [label]="t('portal.prospects.fields.profileUrl')"
-          [hint]="t('portal.prospects.profileUrlHint')"
-          placeholder="https://www.facebook.com/…"
-          data-profile-url
-        ></sa-control>
         @if (match(); as m) {
-          <sa-alert color="warning" class="sm:col-span-2" data-prospect-match>
-            {{ t('portal.prospects.alreadySaved', { name: m.name, state: t('portal.prospects.states.' + m.prospectState) }) }}
-          </sa-alert>
+        <sa-alert color="warning" class="sm:col-span-2" data-prospect-match>
+          {{ t('portal.prospects.alreadySaved', { name: m.name, state: t('portal.prospects.states.' + m.prospectState) }) }}
+        </sa-alert>
         }
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="friendship"
-          [options]="friendships"
-          labelPrefix="portal.prospects.friendships."
-          [clearable]="true"
-          [label]="t('portal.prospects.fields.friendship')"
-          [tooltip]="t('portal.prospects.friendshipHint')"
-          data-friendship
-        />
-        <sa-control formControlName="name" [required]="true" [label]="t('portal.prospects.fields.name')"></sa-control>
-        <sa-control formControlName="labName" [label]="t('portal.prospects.fields.labName')"></sa-control>
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="role"
-          [options]="roles"
-          labelPrefix="portal.prospects.roles."
-          [label]="t('portal.prospects.fields.role')"
-          data-role
-        />
+        <sa-control formControlName="profileUrl" [label]="t('portal.prospects.fields.profileUrl')" [hint]="t('portal.prospects.profileUrlHint')" placeholder="https://www.facebook.com/…"
+          data-profile-url></sa-control>
         <sa-control formControlName="phone" [label]="t('portal.prospects.fields.phone')" [hint]="t('portal.prospects.phoneHint')"></sa-control>
+
+
+        <sa-control formControlName="name" [required]="true" [label]="t('portal.prospects.fields.name')"></sa-control>
         <sa-select formControlName="country" [label]="t('portal.prospects.fields.country')">
           @for (country of countries; track country.code) {
-            <sa-option [value]="country.code" [label]="country.name | localized"></sa-option>
+          <sa-option [value]="country.code" [label]="country.name | localized"></sa-option>
           }
         </sa-select>
+        <sa-control formControlName="labName" [label]="t('portal.prospects.fields.labName')"></sa-control>
         <sa-control formControlName="city" [label]="t('portal.prospects.fields.city')"></sa-control>
+        <app-choice-chips class="sm:col-span-2" formControlName="friendship" [options]="friendships" labelPrefix="portal.prospects.friendships." [clearable]="true"
+          [label]="t('portal.prospects.fields.friendship')" [tooltip]="t('portal.prospects.friendshipHint')" data-friendship />
+        <app-choice-chips class="sm:col-span-2" formControlName="role" [options]="roles" labelPrefix="portal.prospects.roles." [label]="t('portal.prospects.fields.role')" data-role />
       </section>
 
       <!-- Where they were found, and which message they were sent: what the analysis compares. -->
       <section class="grid gap-4 border-t border-edge pt-4 sm:grid-cols-2">
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="channel"
-          [options]="channels"
-          labelPrefix="portal.prospects.channels."
-          [label]="t('portal.prospects.fields.channel')"
-          data-channel
-        />
+        <app-choice-chips class="sm:col-span-2" formControlName="channel" [options]="channels" labelPrefix="portal.prospects.channels." [label]="t('portal.prospects.fields.channel')" data-channel />
         <sa-control formControlName="group" [label]="t('portal.prospects.fields.group')" [hint]="t('portal.prospects.groupHint')"></sa-control>
         <sa-control formControlName="pitch" [label]="t('portal.prospects.fields.pitch')" [hint]="t('portal.prospects.pitchHint')"></sa-control>
       </section>
 
-      <!-- Their laboratory. -->
-      <section class="grid gap-4 border-t border-edge pt-4 sm:grid-cols-2">
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="currentSystem"
-          [options]="systems"
-          labelPrefix="portal.prospects.systems."
-          [label]="t('portal.prospects.fields.currentSystem')"
-          data-current-system
-        />
-        @if (system() === 'software') {
-          <sa-control formControlName="currentSystemName" [label]="t('portal.prospects.fields.currentSystemName')" data-system-name></sa-control>
-        }
-        <sa-control formControlName="branches" type="number" [min]="1" [label]="t('portal.prospects.fields.branches')"></sa-control>
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="edition"
-          [options]="editions"
-          labelPrefix="portal.prospects.editions."
-          [label]="t('portal.prospects.fields.edition')"
-          data-edition
-        />
-      </section>
-
       <!-- Where they stand. -->
-      <section class="grid gap-4 border-t border-edge pt-4 sm:grid-cols-2">
-        <app-choice-chips
-          class="sm:col-span-2"
-          formControlName="prospectState"
-          [options]="states"
-          labelPrefix="portal.prospects.states."
-          [required]="true"
-          [label]="t('portal.prospects.fields.state')"
-          data-prospect-state
-        />
+      <section class="grid gap-4 border-t border-edge pt-4 ">
+        <app-choice-chips   formControlName="prospectState" [options]="states" labelPrefix="portal.prospects.states." [required]="true" [label]="t('portal.prospects.fields.state')"
+          data-prospect-state />
         @if (state() === 'messaged' && friendship() === 'not_friend') {
-          <!-- Not seen, and not friends: the likeliest reason is that it never reached their inbox. -->
-          <sa-alert color="primary" class="sm:col-span-2" data-message-requests>{{ t('portal.prospects.messageRequestsHint') }}</sa-alert>
+        <!-- Not seen, and not friends: the likeliest reason is that it never reached their inbox. -->
+        <sa-alert color="primary"   data-message-requests>{{ t('portal.prospects.messageRequestsHint') }}</sa-alert>
         }
         @if (state() === 'lost') {
-          <app-choice-chips
-            class="sm:col-span-2"
-            formControlName="lostReason"
-            [options]="reasons"
-            labelPrefix="portal.prospects.reasons."
-            [required]="true"
-            [label]="t('portal.prospects.fields.lostReason')"
-            data-lost-reason
-          />
-          <sa-control
-            class="sm:col-span-2"
-            formControlName="lostDetail"
-            [label]="t('portal.prospects.fields.lostDetail')"
-            [hint]="t('portal.prospects.lostDetailHint')"
-          ></sa-control>
+        <app-choice-chips   formControlName="lostReason" [options]="reasons" labelPrefix="portal.prospects.reasons." [required]="true"
+          [label]="t('portal.prospects.fields.lostReason')" data-lost-reason />
+        <sa-control   formControlName="lostDetail" [label]="t('portal.prospects.fields.lostDetail')" [hint]="t('portal.prospects.lostDetailHint')"></sa-control>
         }
         @if (isOpen(state())) {
-          <sa-datepicker
-            formControlName="nextFollowUpOn"
-            [range]="false"
-            format="yyyy-MM-dd"
-            [can_clear]="true"
-            [label]="t('portal.prospects.fields.nextFollowUpOn')"
-            [hint]="t('portal.prospects.followUpHint')"
-            data-follow-up
-          ></sa-datepicker>
+        <sa-datepicker   formControlName="nextFollowUpOn" [range]="false" format="yyyy-MM-dd" [can_clear]="true" [label]="t('portal.prospects.fields.nextFollowUpOn')"
+          [hint]="t('portal.prospects.followUpHint')" data-follow-up></sa-datepicker>
         }
-        <sa-control type="textarea" [rows]="3" class="sm:col-span-2" formControlName="note" [label]="t('portal.prospects.fields.note')"></sa-control>
+        <sa-control type="textarea" [rows]="3"   formControlName="note" [label]="t('portal.prospects.fields.note')"></sa-control>
+      </section>
+      <!-- Their laboratory. -->
+      <section class="grid gap-4 border-t border-edge pt-4 sm:grid-cols-2">
+        <app-choice-chips class="sm:col-span-2" formControlName="currentSystem" [options]="systems" labelPrefix="portal.prospects.systems." [label]="t('portal.prospects.fields.currentSystem')"
+          data-current-system />
+        @if (system() === 'software') {
+        <sa-control formControlName="currentSystemName" [label]="t('portal.prospects.fields.currentSystemName')" data-system-name></sa-control>
+        }
+        <sa-control formControlName="branches" type="number" [min]="1" [label]="t('portal.prospects.fields.branches')"></sa-control>
+        <app-choice-chips class="sm:col-span-2" formControlName="edition" [options]="editions" labelPrefix="portal.prospects.editions." [label]="t('portal.prospects.fields.edition')" data-edition />
       </section>
 
+
       @if (isNew) {
-        <sa-selection type="checkbox" [formControl]="again" data-add-another>{{ t('portal.prospects.addAnother') }}</sa-selection>
+      <sa-selection type="checkbox" [formControl]="again" data-add-another>{{ t('portal.prospects.addAnother') }}</sa-selection>
       }
     </form>
 

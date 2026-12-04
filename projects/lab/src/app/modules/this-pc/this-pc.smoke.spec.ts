@@ -13,12 +13,15 @@ import {
   BackupReport,
   ConnectorStatus,
   DesktopService,
+  DesktopPrinters,
   DesktopSettings,
   ServerStatus,
   ServerUpdateStatus,
   SpaceDesktop,
   UpdateStatus,
   canManageBackups,
+  canSpaceLink,
+  SpaceLinkStatus,
   canUpdate,
   canUpdateServer,
   desktopBridge,
@@ -30,6 +33,7 @@ import { NetworkTab } from './network-tab';
 import { PrintingTab } from './printing-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
+import { SpaceLinkTab } from './space-link-tab';
 import { ThisPcPage } from './this-pc-page';
 import { ThisPcState } from './this-pc.state';
 import { UpdatesTab, updateErrorKey } from './updates-tab';
@@ -429,9 +433,9 @@ describe('This PC — the printing tab (D31)', () => {
     { name: 'ZDesigner GK420t', displayName: 'Zebra GK420t', description: '' },
   ];
 
-  /** A shell that prints straight to a printer, with `chosen` saved. */
-  function printing(chosen = { report: '', labels: '' }) {
-    const settings = { ...SETTINGS, printers: chosen };
+  /** A shell that prints straight to a printer, with `chosen` saved — by default as a shell from before the invoice kind saved it. */
+  function printing(chosen: Partial<DesktopPrinters> = { report: '', labels: '' }) {
+    const settings = { ...SETTINGS, printers: chosen as DesktopPrinters };
     return fakeBridge(
       {
         printers: () => Promise.resolve(PRINTERS),
@@ -455,12 +459,16 @@ describe('This PC — the printing tab (D31)', () => {
     expect(host.querySelector('[data-printing-kind="labels"]')).toBeTruthy();
     expect(text(fixture)).toContain('lis.thisPc.printing.kinds.report');
     expect(text(fixture)).toContain('lis.thisPc.printing.kinds.labels');
+    // The client's invoice: its own printer, usually a receipt printer.
+    expect(host.querySelector('[data-printing-kind="invoice"]')).toBeTruthy();
+    expect(text(fixture)).toContain('lis.thisPc.printing.kinds.invoice');
 
     const tab = fixture.componentInstance as unknown as { form: { controls: { report: { setValue(v: string): void } } }; save(): Promise<boolean> };
     tab.form.controls.report.setValue('HP LaserJet M211');
     expect(await tab.save()).toBe(true);
     await settle(fixture);
-    expect(calls.find((c) => c.name === 'savePrinters')?.args).toEqual([{ report: 'HP LaserJet M211', labels: '' }]);
+    // Saved before the invoice kind, the shell sent none: it goes back as 'ask'.
+    expect(calls.find((c) => c.name === 'savePrinters')?.args).toEqual([{ report: 'HP LaserJet M211', labels: '', invoice: '' }]);
     expect(text(fixture)).toContain('lis.thisPc.saved');
   });
 
@@ -478,6 +486,103 @@ describe('This PC — the printing tab (D31)', () => {
     const host = fixture.nativeElement as HTMLElement;
     expect(host.querySelector('[data-printing-old-shell]')).toBeTruthy();
     expect(host.querySelector('form')).toBeNull();
+  });
+});
+
+describe('This PC — Space Link (D38)', () => {
+  const LINK: SpaceLinkStatus = {
+    enabled: true,
+    allowed: true,
+    address: 'https://alnour.link.spacea.dev',
+    state: 'connected',
+    reason: null,
+    since: '2026-12-02T09:00:00Z',
+    connectedAt: '2026-12-02T09:00:00Z',
+    devices: [{ id: '6a3a23fb5248934a9c821ef9', name: 'iPhone', pairedAt: '2026-12-01T10:00:00Z', lastSeenAt: '2026-12-02T08:30:00Z' }],
+    maxDevices: 50,
+  };
+
+  /** A server PC whose shell switches Space Link, its server reporting `link` (or none: an older server). */
+  function linking(link: SpaceLinkStatus | undefined, answers: { switch?: { ok: boolean; reason?: string }; admin?: { ok: boolean; reason?: string } } = {}) {
+    const calls: { name: string; args: unknown[] }[] = [];
+    const answer =
+      <T>(name: string, value: T) =>
+      (...args: unknown[]) => {
+        calls.push({ name, args });
+        return Promise.resolve(value);
+      };
+    const { bridge } = fakeBridge(
+      {
+        serverStatus: () => Promise.resolve({ ...SERVER, ...(link ? { link } : {}) }),
+        switchSpaceLink: answer('switchSpaceLink', answers.switch ?? { ok: true, enabled: true }),
+        spaceLinkAdmin: answer('spaceLinkAdmin', answers.admin ?? { ok: true, shown: 'dialog' }),
+      },
+      { ...SETTINGS, profile: 'standalone' },
+    );
+    return { bridge, calls };
+  }
+
+  it('the page has the tab on a server PC with a shell that switches it — and not without one', async () => {
+    const { bridge } = linking(LINK);
+    expect(canSpaceLink(bridge)).toBe(true);
+    expect(text(await renderPage(bridge))).toContain('lis.thisPc.tabs.link');
+    const older = fakeBridge({}, { ...SETTINGS, profile: 'standalone' }).bridge;
+    expect(canSpaceLink(older)).toBe(false);
+    expect(text(await renderPage(older))).not.toContain('lis.thisPc.tabs.link');
+  });
+
+  it('connected: says so, shows the address and the devices, and links another through the shell', async () => {
+    const { bridge, calls } = linking(LINK);
+    const { fixture } = await renderTab(SpaceLinkTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-link-state]')?.getAttribute('data-state')).toBe('connected');
+    expect(host.querySelector('[data-link-address]')?.textContent).toBe('https://alnour.link.spacea.dev');
+    expect(host.querySelectorAll('[data-link-device]').length).toBe(1);
+    expect(host.querySelector('[data-link-off]')).toBeTruthy();
+    (host.querySelector('[data-link-pair] button') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(calls.map((c) => c.name)).toContain('spaceLinkAdmin');
+    expect(calls.find((c) => c.name === 'spaceLinkAdmin')?.args).toEqual(['pair']);
+    // The code is the shell's to show: the page only says where it is.
+    expect(host.querySelector('[data-link-message]')?.textContent).toContain('lis.thisPc.link.codeShown');
+  });
+
+  it('off: one button switches it on, through the shell; no device can be linked until then', async () => {
+    const { bridge, calls } = linking({ ...LINK, enabled: false, state: 'off', reason: 'switched-off', connectedAt: null, devices: [] });
+    const { fixture } = await renderTab(SpaceLinkTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-link-pair]')).toBeNull();
+    expect(host.querySelector('[data-link-no-devices]')).toBeTruthy();
+    (host.querySelector('[data-link-on] button') as HTMLButtonElement).click();
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'switchSpaceLink')?.args).toEqual([true]);
+  });
+
+  it('says until when the yearly subscription runs, when the licence gives it a day', async () => {
+    const dated = await renderTab(SpaceLinkTab, linking({ ...LINK, until: '2027-06-30T23:59:59.999Z' }).bridge);
+    expect((dated.fixture.nativeElement as HTMLElement).querySelector('[data-link-until]')?.textContent).toContain('lis.thisPc.link.until');
+    const undated = await renderTab(SpaceLinkTab, linking(LINK).bridge);
+    expect((undated.fixture.nativeElement as HTMLElement).querySelector('[data-link-until]')).toBeNull();
+  });
+
+  it('a licence without it says what to ask for, and offers no switch that would be refused', async () => {
+    const { bridge } = linking({ ...LINK, enabled: false, allowed: false, state: 'off', reason: 'not-included', devices: [] });
+    const { fixture } = await renderTab(SpaceLinkTab, bridge);
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-link-not-included]')).toBeTruthy();
+    expect(host.querySelector('[data-link-on]')).toBeNull();
+  });
+
+  it('refused by the platform, or not reaching it: says why in words', async () => {
+    const clock = await renderTab(SpaceLinkTab, linking({ ...LINK, state: 'refused', reason: 'clock', connectedAt: null }).bridge);
+    expect(text(clock.fixture)).toContain('lis.thisPc.link.refused.clock');
+    const offline = await renderTab(SpaceLinkTab, linking({ ...LINK, state: 'unreachable', reason: 'ENOTFOUND', connectedAt: null }).bridge);
+    expect(text(offline.fixture)).toContain('lis.thisPc.link.state.unreachable');
+  });
+
+  it('a server from before 1.1.19 reports no link: says to update it', async () => {
+    const { fixture } = await renderTab(SpaceLinkTab, linking(undefined).bridge);
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-link-update]')).toBeTruthy();
   });
 });
 
@@ -751,7 +856,10 @@ describe('This PC — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.thisPc.${prefix}.${name}`);
   const built = [
-    ...family('tabs', ['connector', 'server', 'network', 'settings', 'updates', 'backups']),
+    ...family('tabs', ['connector', 'server', 'network', 'settings', 'updates', 'backups', 'link']),
+    ...family('link.refused', ['not-included', 'expired', 'licence', 'clock', 'no-licence', 'other']),
+    ...family('link.off', ['switched-off', 'not-included', 'damaged', 'moved', 'no-lab-build']),
+    ...family('link.failed', ['cancelled', 'no-server', 'update-server', 'link-off', 'failed']),
     ...family('backups.everyOptions', ['6h', '12h', 'daily', 'weekly']),
     ...family('backups.weekdays', ['0', '1', '2', '3', '4', '5', '6']),
     ...family('backups.round', ['ok', 'waiting', 'not-connected', 'not-linked', 'relink', 'full', 'unreachable', 'failed']),

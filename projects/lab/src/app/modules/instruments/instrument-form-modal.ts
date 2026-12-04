@@ -32,6 +32,8 @@ import {
 } from './data-access/instruments.models';
 import { EMPTY_READING, readMessage, ReadSettings, Reading, ReadingProtocol } from './reading/message-reading';
 import { InstrumentReadingPreview, normalizeCode, ReadingSuggestion } from './reading/instrument-reading-preview';
+import { InstrumentHistograms } from './reading/instrument-histograms';
+import { HistogramCode } from './reading/histogram-kinds';
 import { AnalyserNetworkPanel } from './network/analyser-network-panel';
 import { NetworkSettings } from './network/network-settings';
 
@@ -78,6 +80,7 @@ function emptyForm(): Loose {
     transport: 'tcp',
     encoding: 'ascii',
     logQc: true,
+    histogramCodes: [],
     isActive: true,
     notes: '',
     serial: { port: '', baudRate: 9600, dataBits: 8, parity: 'none', stopBits: 1, flowControl: 'none' },
@@ -113,6 +116,7 @@ function emptyForm(): Loose {
     Tabs,
     Tab,
     InstrumentReadingPreview,
+    InstrumentHistograms,
     AnalyserNetworkPanel,
   ],
   providers: [
@@ -134,6 +138,8 @@ function emptyForm(): Loose {
           transport: fb.control(empty['transport']),
           encoding: fb.control(empty['encoding']),
           logQc: fb.control(true),
+          // Which histogram each histogram code is, where the analyser's names do not say.
+          histogramCodes: fb.control<HistogramCode[]>([]),
           isActive: fb.control(true),
           notes: fb.control(''),
           serial: fb.group({
@@ -192,6 +198,7 @@ function emptyForm(): Loose {
           transport: row.transport,
           encoding: row.encoding,
           logQc: row.logQc !== false,
+          histogramCodes: row.histogramCodes ?? [],
           isActive: row.isActive !== false,
           notes: row.notes ?? '',
           serial: { ...empty['serial'], ...row.serial, port: row.serial?.port ?? '' },
@@ -225,6 +232,8 @@ function emptyForm(): Loose {
           transport: v['transport'],
           encoding: v['encoding'],
           logQc: !!v['logQc'],
+          // Sent whole: `[]` reads codes and names as they come.
+          histogramCodes: (v['histogramCodes'] ?? []) as HistogramCode[],
           isActive: !!v['isActive'],
           notes: text(v['notes']) ?? null,
           serial: {

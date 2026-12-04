@@ -96,4 +96,104 @@ describe('sample groups', () => {
       },
     ]);
   });
+
+  it('calls each test by its abbreviation — never by an old system’s number (2026-12-03)', () => {
+    const visit = { _id: 'v1', code: 'V-00042', patient: { _id: 'p1', name: 'Sara Ali' } } as unknown as VisitRow;
+    const named = (id: string, code: string, name: string, shortName?: string): VisitItem => {
+      const row = item(id, code, 'blood', ['serum_gel']);
+      return { ...row, test: { ...row.test, name, ...(shortName !== undefined ? { shortName } : {}) } } as VisitItem;
+    };
+
+    const [label] = sampleLabels(
+      visit,
+      sampleGroups([
+        named('1', '12', 'Creatinine', 'CR'), // the abbreviation, whatever the code
+        named('2', 'ALT', 'ALT (SGPT)'), // none: a code of letters reads
+        named('3', '230', 'Uric acid'), // none, and a number: the name
+        named('4', 'TD-00007', 'Urea', ' '), // a blank one, and a generated code: the name
+      ]),
+    );
+    expect(label.tests).toEqual(['CR', 'ALT', 'Uric acid', 'Urea']);
+  });
+
+  describe('one tube per main section, where the laboratory says so (2026-12-03)', () => {
+    const HEM = { _id: 'hem', name: 'Haematology' };
+    const DIABETES = { _id: 'diab', name: 'Diabetes', parent: 'chem' };
+    const CHEM = { _id: 'chem', name: 'Chemistry' };
+    const inSection = (id: string, code: string, tubes: string[], category: object) => {
+      const row = item(id, code, 'blood', tubes);
+      return { ...row, test: { ...row.test, category } } as VisitItem;
+    };
+    const visit = [
+      inSection('1', 'CBC', ['whole_blood_edta'], HEM),
+      inSection('2', 'HBA1C', ['whole_blood_edta'], DIABETES),
+      inSection('3', 'ESR', ['whole_blood_edta'], HEM),
+      inSection('4', 'UREA', ['serum'], CHEM),
+      inSection('5', 'FBS', ['serum'], DIABETES),
+    ];
+
+    it('shares tubes by kind alone when it does not', () => {
+      expect(sampleGroups(visit).map((group) => group.items.map((row) => row.test.code))).toEqual([
+        ['CBC', 'HBA1C', 'ESR'],
+        ['UREA', 'FBS'],
+      ]);
+    });
+
+    it('never puts two sections in one tube — a section is the main category', () => {
+      const groups = sampleGroups(visit, 'V-1', { bySection: true });
+      expect(groups.map((group) => [group.tube, group.section, group.items.map((row) => row.test.code)])).toEqual([
+        ['whole_blood_edta', 'hem', ['CBC', 'ESR']],
+        ['whole_blood_edta', 'chem', ['HBA1C']],
+        // Diabetes is under chemistry: its FBS shares the urea's serum.
+        ['serum', 'chem', ['UREA', 'FBS']],
+      ]);
+    });
+  });
+
+  describe('once drawn, by the tube each was given (2026-12-02)', () => {
+    const drawn = (row: VisitItem, barcode: string, tube?: string | null): VisitItem =>
+      ({ ...row, status: 'sample_collected', sample: { barcode, ...(tube !== undefined ? { tube } : {}) } }) as VisitItem;
+
+    it('keeps the fasting and the after-meal glucose apart — two fluoride tubes, two IDs', () => {
+      const groups = sampleGroups(
+        [
+          drawn(item('1', 'FBS', 'blood', ['plasma_fluoride']), 'V-00042-1', 'plasma_fluoride'),
+          drawn(item('2', 'CBC', 'blood', ['whole_blood_edta']), 'V-00042-2', 'whole_blood_edta'),
+          drawn(item('3', 'PPBS', 'blood', ['plasma_fluoride']), 'V-00042-3', 'plasma_fluoride'),
+          item('4', 'URINE', 'urine'),
+        ],
+        'V-00042',
+      );
+
+      expect(groups.map((group) => [group.sampleId ?? null, group.tube, group.items.map((row) => row.test.code)])).toEqual([
+        ['V-00042-1', 'plasma_fluoride', ['FBS']],
+        ['V-00042-2', 'whole_blood_edta', ['CBC']],
+        ['V-00042-3', 'plasma_fluoride', ['PPBS']],
+        [null, null, ['URINE']],
+      ]);
+    });
+
+    it('groups a visit collected before tube IDs by the rule, as it always was', () => {
+      const groups = sampleGroups(
+        [
+          drawn(item('1', 'CBC', 'blood', ['whole_blood_edta']), 'V-00042'),
+          drawn(item('2', 'ESR', 'blood', ['whole_blood_edta']), 'V-00042'),
+        ],
+        'V-00042',
+      );
+      expect(groups.map((group) => [group.key, group.sampleId])).toEqual([['tube:whole_blood_edta', undefined]]);
+    });
+
+    it('labels a drawn tube with its own ID', () => {
+      const visit = { _id: 'v1', code: 'V-00042', createdAt: '2026-12-02T08:00:00.000Z', patient: { _id: 'p1', name: 'Sara Ali', code: 'P-1' } } as unknown as VisitRow;
+      const labels = sampleLabels(
+        visit,
+        sampleGroups([drawn(item('1', 'PPBS', 'blood', ['plasma_fluoride']), 'V-00042-3', 'plasma_fluoride'), item('2', 'CBC', 'blood', ['whole_blood_edta'])], 'V-00042'),
+      );
+      expect(labels.map((label) => [label.barcode, label.tests])).toEqual([
+        ['V-00042-3', ['PPBS']],
+        ['V-00042', ['CBC']],
+      ]);
+    });
+  });
 });

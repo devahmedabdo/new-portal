@@ -23,7 +23,7 @@
  * patient to a profile is the subtle part, and the form is handed the already
  * resolved interval by `GET /results/visit-items/:id/sheet` instead.
  */
-export { evaluateCalculated, evaluateFormula } from './formula';
+export { evaluateCalculated, evaluateFormula, formulaPatientValues, FORMULA_PATIENT_CODES } from './formula';
 export type { FormulaError, FormulaResult } from './formula';
 export { previewFlag, previewNumeric, previewQualitative } from './interpret';
 export type { PreviewInterval } from './interpret';

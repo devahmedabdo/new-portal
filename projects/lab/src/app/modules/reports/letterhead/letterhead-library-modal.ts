@@ -11,13 +11,20 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
 import { LocalizedPipe } from '@space/core-translate';
-import { ReportSheet, sampleReport } from '@lab-shared/reports';
+import { ReportSheet, VisitReport, sampleReport } from '@lab-shared/reports';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Btn, Loading, ToastService } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/lis.models';
 import { ReportTemplatesApi } from '../data-access/reports.api';
 import { LabLetterhead, LetterheadLibraryItem } from '../data-access/reports.models';
+
+/** The sample report with its one-line analyses only — the two virology tests. */
+export function shortSample(): VisitReport {
+  const sample = sampleReport();
+  const short = sample.tests.filter((test) => test.parameters.length === 1);
+  return { ...sample, tests: short.length ? short.slice(0, 2) : sample.tests.slice(0, 1) };
+}
 
 /**
  * The platform's ready letterheads, and taking one.
@@ -97,8 +104,16 @@ import { LabLetterhead, LetterheadLibraryItem } from '../data-access/reports.mod
             </ul>
 
             @if (selected(); as row) {
-              <!-- Drawn over the sample report, so the header is seen where it prints. -->
-              <div class="max-h-[28rem] min-w-0 overflow-auto rounded-lg bg-panel-secondary p-3">
+              <!--
+                Drawn over a SHORT sample report, so the header and the footer are
+                seen together, where they print, with nothing to scroll between
+                them. Held in view while the list beside it scrolls: a library of
+                several letterheads is longer than the modal, and the preview of the
+                one picked must not scroll away from it. Capped at the modal's own
+                height, so a tall letterhead can still be read to its foot.
+              -->
+              <div class="min-w-0 self-start overflow-auto rounded-lg bg-panel-secondary p-3 lg:sticky lg:top-0 lg:max-h-[calc(100dvh_-_232px)]"
+                data-letterhead-library-preview>
                 <lab-report-sheet [report]="sample" [letterhead]="row.letterhead"></lab-report-sheet>
               </div>
             }
@@ -140,8 +155,13 @@ export class LetterheadLibraryModal {
     () => this.letterheads().find((row) => row._id === this.selectedId()) ?? null,
   );
 
-  /** A made-up report: a library letterhead belongs to no laboratory yet. */
-  protected readonly sample = sampleReport();
+  /**
+   * A made-up report — a library letterhead belongs to no laboratory yet — cut
+   * to two one-line analyses. The whole sample (a blood count, a urine analysis)
+   * put a page of results between the header and the footer, and it is the two
+   * of them together that a letterhead is chosen by.
+   */
+  protected readonly sample = shortSample();
 
   constructor() {
     this.load();

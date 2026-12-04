@@ -209,6 +209,27 @@ export const routes: Routes = withMenuCrumbs([
         loadComponent: () => import('./modules/doctors/doctors-page').then((m) => m.DoctorsPage),
       },
       {
+        // Duplicate patients folded into one file — the possible duplicates and
+        // the past merges. Patients and doctors are one page, told apart by
+        // `mergeKind`, each behind its own grant.
+        path: 'merge/patients',
+        canMatch: [permissionGuard(PERM.patientsMerge)],
+        data: {
+          ...pageHead({ crumbs: [{ labelKey: 'lis.merge.patients.title', link: ['/merge/patients'] }], descriptionKey: 'lis.merge.patients.description' }),
+          mergeKind: 'patients',
+        },
+        loadComponent: () => import('./modules/merge/merge-page').then((m) => m.MergePage),
+      },
+      {
+        path: 'merge/doctors',
+        canMatch: [permissionGuard(PERM.doctorsMerge)],
+        data: {
+          ...pageHead({ crumbs: [{ labelKey: 'lis.merge.doctors.title', link: ['/merge/doctors'] }], descriptionKey: 'lis.merge.doctors.description' }),
+          mergeKind: 'doctors',
+        },
+        loadComponent: () => import('./modules/merge/merge-page').then((m) => m.MergePage),
+      },
+      {
         // One doctor: what he refers and earns. The trail stops at the list; the
         // page names the doctor itself once loaded (`dynamicLabel`).
         path: 'doctors/:id',
@@ -217,10 +238,17 @@ export const routes: Routes = withMenuCrumbs([
         loadComponent: () => import('./modules/doctors/detail/doctor-detail-page').then((m) => m.DoctorDetailPage),
       },
       {
-        // Result entry starts from a visit, so this is the worklist that leads there.
+        /*
+         * Result entry starts from a visit, so this IS the visits worklist — at its
+         * own address rather than a redirect to `/visits`. Redirected, the sidebar
+         * lit «الزيارات» and dropped «إدخال النتائج» the moment it was clicked, as
+         * though the click had led somewhere else. The page keeps its list in the
+         * URL relative to its own route, so a visit opened here stays here.
+         */
         path: 'results/entry',
-        redirectTo: 'visits',
-        pathMatch: 'full',
+        canMatch: [permissionGuard(PERM.visitsView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.results.enter', link: ['/results/entry'] }] }),
+        loadComponent: () => import('./modules/visits/list/visits-page').then((m) => m.VisitsPage),
       },
       {
         path: 'results/verification',
@@ -237,6 +265,14 @@ export const routes: Routes = withMenuCrumbs([
         canMatch: [permissionGuard(PERM.resultsView)],
         data: pageHead({ crumbs: [{ labelKey: 'lis.cultures.title', link: ['/cultures'] }] }),
         loadComponent: () => import('./modules/microbiology/cultures/cultures-page').then((m) => m.CulturesPage),
+      },
+      {
+        // The laboratory's suggestions to the platform, and where each stands (every user; the header's menu).
+        path: 'suggestions',
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.suggestions.title', link: ['/suggestions'] }],
+        }),
+        loadComponent: () => import('./modules/suggestions/suggestions-page').then((m) => m.SuggestionsPage),
       },
       {
         // Home visits patients booked on the laboratory's page — answered by reception.
@@ -673,6 +709,13 @@ export const routes: Routes = withMenuCrumbs([
           import('./modules/lab-site/lab-site-page').then((m) => m.LabSitePage),
       },
       {
+        // How the laboratory runs its visits: steps it skips, what goes out before approval, what prints on save.
+        path: 'visit-settings',
+        canMatch: [permissionGuard(PERM.labProfileView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.visitSettings.title', link: ['/visit-settings'] }] }),
+        loadComponent: () => import('./modules/visit-settings/visit-settings-page').then((m) => m.VisitSettingsPage),
+      },
+      {
         // The lab's patients reading their own results online: the switches, and their sign-in page.
         path: 'online-results',
         canMatch: [permissionGuard(PERM.labProfileView)],
@@ -737,6 +780,20 @@ export const routes: Routes = withMenuCrumbs([
           import('./modules/whatsapp/settings/whatsapp-settings-page').then(
             (m) => m.WhatsappSettingsPage,
           ),
+      },
+      {
+        // The laboratory's AI: its providers and keys, its preferences, Try, usage.
+        path: 'ai',
+        canMatch: [permissionGuard(PERM.aiView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.ai.title', link: ['/ai'] }] }),
+        loadComponent: () => import('./modules/ai/ai-page').then((m) => m.AiPage),
+      },
+      {
+        // D37: the branches' copies of the laboratory, and what an outage left changed on both sides.
+        path: 'working-offline',
+        canMatch: [permissionGuard(PERM.branchCopiesView)],
+        data: pageHead({ crumbs: [{ labelKey: 'lis.copy.page.title', link: ['/working-offline'] }] }),
+        loadComponent: () => import('./modules/working-offline/working-offline-page').then((m) => m.WorkingOfflinePage),
       },
       // Analyser connection. The plan feature is not a route guard (see WhatsApp above).
       {

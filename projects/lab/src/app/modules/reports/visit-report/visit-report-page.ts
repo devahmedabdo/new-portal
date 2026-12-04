@@ -16,6 +16,8 @@ import { VisitWhatsappTrail } from '../../whatsapp/send/visit-whatsapp-trail';
 import { WhatsappResultSender } from '../../whatsapp/send/whatsapp-result-sender';
 import { resultSendMode } from '../../whatsapp/send/whatsapp-send.helpers';
 import { ReportsApi } from '../data-access/reports.api';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
+import { switchMap } from 'rxjs';
 import { copyText } from '../../patient-access/shared/copy-text';
 
 /**
@@ -62,6 +64,7 @@ export class VisitReportPage {
   private readonly features = inject(FeaturesService);
   private readonly visitsApi = inject(VisitsApi);
   private readonly whatsapp = inject(WhatsappResultSender);
+  private readonly visitSettings = inject(VisitSettingsService);
 
   /** The report as the server sent it — every verified test of the visit. */
   private readonly loaded = signal<VisitReport | null>(null);
@@ -93,6 +96,26 @@ export class VisitReportPage {
     });
   });
   protected readonly chosenCount = computed(() => this.testChoices().filter((test) => test.chosen).length);
+
+  /**
+   * Tests on the report not approved yet — there only where the laboratory
+   * prints before approval (visit settings), and said above the sheet.
+   */
+  protected readonly unapproved = computed(() => (this.report()?.tests ?? []).filter((test) => !test.verifiedAt).length);
+
+  /**
+   * What goes on WhatsApp: the report on screen — less the tests not approved
+   * yet where the laboratory prints before approval but does not SEND before
+   * it. Null when that leaves nothing.
+   */
+  protected readonly whatsappReady = computed(() => !!this.whatsappReport());
+  private readonly whatsappReport = computed<VisitReport | null>(() => {
+    const report = this.report();
+    if (!report || this.visitSettings.settings().whatsappBeforeApproval) return report;
+    const approved = report.tests.filter((test) => !!test.verifiedAt);
+    if (approved.length === report.tests.length) return report;
+    return approved.length ? { ...report, tests: approved } : null;
+  });
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -143,7 +166,7 @@ export class VisitReportPage {
   protected readonly whatsappMode = computed(() => {
     const status = this.visitStatus();
     if (!this.canSendWhatsapp() || status === undefined) return 'hidden';
-    return resultSendMode(status);
+    return resultSendMode(status, this.visitSettings.settings().whatsappBeforeApproval);
   });
   protected readonly sendingWhatsapp = signal(false);
   /** A culture's visit item, when this is its PRELIMINARY report (`?preliminary=`). */
@@ -168,8 +191,19 @@ export class VisitReportPage {
     this.loading.set(true);
     this.error.set(null);
 
-    this.api
-      .visitReport(visitId, this.withPrevious() ? VisitReportPage.PREVIOUS_COUNT : 0, this.preliminary())
+    // The settings first: whether the report carries results not approved yet.
+    this.visitSettings
+      .whenLoaded()
+      .pipe(
+        switchMap((settings) =>
+          this.api.visitReport(
+            visitId,
+            this.withPrevious() ? VisitReportPage.PREVIOUS_COUNT : 0,
+            this.preliminary(),
+            settings.printBeforeApproval,
+          ),
+        ),
+      )
       .subscribe({
       next: (report) => {
         this.loaded.set(report);
@@ -231,9 +265,11 @@ export class VisitReportPage {
     if (!visitId || this.sendingWhatsapp()) return;
     this.sendingWhatsapp.set(true);
     try {
+      const report = this.whatsappReport();
+      if (!report) return;
       const answer = await this.whatsapp.open({
         visitId,
-        report: this.report(),
+        report,
         visitStatus: this.visitStatus() ?? null,
         phone: row?.phone ?? null,
         force: Boolean(row),

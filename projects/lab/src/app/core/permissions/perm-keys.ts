@@ -40,6 +40,8 @@ export const PERM = {
   patientsViewDeleted: 'patients:view_deleted',
   patientsExport: 'patients:export',
   patientsViewAll: 'patients:view_all',
+  /** Folding duplicate files into one (`/merge/patients`) — their visits, results and money move; the others are deleted for good. */
+  patientsMerge: 'patients:merge',
 
   testCategoriesView: 'test-categories:view',
   testCategoriesCreate: 'test-categories:create',
@@ -105,6 +107,8 @@ export const PERM = {
   doctorsDelete: 'doctors:delete',
   doctorsRestore: 'doctors:restore',
   doctorsViewDeleted: 'doctors:view_deleted',
+  /** Folding duplicate doctors into one (`/merge/doctors`) — their visits name the doctor kept. */
+  doctorsMerge: 'doctors:merge',
 
   resultsView: 'results:view',
   resultsCreate: 'results:create',
@@ -215,6 +219,26 @@ export const PERM = {
   whatsappUpdate: 'whatsapp:update',
   /** Link or unlink the number — a QR scan, a physical act on a phone. */
   whatsappCommand: 'whatsapp:command',
+
+  // AI (lab API `modules/ai`): the laboratory's own providers and keys. No plan feature.
+  /** The connections (never a key), the preferences, the usage. */
+  aiView: 'ai:view',
+  /** Ask the AI: the Try box, and every AI feature. */
+  aiCreate: 'ai:create',
+  /** Add, change or remove a connection; the preferences. */
+  aiUpdate: 'ai:update',
+  /** Test a connection. */
+  aiTest: 'ai:test',
+
+  // Working without internet (lab API `copy/cloud`, D37): the branches' copies of the laboratory.
+  /** The copies, and what an outage left changed on both sides. */
+  branchCopiesView: 'branch_copies:view',
+  /** Keep a copy on a PC (register it). */
+  branchCopiesCreate: 'branch_copies:create',
+  /** Settle a row changed on both sides. */
+  branchCopiesUpdate: 'branch_copies:update',
+  /** Remove a copy: it stops following, and is refused by the cloud. */
+  branchCopiesDelete: 'branch_copies:delete',
 
   // Analyser connection. Also gated on the plan feature `integrations.instruments`.
   /** The analysers, their code tables, and the connectors that hold their links. */

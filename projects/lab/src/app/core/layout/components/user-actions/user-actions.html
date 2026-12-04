@@ -23,8 +23,12 @@
   </menu-item>
 
   <!-- Every release note the platform has published (the Updates page). -->
-  <menu-item icon="star" [divider]="true" data-whats-new-link (clicked)="whatsNew(menu)">
+  <menu-item icon="star" data-whats-new-link (clicked)="whatsNew(menu)">
     {{ t('lis.releaseNotes.whatsNew') }}
+  </menu-item>
+  <!-- A suggestion or a problem, to the platform — and where each one stands. -->
+  <menu-item icon="lamp" [divider]="true" data-suggestions-link (clicked)="suggestions(menu)">
+    {{ t('lis.suggestions.title') }}
   </menu-item>
 
   <!--

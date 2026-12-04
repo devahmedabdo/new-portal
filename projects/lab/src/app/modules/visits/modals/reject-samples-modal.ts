@@ -22,6 +22,8 @@ export interface RejectSamplesModalData {
   items: VisitItem[];
   /** The test it was opened from: its tube starts ticked. */
   item: VisitItem;
+  /** The laboratory draws one tube per main section (`tubePerSection`). */
+  bySection?: boolean;
 }
 
 /**
@@ -61,7 +63,7 @@ export interface RejectSamplesModalData {
               </sa-selection>
               <p class="mt-1 ps-7 text-xs text-ink-secondary">
                 @for (item of group.items; track item._id; let last = $last) {
-                  <span class="font-mono">{{ item.test.code }}</span>
+                  <span class="font-mono">{{ item.test.shortName || item.test.code }}</span>
                   {{ item.test.name }}@if (!last) {<span> · </span>}
                 }
               </p>
@@ -98,7 +100,9 @@ export class RejectSamplesModal {
   private readonly data = inject<RejectSamplesModalData>(DIALOG_DATA);
   protected readonly visit = this.data.visit;
   /** The drawn tubes nothing has been read from — what can be turned away. */
-  protected readonly groups: SampleGroup[] = sampleGroups(this.data.items.filter(canRejectSample));
+  protected readonly groups: SampleGroup[] = sampleGroups(this.data.items.filter(canRejectSample), this.visit.code, {
+    bySection: !!this.data.bySection,
+  });
 
   protected readonly chosen = signal<ReadonlySet<string>>(
     new Set(this.groups.filter((group) => group.items.some((item) => item._id === this.data.item._id)).map((group) => group.key)),

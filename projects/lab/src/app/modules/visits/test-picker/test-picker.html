@@ -118,6 +118,9 @@
                   <span class="block truncate text-sm text-ink">{{ test.name | localized }}</span>
                   <span class="flex gap-x-2 overflow-hidden whitespace-nowrap text-xs text-ink-secondary">
                     <span class="font-mono">{{ test.code }}</span>
+                    @if (test.shortName && test.shortName !== test.code) {
+                      <span class="font-mono" data-picker-short>{{ test.shortName }}</span>
+                    }
                     <span>{{ t('lis.sampleType.' + test.sampleType) }}</span>
                     @if (test.turnaroundTime) {
                       <span>{{ t('lis.tests.hours', { count: test.turnaroundTime }) }}</span>
@@ -153,6 +156,23 @@
             <span class="min-w-0 grow">
               <span class="block truncate text-sm text-ink">{{ test.name | localized }}</span>
             </span>
+            <!-- Its sample is not drawn now: the save collects everything else. -->
+            @if (later()) {
+              <button
+                type="button"
+                class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition"
+                [class]="isLater(test._id)
+                  ? 'border-warning-500 bg-warning-50 font-medium text-warning-700 dark:bg-warning-950 dark:text-warning-300'
+                  : 'border-edge text-ink-secondary hover:border-warning-400 hover:text-warning-700 dark:hover:text-warning-300'"
+                [attr.aria-pressed]="isLater(test._id)"
+                [title]="t('lis.visits.picker.laterHint')"
+                (click)="toggleLater(test._id)"
+                data-picker-later
+              >
+                <sa-icon icon="clock" [size]="14"></sa-icon>
+                {{ t('lis.visits.picker.later') }}
+              </button>
+            }
             <button
               type="button"
               class="cursor-pointer rounded p-1 text-ink-secondary hover:bg-panel hover:text-error-600"
@@ -168,11 +188,14 @@
         }
       </ul>
 
-      <!-- What reception has to collect for these tests -->
-      @if (samples().length) {
+      <!-- What reception has to collect for these tests now, and what waits for later -->
+      @if (samples().length || heldCount()) {
         <div class="flex flex-wrap gap-1 border-t border-edge px-3 py-2" data-picker-samples>
           @for (group of samples(); track group.type) {
             <sa-badge color="neutral">{{ t('lis.sampleType.' + group.type) }} · {{ group.count }}</sa-badge>
+          }
+          @if (heldCount()) {
+            <sa-badge color="warning" data-picker-held>{{ t('lis.visits.picker.heldCount', { count: heldCount() }) }}</sa-badge>
           }
         </div>
       }

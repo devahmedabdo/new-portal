@@ -14,6 +14,7 @@ import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } fro
 import { ModalService, ModalShell } from '@space/ui-modal';
 import { Alert, Btn, Combobox, Option, SaControl, Select, Tab, Tabs } from '@space/ui';
 import { LangService, localize } from '@space/core-translate';
+import { FORMULA_TOOLS } from '@lab-shared/catalogue';
 
 import { RESULT_FLAGS, VALUE_TYPES, ValueType } from '../../../core/models/lis.enums';
 import { ObjectId } from '../../../core/models/lis.models';
@@ -206,6 +207,8 @@ export class LabParameterFormModal {
   protected readonly valueTypes = VALUE_TYPES;
   protected readonly inputTypes = INPUT_TYPES;
   protected readonly flags = RESULT_FLAGS;
+  /** Beside the formula: what it may read off the patient, and the ready-made eGFR. */
+  protected readonly formulaTools = FORMULA_TOOLS;
 
   private readonly api = inject(LabParametersApi);
   private readonly fb = inject(NonNullableFormBuilder);

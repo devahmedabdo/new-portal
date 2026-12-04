@@ -35,6 +35,7 @@ export const LABELS: Record<ReportLanguage, Record<
   | 'specimen'
   | 'method'
   | 'images'
+  | 'histograms'
   | 'comments'
   | 'relative'
   | 'absolute'
@@ -66,6 +67,7 @@ export const LABELS: Record<ReportLanguage, Record<
     specimen: 'Specimen',
     method: 'Method',
     images: 'Images',
+    histograms: 'Histograms',
     comments: 'Comments',
     // The two halves of a paired reading (`ReportParameter.absolute`).
     relative: 'Relative',
@@ -97,6 +99,7 @@ export const LABELS: Record<ReportLanguage, Record<
     specimen: 'العينة',
     method: 'الطريقة',
     images: 'الصور',
+    histograms: 'الهيستوجرام',
     comments: 'ملاحظات',
     relative: 'نسبي',
     absolute: 'مطلق',

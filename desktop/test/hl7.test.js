@@ -46,13 +46,40 @@ test('an ORU becomes one sample per OBR, histograms and all binary left out', ()
     ],
   );
   assert.equal(first.records[0].completedAt, new Date(2026, 9, 12, 9, 30, 0).toISOString());
-  // The histogram's bytes are nowhere: not a record, not in the raw text.
+  // The histogram's bytes are not a record, and not in the raw text…
   assert.ok(!first.raw.includes('Qk02'));
   assert.ok(first.raw.includes('<binary omitted>'));
+  // …they travel beside them, as sent, for the server to read.
+  assert.deepEqual(first.attachments, [
+    { code: 'WBC Histogram. BMP', name: '15000', data: '^Image^BMP^Base64^Qk02AAAAAAAAADYAAAAoAAAA' },
+  ]);
+  assert.equal(second.attachments, undefined);
   // A note follows the result before it.
   assert.equal(first.records[2].comment, 'Platelet clumps suspected');
   assert.equal(second.sampleId, 'V-00072');
   assert.deepEqual(second.records.map((r) => r.code), ['HGB']);
+});
+
+test('a histogram is kept with its code and the name beside it; one with no data, or too big, is not', () => {
+  const big = 'A'.repeat(300 * 1024);
+  const text = [
+    'MSH|^~\\&|||||20261129174505||ORU^R01|1|P|2.3.1',
+    'OBR|1||V-00090|00001^Automated Count^99MRC',
+    'OBX|1|NM|15051^RBC Histogram. Left Line^99MRC||33||||||F',
+    'OBX|2|ED|15008^WBC Histogram. BMP^99MRC||^Image^BMP^Base64^Qk1AAA||||||F',
+    'OBX|3|ED|15056^RBC Histogram. BMP^99MRC||^Image^BMP^Base64^||||||F',
+    `OBX|4|ED|15116^PLT Histogram. BMP^99MRC||^Image^BMP^Base64^${big}||||||F`,
+    'OBX|5|ED|15200^PLT Data^99MRC||1,2,3,4||||||F',
+  ].join('\r');
+  const [sample] = resultsOf(parseHl7(text), { sampleIdField: 'OBR.3', codeComponent: 1 });
+  // Its dividing line is a record, named, so the server can tell it from a result nobody mapped.
+  assert.deepEqual(sample.records, [{ code: '15051', name: 'RBC Histogram. Left Line', value: '33', status: 'F' }]);
+  assert.deepEqual(sample.attachments, [
+    { code: '15008', name: 'WBC Histogram. BMP', data: '^Image^BMP^Base64^Qk1AAA' },
+    // Written without the ED header: the value is the data.
+    { code: '15200', name: 'PLT Data', data: '1,2,3,4' },
+  ]);
+  assert.ok(sample.raw.length < 64 * 1024, 'the raw text never carries the bytes');
 });
 
 test('the sample id can come from the patient instead', () => {

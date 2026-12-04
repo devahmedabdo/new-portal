@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { ViewportService } from '@space/core-bootstrap';
 import { PermissionsService } from '@space/core-permissions';
 import { Btn, MenuItem, Popup } from '@space/ui';
 
+import { VISITS_TODAY_STATE } from '../../../../modules/visits/list/visits-today';
 import { PERM, PermKey } from '../../../permissions/perm-keys';
 
 /** One thing the header lets you start from any page. */
@@ -13,8 +14,10 @@ export interface QuickAction {
   labelKey: string;
   icon: string;
   link: string;
-  /** The page's own deep link — `?patient=new` opens that page's form. */
+  /** The page's own deep link — `?expense=new` opens that page's form. */
   queryParams?: Record<string, string>;
+  /** Navigation state the page reads — today's visits, on a list already open on another day. */
+  state?: Record<string, unknown>;
   /**
    * EVERY one of these: the route's own gate as well as the right to create,
    * or the button leads a role that may create but not open the list to
@@ -29,16 +32,20 @@ export interface QuickAction {
  * What a day at the front desk starts with, in the order it is reached for.
  * Each one is a page's existing deep link, so the header adds no second way
  * of opening a form.
+ *
+ * Today's visits took the place of a new patient (the owner, 2026-11-29): a
+ * patient is registered WITH the visit, on its form, and what the desk comes
+ * back to all day is the day's list.
  */
 export const QUICK_ACTIONS: readonly QuickAction[] = [
   { key: 'visit', labelKey: 'lis.visits.add', icon: 'plus', link: '/visits/new', perms: [PERM.visitsCreate], primary: true },
   {
-    key: 'patient',
-    labelKey: 'lis.patients.add',
-    icon: 'user-add',
-    link: '/patients',
-    queryParams: { patient: 'new' },
-    perms: [PERM.patientsView, PERM.patientsCreate],
+    key: 'today',
+    labelKey: 'lis.home.visitsToday',
+    icon: 'calendar',
+    link: '/visits',
+    state: { [VISITS_TODAY_STATE]: true },
+    perms: [PERM.visitsView],
   },
   {
     key: 'expense',
@@ -51,7 +58,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
 ];
 
 /**
- * The header's quick actions — a new visit, a new patient, an expense — from
+ * The header's quick actions — a new visit, today's visits, an expense — from
  * any page.
  *
  * Buttons on a desktop; below that, one + button that opens them as a menu. The
@@ -63,7 +70,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
 @Component({
   selector: 'app-quick-actions',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Btn, Popup, MenuItem, RouterLink, TranslocoDirective],
+  imports: [Btn, Popup, MenuItem, TranslocoDirective],
   template: `
     <ng-container *transloco="let t">
       @if (actions().length) {
@@ -72,8 +79,7 @@ export const QUICK_ACTIONS: readonly QuickAction[] = [
             @for (action of actions(); track action.key) {
               <sa-btn [icon]="action.icon" [variant]="action.primary ? 'primary' : 'edge'"
                 [color]="action.primary ? 'success' : ''"
-                [routerLink]="action.link" [queryParams]="action.queryParams ?? null"
-                [attr.data-quick-action]="action.key">
+                (clicked)="go(action)" [attr.data-quick-action]="action.key">
                 {{ t(action.labelKey) }}
               </sa-btn>
             }
@@ -106,8 +112,18 @@ export class QuickActions {
     QUICK_ACTIONS.filter((action) => this.permissions.hasAll(action.perms)),
   );
 
-  protected go(action: QuickAction, menu: Popup): void {
-    menu.close();
-    void this.router.navigate([action.link], { queryParams: action.queryParams ?? {} });
+  /**
+   * A navigation rather than a `routerLink`, for one option a link cannot take:
+   * `reload` on the same URL. Pressed on a `/visits` that is already the URL —
+   * the sidebar's plain link leaves it bare over a list on last week — "Today's
+   * visits" was otherwise ignored by the router, and the list stayed where it was.
+   */
+  protected go(action: QuickAction, menu?: Popup): void {
+    menu?.close();
+    void this.router.navigate([action.link], {
+      queryParams: action.queryParams ?? {},
+      state: action.state,
+      onSameUrlNavigation: 'reload',
+    });
   }
 }

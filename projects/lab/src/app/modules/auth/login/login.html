@@ -21,6 +21,16 @@
                <span class="text-lg font-semibold text-ink">{{ lab.name | localized }}</span>
             </div>
          }
+         <!-- A branch copy (D37): the branch's own copy of the laboratory, signed in to with the online passwords. -->
+         @if (copy(); as c) {
+            <sa-alert [color]="c.writable ? 'warning' : 'primary'" class="block w-full max-w-sm" data-login-copy>
+               @if (c.writable) {
+                  {{'No internet: this is the branch’s copy of the laboratory. Sign in with your usual password — everything you do goes online as soon as the internet is back.'|localized:'مفيش إنترنت: دي نسخة الفرع من المعمل. ادخل بنفس الباسورد بتاعك — كل اللي هتعمله هيتبعت للمعمل أونلاين أول ما النت يرجع.'}}
+               } @else {
+                  {{'This is the branch’s copy of the laboratory, kept for when the internet is cut. While it works, work on the laboratory online.'|localized:'دي نسخة الفرع من المعمل، محفوظة لوقت انقطاع النت. طول ما النت شغال، اشتغل على المعمل أونلاين.'}}
+               }
+            </sa-alert>
+         }
          <form [formGroup]="form" class="flex flex-col gap-4" (ngSubmit)="login()">
             @if (!codeHidden()) {
                <sa-control icon="user" formControlName="serviceCode" label="{{'Service Code'|localized:'رمز الخدمة'}}" data-service-code> </sa-control>

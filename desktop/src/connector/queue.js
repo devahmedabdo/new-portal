@@ -28,7 +28,8 @@ const MAX_MESSAGES = 50_000;
 
 /**
  * @typedef {{ messageId: string, instrument: string, kind: 'result' | 'qc', receivedAt: string,
- *   sampleId?: string, raw?: string, records: object[] }} QueuedMessage
+ *   sampleId?: string, raw?: string, records: object[],
+ *   attachments?: { code: string, name?: string, data: string }[] }} QueuedMessage
  */
 
 class MessageQueue {
@@ -88,6 +89,27 @@ class MessageQueue {
   /** The oldest `count`, still in the queue. @param {number} count */
   peek(count) {
     return this.items.slice(0, count);
+  }
+
+  /**
+   * The oldest messages, up to `count` of them and about `maxBytes` of JSON —
+   * always at least one. A message carrying histograms is a few hundred
+   * kilobytes where one without is a few: counted alone, a hundred of them
+   * would be a request the server refuses whole, every time, and the queue
+   * would never move.
+   * @param {number} count @param {number} maxBytes
+   */
+  peekBatch(count, maxBytes) {
+    const batch = [];
+    let bytes = 0;
+    for (const item of this.items) {
+      if (batch.length >= count) break;
+      const size = Buffer.byteLength(JSON.stringify(item));
+      if (batch.length && bytes + size > maxBytes) break;
+      batch.push(item);
+      bytes += size;
+    }
+    return batch;
   }
 
   /** @param {Iterable<string>} messageIds */

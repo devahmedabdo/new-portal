@@ -22,6 +22,8 @@ export const AUDIT_ACTIONS = [
   'bulk_soft_delete',
   'bulk_hard_delete',
   'bulk_restore',
+  /** Duplicates folded into one (`/merge`): on the record kept, naming the others in `entityIds`. */
+  'merge',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -4,9 +4,18 @@
   <div class="grow ps-14 md:ps-0 w-full overflow-auto h-dvh" [ngClass]="{'ps-0!':isMobile(),'overflow-hidden h-svh':isMobile()&& pinned()}">
     <app-header></app-header>
     <!-- 74px = the header card plus its inset, as in the factory shell. Content scrolls, chrome does not. -->
-    <div class="p-6 h-[calc(100dvh-74px)] overflow-auto" (click)="isMobile() ? pinned.set(false):''" >
+    <div class="relative p-6 h-[calc(100dvh-74px)] overflow-auto" (click)="isMobile() ? pinned.set(false):''" >
+      <!-- A screen on its way: a bar over the one being left, or a spinner where the first will be. -->
+      @if (navigating()) {
+        <div class="nav-progress" role="progressbar" [attr.aria-busy]="true" data-nav-progress></div>
+        @if (!hasPage()) {
+          <sa-loading classes="h-[60dvh]" data-nav-loading></sa-loading>
+        }
+      }
       <!-- A page older (or newer) than its server, after an update: reload. -->
       <app-version-banner></app-version-banner>
+      <!-- A branch copy (D37): working without the internet, what waits, and the way back online. -->
+      <app-copy-banner></app-copy-banner>
       <!-- One head for every screen; each route declares its own via `data`. -->
       <app-page-head></app-page-head>
       <router-outlet (activate)="activate()"/>

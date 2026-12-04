@@ -1,4 +1,5 @@
 import type { TestSection } from '@lab-shared/catalogue';
+import type { ReportHistogram } from '@lab-shared/reports';
 import type {
   LocalizedText,
   ObjectId,
@@ -75,6 +76,12 @@ export interface ResultSheet {
   acceptsImages?: boolean;
   /** A culture: the form asks for the growth and sensitivities (`culture`). */
   isCulture?: boolean;
+  /**
+   * The histograms the analyser sent with these values — WBC, RBC, PLT — to
+   * look at while they are checked; never entered. Drawn as the report draws
+   * them. Absent when there are none, and from the portal's trial sheet.
+   */
+  histograms?: ReportHistogram[];
 }
 
 /**

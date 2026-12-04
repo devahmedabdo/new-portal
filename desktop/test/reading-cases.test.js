@@ -29,6 +29,15 @@ const shown = (record) => {
   return out;
 };
 
+/** A tube as the preview shows it: its barcode, its records, and which histograms it carried (never their bytes). */
+const shownSample = (sample) => ({
+  sampleId: sample.sampleId,
+  records: sample.records.map(shown),
+  ...(sample.attachments?.length
+    ? { attachments: sample.attachments.map((a) => ({ code: a.code, ...(a.name ? { name: a.name } : {}) })) }
+    : {}),
+});
+
 /** Through the HL7 session itself — it decides what goes as unread. */
 function readHl7(text, settings) {
   const results = [];
@@ -38,7 +47,7 @@ function readHl7(text, settings) {
   );
   session.receive(Buffer.concat([Buffer.from([VT]), Buffer.from(text, 'utf8'), Buffer.from([FS, CR])]));
   return {
-    samples: results.filter((s) => s.records.length).map((s) => ({ sampleId: s.sampleId, records: s.records.map(shown) })),
+    samples: results.filter((s) => s.records.length).map(shownSample),
     unread: results.filter((s) => !s.records.length).length,
   };
 }

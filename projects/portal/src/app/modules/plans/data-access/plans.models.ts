@@ -165,10 +165,13 @@ export function offlinePriceText(plan: PlanRow, on = localDay()): LocalizedText 
           en: `${amount(offer)} ${money.en} once — an offer, instead of ${amount(price)}${until ? `, until ${until}` : ''}.`,
         }
       : { ar: `${amount(price)} ${money.ar} مرة واحدة.`, en: `${amount(price)} ${money.en} once.` };
-  if (!plan.yearlyPrice) return once;
+  // Since 2026-12-04 (the owner): WhatsApp comes with the program, never by subscription; Space Link is a
+  // yearly subscription of its own, ticked on the licence with its last day — not a first year included.
+  const whatsapp = { ar: ` يشمل إرسال النتائج على واتساب.`, en: ' Results on WhatsApp included.' };
+  if (!plan.yearlyPrice) return { ar: once.ar + whatsapp.ar, en: once.en + whatsapp.en };
   return {
-    ar: `${once.ar} يشمل سنة أولى من باقة سبيس لينك (واتساب النتائج، موقع ${lab.ar}، دعم بأولوية)، وبعدها ${amount(plan.yearlyPrice)} ${money.ar} في السنة.`,
-    en: `${once.en} Includes a first year of the Space Link plan (results on WhatsApp, the lab’s website, priority support), then ${amount(plan.yearlyPrice)} ${money.en} a year.`,
+    ar: `${once.ar}${whatsapp.ar} سبيس لينك (فتح ${lab.ar} من الموبايل والفروع) اشتراك سنوي منفصل بـ ${amount(plan.yearlyPrice)} ${money.ar} في السنة.`,
+    en: `${once.en}${whatsapp.en} Space Link (reaching the lab from phones and branches) is a separate yearly subscription: ${amount(plan.yearlyPrice)} ${money.en} a year.`,
   };
 }
 

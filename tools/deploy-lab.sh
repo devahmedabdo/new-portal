@@ -545,6 +545,22 @@ sudo tee /etc/nginx/snippets/space-${DOMAIN}.conf >/dev/null <<SNIPPET
         client_max_body_size 25m;
     }
 
+    # An old system's database comes up whole to be read (the lab's Restore
+    # page): an Al-Andalus data.mdb runs to 140 MB and takes a while to read
+    # once it is here. The API takes up to 300 MB (data-restore.controller.ts).
+    # An API with no such route answers 404 here as it would under /api/.
+    location /api/data-restore/ {
+        proxy_pass http://127.0.0.1:${PORT}/data-restore/;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        client_max_body_size 300m;
+    }
+
     # The notification socket. Its own location because socket.io reads a path
     # as a NAMESPACE, so it cannot live under /api/.
     location /socket.io/ {

@@ -25,7 +25,7 @@ import { HomeVisitSettings, HomeVisitSettingsPatch } from './data-access/home-vi
   imports: [TranslocoDirective, FormsModule, ReactiveFormsModule, RouterLink, LocalizedPipe, Alert, Btn, Loading, SaControl, Selection],
   template: `
     <ng-container *transloco="let t">
-      <section class="flex flex-col gap-4 rounded-lg border border-panel-active p-4" data-home-visit-settings>
+      <section class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-4" data-home-visit-settings>
         <div>
           <h2 class="font-semibold text-ink">{{ t('lis.homeVisits.settings.title') }}</h2>
           <p class="text-sm text-ink-secondary">{{ t('lis.homeVisits.settings.intro') }}</p>

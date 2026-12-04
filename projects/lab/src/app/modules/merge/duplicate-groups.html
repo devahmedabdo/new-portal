@@ -1,0 +1,81 @@
+<ng-container *transloco="let t">
+  <app-data-table [stickyHeader]="true" (rowClick)="review($event)" data-duplicate-groups>
+    <app-toolbar>
+      @if (kind === 'patients') {
+        <app-filter-menu>
+          <!-- One sex only: a man and a woman of the same name are never one person. -->
+          <ng-template filterField="gender" [label]="t('lis.patients.fields.gender')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('common.all')"></sa-option>
+              <sa-option value="male" [label]="t('lis.gender.male')"></sa-option>
+              <sa-option value="female" [label]="t('lis.gender.female')"></sa-option>
+            </sa-select>
+          </ng-template>
+
+          <ng-template filterField="birth" [label]="t('lis.merge.filters.birth')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('lis.merge.filters.birthAny')"></sa-option>
+              <sa-option value="same" [label]="t('lis.merge.filters.birthSame')"></sa-option>
+            </sa-select>
+          </ng-template>
+
+          <ng-template filterField="min" [label]="t('lis.merge.filters.min')">
+            <sa-select class="w-full" filterColumn>
+              <sa-option value="" [label]="t('lis.merge.filters.minAny')"></sa-option>
+              @for (min of [3, 5, 10]; track min) {
+                <sa-option [value]="min" [label]="t('lis.merge.filters.minAtLeast', { count: min })"></sa-option>
+              }
+            </sa-select>
+          </ng-template>
+        </app-filter-menu>
+      }
+      <!-- Every name in the list, as it is filtered now — after a window that says what it will do. -->
+      <sa-btn toolbar-end variant="primary" color="error" icon="merge" (clicked)="mergeAll()" data-groups-merge-all>
+        {{ t('lis.merge.mergeAll') }}
+      </sa-btn>
+    </app-toolbar>
+
+    <ng-template #rowTpl let-row>
+      <td>
+        <div class="font-medium text-ink">{{ row.name }}</div>
+        @if (row.names.length > 1) {
+          <div class="text-xs text-ink-secondary">{{ t('lis.merge.spellings', { count: row.names.length }) }}: {{ row.names.join(' · ') }}</div>
+        }
+        @if (row.codes?.length) {
+          <div class="font-mono text-xs text-ink-secondary" dir="ltr">{{ row.codes.join(', ') }}@if (row.count > row.codes.length) { … }</div>
+        }
+      </td>
+      <td>
+        <sa-badge [color]="row.count >= 5 ? 'warning' : 'primary'">{{ row.count }}</sa-badge>
+      </td>
+      <td>
+        <div class="flex flex-wrap gap-1">
+          @if (row.genders?.length > 1) {
+            <!-- Both sexes: certainly not all one person. -->
+            <sa-badge color="error" data-group-mixed>{{ t('lis.merge.signs.mixedSex') }}</sa-badge>
+          } @else if (row.genders?.length === 1) {
+            <sa-badge color="neutral">{{ t('lis.gender.' + row.genders[0]) }}</sa-badge>
+          }
+          @if (row.birth) {
+            <sa-badge color="success">{{ t('lis.merge.signs.birth', { date: row.birth }) }}</sa-badge>
+          } @else if (row.births === 1) {
+            <sa-badge color="success">{{ t('lis.merge.signs.sameBirth') }}</sa-badge>
+          } @else if (row.births > 1) {
+            <sa-badge color="neutral">{{ t('lis.merge.signs.births', { count: row.births }) }}</sa-badge>
+          }
+          @for (specialty of row.specialties ?? []; track specialty) {
+            <sa-badge color="neutral">{{ specialty }}</sa-badge>
+          }
+        </div>
+      </td>
+      <td class="whitespace-nowrap text-xs text-ink-secondary">
+        {{ row.firstAt ? (row.firstAt | date: 'yyyy-MM-dd') : '—' }} → {{ row.lastAt ? (row.lastAt | date: 'yyyy-MM-dd') : '—' }}
+      </td>
+      <td (click)="$event.stopPropagation()">
+        <sa-btn icon="eye" variant="edge" (clicked)="review(row)" data-group-review>
+          {{ t('lis.merge.review') }}
+        </sa-btn>
+      </td>
+    </ng-template>
+  </app-data-table>
+</ng-container>

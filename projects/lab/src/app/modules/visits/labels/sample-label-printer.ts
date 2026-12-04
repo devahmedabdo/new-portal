@@ -27,9 +27,8 @@ export class SampleLabelPrinter {
    * A test added to a visit whose tubes are already drawn needs to reach the
    * bench, and the tube it would be run from is in the rack — so what is
    * missing is a label naming that one analysis, not a second draw. It carries
-   * the same barcode as every other label of the visit, because the barcode is
-   * the VISIT's: that is what the collection screen and the result bench both
-   * scan.
+   * the barcode of the tube the test was drawn into — its sample ID — or, before
+   * it is drawn, the visit's code.
    */
   printTest(visit: VisitRow, group: SampleGroup, item: VisitItem): void {
     const label = sampleLabels(visit, [{ ...group, items: [item] }])[0];

@@ -31,6 +31,12 @@ export interface ReadRecord {
 export interface ReadSample {
   sampleId: string;
   records: ReadRecord[];
+  /**
+   * The histograms the tube carried (an HL7 `ED` OBX): code and name only —
+   * the connector sends their bytes beside the message for the server to read,
+   * and a logged message's raw text has them `<binary omitted>`. Absent when none.
+   */
+  attachments?: { code: string; name?: string }[];
 }
 
 export interface Reading {
@@ -184,6 +190,24 @@ interface Segment {
 }
 
 const BINARY_TYPES = new Set(['ED', 'RP']);
+/** Mirrors the connector's `MAX_ATTACHMENT` / `MAX_ATTACHMENTS`: past either, a histogram is left out. */
+const MAX_ATTACHMENT = 256 * 1024;
+const MAX_ATTACHMENTS = 12;
+
+/**
+ * An ED OBX as the connector keeps it — its code, the name beside it (the
+ * first OTHER of OBX-3's first two components), when its data part is not empty.
+ */
+function attachmentOf(segment: Segment, d: Hl7Delimiters, codeField: 3 | 4, component: number): { code: string; name?: string } | null {
+  const code = obxCode(segment, d, codeField, component);
+  const data = segment.fields[5] ?? '';
+  const parts = data.split(d.component);
+  const payload = (parts.length >= 5 ? parts[4] : parts[parts.length - 1]).trim();
+  if (!code || !payload || data.length > MAX_ATTACHMENT) return null;
+  const id = hl7Comps(segment.fields[codeField], d);
+  const name = unescapeHl7(id.slice(0, 2).find((part, index) => index !== component - 1 && !!part) ?? '', d).trim();
+  return { code: code.slice(0, 64), ...(name && name !== code ? { name: name.slice(0, 120) } : {}) };
+}
 
 function parseHl7(text: string): { d: Hl7Delimiters; segments: Segment[] } | null {
   const lines = text
@@ -266,7 +290,12 @@ function readHl7(text: string, settings: ReadSettings): Omit<Reading, 'detected'
   const codeField: 3 | 4 = settings.codeField === 'OBX.4' ? 4 : 3;
 
   // One tube per OBR, the OBX results under it — as the connector groups them.
-  const groups: { segments: Record<string, Segment>; records: ReadRecord[]; results: number }[] = [];
+  const groups: {
+    segments: Record<string, Segment>;
+    records: ReadRecord[];
+    results: number;
+    attachments: { code: string; name?: string }[];
+  }[] = [];
   let context: Record<string, Segment> = {};
   let group: (typeof groups)[number] | null = null;
   for (const segment of segments) {
@@ -279,7 +308,7 @@ function readHl7(text: string, settings: ReadSettings): Omit<Reading, 'detected'
         context = { ...context, ORC: segment };
         break;
       case 'OBR':
-        group = { segments: { ...context, OBR: segment }, records: [], results: 0 };
+        group = { segments: { ...context, OBR: segment }, records: [], results: 0, attachments: [] };
         groups.push(group);
         delete context['ORC'];
         break;
@@ -288,10 +317,14 @@ function readHl7(text: string, settings: ReadSettings): Omit<Reading, 'detected'
         break;
       case 'OBX': {
         if (!group) {
-          group = { segments: { ...context }, records: [], results: 0 };
+          group = { segments: { ...context }, records: [], results: 0, attachments: [] };
           groups.push(group);
         }
         group.results++;
+        if ((segment.fields[2] ?? '').trim().toUpperCase() === 'ED') {
+          const attachment = attachmentOf(segment, d, codeField, component);
+          if (attachment && group.attachments.length < MAX_ATTACHMENTS) group.attachments.push(attachment);
+        }
         const record = obxRecord(segment, d, codeField, component);
         if (record) group.records.push(record);
         break;
@@ -302,7 +335,9 @@ function readHl7(text: string, settings: ReadSettings): Omit<Reading, 'detected'
     const source = g.segments[sampleSegment];
     return source ? unescapeHl7(hl7Comps(source.fields[Number(sampleField)], d).find(Boolean) ?? '', d) : '';
   };
-  const samples = groups.filter((g) => g.records.length).map((g) => ({ sampleId: sampleOf(g), records: g.records }));
+  const samples = groups
+    .filter((g) => g.records.length)
+    .map((g) => ({ sampleId: sampleOf(g), records: g.records, ...(g.attachments.length ? { attachments: g.attachments } : {}) }));
   // The connector sends the WHOLE message as one unread sample when it read nothing.
   const unread = samples.length === 0 && groups.some((g) => g.results > 0) ? 1 : 0;
 

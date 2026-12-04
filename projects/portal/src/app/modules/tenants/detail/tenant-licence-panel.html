@@ -98,6 +98,7 @@
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.issuedAt') }}</th>
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.edition') }}</th>
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.expiresAt') }}</th>
+                <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.link') }}</th>
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.devices') }}</th>
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.installation') }}</th>
                 <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.note') }}</th>
@@ -117,6 +118,25 @@
                       }
                     } @else {
                       {{ t('portal.tenants.licence.noEnd') }}
+                    }
+                  </td>
+                  <td class="py-2" data-licence-link>
+                    @let link = linkOf(licence);
+                    @switch (link.kind) {
+                      @case ('until') {
+                        @if (link.kind === 'until') {
+                          {{ link.until | date: 'mediumDate' }}
+                        }
+                        @if (link.past) {
+                          <sa-badge color="neutral">{{ t('portal.tenants.licence.ended') }}</sa-badge>
+                        }
+                      }
+                      @case ('legacy') {
+                        <sa-badge color="warning">{{ t('portal.tenants.licence.linkLegacyShort') }}</sa-badge>
+                      }
+                      @default {
+                        <span class="text-ink-secondary">{{ t('portal.tenants.licence.linkNone') }}</span>
+                      }
                     }
                   </td>
                   <td class="py-2">

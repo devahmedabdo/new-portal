@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const { scheduleProblems } = require('./backup-schedule');
 const { destinationProblems } = require('./backup-targets');
+const { NO_COPY, copyProblems } = require('./copy');
 
 /**
  * The offline laboratory server's configuration: `server.json` in its data
@@ -25,6 +26,8 @@ const { destinationProblems } = require('./backup-targets');
  *   backup: { enabled: boolean, every: import('./backup-schedule').Every, time: string, weekday: number, keep: number, destinations: import('./backup-targets').Destination[] },
  *   gateway: { enabled: boolean, port: number, bindHost: string, labRoot: string, maxDevices: number | null },
  *   whatsapp: { port: number, database: string },
+ *   link: { enabled: boolean },
+ *   copy: import('./copy').CopySettings,
  *   programDir?: string,
  * }} ServerConfig
  */
@@ -51,6 +54,16 @@ const DEFAULTS = {
   // always on 127.0.0.1. Its database is its own, never the laboratory's, and
   // keeps its name when a restore puts another laboratory database into service.
   whatsapp: { port: 5103, database: 'whatsapp' },
+  // Space Link (D38, space-link.js): the laboratory reachable from phones and
+  // branches through the platform's relay. OFF until the laboratory switches it
+  // on (This PC → Space Link, elevated): reachable from outside is its decision.
+  // It runs only while the licence includes it, too.
+  link: { enabled: false },
+  // A branch copy of an ONLINE laboratory (D37, copy.js): the cloud it copies
+  // and which laboratory. Empty on every other server; written by setup
+  // --copy-of only. A copy has no licence, no owner of its own and no backups:
+  // the laboratory is the cloud's, and the cloud keeps it.
+  copy: { ...NO_COPY },
 };
 
 /** Where everything lives under the data folder. Data never sits beside the program: an update replaces the program only. */
@@ -78,6 +91,8 @@ function paths(dataDir) {
     // The certificate is public — it is what clients pin.
     gatewayCert: path.join(dataDir, 'gateway-cert.pem'),
     pairing: path.join(dataDir, 'secrets', 'pairing'),
+    // The phones and other devices linked through Space Link (D38): apart from the LAN's PCs.
+    linkDevices: path.join(dataDir, 'secrets', 'link-devices'),
     // This installation's own key: what a licence is bound to.
     installationKey: path.join(dataDir, 'secrets', 'installation-key.pem'),
     license: path.join(dataDir, 'license.slic'),
@@ -129,6 +144,8 @@ function validateServerConfig(config, io = {}) {
     problems.push('whatsapp.database must be letters, digits, _ or -, at most 38, and not the laboratory’s database');
   }
   problems.push(...scheduleProblems(config.backup), ...destinationProblems(config.backup.destinations));
+  if (typeof config.link?.enabled !== 'boolean') problems.push('link.enabled must be true or false');
+  problems.push(...copyProblems(config.copy));
   if (config.gateway.enabled) {
     if (!port(config.gateway.port)) problems.push('gateway.port is not a port');
     if ([config.api.port, config.mongod.port].includes(config.gateway.port)) problems.push('gateway.port is already the API’s or MongoDB’s');
@@ -152,6 +169,8 @@ function loadServerConfig(dataDir) {
     backup: { ...DEFAULTS.backup, ...stored.backup },
     gateway: { ...DEFAULTS.gateway, ...stored.gateway },
     whatsapp: { ...DEFAULTS.whatsapp, ...stored.whatsapp },
+    link: { ...DEFAULTS.link, ...stored.link },
+    copy: { ...DEFAULTS.copy, ...stored.copy },
   };
 }
 

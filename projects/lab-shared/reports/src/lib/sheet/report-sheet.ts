@@ -1,5 +1,6 @@
 import { DatePipe, NgComponentOutlet, NgTemplateOutlet } from '@angular/common';
 import { ReportTrend, reportTrends } from './report-trend';
+import { ReportHistogramView } from './histogram/report-histogram';
 import { ReportTrendChart } from './trend-chart/report-trend-chart';
 import { ChangeDetectionStrategy, Component, Type, computed, inject, input } from '@angular/core';
 
@@ -38,6 +39,7 @@ import {
   ReportLanguage,
   ReportAlign,
   ReportBodyLayout,
+  ReportHistogram,
   ReportImage,
   ReportPreviousResult,
   ReportParameter,
@@ -116,7 +118,7 @@ function sameTable(a: ReportBodyConfig, b: ReportBodyConfig): boolean {
   selector: 'lab-report-sheet',
   templateUrl: './report-sheet.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe, NgComponentOutlet, NgTemplateOutlet, LetterheadBlockView, ReportPatientBlock, ReportTrendChart],
+  imports: [DatePipe, NgComponentOutlet, NgTemplateOutlet, LetterheadBlockView, ReportPatientBlock, ReportTrendChart, ReportHistogramView],
 })
 export class ReportSheet {
   readonly report = input.required<VisitReport>();
@@ -281,14 +283,23 @@ export class ReportSheet {
   }
 
   /**
-   * Whether the test at `index` starts a page: its template takes a full page,
-   * or the one before it did. Never the first test — the patient block must not
+   * Whether the test at `index` starts a page: it takes a page of its own, or
+   * the one before it did. Never the first test — the patient block must not
    * stand alone on a page — and the signatures stay with the last.
    */
   protected startsPage(index: number): boolean {
     if (index === 0) return false;
     const tests = this.report().tests;
-    return this.bodyOf(tests[index]).fullPage || this.bodyOf(tests[index - 1]).fullPage;
+    return this.ownPage(tests[index]) || this.ownPage(tests[index - 1]);
+  }
+
+  /**
+   * A page of its own: the ANALYSIS says so (`fullPage` on the test — a blood
+   * count, a urine analysis, a lipid profile). Never the report design: its
+   * switch was moved onto the tests it printed (2026-12-02).
+   */
+  private ownPage(test: ReportTest): boolean {
+    return test.fullPage === true;
   }
 
   /**
@@ -504,14 +515,21 @@ export class ReportSheet {
     return group.tests.some((test) => Boolean(test.images?.length) && !this.placesOwnImages(test));
   }
 
+  /** Whether an analysis in the table brings histograms — the column is headed by them when it brings no pictures. */
+  protected hasHistograms(group: ReportGroup): boolean {
+    return group.tests.some((test) => Boolean(test.histograms?.length));
+  }
+
   /**
-   * What an analysis puts in the last column: its pictures, and a trend chart
-   * per reading with a history. Null when it has neither, so the cell is empty.
+   * What an analysis puts in the last column: the analyser's histograms first
+   * (a blood count's WBC, RBC, PLT), then a trend chart per reading with a
+   * history, then its pictures. Null when it has none, so the cell is empty.
    */
-  protected sideOf(test: ReportTest): { images: ReportImage[]; trends: ReportTrend[] } | null {
+  protected sideOf(test: ReportTest): { histograms: ReportHistogram[]; images: ReportImage[]; trends: ReportTrend[] } | null {
+    const histograms = test.histograms ?? [];
     const images = test.images?.length && !this.placesOwnImages(test) ? test.images : [];
     const trends = this.rendererOf(test) ? [] : reportTrends(test);
-    return images.length || trends.length ? { images, trends } : null;
+    return histograms.length || images.length || trends.length ? { histograms, images, trends } : null;
   }
 
   /** The earlier visits that print a line: those with at least one reading meant for it. */

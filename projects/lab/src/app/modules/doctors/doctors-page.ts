@@ -4,13 +4,15 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
 import { ConfirmService, injectModalHost, ModalService, provideModal } from '@space/ui-modal';
 import { Badge, Btn, ToastService } from '@space/ui';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { DataTable, injectDataTable, provideDataTable, Toolbar } from '@space/ui-entity';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { DoctorsApi } from './data-access/doctors.api';
 import { DoctorRow } from './data-access/doctors.models';
 import { DoctorFormModal } from './doctor-form-modal';
+import { MAX_MERGED } from '../merge/data-access/merge.models';
+import { injectOpenMerge } from '../merge/merge-kind';
 
 /**
  * Doctors (`/doctors`) — the doctors who refer patients, and whom a visit names.
@@ -24,7 +26,7 @@ import { DoctorFormModal } from './doctor-form-modal';
   selector: 'app-doctors-page',
   templateUrl: './doctors-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, Toolbar, DataTable, Btn, Badge, HasPermDirective],
+  imports: [TranslocoDirective, Toolbar, DataTable, Btn, Badge, HasPermDirective, RouterLink],
   providers: [
     ...provideModal(),
     provideDataTable<DoctorRow>({
@@ -41,6 +43,19 @@ import { DoctorFormModal } from './doctor-form-modal';
 
       limiter: true,
       search: { placeholder: 'lis.doctors.searchPlaceholder' },
+
+      // The doctors picked, side by side — spellings the duplicates list cannot pair.
+      bulkActions: {
+        actions: [{ id: 'merge', labelKey: 'lis.merge.doctors.bulk', icon: 'merge', perm: PERM.doctorsMerge }],
+        trackBy: (row) => row._id,
+        onAction: (_action, rows, host) => {
+          const store = injectDataTable<DoctorRow>();
+          injectOpenMerge()('doctors', rows.slice(0, MAX_MERGED + 1).map((row) => row._id), () => {
+            host.selection.set([]);
+            store.revalidate();
+          });
+        },
+      },
 
       emptyState: {
         empty: {

@@ -1,0 +1,100 @@
+<ng-container *transloco="let t">
+  <sa-card [title]="t('lis.thisPc.link.title')" [description]="t('lis.thisPc.link.hint')">
+    <div class="grid gap-4" data-space-link>
+      @if (link() === undefined) {
+        <!-- A server from before 1.1.19 reports no link at all. -->
+        <sa-alert color="warning" data-link-update>{{ t('lis.thisPc.link.updateServer') }}</sa-alert>
+      } @else if (link(); as l) {
+        @if (!l.allowed) {
+          <sa-alert color="warning" data-link-not-included>{{ t('lis.thisPc.link.notIncluded') }}</sa-alert>
+        } @else if (l.until) {
+          <p class="text-sm text-ink-secondary" data-link-until>{{ t('lis.thisPc.link.until', { date: (l.until | date: 'longDate') }) }}</p>
+        }
+
+        <!-- Where it stands, in one line. -->
+        @if (line(); as s) {
+          <div class="flex flex-wrap items-center gap-3 rounded-lg border border-edge p-3" data-link-state [attr.data-state]="l.state">
+            <span
+              class="inline-block size-3 shrink-0 rounded-full"
+              [class.bg-success-500]="s.tone === 'success'"
+              [class.bg-warning-500]="s.tone === 'warning'"
+              [class.bg-error-500]="s.tone === 'error'"
+              [class.bg-ink-muted]="s.tone === 'muted'"
+            ></span>
+            <span class="font-medium">{{ t(s.key, s.params ?? {}) }}</span>
+            @if (l.state === 'connected' && l.connectedAt) {
+              <span class="text-sm text-ink-secondary">{{ t('lis.thisPc.link.since', { at: (l.connectedAt | date: 'short') }) }}</span>
+            }
+            <span class="ms-auto">
+              @if (l.enabled) {
+                <sa-btn icon="unlink" [loading]="working()" (clicked)="setOn(false)" data-link-off>{{ t('lis.thisPc.link.switchOff') }}</sa-btn>
+              } @else if (l.allowed) {
+                <sa-btn variant="primary" icon="link" [loading]="working()" (clicked)="setOn(true)" data-link-on>{{ t('lis.thisPc.link.switchOn') }}</sa-btn>
+              }
+            </span>
+          </div>
+        }
+
+        @if (l.address) {
+          <div class="grid gap-1">
+            <span class="text-sm text-ink-secondary">{{ t('lis.thisPc.link.address') }}</span>
+            <div class="flex flex-wrap items-center gap-2">
+              <bdi class="rounded-md bg-panel-secondary px-3 py-2 font-mono text-sm" dir="ltr" data-link-address>{{ l.address }}</bdi>
+              <sa-btn variant="link" icon="copy" (clicked)="copyAddress(l.address)">{{ copied() ? t('lis.thisPc.link.copied') : t('lis.thisPc.link.copy') }}</sa-btn>
+            </div>
+          </div>
+        }
+
+        <!-- How a device is linked: once, with a code from here. -->
+        <ol class="grid list-decimal gap-1 ps-5 text-sm text-ink-secondary" data-link-steps>
+          <li>{{ t('lis.thisPc.link.steps.one') }}</li>
+          <li>{{ t('lis.thisPc.link.steps.two') }}</li>
+          <li>{{ t('lis.thisPc.link.steps.three') }}</li>
+        </ol>
+
+        <div class="grid gap-2">
+          <h3 class="text-sm font-semibold">{{ t('lis.thisPc.link.devices') }}</h3>
+          @if (devices().length) {
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[30rem] text-sm">
+                <thead class="text-xs text-ink-secondary">
+                  <tr>
+                    <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.link.device') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.link.linkedAt') }}</th>
+                    <th class="px-3 py-2 text-start font-medium">{{ t('lis.thisPc.link.lastSeen') }}</th>
+                    <th class="px-3 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-edge">
+                  @for (device of devices(); track device.id) {
+                    <tr data-link-device>
+                      <td class="px-3 py-2">{{ device.name }}</td>
+                      <td class="px-3 py-2">{{ device.pairedAt | date: 'short' }}</td>
+                      <td class="px-3 py-2">{{ device.lastSeenAt ? (device.lastSeenAt | date: 'short') : t('lis.thisPc.never') }}</td>
+                      <td class="px-3 py-2 text-end">
+                        <sa-btn icon="unlink" color="error" [loading]="working()" (clicked)="remove(device.id)">{{ t('lis.thisPc.link.remove') }}</sa-btn>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <p class="text-sm text-ink-secondary" data-link-no-devices>{{ t('lis.thisPc.link.noDevices') }}</p>
+          }
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          @if (l.enabled) {
+            <sa-btn variant="primary" icon="plus" [loading]="working()" (clicked)="linkDevice()" data-link-pair>{{ t('lis.thisPc.link.linkDevice') }}</sa-btn>
+          }
+          @if (message()) {
+            <span class="text-sm" data-link-message>{{ message() }}</span>
+          }
+        </div>
+      } @else {
+        <p class="text-ink-secondary">{{ t('lis.thisPc.link.reading') }}</p>
+      }
+    </div>
+  </sa-card>
+</ng-container>

@@ -16,3 +16,4 @@ export * from './lib/catalogue-import';
 export * from './lib/reference-conditions';
 export * from './lib/tubes';
 export * from './lib/clinical-questions';
+export * from './lib/formula-tools';

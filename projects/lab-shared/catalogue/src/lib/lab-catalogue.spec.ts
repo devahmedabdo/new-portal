@@ -145,6 +145,18 @@ describe('importing the catalogue', () => {
     });
   });
 
+  it('asks for the platform’s version only when chosen — left out, the import stays additive', () => {
+    expect(importPayload({ all: true, categories: [], addToPriceList: true, takePlatform: true })).toEqual({
+      all: true,
+      addToPriceList: true,
+      takePlatform: true,
+    });
+    expect(importPayload({ all: true, categories: [], addToPriceList: true, takePlatform: false })).toEqual({
+      all: true,
+      addToPriceList: true,
+    });
+  });
+
   it('shows the link count only when the server reports it', () => {
     const base = {
       profiles: { created: 1, skipped: 0 },

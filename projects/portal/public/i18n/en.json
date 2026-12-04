@@ -207,13 +207,15 @@
       "endAlign": "Last column alignment",
       "divider": "Line under the row",
       "bgColor": "Row background",
-      "textColor": "Row text"
+      "textColor": "Row text",
+      "settings": "Row settings"
     },
     "columns": {
       "start": "Left",
       "center": "Centre",
       "end": "Right",
-      "empty": "Empty"
+      "empty": "Empty",
+      "align": "Column alignment"
     },
     "align": {
       "start": "Aligned left",
@@ -266,7 +268,8 @@
       "signaturesHint": "The lab's signatures marked to show on reports. Placed in the footer, they print on every page inside the footer itself, and not again after the last analysis.",
       "stampHint": "The stamp from the lab profile. In the footer it prints on every page, and not again after the last analysis.",
       "fieldRequired": "Pick the detail to print.",
-      "imageRequired": "Pick a picture."
+      "imageRequired": "Pick a picture.",
+      "moveTo": "Move to another column"
     },
     "labFields": {
       "name": "Lab name (English)",
@@ -294,8 +297,6 @@
       "signatures": "Signatures and stamp",
       "signaturesHint": "Who signs, and the stamp image, come from the lab profile. To sign every page, add \"Signatures\" and \"Lab stamp\" to the letterhead's footer.",
       "layout": "Layout",
-      "fullPage": "Full page",
-      "fullPageHint": "Each test printed with this template starts on a new page, and the test after it starts on another — in print and in the PDF.",
       "singleValueOneRow": "One-value tests on one row",
       "singleValueOneRowHint": "A test with a single value prints as one row under the test's name, instead of the name over a row repeating it. Turn it off to print every test's name above its values.",
       "headings": "Headings",
@@ -475,12 +476,71 @@
     "overview": {
       "greeting": "Welcome, {{name}}",
       "subtitle": "Everything the platform hosts, at a glance.",
-      "tenants": "Customers",
-      "deletedTenants": "Deleted customers",
-      "admins": "Operators",
-      "roles": "Operator roles",
-      "quickTitle": "Quick actions",
-      "quickHint": "The things you came here to do."
+      "refresh": "Refresh",
+      "retry": "Try again",
+      "loadFailed": "The overview could not be loaded.",
+      "viewAll": "View all",
+      "attention": {
+        "title": "Needs your attention",
+        "allClear": "Nothing needs you right now — all clear.",
+        "errors": "Open errors",
+        "licenceAlerts": "Licence alerts",
+        "endingSoon": "Subscriptions ending soon",
+        "unpaid": "Unpaid subscription invoices",
+        "leads": "New demo requests",
+        "prospectsDue": "Follow-ups due",
+        "suggestions": "New suggestions",
+        "labSitesDue": "Pages past their year",
+        "newToday": "{{count}} new today",
+        "withinDays": "within {{days}} days"
+      },
+      "kpi": {
+        "customers": "Customers",
+        "customersNote": "{{cloud}} active online · {{offline}} offline",
+        "newCustomers": "New customers this month",
+        "lastMonth": "Last month: {{value}}",
+        "liveSubscriptions": "Live subscriptions",
+        "liveNote": "{{active}} active · {{trial}} trial",
+        "revenue": "Revenue this month",
+        "unpaid": "Unpaid",
+        "invoices": "{{count}} invoices",
+        "visits": "Visits, last 30 days",
+        "today": "Today: {{value}}"
+      },
+      "usage": {
+        "title": "Laboratories’ use (last 30 days)",
+        "customers": "{{active}} customers used it · {{quiet}} with no visits",
+        "top": "Most active",
+        "visits": "{{count}} visits",
+        "cloudOnly": "Online laboratories only — an offline laboratory’s visits are on its own server."
+      },
+      "revenue": {
+        "title": "Paid revenue (6 months)",
+        "none": "No payments yet."
+      },
+      "subscriptions": {
+        "title": "Subscriptions by state",
+        "without": "{{count}} customers without a subscription"
+      },
+      "ending": {
+        "title": "Subscriptions ending within {{days}} days",
+        "none": "No subscription ends soon.",
+        "inDays": "in {{count}} days",
+        "today": "ends today",
+        "ago": "ended {{count}} days ago"
+      },
+      "recent": {
+        "title": "Newest customers"
+      },
+      "hosting": {
+        "cloud": "Online",
+        "offline": "Offline",
+        "inactive": "Stopped"
+      },
+      "team": {
+        "admins": "{{count}} operators",
+        "roles": "{{count}} roles"
+      }
     },
     "tenants": {
       "title": "Customers",
@@ -561,6 +621,21 @@
         "confirm": "Delete data permanently",
         "done": "{{ total }} records deleted"
       },
+      "forever": {
+        "title": "Delete the customer for good",
+        "warning": "“{{ name }}” will be deleted for good: its data, its users, its subscription and invoices, its licences and its page. This cannot be undone.",
+        "reading": "Reading what will be deleted…",
+        "previewFailed": "Could not read what will be deleted. Close this and try again.",
+        "records": "{{ total }} records will be deleted:",
+        "noRecords": "The customer holds no records besides its account.",
+        "paidInvoices": "It has {{ count }} paid subscription invoice(s): your record of what it paid will be deleted with it.",
+        "licence": "{{ count }} of its offline licences is still in use on a PC: that server will no longer be able to renew its licence from the platform.",
+        "licenceSeen": "{{ count }} of its offline licences is still in use on a PC, last seen {{ date }}: that server will no longer be able to renew its licence from the platform.",
+        "site": "Its page {{ code }}.spacea.dev will be taken off the internet and deleted.",
+        "codeFreed": "Afterwards the code {{ code }} is free for a new customer.",
+        "confirm": "Delete for good",
+        "done": "Customer {{ code }} deleted for good"
+      },
       "types": {
         "lab": "Laboratory",
         "radiology_center": "Radiology centre",
@@ -624,7 +699,8 @@
           "expiresAt": "Ends",
           "devices": "PCs",
           "installation": "Server",
-          "note": "Note"
+          "note": "Note",
+          "link": "Space Link"
         },
         "editions": {
           "offline-standalone": "One PC",
@@ -659,7 +735,8 @@
           "branches": "Branches",
           "graceDays": "Grace days",
           "note": "Note",
-          "package": "Package"
+          "package": "Package",
+          "linkUntil": "Space Link until"
         },
         "noLimitHint": "Empty: no limit.",
         "expiresHint": "The licence works through the end of this day.",
@@ -676,7 +753,13 @@
         "packageChangedMessage": "An offline customer’s features come from its licence, not its package — the new package changes nothing there until the licence does. Change the licence terms to the new package now? Its server takes them by itself when it is online.",
         "packageChangedConfirm": "Change the licence terms",
         "packageHint": "Fills the terms below; you can still change them before issuing.",
-        "packageCustom": "Custom — terms by hand"
+        "packageCustom": "Custom — terms by hand",
+        "link": "Space Link subscription — reaching the laboratory from phones and branches",
+        "linkUntilHint": "The yearly subscription's last day. After it Space Link stops by itself; the rest of the program keeps working.",
+        "linkOffHint": "Not included: the laboratory cannot be reached from phones or branches through Space Link. Tick it once the yearly subscription is paid.",
+        "linkLegacy": "The current licence has Space Link with no end date (issued before the yearly subscription). If the customer subscribes, tick it and set the last day; otherwise it stops with this licence.",
+        "linkLegacyShort": "No end date",
+        "linkNone": "Not included"
       },
       "activation": {
         "title": "Activation key (serial key)",
@@ -935,7 +1018,7 @@
       "hostingHint": "Online: a subscription on our servers, by the month or the year. Offline: a licence for the laboratory's own server, bought once and issued from the customer's licences — never subscribed to, never on a laboratory's upgrade screen. It cannot change after saving.",
       "offlinePricingHint": "Bought once. The official price stays the price; the offer is what is paid while it lasts.",
       "licenceTitle": "The licence",
-      "offlineFeatures": "An offline licence has every feature. WhatsApp after the first year is the Space Link plan’s, set when the licence is issued.",
+      "offlineFeatures": "An offline licence has every feature, WhatsApp always among them. Reaching it from phones and branches (Space Link) is a separate yearly subscription, ticked with its last day when the licence is issued.",
       "offerUntil": "Offer until {{day}}",
       "offerOpen": "Offer — no end date",
       "spaceLinkYearly": "Space Link {{price}} {{currency}} a year from the second year",
@@ -1084,6 +1167,8 @@
         "parametersLater": "Add the parameters once the test is saved.",
         "fields": {
           "name": "Name",
+          "shortName": "Abbreviation",
+          "shortNameHint": "Printed on the tube label: CBC, CR, FBS",
           "category": "Category",
           "sampleType": "Sample type",
           "tubes": "Tubes",
@@ -1105,6 +1190,8 @@
           "acceptsImagesHint": "For an analysis read under a microscope or on a gel — a urine sediment. A laboratory that imports it can attach pictures to its results, printed under it on the report. Leave it off for a number such as a fasting sugar.",
           "isCulture": "Culture and sensitivity",
           "isCultureHint": "For a culture — urine, stool, a swab. A laboratory that imports it enters its result as the growth, the organisms and an S / I / R per antibiotic, printed as an antibiogram.",
+          "fullPage": "Printed on a page of its own",
+          "fullPageHint": "For the big analyses — a blood count, a urine or stool examination, a lipid profile, a semen analysis. It starts on a new page and the analysis after it on another. Copied to a laboratory on import, and given to its existing copy unless it decided otherwise.",
           "descriptionAr": "Description (Arabic)",
           "descriptionEn": "Description (English)"
         },
@@ -1183,7 +1270,7 @@
           "entryMin": "Lowest value that can be entered",
           "entryMax": "Highest value that can be entered",
           "formula": "Formula",
-          "formulaHint": "Parameter codes, numbers, + - * / and brackets, e.g. (HCT / RBC) * 10",
+          "formulaHint": "Parameter codes, numbers, + - * / ^ and brackets, e.g. (HCT / RBC) * 10",
           "precision": "Result decimals",
           "when": "When the answer is",
           "flag": "It means",
@@ -1255,7 +1342,15 @@
         "pendingCreate": "Created with the test",
         "showInEntry": "Shown at entry",
         "printPrevious": "Prints history",
-        "showTrend": "Trend chart"
+        "showTrend": "Trend chart",
+        "formulaTools": {
+          "title": "Besides parameter codes, a formula can use:",
+          "operators": "Add, subtract, multiply, divide, a power (^) and brackets",
+          "minMax": "The smaller or the larger of several values",
+          "age": "The patient's age in years, from their file",
+          "sex": "The patient's sex: FEMALE is 1 for a woman and 0 for a man; MALE the other way round",
+          "egfr": "eGFR by CKD-EPI 2021, from creatinine (mg/dL) and the patient's age and sex — adults only. Put your creatinine code in the brackets."
+        }
       },
       "import": {
         "title": "Import the catalogue",
@@ -1281,7 +1376,11 @@
           "outdated": "Changed on the platform",
           "deprecated": "Retired on the platform"
         },
-        "driftHint": "Laboratory copies whose platform original has changed or been retired since. The import reports them and deliberately does not overwrite: the laboratory owns, and may have validated, its copy."
+        "driftHint": "Laboratory copies whose platform original has changed or been retired since. The import reports them and deliberately does not overwrite: the laboratory owns, and may have validated, its copy.",
+        "takePlatform": "Update the customer's existing tests to the platform's version",
+        "takePlatformHint": "The selected tests the customer already has take the platform's data: name, description, method, tubes, volume, turnaround, sections, interpretations, report comment, and their parameters' definitions and units. Code, price and reference ranges stay theirs; a backup is kept first.",
+        "platformDone": "Platform version taken: {{tests}} tests, {{parameters}} parameters.",
+        "platformRanges": "Reference ranges were not changed — the laboratory takes the ones that differ on Platform updates in its own app."
       },
       "reportDesigns": {
         "title": "Report designs",
@@ -1702,6 +1801,69 @@
       "resumeMessage": "The page comes back as it was, and the laboratory can publish again.",
       "resumed": "The page is running again"
     },
+    "licenceAlerts": {
+      "title": "Licence alerts",
+      "description": "Laboratories that cancelled the licence on their PC to move to another, and copies of a laboratory’s server run on another PC.",
+      "hint": "A licence is bound to the laboratory’s PC. When a customer cancels it on their PC, that PC is read-only for good, so you can reset the key safely. When a laboratory’s server was copied and run on another PC, the copy gets no licence and shows here.",
+      "loadFailed": "The alerts could not be loaded.",
+      "seen": "Seen",
+      "cancelled": {
+        "title": "Cancelled on their PC",
+        "line": "Cancelled the licence on its PC on {{at}}. That PC is read-only now.",
+        "reset": "Reset the key",
+        "resetTitle": "Reset the activation key?",
+        "resetMessage": "The key may activate one more PC. The old one cancelled its licence and is read-only for good.",
+        "resetDone": "The key is reset: the customer can activate the new PC.",
+        "empty": "Nobody cancelled a licence."
+      },
+      "copies": {
+        "title": "Copies on another PC",
+        "badge": "{{count}} times",
+        "line": "This laboratory’s server ran on another PC than its own and asked for a licence, refused (first {{first}}, last {{last}}).",
+        "olderServer": "An older version of this laboratory’s server asked for a licence, refused (first {{first}}, last {{last}}): a copy on another PC, or the laboratory’s own server rolled back after a failed update.",
+        "empty": "No copies."
+      }
+    },
+    "suggestions": {
+      "title": "Customer suggestions",
+      "description": "What the laboratories asked for from their own app: features, improvements, problems. Change the step and reply; the customer is notified.",
+      "searchPlaceholder": "Search the title, details or number",
+      "loadFailed": "The suggestions could not be loaded.",
+      "empty": "No suggestions here.",
+      "offline": "from the laboratory’s own server (offline)",
+      "answer": "Answer",
+      "answered": "Saved. If the step or the reply changed, the customer was notified.",
+      "showImage": "Show the screenshot",
+      "replyHint": "The customer reads this, and is notified when it changes.",
+      "internalHint": "Yours only — the customer never sees it.",
+      "deleteTitle": "Delete the suggestion?",
+      "deleteMessage": "It is deleted here and at the laboratory. Only for a duplicate or a test.",
+      "fields": {
+        "customer": "Customer",
+        "author": "Sent by",
+        "kind": "Kind",
+        "createdAt": "Number and date",
+        "area": "Screen or part",
+        "details": "Details",
+        "state": "Step",
+        "reply": "Reply to the customer",
+        "doneIn": "Done in version",
+        "internalNote": "Internal note"
+      },
+      "kinds": {
+        "feature": "New feature",
+        "improvement": "Improvement",
+        "problem": "Problem"
+      },
+      "states": {
+        "new": "New",
+        "reviewing": "Under review",
+        "planned": "Planned",
+        "in_progress": "In progress",
+        "done": "Done",
+        "declined": "Declined"
+      }
+    },
     "leads": {
       "title": "Demo requests",
       "description": "Who asked for a demo on the Space Lab page, and where they stand with us.",
@@ -1966,6 +2128,9 @@
       "analyserFlags": "Analyser flags",
       "awaiting": "Waiting for {{codes}}",
       "cannotCalculate": "Cannot be calculated from these values",
+      "patientAge": "the patient's age",
+      "patientSex": "the patient's sex",
+      "adultsOnly": "eGFR is for adults only (18 and over)",
       "choose": "Choose…",
       "defaults": {
         "clear": "Clear the defaults",
@@ -1978,6 +2143,7 @@
         "notes": "Notes"
       },
       "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
+      "histograms": "Histograms from the analyser",
       "images": {
         "add": "Add a picture",
         "caption": "Caption",

@@ -200,7 +200,7 @@ export const PATIENT_SITES_DOMAIN = 'spacea.dev';
  */
 const RESERVED_SITE_CODES = new Set([
   'www', 'lab', 'labs', 'portal', 'admin', 'api', 'app', 'factory', 'party', 'mail', 'smtp', 'ftp',
-  'static', 'assets', 'cdn', 'status', 'docs', 'help', 'support', 'blog', 'demo', 'site', 'sites', 'space',
+  'static', 'assets', 'cdn', 'status', 'docs', 'help', 'support', 'blog', 'demo', 'site', 'sites', 'space', 'link',
 ]);
 
 /** The laboratory a host names (`almehwar.spacea.dev` → `almehwar`), or null for any other host. */

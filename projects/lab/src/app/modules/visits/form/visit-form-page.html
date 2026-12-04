@@ -39,7 +39,7 @@
 
   <!-- `pb-20`: room under the last card for the floating save bar. -->
   <form appForm [formGroup]="form" class="mx-auto grid  items-start gap-4 pb-20 2xl:grid-cols-2">
-    <!-- Column one: who the visit is for and what it asks for — the two things reception fills first. -->
+    <!-- Column one: who the visit is for, what it asks for and how it is placed — what reception fills first. -->
     <div class="grid content-start gap-4">
     <!-- ----- who ------------------------------------------------------------ -->
     <sa-card [title]="t('lis.visits.sections.patient')">
@@ -56,63 +56,77 @@
         }
       } @else {
         <div class="grid gap-4 sm:grid-cols-2">
-          <div class="flex gap-2 sm:col-span-2">
-            <button
-              type="button"
-              class="rounded-lg border px-3 py-1.5 text-sm duration-200"
-              [class]="
-                registeringPatient()
-                  ? 'border-edge text-ink-secondary hover:bg-panel-secondary'
-                  : 'border-success-500 bg-success-50 dark:bg-success-950 text-success-700 dark:text-success-300'
-              "
-              (click)="setPatientMode('existing')"
-            >
-              {{ t('lis.visits.existingPatient') }}
-            </button>
-            <button
-              type="button"
-              class="rounded-lg border px-3 py-1.5 text-sm duration-200"
-              [class]="
-                registeringPatient()
-                  ? 'border-success-500 bg-success-50 dark:bg-success-950 text-success-700 dark:text-success-300'
-                  : 'border-edge text-ink-secondary hover:bg-panel-secondary'
-              "
-              (click)="setPatientMode('new')"
-            >
-              {{ t('lis.visits.newPatient') }}
-            </button>
-          </div>
+          <!--
+            ONE field (the owner, 2026-11-29): suggests registered patients by name,
+            phone or code, each with its code, phone and age; a name nobody has is a
+            new patient, whose fields open below with the name already in.
+          -->
+          <sa-autocomplete
+            formControlName="patientSearch"
+            api="patients"
+            icon="user"
+            class="sm:col-span-2"
+            [required]="true"
+            [label]="t('lis.visits.fields.patient')"
+            [placeholder]="t('lis.visits.patientPlaceholder')"
+            [create_hint]="t('lis.visits.patientNew')"
+            [hint_fn]="patientHint"
+            (picked)="pickedPatient.set($event)"
+            data-visit-patient-search
+          ></sa-autocomplete>
 
-          @if (!registeringPatient()) {
-            <sa-select
-              #patients
-              api="patients"
-              formControlName="patient"
-              [required]="true"
-              [show_search]="true"
-              [server_search]="true"
-              [fetch_cache]="false"
-              class="sm:col-span-2"
-              [label]="t('lis.visits.fields.patient')"
-            >
-              @for (option of patients.data(); track option._id) {
-                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+          @if (pickedPatient(); as picked) {
+            <!-- Who was picked, at a glance: the same name can be two people. -->
+            <p class="-mt-2 flex flex-wrap items-center gap-x-2 text-xs text-ink-secondary sm:col-span-2" data-visit-patient-picked>
+              <span>{{ patientHint(picked) }}</span>
+              @if (picked.gender) {
+                <span aria-hidden="true">·</span>
+                <span>{{ t('lis.gender.' + picked.gender) }}</span>
               }
-            </sa-select>
-          } @else {
+            </p>
+          }
+
+          @if (registeringPatient()) {
+            <p class="-mt-2 flex items-center gap-1.5 text-xs text-success-700 dark:text-success-300 sm:col-span-2" data-visit-patient-new>
+              <sa-icon icon="user-add" [size]="16"></sa-icon>
+              {{ t('lis.visits.newPatientHint') }}
+            </p>
+
+            @if (duplicates().length) {
+              <!--
+                Registered already? The same name as meant, or the same number. A
+                hint, never a refusal: a family shares a phone, two people a name.
+              -->
+              <sa-alert color="warning" class="block sm:col-span-2" data-visit-duplicates>
+                <p class="font-medium">{{ t('lis.visits.duplicates.title') }}</p>
+                <p class="text-xs">{{ t('lis.visits.duplicates.hint') }}</p>
+                <ul class="mt-2 grid gap-2">
+                  @for (match of duplicates(); track match.row._id) {
+                    <li class="flex flex-wrap items-center justify-between gap-2" [attr.data-visit-duplicate]="match.row._id">
+                      <span class="min-w-0">
+                        <span class="font-medium text-ink">{{ match.row.label || match.row.name }}</span>
+                        <span class="ms-2 text-xs text-ink-secondary">{{ patientHint(match.row) }}</span>
+                        <span class="ms-2 text-xs">
+                          {{ match.sameName && match.samePhone ? t('lis.visits.duplicates.both')
+                            : match.sameName ? t('lis.visits.duplicates.byName') : t('lis.visits.duplicates.byPhone') }}
+                        </span>
+                      </span>
+                      <sa-btn size="sm" variant="edge" icon="check-mark" (clicked)="usePatient(match.row)" data-visit-use-patient>
+                        {{ t('lis.visits.duplicates.use') }}
+                      </sa-btn>
+                    </li>
+                  }
+                </ul>
+              </sa-alert>
+            }
+
             <!--
               Registered in the same transaction as the visit, so a rejected visit
               never leaves a half-registered patient behind. The patient code is
-              generated by the backend and must not be sent.
+              generated by the backend and must not be sent. The NAME is the field
+              above; these are the rest.
             -->
             <div formGroupName="newPatient" class="grid gap-4 sm:col-span-2 sm:grid-cols-2">
-              <sa-control
-                formControlName="name"
-                class="sm:col-span-2"
-                [required]="true"
-                [label]="t('lis.patients.fields.name')"
-              ></sa-control>
-
               <!-- Two options: buttons across the full row, as the trimester is, not a dropdown to open. -->
               <status-changer
                 class="sm:col-span-2"
@@ -135,6 +149,24 @@
           }
         </div>
       }
+
+      <!--
+        The doctor, with the patient: who sent them is asked in the same breath as
+        who they are (the owner, 2026-11-29). Suggests doctors from the list as the
+        name is typed; a picked doctor is sent as his id, and a new name is added to
+        the list when the visit is saved. Still open on an existing visit.
+      -->
+      <sa-autocomplete
+        formControlName="doctor"
+        api="doctors"
+        hint_key="specialty"
+        icon="user-card"
+        class="mt-4 block"
+        [label]="t('lis.visits.fields.doctor')"
+        [placeholder]="t('lis.visits.doctorPlaceholder')"
+        [create_hint]="t('lis.visits.doctorNew')"
+        data-visit-doctor
+      ></sa-autocomplete>
     </sa-card>
 
     <!-- ----- what ----------------------------------------------------------- -->
@@ -148,6 +180,9 @@
                 <span class="ms-1 font-mono text-xs text-ink-secondary">{{ item.test.code }}</span>
               </span>
               <app-status-badge kind="visitItem" [value]="item.status"></app-status-badge>
+              @if (isHeldForLater(item)) {
+                <sa-badge color="warning" data-collect-later>{{ t('lis.visits.collectLater.badge') }}</sa-badge>
+              }
               <span class="text-xs text-ink-secondary">{{ item.price | money }}</span>
               <!-- Only while nothing has been done with it, and never the last one. -->
               @if (canRemoveTest(item, items())) {
@@ -267,7 +302,7 @@
         </div>
       } @else {
         <div class="grid gap-2">
-          <app-test-picker [control]="testsControl"></app-test-picker>
+          <app-test-picker [control]="testsControl" [later]="laterOffered()"></app-test-picker>
 
           <!--
             What the basket costs, quoted by the server as it will price the
@@ -336,7 +371,62 @@
       }
     </sa-card>
 
-    <!-- ----- the account: discount and what was paid, applied after the save --- -->
+    <!-- ----- the order: under the tests it is placed for (the owner, 2026-11-29) --- -->
+    <sa-card [title]="t('lis.visits.sections.order')">
+      <div class="grid gap-4 sm:grid-cols-2">
+        <!-- Three options: buttons across the full row, coloured by urgency. -->
+        <status-changer
+          class="sm:col-span-2"
+          formControlName="priority"
+          [statuses]="priorityStatuses()"
+          [label]="t('lis.visits.fields.priority')"
+          data-visit-priority
+        ></status-changer>
+
+        @if (editing) {
+          <!-- They priced the invoice and decide who sees the visit: shown, not offered. -->
+          <dl class="grid grid-cols-2 gap-2 text-sm" data-visit-fixed>
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('lis.visits.fields.insuranceCompany') }}</dt>
+              <dd class="text-ink">{{ insuranceName() || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-ink-secondary">{{ t('lis.visits.fields.branch') }}</dt>
+              <dd class="text-ink">{{ branch() ? (branch()!.name | localized) : '—' }}</dd>
+            </div>
+          </dl>
+          <p class="text-xs text-ink-secondary sm:col-span-2">{{ t('lis.visits.lockedHint') }}</p>
+        } @else {
+          <!-- The price list and the insurance company are on the account card, with the money. -->
+          <sa-select
+            #branches
+            class="sm:col-span-2"
+            api="branches"
+            formControlName="branch"
+            [label]="t('lis.visits.fields.branch')"
+            [tooltip]="t('lis.visits.fields.branchHint')"
+          >
+            @for (option of branches.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        }
+
+        <sa-control
+          type="textarea"
+          [rows]="2"
+          formControlName="notes"
+          class="sm:col-span-2"
+          [label]="t('lis.visits.fields.notes')"
+        ></sa-control>
+      </div>
+    </sa-card>
+
+    </div>
+
+    <!-- Column two: what it costs, and the context its results are judged in. -->
+    <div class="grid content-start gap-4">
+    <!-- ----- the account: first in column two, beside who and what (the owner, 2026-11-29) --- -->
     @if (billingOpen()) {
       <sa-card [title]="t('lis.visits.billing.title')" formGroupName="billing" data-visit-billing>
         @if (!editing) {
@@ -462,77 +552,6 @@
       </sa-card>
     }
 
-    </div>
-
-    <!-- Column two: how the order is placed, and the context its results are judged in. -->
-    <div class="grid content-start gap-4">
-    <!-- ----- the order ------------------------------------------------------ -->
-    <sa-card [title]="t('lis.visits.sections.order')">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <!-- Three options: buttons across the full row, coloured by urgency. -->
-        <status-changer
-          class="sm:col-span-2"
-          formControlName="priority"
-          [statuses]="priorityStatuses()"
-          [label]="t('lis.visits.fields.priority')"
-          data-visit-priority
-        ></status-changer>
-
-        @if (editing) {
-          <!-- They priced the invoice and decide who sees the visit: shown, not offered. -->
-          <dl class="grid grid-cols-2 gap-2 text-sm" data-visit-fixed>
-            <div>
-              <dt class="text-xs text-ink-secondary">{{ t('lis.visits.fields.insuranceCompany') }}</dt>
-              <dd class="text-ink">{{ insuranceName() || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-ink-secondary">{{ t('lis.visits.fields.branch') }}</dt>
-              <dd class="text-ink">{{ branch() ? (branch()!.name | localized) : '—' }}</dd>
-            </div>
-          </dl>
-          <p class="text-xs text-ink-secondary sm:col-span-2">{{ t('lis.visits.lockedHint') }}</p>
-        } @else {
-          <!-- The price list and the insurance company are on the account card, with the money. -->
-          <sa-select
-            #branches
-            class="sm:col-span-2"
-            api="branches"
-            formControlName="branch"
-            [label]="t('lis.visits.fields.branch')"
-            [tooltip]="t('lis.visits.fields.branchHint')"
-          >
-            @for (option of branches.data(); track option._id) {
-              <sa-option [value]="option._id" [label]="option.label"></sa-option>
-            }
-          </sa-select>
-        }
-
-        <!--
-          Suggests doctors from the list as the name is typed. A picked doctor is
-          sent as his id; a new name is added to the list when the visit is saved.
-        -->
-        <sa-autocomplete
-          formControlName="doctor"
-          api="doctors"
-          hint_key="specialty"
-          icon="user-card"
-          class="sm:col-span-2"
-          [label]="t('lis.visits.fields.doctor')"
-          [placeholder]="t('lis.visits.doctorPlaceholder')"
-          [create_hint]="t('lis.visits.doctorNew')"
-          data-visit-doctor
-        ></sa-autocomplete>
-
-        <sa-control
-          type="textarea"
-          [rows]="2"
-          formControlName="notes"
-          class="sm:col-span-2"
-          [label]="t('lis.visits.fields.notes')"
-        ></sa-control>
-      </div>
-    </sa-card>
-
     <!-- ----- sample context: this is what picks the reference interval ------ -->
     <!-- None of it can describe a man, so for a male patient there is nothing to ask. -->
     @if (!isMale()) {
@@ -617,10 +636,6 @@
         } @else {
           <p class="text-xs text-ink-secondary" data-clinical-none>{{ t('lis.visitContext.noQuestions') }}</p>
         }
-        <!-- Not a question about a test: how the sample is reached. -->
-        <sa-selection formControlName="homeCollection" type="switch">
-          {{ t('lis.visitContext.homeCollection') }}
-        </sa-selection>
       </div>
     </sa-card>
 

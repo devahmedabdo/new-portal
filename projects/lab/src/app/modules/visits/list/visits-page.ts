@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
 import { provideModal } from '@space/ui-modal';
@@ -17,7 +17,7 @@ import {
   provideDataTable,
   Toolbar,
 } from '@space/ui-entity';
-import { map } from 'rxjs';
+import { filter, map } from 'rxjs';
 
 import { VISIT_PRIORITIES, VISIT_STATUSES } from '../../../core/models/lis.enums';
 import { PERM } from '../../../core/permissions/perm-keys';
@@ -26,6 +26,7 @@ import { VisitsApi } from '../data-access/visits.api';
 import { VisitRow, visitPatient } from '../data-access/visits.models';
 import { VisitWorkspace } from '../workspace/visit-workspace';
 import { onLabChanges } from '../../../core/realtime/live-changes';
+import { VISITS_TODAY_STATE } from './visits-today';
 
 /**
  * Visits (`/visits`) — the lab's worklist, split in two: the visits on one side,
@@ -49,7 +50,7 @@ import { onLabChanges } from '../../../core/realtime/live-changes';
   selector: 'app-visits-page',
   templateUrl: './visits-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex h-full min-h-0 flex-col' },
+  host: { class: 'flex  min-h-0 flex-col' },
   imports: [
     TranslocoDirective,
     RouterLink,
@@ -146,6 +147,26 @@ export class VisitsPage {
       this.store.setFilter('createdAt', 'range-date', today);
       this.store.commitFilters();
     }
+
+    /*
+     * The header's "Today's visits" while this list is ALREADY open — on last
+     * week, say: the router reuses the page, so nothing above runs again, and
+     * the list would stay on last week under a button that said today. Its
+     * link drops the URL's query (the open visit with it); this puts the list
+     * back where it rests, search cleared. A fresh open lands here too, already
+     * resting, and changes nothing. Today is worked out again: a list left open
+     * overnight would otherwise go back to yesterday.
+     */
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        filter(() => this.router.lastSuccessfulNavigation()?.extras.state?.[VISITS_TODAY_STATE] === true),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
+        this.store.setFilterDefault('createdAt', 'range-date', presetRange('today'));
+        this.store.reset();
+      });
   }
 
   protected select(visit: VisitRow): void {

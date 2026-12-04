@@ -1,4 +1,4 @@
-import { ClinicalQuestionKey, TubeCode } from '@lab-shared/catalogue';
+import { CataloguePlatformTaken, ClinicalQuestionKey, TubeCode } from '@lab-shared/catalogue';
 
 import type { TestSection } from '@lab-shared/catalogue';
 
@@ -365,6 +365,8 @@ export interface TemplateTestRow extends SoftDeletable {
   category: ObjectId | { _id: ObjectId; name?: string; code?: string };
   name: string;
   code: string;
+  /** What a laboratory's tube label prints — CBC, CR, FBS; copied on import, and filled into a lab's copy that has none. */
+  shortName?: string;
   sampleType: SampleType;
   /**
    * The tubes it can be RUN FROM; copied to a laboratory on import.
@@ -394,6 +396,11 @@ export interface TemplateTestRow extends SoftDeletable {
   /** A culture and sensitivity (a urine culture); copied to a laboratory on import. */
   isCulture?: boolean;
   /**
+   * Printed on a page of its own (a blood count, a urine analysis). Copied to a
+   * laboratory on import, and given to its existing copy that never decided.
+   */
+  fullPage?: boolean;
+  /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Copied to a laboratory on import, and evaluated there when a
    * result is verified.
@@ -409,6 +416,8 @@ export interface TemplateTestPayload {
   category: ObjectId;
   name: string;
   code: string;
+  /** What a laboratory's tube label prints (CBC, CR, FBS); `''` clears it. */
+  shortName?: string;
   sampleType: SampleType;
   tubes?: TubeCode[];
   sampleVolume?: number;
@@ -429,6 +438,11 @@ export interface TemplateTestPayload {
   acceptsImages?: boolean;
   /** A culture and sensitivity (a urine culture); copied to a laboratory on import. */
   isCulture?: boolean;
+  /**
+   * Printed on a page of its own (a blood count, a urine analysis). Copied to a
+   * laboratory on import, and given to its existing copy that never decided.
+   */
+  fullPage?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Copied to a laboratory on import, and evaluated there when a
@@ -519,6 +533,8 @@ export interface CatalogueImportSummary {
   outdated?: number;
   /** Lab copies whose platform master has since been retired. Never removed. */
   deprecated?: number;
+  /** What taking the platform's version rewrote (`takePlatform`) — present only when asked for. */
+  platform?: CataloguePlatformTaken;
 }
 
 /** Reads a category reference whether the API populated it or not. */

@@ -20,36 +20,22 @@
   } @else if (visit(); as v) {
     <!-- Who, and how far the visit has got -->
     <sa-card classes="mb-4">
+      <sa-btn class="lg:hidden" icon="arrow-left" variant="edge" (clicked)="back.emit()">
+        {{ t('lis.visits.workspace.back') }}
+      </sa-btn>
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="flex min-w-0 items-start gap-3">
-          <sa-btn class="lg:hidden" icon="arrow-left" variant="edge" (clicked)="back.emit()">
-            {{ t('lis.visits.workspace.back') }}
-          </sa-btn>
           <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h2 class="truncate text-lg font-medium text-ink">
-                <!-- To the patient's page: their visits, invoices and results together. -->
-                @if (patientLink(); as link) {
-                  <a [routerLink]="link" class="hover:text-brand hover:underline" data-visit-patient-link>
-                    {{ patient()?.name || t('lis.visits.fields.patient') }}
-                  </a>
-                } @else {
+            <h2 class="truncate text-lg font-medium text-ink">
+              <!-- To the patient's page: their visits, invoices and results together. -->
+              @if (patientLink(); as link) {
+                <a [routerLink]="link" class="hover:text-brand hover:underline" data-visit-patient-link>
                   {{ patient()?.name || t('lis.visits.fields.patient') }}
-                }
-              </h2>
-              <app-status-badge kind="priority" [value]="v.priority"></app-status-badge>
-              <app-status-badge kind="visit" [value]="status()"></app-status-badge>
-              <!-- Owed or settled, before anyone prints or sends the report. -->
-              @if (due(); as owed) {
-                @if (owed.remaining > 0) {
-                  <sa-badge color="warning" data-visit-due>{{ t('lis.visits.workspace.due', { amount: (owed.remaining | money) }) }}</sa-badge>
-                } @else {
-                  <sa-badge color="success" data-visit-paid>{{ t('lis.visits.workspace.paid') }}</sa-badge>
-                }
+                </a>
+              } @else {
+                {{ patient()?.name || t('lis.visits.fields.patient') }}
               }
-            </div>
-            <!-- Age · gender · doctor: what the bench reads before it enters a value. -->
-            @let facts = patientFacts();
+               @let facts = patientFacts();
             @if (facts.age || facts.gender || facts.doctor || facts.referring) {
               <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-ink-secondary" data-visit-patient-facts>
                 @if (facts.age; as age) {
@@ -71,6 +57,21 @@
                 }
               </p>
             }
+            </h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <app-status-badge kind="priority" [value]="v.priority"></app-status-badge>
+              <app-status-badge kind="visit" [value]="status()"></app-status-badge>
+              <!-- Owed or settled, before anyone prints or sends the report. -->
+              @if (due(); as owed) {
+                @if (owed.remaining > 0) {
+                  <sa-badge color="warning" data-visit-due>{{ t('lis.visits.workspace.due', { amount: (owed.remaining | money) }) }}</sa-badge>
+                } @else {
+                  <sa-badge color="success" data-visit-paid>{{ t('lis.visits.workspace.paid') }}</sa-badge>
+                }
+              }
+            </div>
+            <!-- Age · gender · doctor: what the bench reads before it enters a value. -->
+
             <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-secondary">
               <span class="font-mono">{{ v.code }}</span>
               @if (patient(); as p) {
@@ -80,6 +81,12 @@
                 }
               }
               <span>{{ v.createdAt | date: 'short' }}</span>
+              @if (branchName(); as branch) {
+                <span class="inline-flex items-center gap-1" data-visit-branch>
+                  <sa-icon icon="store" [size]="14" aria-hidden="true"></sa-icon>
+                  {{ t('lis.visits.fields.branch') }}: {{ branch | localized }}
+                </span>
+              }
             </p>
           </div>
         </div>
@@ -91,6 +98,19 @@
           beside the patient's name on a phone.
         -->
         <div class="flex shrink-0 items-center gap-2" data-visit-toolbar>
+          <!--
+            What reception answered to the clinical questions the visit's tests ask —
+            fasting and its hours, the blood thinner — in a dialog, from an icon with
+            the number of answers on it (the owner, 2026-12-03).
+          -->
+          @if (clinical().length) {
+            <span class="relative inline-flex">
+              <sa-btn icon="circle-help" variant="edge" [saTooltip]="t('lis.visits.clinicalAnswers.title')"
+                (clicked)="openClinical(v)" data-visit-clinical-open></sa-btn>
+              <span class="pointer-events-none absolute -end-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary-600 px-1 text-[10px] font-semibold leading-4 text-white"
+                aria-hidden="true" data-visit-clinical-count>{{ clinical().length }}</span>
+            </span>
+          }
           @for (action of sendActions(); track action.key) {
             <sa-btn [icon]="action.icon" [saTooltip]="t(action.label, action.params)"
               [attr.data-visit-action]="action.key" (clicked)="run(action, v)"></sa-btn>
@@ -168,12 +188,12 @@
           </sa-btn>
         }
       </div>
-      <ul class="divide-y divide-edge">
+      <ul class="divide-y divide-edge overflow-auto" style="max-height: calc(100dvh - 490px);" >
         @for (item of items(); track item._id) {
           @let counts = readingCounts(item);
           <!-- A click anywhere on the row opens its result — the button is
                still there for who looks for it, and for keyboards. -->
-          <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
+          <li class="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 rounded"
             [class.cursor-pointer]="rowOpensResult(item)"
             [class.hover:bg-panel-hover]="rowOpensResult(item)"
             (click)="rowClicked(item)" data-visit-item>
@@ -194,6 +214,12 @@
 
             <div class="flex flex-wrap items-center gap-1">
               <app-status-badge kind="visitItem" [value]="item.status"></app-status-badge>
+              <!-- Held for later at the save: its sample comes when the patient does. -->
+              @if (isHeldForLater(item)) {
+                <sa-badge color="warning" [saTooltip]="t('lis.visits.collectLater.hint')" data-collect-later>
+                  {{ t('lis.visits.collectLater.badge') }}
+                </sa-badge>
+              }
               <!-- Its sample was turned away: waiting to be drawn again, and why. -->
               @if (awaitingRecollection(item); as rejection) {
                 <sa-badge color="error" [saTooltip]="rejectionNote(rejection)" data-recollect>
@@ -235,14 +261,15 @@
             <div class="ms-auto flex flex-wrap justify-end gap-2" (click)="$event.stopPropagation()">
               <!-- A cancelled visit takes no result, label or change. -->
               @if (!cancelled()) {
-                @if (canEnterResult(item)) {
+                @if (entersResult(item)) {
                   <sa-btn *appHasPerm="PERM.resultsCreate" icon="edit"
                     [variant]="item.result?.items?.length ? 'edge' : 'primary'"
                     (clicked)="enterResult(item)">
                     {{ item.result?.items?.length ? t('lis.results.amend') : t('lis.results.enter') }}
                   </sa-btn>
                 }
-                @if (verifiableResultId(item)) {
+                <!-- No «approve» button where the laboratory has no such step: a save approves. -->
+                @if (verifiableResultId(item) && !visitSettings.settings().hideApprove) {
                   <sa-btn *appHasPerm="PERM.resultsUpdate" icon="check-mark" variant="primary" color="success"
                     (clicked)="verify(item)">
                     {{ t('lis.results.verify') }}

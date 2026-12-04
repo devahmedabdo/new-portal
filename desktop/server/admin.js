@@ -5,9 +5,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
+const { isCopy } = require('./copy');
 const { readableFingerprint, spkiFingerprint } = require('./cert');
 const { PairingStore } = require('./pairing');
 const { BACKUP_COMMANDS, backupAdmin } = require('./backup-admin');
+const { serverQr } = require('./qr-path');
 
 /**
  * The LAN host's administration: pairing codes and paired PCs — and making a
@@ -18,6 +20,7 @@ const { BACKUP_COMMANDS, backupAdmin } = require('./backup-admin');
  *   node admin.js revoke  --device=<id> [--data-dir=…] [--out=<file>]
  *   node admin.js lan     [--data-dir=…] [--out=<file>]   (tests: --lab-root=… --no-firewall --no-service)
  *   node admin.js backup-settings | backup-now | backup-drive-link | backup-drive-unlink   (D34, backup-admin.js)
+ *   node admin.js link-on | link-off | link-pair [--label=…] | link-devices | link-revoke --device=<id>   (Space Link, D38)
  *
  * It reads and writes the server's `secrets\pairing` folder, which only
  * Administrators and the service may touch — so it needs administrator rights,
@@ -36,6 +39,60 @@ function flags(argv) {
     values.set(flag, rest.join('='));
   }
   return values;
+}
+
+/** Space Link's commands (D38): any server, LAN host or not. */
+const LINK_COMMANDS = ['link-on', 'link-off', 'link-pair', 'link-devices', 'link-revoke'];
+
+/**
+ * Space Link: switched on or off (server.json `link.enabled` — the running
+ * server takes it within a health check, no restart), a one-time code for a
+ * phone, the devices linked, one removed. Elevated like pairing: letting a
+ * device reach the laboratory from outside is an administrator's decision, and
+ * the codes and devices live in `secretslink-devices`.
+ *
+ * @param {string} command
+ * @param {{ dataDir: string, values: Map<string, string>, audit?: (action: 'revoked', details: Record<string, unknown>) => Promise<void> }} input
+ */
+async function linkAdmin(command, { dataDir, values, audit }) {
+  const config = loadServerConfig(dataDir);
+  const where = paths(dataDir);
+  const devices = new PairingStore(where.linkDevices);
+  switch (command) {
+    case 'link-on':
+    case 'link-off': {
+      config.link = { ...config.link, enabled: command === 'link-on' };
+      const problems = validateServerConfig(config);
+      if (problems.length) throw new Error(`The configuration cannot be used: ${problems.join('; ')}`);
+      writeServerConfig(dataDir, config);
+      return { enabled: config.link.enabled };
+    }
+    case 'link-pair': {
+      if (!config.link.enabled) throw Object.assign(new Error('Space Link is switched off on this server: switch it on first.'), { reason: 'link-off' });
+      let address = null;
+      try {
+        // Where the phone goes, as the running server last wrote it (from its licence).
+        const written = JSON.parse(fs.readFileSync(where.status, 'utf8')).link?.address;
+        address = typeof written === 'string' && written.startsWith('https://') ? written : null;
+      } catch {
+        // No status yet: the code still works; the app knows the address.
+      }
+      const { code, expiresAt } = devices.issueCode(values.get('label') ?? '');
+      // Scanned, it opens the link page with the code filled in: one tap on the phone.
+      const url = address ? `${address}/link/pair?code=${encodeURIComponent(code)}` : null;
+      return { code, expiresAt, address, url, qr: url ? serverQr(config.serverRoot, url) : null };
+    }
+    case 'link-devices':
+      return { devices: devices.devices().map(({ tokenHash: _hidden, ...device }) => device) };
+    case 'link-revoke': {
+      const id = values.get('device') ?? '';
+      if (!devices.revoke(id)) throw new Error(`No linked device with the id ${id}.`);
+      await audit?.('revoked', { deviceId: id });
+      return { revoked: id };
+    }
+    default:
+      throw new Error(`Usage: admin.js ${LINK_COMMANDS.join(' | ')}`);
+  }
 }
 
 /** How long `lan` waits for the restarted server to report its gateway. */
@@ -77,7 +134,8 @@ async function serveNetwork({ dataDir, values, waitMs = LAN_WAIT_MS }) {
     // Not running, or never ran: the licence cannot be read.
   }
   const license = status?.license ?? null;
-  if (license?.edition !== 'offline-host' || !['valid', 'grace'].includes(String(license?.state))) {
+  // A branch copy (D37) has no licence: the branch's other PCs reach it while the cloud cannot be reached.
+  if (!isCopy(config) && (license?.edition !== 'offline-host' || !['valid', 'grace'].includes(String(license?.state)))) {
     throw Object.assign(new Error(`licence: this laboratory's licence is for this PC only (${license?.edition ?? 'unknown'}, ${license?.state ?? 'unknown'}) — the platform changes it to a server for the laboratory's PCs, then Licence → Check for an update.`), { reason: 'licence' });
   }
 
@@ -121,6 +179,7 @@ async function admin(argv, hooks = {}) {
   if (command === 'lan') return serveNetwork({ dataDir, values });
   // The backups' settings (D34): any server, LAN host or not.
   if (BACKUP_COMMANDS.includes(command)) return backupAdmin(command, { dataDir, values });
+  if (LINK_COMMANDS.includes(command)) return linkAdmin(command, { dataDir, values, audit: hooks.audit });
   const config = loadServerConfig(dataDir);
   const where = paths(dataDir);
   if (!config.gateway.enabled) throw new Error('This server is not set up as a LAN host (setup --lan).');
@@ -145,7 +204,7 @@ async function admin(argv, hooks = {}) {
       return { revoked: id };
     }
     default:
-      throw new Error(`Usage: admin.js pair | devices | revoke --device=<id> | lan | ${BACKUP_COMMANDS.join(' | ')}`);
+      throw new Error(`Usage: admin.js pair | devices | revoke --device=<id> | lan | ${BACKUP_COMMANDS.join(' | ')} | ${LINK_COMMANDS.join(' | ')}`);
   }
 }
 
@@ -194,4 +253,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { admin, serveNetwork };
+module.exports = { admin, serveNetwork, LINK_COMMANDS };

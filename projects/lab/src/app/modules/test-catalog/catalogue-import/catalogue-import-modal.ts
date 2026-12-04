@@ -32,6 +32,12 @@ import { PlatformLibraryRefresh } from '../platform-library/platform-library-ref
  * has since changed or retired something the lab holds, the result says so and
  * leaves the lab's copy alone.
  *
+ * Unless the person asks for the PLATFORM'S VERSION (2026-12-03, a switch, off
+ * by default): then the selected tests the lab has take the platform's data —
+ * description, method, tubes and the rest, and their readings' definitions —
+ * never their code, price or reference ranges; the ranges that differ are then
+ * on *Platform updates*. The server backs the rows up first.
+ *
  * Imported reference intervals arrive unvalidated. They flag results normally;
  * confirming them against this lab's own analyser and method is the lab's job,
  * on the parameter's reference values.
@@ -103,6 +109,17 @@ import { PlatformLibraryRefresh } from '../platform-library/platform-library-ref
               </sa-alert>
             }
 
+            @if (result.platform; as taken) {
+              <!-- What the platform's version rewrote; the ranges were left for Platform updates. -->
+              <sa-alert color="success" data-platform-taken>
+                <p>{{ t('lis.catalogueImport.platformDone', { tests: taken.tests, parameters: taken.parameters }) }}</p>
+                <p class="mt-1 text-xs">{{ t('lis.catalogueImport.platformRanges') }}</p>
+                <sa-btn classes="mt-2" icon="cloud-download" (clicked)="reviewUpdates()">
+                  {{ t('lis.catalogueImport.reviewUpdates') }}
+                </sa-btn>
+              </sa-alert>
+            }
+
             <sa-alert color="warning">{{ t('lis.catalogueImport.validationNote') }}</sa-alert>
           } @else if (status(); as state) {
             <!-- ----- how much of the catalogue this lab is missing ----- -->
@@ -115,7 +132,9 @@ import { PlatformLibraryRefresh } from '../platform-library/platform-library-ref
               }
             </div>
 
-            <p class="text-xs text-ink-secondary">{{ t('lis.catalogueImport.hint') }}</p>
+            @if (!takePlatform()) {
+              <p class="text-xs text-ink-secondary">{{ t('lis.catalogueImport.hint') }}</p>
+            }
 
             <div class="rounded-lg border border-edge p-3">
               <sa-selection type="checkbox" [checked]="importAll()" (change)="importAll.set(!importAll())">
@@ -139,6 +158,14 @@ import { PlatformLibraryRefresh } from '../platform-library/platform-library-ref
                 }
               </div>
             }
+
+            <!-- Off by default: the import is additive unless asked for the platform's version. -->
+            <div class="rounded-lg border border-edge p-3" data-take-platform>
+              <sa-selection type="switch" [checked]="takePlatform()" (change)="takePlatform.set(!takePlatform())">
+                <span class="text-sm text-ink">{{ t('lis.catalogueImport.takePlatform') }}</span>
+              </sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.catalogueImport.takePlatformHint') }}</p>
+            </div>
 
             <div class="rounded-lg border border-edge p-3">
               <sa-selection type="switch" [checked]="addToPriceList()"
@@ -186,6 +213,8 @@ export class CatalogueImportModal {
   protected readonly importAll = signal(true);
   protected readonly picked = signal<ReadonlySet<string>>(new Set());
   protected readonly addToPriceList = signal(true);
+  /** The tests this lab already has: left alone (off), or given the platform's version. */
+  protected readonly takePlatform = signal(false);
 
   protected readonly outstandingCount = computed(() => outstandingTests(this.status()));
   protected readonly ready = computed(() =>
@@ -249,6 +278,7 @@ export class CatalogueImportModal {
           all: this.importAll(),
           categories: [...this.picked()],
           addToPriceList: this.addToPriceList(),
+          takePlatform: this.takePlatform(),
         }),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))

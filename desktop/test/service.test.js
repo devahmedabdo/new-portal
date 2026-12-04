@@ -245,6 +245,81 @@ test('a refused key keeps the queue whole until it is fixed', async () => {
   s.stop();
 });
 
+test('while the internet is cut, results go to the branch’s copy — same lines, same queue — and back once it takes none', async () => {
+  const cloud = server((route, body) =>
+    route === 'heartbeat'
+      ? [200, { ok: true, config: config() }]
+      : [200, { messages: body.messages.map((m) => ({ messageId: m.messageId, status: 'applied' })) }],
+  );
+  const { s, dataDir } = service(cloud.fetchImpl);
+  s.start();
+  await tick(10);
+  assert.equal(FakeLink.all.length, 1);
+
+  // The copy: this PC's server or the copy PC's gateway, with a header of its own.
+  let following = false;
+  const toCopy = [];
+  const copyFetch = async (url, init) => {
+    toCopy.push({ url, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined });
+    const route = url.split('/instrument-gateway/')[1];
+    if (following && route === 'results') {
+      return new Response(JSON.stringify({ success: false, message: 'follows the cloud', errors: { copy: 'following' } }), { status: 402 });
+    }
+    const data = route === 'heartbeat' ? { ok: true, config: config() } : { messages: JSON.parse(init.body).messages.map((m) => ({ messageId: m.messageId, status: 'applied' })) };
+    return new Response(JSON.stringify({ success: true, data }), { status: 200 });
+  };
+  s.retarget({ serverUrl: 'http://127.0.0.1:4310/api', headers: { 'x-space-device': 'dev-1' }, fetchImpl: copyFetch, via: 'copy' });
+  await tick(10);
+  assert.equal(s.status().via, 'copy');
+  assert.equal(FakeLink.all.length, 1, 'the analyser line is not reopened');
+  assert.equal(FakeLink.all[0].stops, 0);
+
+  FakeLink.all[0].say(RESULT('V-00120-1'));
+  await tick(20);
+  const sent = toCopy.find((call) => call.url.endsWith('/instrument-gateway/results'));
+  assert.ok(sent, 'the result went to the copy');
+  assert.equal(sent.url, 'http://127.0.0.1:4310/api/instrument-gateway/results');
+  assert.equal(sent.headers['x-connector-key'], 'lck_testkey123456');
+  assert.equal(sent.headers['x-space-device'], 'dev-1');
+  assert.equal(cloud.calls.filter((c) => c.route === 'results').length, 0);
+  assert.equal(s.queue.size, 0);
+  // The cached configuration stays the laboratory's: a PC started without internet still opens its analysers.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'config-cache.json'), 'utf8')).serverUrl, 'http://lab.test/api');
+
+  // The copy follows the cloud again: it takes nothing, the result waits, and whoever moved the connector is told.
+  following = true;
+  let told = 0;
+  s.on('copy-following', () => told++);
+  FakeLink.all[0].say(RESULT('V-00121-1'));
+  await tick(20);
+  assert.equal(told, 1);
+  assert.equal(s.queue.size, 1, 'nothing is lost');
+
+  s.retarget({ serverUrl: 'http://lab.test/api/', fetchImpl: cloud.fetchImpl, via: null });
+  await tick(20);
+  assert.equal(s.status().via, null);
+  assert.equal(s.queue.size, 0);
+  assert.equal(cloud.calls.find((c) => c.route === 'results').body.messages[0].sampleId, 'V-00121-1');
+  s.stop();
+});
+
+test('a copy past its week keeps the results waiting, and says why', async () => {
+  const copyFetch = async (url) => {
+    const route = url.split('/instrument-gateway/')[1];
+    if (route === 'heartbeat') return new Response(JSON.stringify({ success: true, data: { ok: true, config: config() } }), { status: 200 });
+    return new Response(JSON.stringify({ success: false, message: 'a week at most', errors: { copy: 'lease', lease: 'expired' } }), { status: 402 });
+  };
+  const { s } = service(copyFetch);
+  s.start();
+  await tick(10);
+  FakeLink.all[0].say(RESULT('V-00130'));
+  await tick(20);
+  assert.equal(s.state, 'offline');
+  assert.equal(s.error, 'a week at most');
+  assert.equal(s.queue.size, 1);
+  s.stop();
+});
+
 test('QC runs are dropped at the bench when the analyser is set not to log them', async () => {
   const api = server((route) => (route === 'heartbeat' ? [200, { ok: true, config: config() }] : [503, 'down']));
   const { s } = service(api.fetchImpl);

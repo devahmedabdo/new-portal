@@ -5,9 +5,10 @@
     because a phone has room for one.
   -->
   <div class="grid min-h-0 grow gap-4 lg:flex">
-    <section class="min-h-0 overflow-auto lg:block" [class.hidden]="!!selectedId()">
+    <!-- A FIXED width on a large screen (the owner, 2026-12-03): the open visit never squeezes the list. -->
+    <section class="min-h-0 min-w-0 overflow-auto pe-2 lg:block lg:w-[400px] lg:flex-none" [class.hidden]="!!selectedId()">
       <app-data-table [stickyHeader]="true" (rowClick)="select($event)">
-        <app-toolbar>
+        <app-toolbar  >
           <app-filter-menu>
             <!--
               The period is picked as a period — one calendar taking both ends,
@@ -28,7 +29,7 @@
             </ng-template>
 
             <ng-template filterField="priority" [label]="t('lis.visits.fields.priority')">
-              <sa-select class="w-full" filterColumn>
+              <sa-select class="w-full" filterColumn>f
                 <sa-option value="" [label]="t('common.all')"></sa-option>
                 @for (priority of priorities; track priority) {
                   <sa-option [value]="priority" [label]="t('lis.priority.' + priority)"></sa-option>
@@ -36,9 +37,14 @@
               </sa-select>
             </ng-template>
 
-            <!-- Finding a patient by name: the search box reads visit codes only. -->
+            <!--
+              Finding a patient by name: the search box reads visit codes only.
+              The picker's own search asks the server, so any patient is found,
+              not only the first 50 a lookup answers.
+            -->
             <ng-template filterField="patient" [label]="t('lis.visits.fields.patient')">
-              <sa-select #patients api="patients" class="w-full" filterColumn>
+              <sa-select #patients api="patients" class="w-full" filterColumn
+                [show_search]="true" [server_search]="true" [fetch_cache]="false">
                 <sa-option value="" [label]="t('common.all')"></sa-option>
                 @for (option of patients.data(); track option._id) {
                   <sa-option [value]="option._id" [label]="option.label"></sa-option>
@@ -71,7 +77,7 @@
       </app-data-table>
     </section>
 
-    <section class="min-h-0 overflow-auto lg:block grow" [class.hidden]="!selectedId()">
+    <section class="min-h-0 min-w-0 grow overflow-auto lg:block" [class.hidden]="!selectedId()">
       <app-visit-workspace
         [visitId]="selectedId()"
         (changed)="refreshList()"

@@ -6,7 +6,7 @@ import { PrintKind } from '../../core/desktop/desktop';
 
 /**
  * The page *This PC → Printing* prints to try a printer: on A4 for reports, on
- * one tube label for labels — the same paper the real jobs ask for, so a label
+ * one tube label for labels, on the invoice's paper (a receipt roll) for invoices — the same paper the real jobs ask for, so a label
  * printer fed the wrong size shows it here and not on a patient's tube.
  */
 @Component({
@@ -20,6 +20,14 @@ import { PrintKind } from '../../core/desktop/desktop';
           [style.width.mm]="width()" [style.height.mm]="height()" style="font-size: 8pt; line-height: 1.2">
           <strong style="font-size: 10pt">Space Lab</strong>
           <span>{{ t('lis.thisPc.printing.sheet.title') }}</span>
+          <span>{{ printedAt | date: 'yyyy-MM-dd HH:mm' }}</span>
+        </div>
+      } @else if (kind() === 'invoice' && rollWidth()) {
+        <div class="grid gap-1 text-center text-black" [style.width.mm]="rollWidth()" style="font-size: 9pt; line-height: 1.3">
+          <strong style="font-size: 11pt">Space Lab</strong>
+          <span>{{ t('lis.thisPc.printing.sheet.title') }}</span>
+          <span>{{ t('lis.thisPc.printing.kinds.invoice') }}</span>
+          <span>{{ printer() }}</span>
           <span>{{ printedAt | date: 'yyyy-MM-dd HH:mm' }}</span>
         </div>
       } @else {
@@ -39,5 +47,7 @@ export class PrintingTestSheet {
   /** One label's size, in millimetres (labels only). */
   readonly width = input(50);
   readonly height = input(25);
+  /** A receipt roll's printable width, in millimetres (invoices on a roll only). */
+  readonly rollWidth = input<number | null>(null);
   protected readonly printedAt = new Date();
 }

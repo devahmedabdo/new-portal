@@ -1,0 +1,225 @@
+<ng-container *transloco="let t">
+  <sa-modal-shell size="full" variant="top" [title]="t('lis.merge.' + kind + '.reviewTitle')"
+    [subtitle]="step() === 'review' ? t('lis.merge.reviewSubtitle') : t('lis.merge.confirmSubtitle')"
+    [loading]="loading() && !records().length" [error]="loadError()" [retryable]="true" (retry)="retry()"
+    [busy]="saving()" data-merge-modal>
+
+    @if (step() === 'review') {
+      <div class="grid gap-4" data-merge-review>
+        <sa-alert color="primary">{{ t('lis.merge.' + kind + '.intro') }}</sa-alert>
+
+        @if (missing().length) {
+          <sa-alert color="warning" data-merge-missing>{{ t('lis.merge.missing', { count: missing().length }) }}</sa-alert>
+        }
+
+        <!-- The records side by side: the one kept, and a tick for each that is the same. -->
+        <div class="overflow-x-auto rounded-lg border border-edge">
+          <table class="w-full min-w-[720px] text-sm" data-merge-records>
+            <thead class="bg-panel-secondary text-xs text-ink-secondary">
+              <tr>
+                <th class="w-px px-3 py-2 text-start font-medium">{{ t('lis.merge.keep') }}</th>
+                <th class="w-px px-3 py-2 text-start font-medium">
+                  <sa-selection type="checkbox" size="s" [ngModel]="allTicked()" (ngModelChange)="tickAll(!!$event)"
+                    [disabled]="!others().length" [title]="t('lis.merge.tickAll')" data-merge-tick-all>
+                    {{ t('lis.merge.merge') }}
+                  </sa-selection>
+                </th>
+                @if (isPatients) {
+                  <th class="px-3 py-2 text-start font-medium">{{ t('lis.patients.fields.code') }}</th>
+                }
+                @for (field of fields; track field.key) {
+                  @if (field.key !== 'notes') {
+                    <th class="px-3 py-2 text-start font-medium">{{ t(field.labelKey) }}</th>
+                  }
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (record of records(); track record._id) {
+                @let isKept = record._id === keepId();
+                @let isTicked = !isKept && ticked().has(record._id);
+                <tr class="border-t border-edge align-top"
+                  [class]="isKept ? 'bg-success-500/10' : isTicked ? 'bg-warning-500/10' : ''"
+                  [attr.data-merge-record]="record._id">
+                  <td class="px-3 py-2">
+                    <sa-selection type="radio" size="s" [radio]="record._id" [ngModel]="keepId()"
+                      (ngModelChange)="keep($event)" data-merge-keep></sa-selection>
+                  </td>
+                  <td class="px-3 py-2">
+                    @if (isKept) {
+                      <sa-badge color="success">{{ t('lis.merge.kept') }}</sa-badge>
+                    } @else {
+                      <sa-selection type="checkbox" size="s" color="warning" [ngModel]="isTicked"
+                        (ngModelChange)="tick(record._id, !!$event)" data-merge-tick></sa-selection>
+                    }
+                  </td>
+                  @if (isPatients) {
+                    <td class="whitespace-nowrap px-3 py-2 font-mono text-xs text-ink-secondary">
+                      {{ code(record) }}
+                      @if (record.restored) {
+                        <sa-badge color="neutral" classes="ms-1">{{ t('lis.merge.restored') }}</sa-badge>
+                      }
+                    </td>
+                  }
+                  @for (field of fields; track field.key) {
+                    @if (field.key !== 'notes') {
+                      <td class="px-3 py-2" [class.font-medium]="field.key === 'name'" [class.text-ink]="field.key === 'name'">
+                        {{ valueOf(field, record) }}
+                      </td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <!-- A record the list could not match by name — another spelling, another script. -->
+        @if (records().length <= maxMerged) {
+          <div class="flex flex-wrap items-center gap-2" data-merge-add>
+            <span class="text-sm text-ink-secondary">{{ t('lis.merge.' + kind + '.add') }}</span>
+            <sa-select #finder class="min-w-64 flex-1" [api]="kind" [show_search]="true" [server_search]="true"
+              [fetch_cache]="false" [placeholder]="t('lis.merge.' + kind + '.addPlaceholder')"
+              (chosed)="add($event.value())">
+              @for (option of finder.data(); track option._id) {
+                <sa-option [value]="option._id" [label]="option.label"></sa-option>
+              }
+            </sa-select>
+          </div>
+        }
+
+        @if (warnings().length) {
+          <div class="grid gap-2" data-merge-warnings>
+            @for (warning of warnings(); track warning.key) {
+              <sa-alert [color]="warning.tone" [attr.data-merge-warning]="warning.key">
+                {{ t('lis.merge.warnings.' + warning.key) }}
+              </sa-alert>
+            }
+          </div>
+        }
+
+        <!-- What the record kept will read, where the ticked records disagree. -->
+        @if (kept() && merging().length) {
+          <section class="grid gap-3 rounded-lg border border-edge p-3" data-merge-profile>
+            <div>
+              <h3 class="text-sm font-semibold text-ink">{{ t('lis.merge.profileTitle', { kept: label(kept()) }) }}</h3>
+              <p class="text-xs text-ink-secondary">{{ t('lis.merge.profileHint') }}</p>
+            </div>
+            @for (row of decisions(); track row.field.key) {
+              <div class="grid gap-1 sm:grid-cols-[10rem_1fr]" [attr.data-merge-field]="row.field.key">
+                <span class="text-sm font-medium text-ink-secondary">{{ t(row.field.labelKey) }}</span>
+                @if (row.options.length > 1) {
+                  <div class="flex flex-wrap gap-x-4 gap-y-1">
+                    @for (option of row.options; track option.id) {
+                      <sa-selection type="radio" size="s" [radio]="option.id" [ngModel]="row.chosen?.id"
+                        (ngModelChange)="choose(row.field, $event)">
+                        <span class="whitespace-pre-line">
+                          @if (option.combined) {
+                            {{ t('lis.merge.combined') }}
+                          } @else {
+                            {{ display(row.field, option.value) }}
+                          }
+                        </span>
+                      </sa-selection>
+                    }
+                  </div>
+                } @else {
+                  <span class="text-sm text-ink">
+                    {{ display(row.field, row.chosen?.value) }}
+                    <sa-badge color="primary" classes="ms-1">{{ t('lis.merge.filled') }}</sa-badge>
+                  </span>
+                }
+              </div>
+            } @empty {
+              <p class="text-sm text-ink-secondary" data-merge-profile-same>{{ t('lis.merge.profileSame') }}</p>
+            }
+          </section>
+        }
+      </div>
+    } @else {
+      <!-- CONFIRM: exactly what happens, before the one button that does it. -->
+      <div class="grid gap-4" data-merge-confirm>
+        <sa-alert color="error">{{ t('lis.merge.noUndo') }}</sa-alert>
+
+        <dl class="grid gap-3 text-sm">
+          <div>
+            <dt class="text-ink-secondary">{{ t('lis.merge.confirmKeep') }}</dt>
+            <dd class="font-medium text-ink" data-merge-confirm-kept>{{ label(kept()) }}</dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('lis.merge.' + kind + '.confirmDelete', { count: merging().length }) }}</dt>
+            <dd class="mt-1 flex flex-wrap gap-1" data-merge-confirm-deleted>
+              @for (record of merging(); track record._id) {
+                <sa-badge color="warning">{{ label(record) }}</sa-badge>
+              }
+            </dd>
+          </div>
+          <div>
+            <dt class="text-ink-secondary">{{ t('lis.merge.confirmMoves') }}</dt>
+            <dd class="mt-1" data-merge-confirm-moves>
+              @for (row of moving(); track row.collection) {
+                <span class="me-3 inline-block">{{ t('lis.merge.holds.' + row.collection) }}: <b class="tabular-nums">{{ row.count }}</b></span>
+              } @empty {
+                <span class="text-ink-secondary">{{ t('lis.merge.movesNothing') }}</span>
+              }
+            </dd>
+          </div>
+          @if (decisions().length) {
+            <div>
+              <dt class="text-ink-secondary">{{ t('lis.merge.confirmChanges') }}</dt>
+              <dd class="mt-1 grid gap-1" data-merge-confirm-changes>
+                @for (row of decisions(); track row.field.key) {
+                  @if (row.changes) {
+                    <span>
+                      {{ t(row.field.labelKey) }}:
+                      <span class="text-ink-secondary line-through">{{ valueOf(row.field, kept()!) }}</span>
+                      → <b class="whitespace-pre-line">{{ display(row.field, row.chosen?.value) }}</b>
+                    </span>
+                  }
+                }
+              </dd>
+            </div>
+          }
+          @if (chosenSex(); as sex) {
+            <!-- Files of both sexes: the one the person chose for the file kept. -->
+            <div>
+              <dt class="text-ink-secondary">{{ t('lis.patients.fields.gender') }}</dt>
+              <dd class="font-medium text-ink" data-merge-confirm-sex>{{ t('lis.merge.sex.chosen', { sex: t('lis.gender.' + sex) }) }}</dd>
+            </div>
+          }
+        </dl>
+
+        @for (warning of confirmWarnings(); track warning.key) {
+          <sa-alert [color]="warning.tone">{{ t('lis.merge.warnings.' + warning.key) }}</sa-alert>
+        }
+
+        <sa-selection type="checkbox" color="error" [ngModel]="sure()" (ngModelChange)="sure.set(!!$event)" data-merge-sure>
+          {{ t('lis.merge.' + kind + '.sure') }}
+        </sa-selection>
+
+        @if (saveError(); as error) {
+          <sa-alert color="error" data-merge-error>{{ error }}</sa-alert>
+        }
+      </div>
+    }
+
+    <div modalFooter class="flex w-full flex-wrap items-center justify-end gap-2">
+      @if (step() === 'review') {
+        <span class="me-auto text-xs text-ink-secondary" data-merge-count>
+          {{ t('lis.merge.selected', { count: merging().length }) }}
+        </span>
+        <sa-btn (clicked)="close()">{{ t('common.cancel') }}</sa-btn>
+        <sa-btn variant="primary" color="warning"  [disabled]="!kept() || !merging().length"
+          (clicked)="toConfirm()" data-merge-continue>
+          {{ t('lis.merge.continue') }}
+        </sa-btn>
+      } @else {
+        <sa-btn [disabled]="saving()" (clicked)="step.set('review')">{{ t('common.back') }}</sa-btn>
+        <sa-btn variant="primary" color="error" icon="merge" [loading]="saving()" [disabled]="!sure() || saving()"
+          (clicked)="merge()" data-merge-submit>
+          {{ t('lis.merge.' + kind + '.submit', { count: merging().length }) }}
+        </sa-btn>
+      }
+    </div>
+  </sa-modal-shell>
+</ng-container>

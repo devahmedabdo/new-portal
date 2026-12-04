@@ -10,7 +10,6 @@ import {
   inject,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -24,6 +23,7 @@ import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
 import {
   Alert,
   Autocomplete,
+  AutocompleteValue,
   Badge,
   Btn,
   Card,
@@ -71,6 +71,7 @@ import { InvoiceDetailModal } from '../../accounting/invoices/invoice-detail-mod
 import { ResultsApi } from '../../results/data-access/results.api';
 import { AddTestsModal, AddTestsModalData } from '../modals/add-tests-modal';
 import { VisitsApi } from '../data-access/visits.api';
+import { VisitDocumentsPrinter } from '../print/visit-documents-printer';
 import {
   DoctorFieldValue,
   InlinePatient,
@@ -86,6 +87,7 @@ import {
   doctorRef,
   doctorValue,
   hasEnteredResults,
+  isHeldForLater,
   isVisitCancelled,
   sameDoctor,
   visitPatient,
@@ -93,8 +95,19 @@ import {
 import { TestPicker } from '../test-picker/test-picker';
 import { PickerCatalogue } from '../test-picker/picker-catalogue';
 import { ClinicalQuestions } from '../clinical-questions/clinical-questions';
+import { recordedAnswers } from '../clinical-questions/clinical-summary';
 import { ClinicalAnswer, ClinicalQuestion, answersFor, questionsAsked } from '@lab-shared/catalogue';
 import { CurrentBranchService } from '../../../core/branch/current-branch.service';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
+import { PatientsApi } from '../../patients/data-access/patients.api';
+import {
+  PatientLookupRow,
+  PossibleDuplicate,
+  foldName,
+  patientHint,
+  phoneTail,
+  possibleDuplicates,
+} from './patient-match';
 import {
   BillingValue,
   billingGroup,
@@ -145,6 +158,8 @@ interface VisitFormValue {
     nationalId: string;
   };
   tests: ObjectId[];
+  /** Of `tests`, the ones whose sample is not drawn now — offered where the laboratory collects on save. */
+  collectLater: ObjectId[];
   priority: string;
   priceList: ObjectId | null;
   insuranceCompany: ObjectId | null;
@@ -158,7 +173,6 @@ interface VisitFormValue {
   cyclePhase?: string;
 
   clinicalAnswers: ClinicalAnswer[];
-  homeCollection: boolean;
 
   /** The discount and what was paid — applied to the invoice after the save. */
   billing: BillingValue;
@@ -258,6 +272,9 @@ interface VisitFormValue {
         return fb.group({
           id: fb.control<ObjectId | null>(null),
           patientMode: fb.control<'existing' | 'new'>('existing'),
+          // The one patient field: a picked registered patient, or a new one's name.
+          // Never sent — it decides `patientMode`, `patient` and `newPatient.name`.
+          patientSearch: fb.control<AutocompleteValue | null>(null, creating ? Validators.required : []),
           // Required-ness is swapped with the mode by the component, since only
           // one of the two patient inputs is live at a time.
           patient: fb.control<ObjectId | null>(
@@ -278,6 +295,8 @@ interface VisitFormValue {
             [],
             creating ? [Validators.required, Validators.minLength(1)] : [],
           ),
+          // The picked tests whose sample is not drawn now — written by the test picker.
+          collectLater: fb.control<ObjectId[]>([]),
           priority: fb.control<string>('normal', Validators.required),
           priceList: fb.control<ObjectId | null>(null),
           insuranceCompany: fb.control<ObjectId | null>(null),
@@ -296,7 +315,8 @@ interface VisitFormValue {
           // ----- clinical context: recorded, not used for flagging ----------
           // The answers to what the visit's tests ask — see `app-clinical-questions`.
           clinicalAnswers: fb.control<ClinicalAnswer[]>([]),
-          homeCollection: fb.control(false),
+          // No home-collection switch (the owner, 2026-12-03): it is never sent, so
+          // a visit keeps what the server holds — false on a new one.
 
           // ----- the account: applied to the visit's invoice after the save ---
           billing: billingGroup(fb),
@@ -336,7 +356,6 @@ interface VisitFormValue {
               menopausalStatus: row.menopausalStatus ?? '',
               cyclePhase: row.cyclePhase ?? '',
               clinicalAnswers: recordedAnswers(row),
-              homeCollection: Boolean(row.homeCollection),
             }
           : {},
       submit: (value) => {
@@ -396,7 +415,6 @@ interface VisitFormValue {
             notes: v.notes?.trim() || null,
             ...(contextLocked ? {} : context),
             clinicalAnswers: answersFor(holder.questions(), v.clinicalAnswers),
-            homeCollection: v.homeCollection,
           };
 
           // The correction first: it can be refused (a verified result), and
@@ -426,9 +444,12 @@ interface VisitFormValue {
         }
 
         const doctor = doctorRef(v.doctor);
+        // Only tests of this save: the server refuses a held test that is not among them.
+        const later = (v.collectLater ?? []).filter((id) => v.tests.includes(id));
         const body: VisitPayload = {
           patient: v.patientMode === 'new' ? toInlinePatient(v) : (v.patient as ObjectId),
           tests: v.tests,
+          ...(later.length ? { collectLater: later } : {}),
           priority: v.priority as VisitPayload['priority'],
           priceList: v.priceList || null,
           insuranceCompany: v.insuranceCompany || null,
@@ -448,7 +469,6 @@ interface VisitFormValue {
             : {}),
 
           clinicalAnswers: answersFor(holder.questions(), v.clinicalAnswers),
-          homeCollection: v.homeCollection,
         };
         return api.create(body).pipe(
           switchMap((row) =>
@@ -475,6 +495,7 @@ export class VisitFormPage {
   protected readonly cyclePhases = CYCLE_PHASES;
   protected readonly canAddTests = canAddTests;
   protected readonly canRemoveTest = canRemoveTest;
+  protected readonly isHeldForLater = isHeldForLater;
 
   private readonly holder = inject(VISIT_HOLDER);
   private readonly api = inject(VisitsApi);
@@ -487,6 +508,8 @@ export class VisitFormPage {
   private readonly transloco = inject(TranslocoService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly patientsApi = inject(PatientsApi);
+  private readonly documents = inject(VisitDocumentsPrinter);
 
   /** Set on `/visits/:id/edit`; a new visit has none until it is saved. */
   protected readonly editing = !!inject(ActivatedRoute).snapshot.paramMap.get('id');
@@ -630,6 +653,16 @@ export class VisitFormPage {
 
   /** The new visit's tests, written by the test picker. */
   protected readonly testsControl = this.form.get('tests') as AbstractControl<ObjectId[] | null>;
+  /**
+   * The picked tests whose sample is not drawn now — offered only where the
+   * laboratory collects a visit's samples on save (`hideCollect`); elsewhere
+   * «collect samples» already draws only what is ticked.
+   */
+  private readonly laterControl = this.form.get('collectLater') as AbstractControl<ObjectId[] | null>;
+  private readonly visitSettings = inject(VisitSettingsService);
+  protected readonly laterOffered = computed(() =>
+    this.visitSettings.settings().hideCollect ? this.laterControl : null,
+  );
 
   /** Each active test's clinical questions, from the catalogue the picker keeps. */
   private readonly questionsByTest = toSignal(
@@ -674,8 +707,12 @@ export class VisitFormPage {
   /** The trimester only means something while `pregnant` is on — and the cycle only while it is off. */
   protected readonly pregnant = signal(false);
 
-  /** The registered-patient picker: its picked row carries the patient's sex. */
-  private readonly patientsPicker = viewChild<Select>('patients');
+  /**
+   * The registered patient the patient field names — picked from its
+   * suggestions, or the one a link opened the form for. Its row carries the
+   * patient's sex, and the code, phone and age shown under the field.
+   */
+  protected readonly pickedPatient = signal<PatientLookupRow | null>(null);
   private readonly newPatientGender = toSignal(
     this.form.get('newPatient.gender')!.valueChanges.pipe(
       startWith(this.form.get('newPatient.gender')!.value),
@@ -687,9 +724,19 @@ export class VisitFormPage {
   protected readonly patientGender = computed<string | null>(() => {
     if (this.editing) return visitPatient(this.visit())?.gender ?? null;
     if (this.registeringPatient()) return (this.newPatientGender() as string) || null;
-    const picked = this.patientsPicker()?.selectedData() as { gender?: string } | null;
-    return picked?.gender ?? null;
+    return this.pickedPatient()?.gender ?? null;
   });
+
+  /** The line under each patient suggestion: code · phone · age. A field, so the input keeps one function. */
+  protected readonly patientHint = (row: PatientLookupRow): string =>
+    patientHint(row, this.langService.lang() === 'ar' ? 'ar' : 'en');
+
+  /**
+   * Registered patients who may be the one being typed in as new — the same
+   * name as meant, or the same number. A hint to pick them instead, never a
+   * refusal: a family shares a phone, and two people share a name.
+   */
+  protected readonly duplicates = signal<PossibleDuplicate[]>([]);
   protected readonly isMale = computed(() => this.patientGender() === 'male');
 
   /**
@@ -740,6 +787,8 @@ export class VisitFormPage {
   constructor() {
     // What `submit` saves an answer for: the questions on screen, as they are now.
     effect(() => this.holder.questions.set(this.clinicalQuestions()));
+
+    if (!this.editing) this.followPatientField();
 
     /*
      * The server refuses a payment above what is owed and a percentage over
@@ -888,6 +937,8 @@ export class VisitFormPage {
         });
         this.rejudged.set(0);
       }
+      // A NEW visit: its job order and the client's invoice, where the laboratory prints them on save.
+      if (visit?._id && !this.editing) this.documents.afterCreate(visit._id);
       if (visit?._id) void this.router.navigate(['/visits'], { queryParams: { selected: visit._id } });
     });
   }
@@ -1017,9 +1068,98 @@ export class VisitFormPage {
   }
 
   /**
+   * ONE patient field (the owner, 2026-11-29), as the doctor's is: typing
+   * suggests registered patients by name, phone or code — the server folds
+   * «احمد» and «أحمد» together — and a name nobody has is a NEW patient, whose
+   * other fields open under it with the name already in. The mode the save reads
+   * (`patientMode`) follows the field rather than two buttons:
+   *
+   *   - a picked suggestion → that patient (`patient` is its id);
+   *   - typed text no suggestion was picked for → a new patient by that name;
+   *   - empty → neither, and the field asks for one.
+   *
+   * While a new patient is typed in, registered ones with the same name or the
+   * same number are named under it (`duplicates`), with a button to use one —
+   * the duplicate the two buttons let reception register without seeing.
+   */
+  private followPatientField(): void {
+    const search = this.form.get('patientSearch') as FormControl<AutocompleteValue | null>;
+    const patient = this.form.get('patient')!;
+    const name = this.form.get('newPatient.name')!;
+    const phone = this.form.get('newPatient.phone')!;
+
+    search.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
+      if (value?._id) {
+        if (this.patientMode() !== 'existing') this.setPatientMode('existing');
+        patient.setValue(value._id);
+        // A different patient than the row in hand: `(picked)` brings the new one right after.
+        if (this.pickedPatient()?._id !== value._id) this.pickedPatient.set(null);
+        this.duplicates.set([]);
+      } else if (value?.label?.trim()) {
+        if (this.patientMode() !== 'new') this.setPatientMode('new');
+        name.setValue(value.label.trim());
+        this.pickedPatient.set(null);
+      } else {
+        if (this.patientMode() !== 'existing') this.setPatientMode('existing');
+        patient.setValue(null);
+        this.pickedPatient.set(null);
+        this.duplicates.set([]);
+      }
+    });
+
+    combineLatest([name.valueChanges.pipe(startWith(name.value)), phone.valueChanges.pipe(startWith(phone.value))])
+      .pipe(
+        debounceTime(400),
+        map(([typedName, typedPhone]) => [String(typedName ?? ''), String(typedPhone ?? '')] as const),
+        distinctUntilChanged((a, b) => a[0] === b[0] && a[1] === b[1]),
+        switchMap(([typedName, typedPhone]) => {
+          if (this.patientMode() !== 'new') return of([]);
+          const tail = phoneTail(typedPhone);
+          const byName = foldName(typedName).length >= 3 ? this.patientsApi.lookup(typedName.trim()) : of([]);
+          const byPhone = tail ? this.patientsApi.lookup(tail) : of([]);
+          return forkJoin([byName, byPhone]).pipe(
+            map(([named, numbered]) =>
+              possibleDuplicates(typedName, typedPhone, [...named, ...numbered] as unknown as PatientLookupRow[]),
+            ),
+            // A failed check says nothing: it is a hint, and the save does not wait for it.
+            catchError(() => of([])),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((found) => this.duplicates.set(this.patientMode() === 'new' ? found : []));
+
+    // Opened from a patient's page (`?patient=<id>`): the field names them.
+    const linked = this.form.get('patient')?.value as ObjectId | null;
+    if (linked) {
+      this.patientsApi
+        .get(linked)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (row) => {
+            if (search.value) return; // somebody already typed or picked another
+            this.pickedPatient.set({ ...row, label: row.name } as PatientLookupRow);
+            search.setValue({ _id: row._id, label: row.name });
+          },
+          // A patient that cannot be read is not chosen behind the empty field.
+          error: () => {
+            if (!search.value) patient.setValue(null);
+          },
+        });
+    }
+  }
+
+  /** "Same person — use this": the registered patient instead of a new one. */
+  protected usePatient(row: PatientLookupRow): void {
+    this.pickedPatient.set(row);
+    this.form.get('patientSearch')!.setValue({ _id: row._id, label: row.label || row.name || '' });
+    this.duplicates.set([]);
+  }
+
+  /**
    * Switch between picking a registered patient and registering one inline.
    * Validators move with the mode: whichever input is hidden must not be able
-   * to block the save.
+   * to block the save. Driven by the patient field (`followPatientField`).
    */
   protected setPatientMode(mode: 'existing' | 'new'): void {
     this.patientMode.set(mode);
@@ -1105,19 +1245,6 @@ export class VisitFormPage {
 }
 
 /** The inline-patient block, with the optionals dropped when left blank. */
-/**
- * What a visit answered — or, for one recorded before the questions, the two
- * flags it carried, read as the answers they were.
- */
-function recordedAnswers(row: VisitRow | null): ClinicalAnswer[] {
-  if (!row) return [];
-  if (row.clinicalAnswers) return row.clinicalAnswers;
-  return [
-    ...(row.fasting ? [{ key: 'fasting' as const, value: true }] : []),
-    ...(row.onBloodThinners ? [{ key: 'anticoagulant' as const, value: true }] : []),
-  ];
-}
-
 function toInlinePatient(v: VisitFormValue): InlinePatient {
   const p = v.newPatient;
   return {

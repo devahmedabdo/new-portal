@@ -181,6 +181,11 @@ export interface TestDefinitionRow extends SoftDeletable {
   category: ObjectId | TestCategoryRow;
   name: string;
   code: string;
+  /**
+   * What a tube label prints in place of the name — CBC, CR, FBS. Absent or
+   * empty prints the name; the platform's catalogue import fills an empty one.
+   */
+  shortName?: string;
   sampleType: SampleType;
   /**
    * The tubes it can be RUN FROM. Tests drawn into one tube share a label, and
@@ -221,6 +226,12 @@ export interface TestDefinitionRow extends SoftDeletable {
    */
   isCulture?: boolean;
   /**
+   * Printed on a page of its own — a blood count, a urine analysis. ABSENT is
+   * "not decided", which the platform's catalogue import may fill; `false` is
+   * the laboratory deciding.
+   */
+  fullPage?: boolean;
+  /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Evaluated when a result is verified and stored on it.
    */
@@ -238,6 +249,8 @@ export interface TestDefinitionPayload {
   name: string;
   /** Omit to let the backend generate `TD-00001`; a typed one is kept verbatim. */
   code?: string;
+  /** The tube label's abbreviation, at most 16 characters; `''` clears it. */
+  shortName?: string;
   sampleType: SampleType;
   /** An empty array clears them. */
   tubes?: TubeCode[];
@@ -262,6 +275,8 @@ export interface TestDefinitionPayload {
   acceptsImages?: boolean;
   /** A culture and sensitivity; stored false when left out. */
   isCulture?: boolean;
+  /** A page of its own. Left out, it stays undecided (the platform's import may fill it). */
+  fullPage?: boolean;
   /**
    * What the analysis says of its own numbers — the patterns a blood count is
    * read for. Sent whole: an empty array clears them.

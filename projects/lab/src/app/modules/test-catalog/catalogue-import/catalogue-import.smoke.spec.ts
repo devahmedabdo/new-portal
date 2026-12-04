@@ -101,4 +101,38 @@ describe('the catalogue import screen renders', () => {
     expect(host.querySelector('[data-review-updates]')).toBeTruthy();
     expect(host.textContent).not.toContain('[object Object]');
   });
+
+  it('asks for the platform’s version only when switched on, and says what it rewrote', async () => {
+    const fixture = render();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.includes('catalogue/available'))) {
+      request.flush({ categories: [], tests: [], totals: { tests: 12, imported: 12 } });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-take-platform]')).toBeTruthy();
+    const modal = fixture.componentInstance as unknown as { takePlatform: { set(on: boolean): void }; runImport(): void };
+    modal.takePlatform.set(true);
+    fixture.detectChanges();
+    // The “additive, never replaced” line would contradict the switch.
+    expect(host.textContent).not.toContain('lis.catalogueImport.hint');
+
+    modal.runImport();
+    for (const request of http.match((req) => req.url.includes('catalogue/import'))) {
+      expect(request.request.body).toEqual({ all: true, addToPriceList: true, takePlatform: true });
+      request.flush({
+        profiles: { created: 0, skipped: 1 },
+        categories: { created: 0, skipped: 1 },
+        tests: { created: 0, skipped: 12 },
+        parameters: { created: 0, skipped: 20 },
+        priced: 0,
+        platform: { tests: 12, parameters: 20, links: { updated: 20, added: 0, hidden: 0, keptForReadings: 0 }, backup: 'b1' },
+      });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-platform-taken]')?.textContent).toContain('lis.catalogueImport.platformDone');
+  });
 });

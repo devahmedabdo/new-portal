@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs';
 import { LocalizedText } from '@space/core-translate';
 import { ToastService } from '@space/ui';
 import { ApiService } from '../services/api.service';
+import type { CopyView } from '../copy/branch-copy';
 
 /**
  * Plan feature codes (API guide section 15.2, backend `Feature` enum). The only
@@ -48,8 +49,14 @@ export type SubscriptionStatus = 'trial' | 'active' | 'grace' | 'expired' | 'sus
  * subscription row answers with less.
  */
 export interface InitResponse {
-  /** 'offline': a laboratory's own server, licensed instead of subscribed. */
-  deployment?: 'cloud' | 'offline';
+  /**
+   * 'offline': a laboratory's own server, licensed instead of subscribed.
+   * 'copy': an online laboratory's BRANCH COPY on one of its PCs (D37) —
+   * read-only while the cloud answers, the day's work while the branch works on it.
+   */
+  deployment?: 'cloud' | 'offline' | 'copy';
+  /** On a branch copy: how it stands (`GET /copy`). */
+  copy?: CopyView;
   tenant?: {
     _id: string;
     name: LocalizedText;

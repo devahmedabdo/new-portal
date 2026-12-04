@@ -6,33 +6,44 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { tap } from 'rxjs';
 import { ApiError } from '@space/core-http';
 import { ConfirmService, provideModal } from '@space/ui-modal';
-import { Alert, Badge, Btn, Card, Kpi, Option, Select, Selection } from '@space/ui';
+import { Alert, Badge, Btn, Card, Datepicker, Kpi, Option, Select, Selection } from '@space/ui';
 
-import { HasPermDirective } from '@space/core-permissions';
+import { Router } from '@angular/router';
+import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { PERM } from '../../core/permissions/perm-keys';
+import { MergeKind } from '../merge/data-access/merge.models';
+import { MergePanel } from '../merge/merge-panel';
 import { DataRestoreApi, RestoredData, RestoreJob, RestoreSystem, TestDecision, TestMatch, UndoReport } from './data-access/data-restore.api';
 
 const POLL_MS = 2000;
+
+/** What the duplicates list keeps in the address — cleared when the card switches between patients and doctors. */
+const MERGE_LIST_PARAMS = ['q', 'page', 'limit', 'f.gender', 'f.birth', 'f.min'];
 
 /** The matches worth a look before running: a name that disagrees, a test to be created, one left out. */
 const needsLook = (match: TestMatch) => match.review || match.decision !== 'match';
 
 /** The systems the page can say where to find the file for (`lis.dataRestore.file.hints.*`). */
-const HINTED_SYSTEMS = ['lab2k', 'reallab'];
+const HINTED_SYSTEMS = ['lab2k', 'reallab', 'andalus'];
 
 /**
  * `/data-restore` — bringing a new laboratory's history over from the system it
- * used before (`/data-restore` in the API; the systems so far: lab2k, realLab).
+ * used before (`/data-restore` in the API; the systems so far: lab2k, realLab, Al-Andalus).
  *
  * One screen, top to bottom: the old system and its file; what the file holds
  * (counts, money, problems, numbers this laboratory already uses); how its
  * tests match the catalogue, changed here test by test; and the run, followed
  * live, ending in its report. Earlier restores are listed beneath and can be
  * opened again — a run that stopped carries on where it stopped.
+ *
+ * Last, the duplicates a restore leaves (the owner, 2026-12-01: an old system
+ * that opened a file per visit leaves one person in many files): the merge
+ * screen itself (`MergePanel`, also at `/merge/*`), patients or doctors, for
+ * whoever may merge them.
  */
 @Component({
   selector: 'app-data-restore-page',
-  imports: [TranslocoDirective, FormsModule, DatePipe, DecimalPipe, Alert, Badge, Btn, Card, Kpi, Option, Select, Selection, HasPermDirective],
+  imports: [TranslocoDirective, FormsModule, DatePipe, DecimalPipe, Alert, Badge, Btn, Card, Datepicker, Kpi, Option, Select, Selection, HasPermDirective, MergePanel],
   templateUrl: './data-restore-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [...provideModal()],
@@ -42,9 +53,17 @@ export class DataRestorePage {
   private readonly confirm = inject(ConfirmService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router);
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly PERM = PERM;
+
+  /** The duplicates this user may merge — each kind behind its own grant. */
+  private readonly permissions = inject(PermissionsService);
+  protected readonly mergeKinds: MergeKind[] = (['patients', 'doctors'] as const).filter((kind) =>
+    this.permissions.has(kind === 'patients' ? PERM.patientsMerge : PERM.doctorsMerge),
+  );
+  protected readonly mergeKind = signal<MergeKind>(this.mergeKinds[0] ?? 'patients');
   protected readonly systems = signal<RestoreSystem[]>([]);
   protected readonly system = signal<string>('');
   protected readonly file = signal<File | null>(null);
@@ -52,6 +71,8 @@ export class DataRestorePage {
   protected readonly job = signal<RestoreJob | null>(null);
   protected readonly reading = signal(false);
   protected readonly busy = signal(false);
+  /** The server is reading the file again from a newly chosen day. */
+  protected readonly narrowing = signal(false);
   protected readonly error = signal<string | null>(null);
   /** What each old system's restores left in the laboratory. */
   protected readonly restored = signal<RestoredData[]>([]);
@@ -89,6 +110,11 @@ export class DataRestorePage {
     return status === 'ready' || status === 'failed';
   });
   protected readonly canRun = computed(() => this.editable() && !this.clashes() && !this.busy());
+  /** The days a restore can start from: the whole file's first to last visit. */
+  protected readonly fileSpan = computed(() => {
+    const summary = this.job()?.summary;
+    return summary?.filePeriod ?? summary?.period ?? null;
+  });
   protected readonly percent = computed(() => {
     const p = this.job()?.progress;
     return p && p.total > 0 ? Math.min(100, Math.round((p.done * 100) / p.total)) : null;
@@ -194,6 +220,36 @@ export class DataRestorePage {
       .subscribe({ next: (updated) => this.job.set({ ...updated, matches: this.job()?.matches }) });
   }
 
+  /**
+   * Restore from a day on, or (cleared) the whole file. The server reads the
+   * file again and answers what is kept — counts, money, clashes, matches —
+   * keeping the choices made test by test.
+   */
+  protected setFromDay(value: string | null): void {
+    const job = this.job();
+    const day = value || null;
+    if (!job || !this.editable() || day === (job.fromDay ?? null)) return;
+    this.busy.set(true);
+    this.narrowing.set(true);
+    this.editing.set(null);
+    this.error.set(null);
+    this.api
+      .setOptions(job._id, { fromDay: day })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updated) => {
+          this.busy.set(false);
+          this.narrowing.set(false);
+          this.job.set(updated);
+        },
+        error: (error: unknown) => {
+          this.busy.set(false);
+          this.narrowing.set(false);
+          this.error.set(this.messageOf(error));
+        },
+      });
+  }
+
   // ── the run ─────────────────────────────────────────────────────────────────
 
   protected run(): void {
@@ -260,6 +316,21 @@ export class DataRestorePage {
         const open = this.job();
         if (open?.system === data.system) this.open(open._id);
       });
+  }
+
+  /**
+   * Patients' duplicates or doctors'. The list keeps its search, page and
+   * filters in the address; one kind's (a sex, a date of birth) must not filter
+   * the other's, so they go before the other list reads them.
+   */
+  protected showMerge(kind: MergeKind): void {
+    if (kind === this.mergeKind()) return;
+    void this.router.navigate([], {
+      queryParams: Object.fromEntries(MERGE_LIST_PARAMS.map((key) => [key, null])),
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+    this.mergeKind.set(kind);
   }
 
   /** An earlier restore, opened again. */

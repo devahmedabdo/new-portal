@@ -21,6 +21,8 @@
  *   --sample V-00070        the tube's barcode
  *   --results A=1,B=2       results to send
  *   --query                 ask what to run on the tube, and print the answer
+ *   --histograms bitmap|data   HL7: send the WBC, RBC and PLT histograms too — as
+ *                           bitmaps, or as the curves' channel heights — with their dividing lines
  */
 
 const net = require('node:net');
@@ -148,18 +150,23 @@ class AnalyserSimulator {
   }
 
   /**
-   * One tube's results.
-   * @param {string} sampleId @param {Record<string, string>} results
+   * One tube's results — and, over HL7, its histograms (`histograms`): the
+   * three a cell counter sends, as a Mindray does, either as BITMAPS
+   * (`^Image^BMP^Base64^…`) or as the curve's own channel heights, with their
+   * dividing lines as numbered results named beside their codes.
+   * @param {string} sampleId @param {Record<string, string>} results @param {'bitmap' | 'data'} [histograms]
    */
-  async results(sampleId, results) {
+  async results(sampleId, results, histograms) {
     const stamp = astmStamp();
     if (this.protocol === 'hl7') {
       const id = String(Date.now() % 1e6);
+      const obx = Object.entries(results).map(([code, value], i) => `OBX|${i + 1}|NM|${this.code(code)}||${value}||||||F|||${stamp}`);
+      if (histograms) obx.push(...histogramSegments(histograms, obx.length + 1));
       const message = [
         `MSH|^~\\&|SIM|SIMULATOR|||${hl7Stamp()}||ORU^R01|${id}|P|2.3.1||||0||ASCII|||`,
         'PID|1||||Test^Patient',
         `OBR|1|${sampleId}|${sampleId}|^`,
-        ...Object.entries(results).map(([code, value], i) => `OBX|${i + 1}|NM|${this.code(code)}||${value}||||||F|||${stamp}`),
+        ...obx,
       ].join('\r');
       this.sendHl7(message);
       return this.next();
@@ -193,6 +200,72 @@ class AnalyserSimulator {
     await this.sendAstm(['H|\\^&|||SIMULATOR^1.0', `Q|1|^${sampleId}||^^^ALL||${astmStamp()}|||||||O`, 'L|1|N']);
     return answer;
   }
+}
+
+// ─── histograms, as a cell counter sends them ────────────────────────────────
+
+/** A curve over 256 channels: humps at `peaks`, each `[centre, width, height]`, 0–255. */
+function curve(peaks) {
+  return Array.from({ length: 256 }, (_, x) =>
+    Math.min(255, Math.round(peaks.reduce((sum, [c, w, h]) => sum + h * Math.exp(-((x - c) ** 2) / (2 * w * w)), 0))),
+  );
+}
+
+const HISTOGRAMS = {
+  WBC: { codes: { bmp: '15008', data: '15000' }, points: curve([[28, 9, 150], [70, 10, 40], [118, 22, 200]]), lines: [['15010', 'Lym left line.', 10], ['15011', 'Lym Mid line.', 40], ['15012', 'Mid Gran line.', 58], ['15013', 'Gran right line', 162]] },
+  RBC: { codes: { bmp: '15056', data: '15050' }, points: curve([[88, 16, 230]]), lines: [['15051', 'Histogram. Left Line', 33], ['15052', 'Histogram. Right Line', 152]] },
+  PLT: { codes: { bmp: '15116', data: '15100' }, points: curve([[22, 12, 210], [60, 30, 30]]), lines: [['15111', 'Histogram. Left Line', 6], ['15112', 'Histogram. Right Line', 192]] },
+};
+
+/**
+ * A 24-bit BMP of a curve, black on white, its dividing lines in grey — what a
+ * cell counter's bitmap looks like, small enough to read in a test.
+ * @param {number[]} points @param {number[]} lines
+ */
+function bitmapOf(points, lines) {
+  const width = 256;
+  const height = 64;
+  const row = Math.ceil((width * 3) / 4) * 4;
+  const pixels = Buffer.alloc(row * height, 0xff);
+  const set = (x, y, shade) => {
+    if (x < 0 || x >= width || y < 0 || y >= height) return;
+    pixels.fill(shade, y * row + x * 3, y * row + x * 3 + 3); // rows bottom-up: y 0 is the foot
+  };
+  for (const line of lines) for (let y = 0; y < height; y += 2) set(line, y, 0x99);
+  points.forEach((value, x) => {
+    const top = Math.round((value / 255) * (height - 2));
+    for (let y = 0; y <= top; y++) set(x, y, y === top ? 0x00 : 0xd0);
+  });
+  const header = Buffer.alloc(54);
+  header.write('BM', 0);
+  header.writeUInt32LE(54 + pixels.length, 2);
+  header.writeUInt32LE(54, 10);
+  header.writeUInt32LE(40, 14);
+  header.writeInt32LE(width, 18);
+  header.writeInt32LE(height, 22);
+  header.writeUInt16LE(1, 26);
+  header.writeUInt16LE(24, 28);
+  header.writeUInt32LE(pixels.length, 34);
+  return Buffer.concat([header, pixels]);
+}
+
+/**
+ * The OBX segments of the three histograms, numbered from `first`.
+ * @param {'bitmap' | 'data'} as @param {number} first
+ */
+function histogramSegments(as, first) {
+  const out = [];
+  let n = first;
+  for (const [kind, h] of Object.entries(HISTOGRAMS)) {
+    for (const [code, name, at] of h.lines) out.push(`OBX|${n++}|NM|${code}^${kind} ${name}^99MRC||${at}||||||F`);
+    const value =
+      as === 'bitmap'
+        ? `^Image^BMP^Base64^${bitmapOf(h.points, h.lines.map(([, , at]) => at)).toString('base64')}`
+        : `^Histogram^Binary^Base64^${Buffer.from(h.points).toString('base64')}`;
+    const code = as === 'bitmap' ? h.codes.bmp : h.codes.data;
+    out.push(`OBX|${n++}|ED|${code}^${kind} Histogram. ${as === 'bitmap' ? 'BMP' : 'Binary'}^99MRC||${value}||||||F`);
+  }
+  return out;
 }
 
 /** @param {string[]} argv */
@@ -238,7 +311,8 @@ async function main() {
         .filter((pair) => pair.length === 2)
         .map(([code, value]) => [code.trim(), value.trim()]),
     );
-    const reply = await sim.results(sample, results);
+    const histograms = o.histograms === 'data' ? 'data' : o.histograms ? 'bitmap' : undefined;
+    const reply = await sim.results(sample, results, histograms);
     console.log(`sent ${Object.keys(results).length} result(s) for ${sample}${reply ? `\nconnector replied:\n${reply.replace(/\r/g, '\n')}` : ''}`);
   }
   if (o.query) {
@@ -255,4 +329,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { AnalyserSimulator };
+module.exports = { AnalyserSimulator, histogramSegments, bitmapOf, HISTOGRAMS };

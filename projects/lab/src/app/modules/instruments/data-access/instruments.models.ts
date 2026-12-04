@@ -1,4 +1,5 @@
 import { ObjectId } from '../../../core/models/lis.models';
+import type { HistogramCode } from '../reading/histogram-kinds';
 
 /**
  * Analyser connection — the shapes of `apps/lab/src/modules/instruments/FRONTEND.md`.
@@ -113,6 +114,8 @@ export interface InstrumentRow {
   hl7: InstrumentHl7;
   encoding: (typeof INSTRUMENT_ENCODINGS)[number];
   logQc: boolean;
+  /** Which histogram each histogram code is, where the analyser's names do not say (`none`: not a histogram). */
+  histogramCodes?: HistogramCode[];
   mappings: InstrumentMapping[];
   configRevision: number;
   isActive: boolean;
@@ -259,6 +262,18 @@ export interface MessageOutcome {
   orderedCodes?: string[];
 }
 
+/** One histogram on a message — see `InstrumentMessageRow.histograms`. */
+export interface MessageHistogram {
+  code: string;
+  name?: string | null;
+  kind: 'wbc' | 'rbc' | 'plt' | 'other';
+  format: 'image' | 'data' | 'unreadable';
+  image?: { key: string; mimeType: string; size: number } | null;
+  points?: number[] | null;
+  lines?: number[] | null;
+  preview?: string | null;
+}
+
 export interface InstrumentMessageRow {
   _id: ObjectId;
   messageId: string;
@@ -268,6 +283,12 @@ export interface InstrumentMessageRow {
   sampleId?: string | null;
   records: MessageRecord[];
   raw?: string | null;
+  /**
+   * The histograms it carried, as the server read them when it arrived: an
+   * image (stored), the curve's heights, or unreadable — with the start of
+   * what came, which is how a new analyser's way of writing one is learnt.
+   */
+  histograms?: MessageHistogram[];
   status: MessageStatus;
   outcome: MessageOutcome;
   /** Values a person typed from this message, for codes the analyser could not enter. */

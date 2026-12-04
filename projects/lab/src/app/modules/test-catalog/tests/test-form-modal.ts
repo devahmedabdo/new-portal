@@ -199,6 +199,8 @@ interface RowValue {
           // Optional: omitted, the backend generates `TD-00001`. A code the
           // lab types (`CBC`) is kept verbatim and does not disturb the sequence.
           code: fb.control(''),
+          // What the tube label prints (CBC, CR, FBS); empty prints the name.
+          shortName: fb.control('', Validators.maxLength(16)),
           sampleType: fb.control<string>('blood', Validators.required),
           // The tubes it can be run from: tests drawn into one tube share a label.
           tubes: fb.control<TubeCode[]>([]),
@@ -227,6 +229,11 @@ interface RowValue {
           acceptsImages: fb.control(false),
           // A culture and sensitivity: entered and printed as one.
           isCulture: fb.control(false),
+          // A page of its own on the report. Null while the test never said: the
+          // switch shows it off, and nothing is sent until somebody touches it —
+          // a save made for another reason must not record "no" over a choice
+          // the platform's catalogue would still fill in.
+          fullPage: fb.control<boolean | null>(null),
           parameters: fb.array<FormGroup>([]),
         });
       },
@@ -252,6 +259,7 @@ interface RowValue {
               category: categoryId(row),
               name: row.name,
               code: row.code,
+              shortName: row.shortName ?? '',
               sampleType: row.sampleType,
               tubes: row.tubes ?? [],
               clinicalQuestions: row.clinicalQuestions ?? null,
@@ -265,12 +273,14 @@ interface RowValue {
               reportComment: row.reportComment ?? '',
               acceptsImages: row.acceptsImages === true,
               isCulture: row.isCulture === true,
+              fullPage: typeof row.fullPage === 'boolean' ? row.fullPage : null,
             }
           : {
               id: null,
               category: null,
               name: '',
               code: '',
+              shortName: '',
               sampleType: 'blood',
               tubes: [],
               clinicalQuestions: null,
@@ -284,6 +294,7 @@ interface RowValue {
               reportComment: '',
               acceptsImages: false,
               isCulture: false,
+              fullPage: null,
             },
       submit: (value) => {
         const v = value as {
@@ -291,6 +302,7 @@ interface RowValue {
           category: ObjectId;
           name: TestDefinitionPayload['name'];
           code: string;
+          shortName: string;
           sampleType: TestDefinitionPayload['sampleType'];
           tubes: TubeCode[];
           clinicalQuestions: ClinicalQuestionKey[] | null;
@@ -304,6 +316,7 @@ interface RowValue {
           reportComment: string;
           acceptsImages: boolean;
           isCulture: boolean;
+          fullPage: boolean | null;
           parameters?: RowValue[];
         };
         const api = inject(TestDefinitionsApi);
@@ -311,6 +324,8 @@ interface RowValue {
           category: v.category,
           name: v.name,
           ...(v.code ? { code: v.code } : {}),
+          // Always sent: `''` clears it, and the label prints the name again.
+          shortName: (v.shortName ?? '').trim(),
           sampleType: v.sampleType,
           tubes: v.tubes ?? [],
           ...(Array.isArray(v.clinicalQuestions) ? { clinicalQuestions: v.clinicalQuestions } : {}),
@@ -327,6 +342,7 @@ interface RowValue {
           reportComment: v.reportComment?.trim() ?? '',
           acceptsImages: v.acceptsImages === true,
           isCulture: v.isCulture === true,
+          ...(typeof v.fullPage === 'boolean' ? { fullPage: v.fullPage } : {}),
         };
         // Sent only once the editor has produced rules — otherwise a save from
         // another tab would clear the ones the analysis already has.

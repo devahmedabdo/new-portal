@@ -76,6 +76,16 @@ describe('LicensePage', () => {
     expect(text).toContain('lis.license.editions.offline-host');
   });
 
+  it('says Space Link’s own state: until its day, included with no end, or not included (2026-12-04)', () => {
+    const cell = (status: LicenseStatus) => (render(status).nativeElement.querySelector('[data-license-link]') as HTMLElement).textContent?.trim();
+    const ahead = new Date(Date.now() + 90 * 86400_000).toISOString();
+    expect(cell({ ...VALID, license: { ...VALID.license!, featureEnds: { 'integrations.link': ahead } } })).toBe('lis.license.link.until');
+    expect(cell(VALID)).toBe('lis.license.link.included');
+    // Not included, or past its day: the server leaves it out of the features it grants.
+    expect(cell({ ...VALID, license: { ...VALID.license!, features: ['labs.core'], featureEnds: { 'integrations.link': '2026-01-01T00:00:00.000Z' } } })).toBe('lis.license.link.none');
+    expect(cell({ ...VALID, license: { ...VALID.license!, features: ['labs.core'] } })).toBe('lis.license.link.none');
+  });
+
   it('renders an unlicensed laboratory as read-only, with the way to renew', () => {
     const text = render({ ...VALID, state: 'missing', license: null }).nativeElement.textContent as string;
     expect(text).toContain('lis.license.states.missing');
@@ -112,6 +122,39 @@ describe('LicensePage', () => {
     expect(fixture.nativeElement.querySelector('[data-update-result]').textContent).toContain('lis.license.update.results.updated');
     expect(fixture.nativeElement.textContent).toContain('lis.license.someFeatures');
     expect(reloaded).toBe(1);
+  });
+
+  it('cancels the licence on this PC only once the laboratory code is typed, and shows it read-only after', () => {
+    const released: LicenseStatus = { ...VALID, state: 'released', releasedAt: '2026-11-29T12:00:00.000Z' };
+    const calls: string[] = [];
+    const fixture = render(VALID, { release: (code: string) => (calls.push(code), of({ outcome: 'released' as const, status: released })) });
+    const features = TestBed.inject(FeaturesService);
+    features.reset = () => undefined;
+    features.load = () => undefined;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-license-release]')).not.toBeNull();
+    const page = fixture.componentInstance as unknown as { releaseCode: string; release(): void; releaseReady(): boolean };
+    page.releaseCode = 'wrong';
+    expect(page.releaseReady()).toBe(false);
+    page.release();
+    expect(calls).toEqual([]);
+    page.releaseCode = ' ALNOOR ';
+    expect(page.releaseReady()).toBe(true);
+    page.release();
+    fixture.detectChanges();
+    expect(calls).toEqual(['ALNOOR']);
+    expect(el.querySelector('[data-license-release]')).toBeNull();
+    expect(el.querySelector('[data-license-released]')).not.toBeNull();
+  });
+
+  it('says a cancel needs the internet when the PC is offline, and changes nothing', () => {
+    const fixture = render(VALID, { release: () => of({ outcome: 'failed' as const, reason: 'unreachable', status: VALID }) });
+    const page = fixture.componentInstance as unknown as { releaseCode: string; release(): void };
+    page.releaseCode = 'alnoor';
+    page.release();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-release-failed]')?.textContent).toContain('lis.license.release.failed.unreachable');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-license-release]')).not.toBeNull();
   });
 
   it('says the platform could not be reached, without reloading anything', () => {

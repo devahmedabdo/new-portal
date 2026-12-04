@@ -24,7 +24,7 @@ const MAX_RAW = 64 * 1024;
 
 /**
  * @typedef {{ field: string, repeat: string, component: string, escape: string }} Delimiters
- * @typedef {{ code: string, value: string, unit?: string, flags?: string[], status?: string, completedAt?: string, comment?: string, alternatives?: { value: string, unit: string }[] }} ResultRecord
+ * @typedef {{ code: string, name?: string, value: string, unit?: string, flags?: string[], status?: string, completedAt?: string, comment?: string, alternatives?: { value: string, unit: string }[] }} ResultRecord
  * @typedef {{ kind: 'result' | 'qc', sampleId: string, records: ResultRecord[], raw: string }} ParsedSample
  * @typedef {{ sampleId: string, specimenField: string, raw: string, cancel: boolean }} ParsedQuery
  * @typedef {{ sampleIdField?: string, codeComponent?: number }} AstmSettings

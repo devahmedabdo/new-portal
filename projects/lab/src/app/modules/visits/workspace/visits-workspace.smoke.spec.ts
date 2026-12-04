@@ -8,19 +8,23 @@ import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/translo
 import { ViewportService } from '@space/core-bootstrap';
 import { PermissionsService } from '@space/core-permissions';
 import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
-import { EXPORT_API_CLIENT } from '@space/ui-entity';
+import { DataTableProvider, EXPORT_API_CLIENT, ListStore, presetRange } from '@space/ui-entity';
 import { EMPTY, Observable, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { routes } from '../../../app.routes';
 import { PERM } from '../../../core/permissions/perm-keys';
+import { FeaturesService } from '../../../core/system/features.service';
 import { VisitItem, VisitRow } from '../data-access/visits.models';
+import { NO_VISIT_SETTINGS, VisitSettings } from '../../../core/settings/visit-settings';
+import { VisitHistoryModal } from '../history/visit-history-modal';
 import { CollectSamplesModal } from '../modals/collect-samples-modal';
 import { RejectSamplesModal } from '../modals/reject-samples-modal';
 import { ResultEntryModal } from '@lab-shared/results';
 import { VisitWorkspace } from './visit-workspace';
 import { VisitsPage } from '../list/visits-page';
+import { VISITS_TODAY_STATE } from '../list/visits-today';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -142,6 +146,34 @@ describe('the visits screen', () => {
     expect(harness.routeNativeElement?.textContent).toContain('lis.visits.workspace.pickTitle');
   });
 
+  it('result entry is the worklist at its OWN address — no redirect to /visits, so the sidebar lights it', async () => {
+    const entry = (routes.find((route) => route.path === '' && !!route.children))!.children?.find((route) => route.path === 'results/entry');
+    expect(entry?.redirectTo).toBeUndefined();
+    expect(await entry!.loadComponent!()).toBe(VisitsPage);
+  });
+
+  it('"Today’s visits" puts a list already open on another period back on today — and only it does', async () => {
+    configure([{ path: 'visits', component: VisitsPage }]);
+    const harness = await RouterTestingHarness.create('/visits');
+    const store = harness.routeDebugElement!.injector.get(DataTableProvider) as unknown as ListStore<VisitRow>;
+    expect(store.filtered()).toBe(false); // resting on today
+
+    store.setFilter('createdAt', 'range-date', presetRange('last7'));
+    store.commitFilters();
+    expect(store.filtered()).toBe(true);
+
+    // The sidebar's plain link reuses the page and leaves its filters alone…
+    await harness.navigateByUrl('/visits');
+    expect(store.filtered()).toBe(true);
+
+    // …the header's button asks for today.
+    // What the button sends (`QuickActions.go`): the URL is the same bare `/visits`, so `reload` is what lets it through.
+    await TestBed.inject(Router).navigate(['/visits'], { state: { [VISITS_TODAY_STATE]: true }, onSameUrlNavigation: 'reload' });
+    await harness.fixture.whenStable();
+    expect(harness.routeDebugElement!.injector.get(DataTableProvider)).toBe(store); // the same page, reused
+    expect(store.filtered()).toBe(false);
+  });
+
   it('opens an old /visits/:id link beside the list, with each test offering its next step', async () => {
     // The app's own redirect, not a copy of it: a copy would pass while the real one broke.
     const redirect = (routes.find((route) => route.path === '' && !!route.children))!.children?.find((route) => route.path === 'visits/:id');
@@ -174,7 +206,7 @@ describe('the visits screen', () => {
     expect(shown(root, 'toolbar')).toEqual(['report', 'whatsapp']);
     // …and the rest in the menu, which is an icon named by its tooltip, not a word.
     const menu = await openActions(harness.fixture, root);
-    expect(menu.keys).toEqual(['addTests', 'edit', 'labels', 'refresh']);
+    expect(menu.keys).toEqual(['addTests', 'edit', 'labels', 'jobOrder', 'aiExplain', 'history', 'refresh']); // aiExplain: a result is in (2026-12-03)
     expect(root.querySelector('[data-visit-actions]')!.textContent?.trim()).toBe('');
     // The stage tiles are gone: four KPI cards were half a phone's screen.
     expect(root.querySelector('[data-visit-progress]')).toBeNull();
@@ -324,7 +356,7 @@ describe('the visit workspace', () => {
     expect(shown(host, 'steps')).toEqual([]);
     expect(shown(host, 'toolbar')).toEqual([]);
     const after = await openActions(fixture, host);
-    expect(after.keys).toEqual(['refresh']);
+    expect(after.keys).toEqual(['history', 'refresh']);
   });
 
   it('offers no cancel once a result was entered on any test', async () => {
@@ -356,8 +388,8 @@ describe('the visit workspace', () => {
 
     const host = fixture.nativeElement as HTMLElement;
     const menu = await openActions(fixture, host);
-    // Labels and a fresh read need nothing; everything else names a permission.
-    expect(menu.keys).toEqual(['labels', 'refresh']);
+    // Labels, the job order, the history and a fresh read need nothing; everything else names a permission.
+    expect(menu.keys).toEqual(['labels', 'jobOrder', 'history', 'refresh']);
     expect(shown(host, 'steps')).toEqual([]);
     expect(shown(host, 'toolbar')).toEqual([]);
   });
@@ -422,6 +454,47 @@ describe('the open visit, at a glance', () => {
     expect(host.querySelector('[data-visit-patient-facts]')!.textContent).toMatch(/د\. سامي|Dr Sami/);
     // A typed name has no page to open.
     expect(host.querySelector('[data-visit-doctor-link]')).toBeNull();
+  });
+
+  it('names the branch the visit was booked at — populated, or by its id from /init', async () => {
+    let view = await openVisit([ITEMS[0]], { branch: { _id: 'b1', name: { ar: 'فرع الشمال', en: 'North' } } });
+    expect(view.host.querySelector('[data-visit-branch]')!.textContent).toMatch(/فرع الشمال|North/);
+
+    // A server from before the populate sends the id alone: /init's branches name it.
+    configure();
+    (TestBed.inject(FeaturesService) as unknown as { initState: { set(value: unknown): void } }).initState.set({
+      branches: [{ _id: 'b2', name: { ar: 'فرع الجنوب', en: 'South' }, code: 'S' }],
+    });
+    const fixture = TestBed.createComponent(VisitWorkspace);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('visitId', 'v1');
+    fixture.detectChanges();
+    http.expectOne((req) => req.url.endsWith('/visits/v1')).flush({ ...visit('v1', 'Sara Ali'), branch: 'b2' });
+    http.expectOne((req) => req.url.endsWith('/visits/v1/items')).flush([ITEMS[0]]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-visit-branch]')!.textContent).toMatch(/فرع الجنوب|South/);
+
+    // No branch, or one nothing can name: no line, never a bare id.
+    view = await openVisit([ITEMS[0]], { branch: 'b9' });
+    expect(view.host.querySelector('[data-visit-branch]')).toBeNull();
+  });
+
+  it('puts what reception answered to the clinical questions behind an icon with their number (2026-12-03)', async () => {
+    const { host } = await openVisit([ITEMS[0]], {
+      clinicalAnswers: [
+        { key: 'fasting', value: true, detail: 12 },
+        { key: 'anticoagulant', value: false },
+      ],
+    });
+    // Not in the visit's header any more: an icon in its toolbar, with how many answers.
+    expect(host.querySelector('[data-visit-clinical]')).toBeNull();
+    expect(host.querySelector('[data-visit-toolbar] [data-visit-clinical-open]')).not.toBeNull();
+    expect(host.querySelector('[data-visit-clinical-count]')?.textContent?.trim()).toBe('2');
+
+    // A visit that asked nothing shows no icon.
+    const none = await openVisit([ITEMS[0]]);
+    expect(none.host.querySelector('[data-visit-clinical-open]')).toBeNull();
   });
 
   it('opens the patient’s page and the doctor’s from their names', async () => {
@@ -582,5 +655,92 @@ describe('rejected samples and cultures on the visit', () => {
     ]);
     expect(rowOf(host, 0).querySelector('[data-culture-summary]')!.textContent).toContain('Escherichia coli · Enterococcus faecalis');
     expect(rowOf(host, 1).querySelector('[data-culture-summary]')!.textContent).toContain('lis.culture.growth.no_growth');
+  });
+});
+
+/**
+ * The laboratory's visit settings (the owner, 2026-12-02): the steps it skips,
+ * what goes out before approval — and the visit's history, one press away.
+ */
+describe('a laboratory’s visit settings in the workspace', () => {
+  async function render(items: VisitItem[], settings: Partial<VisitSettings>) {
+    configure();
+    const fixture = TestBed.createComponent(VisitWorkspace);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.componentRef.setInput('visitId', 'v1');
+    fixture.detectChanges();
+    answer(http, 'v1', 'Sara Ali', items);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    for (const request of http.match((req) => req.url.endsWith('/visit-settings'))) {
+      request.flush({ ...NO_VISIT_SETTINGS, ...settings });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, host: fixture.nativeElement as HTMLElement };
+  }
+
+  it('every switch off: the steps as they always were', async () => {
+    const { host } = await render(ITEMS, {});
+    expect(shown(host, 'steps')).toEqual(['collect', 'verifyAll']);
+    expect(host.textContent).toContain('lis.results.verify');
+    // The pending test takes no result before its sample.
+    const pending = host.querySelectorAll('[data-visit-item]')[0];
+    expect(pending.textContent).not.toContain('lis.results.enter');
+  });
+
+  it('no «collect» and no «approve»: neither button on a visit the save collected', async () => {
+    const { host } = await render(ITEMS.slice(1), { hideCollect: true, hideApprove: true });
+    expect(shown(host, 'steps')).toEqual([]);
+    expect(host.textContent).not.toContain('lis.results.verify');
+  });
+
+  it('no «collect»: what the save left waiting is collected with the button, and a test from before the switch takes its result', async () => {
+    // A pending test with no mark: a visit saved before the switch, or a sample turned away.
+    const { host } = await render(ITEMS, { hideCollect: true, hideApprove: true });
+    expect(shown(host, 'steps')).toEqual(['collect']);
+    const pending = host.querySelectorAll('[data-visit-item]')[0];
+    expect(pending.textContent).toContain('lis.results.enter');
+    expect(pending.querySelector('[data-collect-later]')).toBeNull();
+  });
+
+  it('a test held for later (the owner, 2026-12-02): marked, collected with the button, and no result before its sample', async () => {
+    const held = { ...ITEMS[0], collectLater: true } as VisitItem;
+    const { host } = await render([held, ...ITEMS.slice(1)], { hideCollect: true, hideApprove: true });
+    expect(shown(host, 'steps')).toEqual(['collect']);
+    const row = host.querySelectorAll('[data-visit-item]')[0];
+    expect(row.querySelector('[data-collect-later]')?.textContent).toContain('lis.visits.collectLater.badge');
+    expect(row.textContent).not.toContain('lis.results.enter');
+    // Even where results may come before collection: there is no tube to read.
+    const before = await render([held], { resultsBeforeCollection: true });
+    expect(before.host.querySelectorAll('[data-visit-item]')[0].textContent).not.toContain('lis.results.enter');
+  });
+
+  it('results before collection: the pending test takes its result, and collecting stays', async () => {
+    const { host } = await render(ITEMS, { resultsBeforeCollection: true });
+    expect(shown(host, 'steps')).toEqual(['collect', 'verifyAll']);
+    expect(host.querySelectorAll('[data-visit-item]')[0].textContent).toContain('lis.results.enter');
+  });
+
+  it('prints and sends what is entered before approval only where allowed', async () => {
+    const entered = [ITEMS[2]];
+    expect(shown((await render(entered, {})).host, 'toolbar')).toEqual([]);
+    expect(shown((await render(entered, { printBeforeApproval: true })).host, 'toolbar')).toEqual(['report']);
+    expect(shown((await render(entered, { printBeforeApproval: true, whatsappBeforeApproval: true })).host, 'toolbar')).toEqual([
+      'report',
+      'whatsapp',
+    ]);
+  });
+
+  it('opens the visit’s history from the menu', async () => {
+    const { fixture, host } = await render(ITEMS, {});
+    const opened: unknown[] = [];
+    TestBed.inject(ModalService).open = ((component: unknown) => {
+      opened.push(component);
+      return { closed: EMPTY } as never;
+    }) as never;
+    const menu = await openActions(fixture, host);
+    menu.choose('history');
+    expect(opened).toEqual([VisitHistoryModal]);
   });
 });

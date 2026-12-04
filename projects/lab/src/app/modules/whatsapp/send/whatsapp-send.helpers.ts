@@ -27,12 +27,18 @@ import {
  *
  * An unknown status asks first: sending an incomplete report by mistake is the
  * failure worth a question.
+ *
+ * `beforeApproval` — the laboratory sends results before they are approved
+ * (visit settings: `whatsappBeforeApproval`), so the report carries the entered
+ * ones too: `in_progress` sends straight away. Before anything is entered it
+ * still asks — that report would be empty.
  */
 export type ResultSendMode = 'ready' | 'confirm' | 'hidden';
 
-export function resultSendMode(status: VisitStatus | string | null | undefined): ResultSendMode {
+export function resultSendMode(status: VisitStatus | string | null | undefined, beforeApproval = false): ResultSendMode {
   if (status === 'cancelled') return 'hidden';
   if (status === 'completed' || status === 'delivered') return 'ready';
+  if (beforeApproval && status === 'in_progress') return 'ready';
   return 'confirm';
 }
 

@@ -133,6 +133,12 @@ export class UserActions {
     void this.router.navigate(['/updates']);
   }
 
+  /** The laboratory's suggestions to the platform, and where each stands. */
+  protected suggestions(menu: Popup): void {
+    menu.close();
+    void this.router.navigate(['/suggestions']);
+  }
+
   /**
    * Your own name, and your own password — beside the session rows because
    * neither is a privilege a role grants: `/auth/profile` and

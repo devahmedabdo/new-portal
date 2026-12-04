@@ -33,7 +33,7 @@ test('a printer chosen that is not installed any more: the dialog, and the page 
 });
 
 test('a kind this version does not know is never printed silently', () => {
-  assert.deepEqual(printing.route({ report: 'HP LaserJet M211', labels: '' }, 'invoice', installed), { reason: 'unknown-kind' });
+  assert.deepEqual(printing.route({ report: 'HP LaserJet M211', labels: '' }, 'envelope', installed), { reason: 'unknown-kind' });
   assert.deepEqual(printing.route({ report: 'HP LaserJet M211', labels: '' }, undefined, installed), { reason: 'unknown-kind' });
 });
 
@@ -60,8 +60,8 @@ test('silent, to the named printer, with backgrounds, in the job\'s orientation'
 });
 
 test('what a page sends is cleaned: known kinds only, names trimmed, anything else is "ask"', () => {
-  assert.deepEqual(printing.cleanPrinters({ report: '  HP LaserJet M211 ', labels: 42, invoice: 'x' }), { report: 'HP LaserJet M211', labels: '' });
-  assert.deepEqual(printing.cleanPrinters(null), { report: '', labels: '' });
+  assert.deepEqual(printing.cleanPrinters({ report: '  HP LaserJet M211 ', labels: 42, invoice: ' POS-80 ', envelope: 'x' }), { report: 'HP LaserJet M211', labels: '', invoice: 'POS-80' });
+  assert.deepEqual(printing.cleanPrinters(null), { report: '', labels: '', invoice: '' });
 });
 
 test('the printers a page sees: the spooler\'s name and the name people know, sorted', () => {
@@ -71,14 +71,27 @@ test('the printers a page sees: the spooler\'s name and the name people know, so
 });
 
 test('a fresh install chooses no printer: every job asks', () => {
-  assert.deepEqual(schema.defaults().preferences.printers, { report: '', labels: '' });
+  assert.deepEqual(schema.defaults().preferences.printers, { report: '', labels: '', invoice: '' });
 });
 
 test('a settings file from before printers reads as "no printer chosen", and is still valid', () => {
   const stored = { schemaVersion: 2, deployment: { profile: 'online', cloudUrl: 'https://lab.example.com' }, connector: { serverUrl: '' }, preferences: { language: 'ar', openAtLogin: false, startHidden: false } };
   const config = schema.fromStored(stored, '');
-  assert.deepEqual(config.preferences.printers, { report: '', labels: '' });
+  assert.deepEqual(config.preferences.printers, { report: '', labels: '', invoice: '' });
   assert.deepEqual(schema.validate(config, { packaged: true }).filter((p) => p.path.startsWith('preferences.')), []);
+});
+
+test('printers saved before the invoice kind keep their choice, and the invoice asks', () => {
+  const stored = {
+    schemaVersion: 2,
+    deployment: { profile: 'online', cloudUrl: 'https://lab.example.com' },
+    connector: { serverUrl: '' },
+    preferences: { language: 'ar', openAtLogin: false, startHidden: false, printers: { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t' } },
+  };
+  const config = schema.fromStored(stored, '');
+  assert.deepEqual(config.preferences.printers, { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t', invoice: '' });
+  assert.deepEqual(schema.validate(config, { packaged: true }).filter((p) => p.path.startsWith('preferences.')), []);
+  assert.deepEqual(printing.route(config.preferences.printers, 'invoice', installed), { reason: 'ask' });
 });
 
 test('a wrong printer value is named, not quietly turned into "ask"', () => {
@@ -97,8 +110,8 @@ test('saved printers survive a restart, and the page sees them', () => {
   first.savePreferences({ printers: printing.cleanPrinters({ report: 'HP LaserJet M211', labels: 'ZDesigner GK420t' }) });
   const again = new ConfigStore(dir, vault, { packaged: false });
   again.load();
-  assert.deepEqual(again.config.preferences.printers, { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t' });
-  assert.deepEqual(again.public().printers, { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t' });
+  assert.deepEqual(again.config.preferences.printers, { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t', invoice: '' });
+  assert.deepEqual(again.public().printers, { report: 'HP LaserJet M211', labels: 'ZDesigner GK420t', invoice: '' });
   // The other preferences are untouched by a printers save.
   assert.equal(again.config.preferences.language, 'ar');
 });

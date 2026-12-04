@@ -171,7 +171,7 @@ describe('issuing a licence from an activation request', () => {
       package: { setValue(v: string): void };
       packages(): readonly { id: string }[];
     };
-    expect(page.packages().map((p) => p.id)).toEqual(['plan:OFFLINE-3', 'trial', 'no-yearly-plan']);
+    expect(page.packages().map((p) => p.id)).toEqual(['plan:OFFLINE-3', 'trial', 'no-space-link']);
     page.package.setValue('plan:OFFLINE-3');
     fixture.detectChanges();
     const form = page.form;
@@ -258,6 +258,7 @@ describe('issuing a licence from an activation request', () => {
         edition: 'offline-standalone',
         expires: null,
         features: ['patients', 'visits'],
+        linkUntil: null,
         users: 5,
         graceDays: 14,
         note: 'contract 41',
@@ -365,7 +366,7 @@ describe('making an activation key: the same terms, no request', () => {
     instance.form.controls['maxDevices'].setValue(3);
     instance.store.save();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(sent).toEqual([{ edition: 'offline-host', maxDevices: 3, expires: '2027-10-15', features: ['patients', 'visits'], users: 5, graceDays: 14 }]);
+    expect(sent).toEqual([{ edition: 'offline-host', maxDevices: 3, expires: '2027-10-15', features: ['patients', 'visits'], linkUntil: null, users: 5, graceDays: 14 }]);
   });
 });
 
@@ -446,6 +447,7 @@ describe('changing a running laboratory’s terms: a feature added, no request',
         edition: 'offline-host',
         expires: '2027-10-15',
         features: ['integrations.whatsapp', 'labs.core'],
+        linkUntil: null,
         maxDevices: 3,
         users: 8,
         graceDays: 10,
@@ -508,5 +510,104 @@ describe('changing a running laboratory’s terms: a feature added, no request',
     expect(asked).toBe(1);
     expect(opened).toHaveLength(1);
     expect(opened[0]).toMatchObject({ mode: 'reissue', takePackage: true, current: CURRENT });
+  });
+});
+
+describe('Space Link: a yearly subscription with its own last day (2026-12-04)', () => {
+  const CATALOGUE: FeatureGroup[] = [
+    { group: { ar: 'المعامل', en: 'Laboratory' }, features: [{ code: 'labs.core', name: { ar: 'الأساسي', en: 'Core' }, modules: [] }] },
+    {
+      group: { ar: 'التكاملات', en: 'Integrations' },
+      features: [
+        { code: 'integrations.whatsapp', name: { ar: 'واتساب', en: 'WhatsApp' }, modules: [] },
+        { code: 'integrations.link', name: { ar: 'سبيس لينك', en: 'Space Link' }, modules: [] },
+      ],
+    },
+  ];
+  const plans = { provide: PlansApi, useValue: { featureCatalogue: () => of(CATALOGUE), offlinePackages: () => of([]) } };
+  type Modal = {
+    form: { valid: boolean; controls: Record<string, { setValue(v: unknown): void; value: unknown; enabled: boolean }> };
+    store: { save(): void };
+  };
+  const ahead = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+
+  function open(data: IssueLicenceData, api: Partial<Record<keyof TenantsApi, unknown>> = {}) {
+    configure(api, data, [plans]);
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    return { fixture, instance: fixture.componentInstance as unknown as Modal };
+  }
+
+  it('a new licence or key leaves it out: no day asked, null sent', async () => {
+    const sent: unknown[] = [];
+    const { fixture, instance } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'activation' }, { createActivation: (_id: string, payload: unknown) => (sent.push(payload), of({ key: 'SLK-…', activation: null })) });
+    expect(fixture.nativeElement.querySelector('[data-space-link]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-link-off]')).not.toBeNull();
+    expect(instance.form.controls['link'].value).toBe(false);
+    expect(instance.form.valid).toBe(true);
+    instance.store.save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent[0]).toMatchObject({ linkUntil: null });
+  });
+
+  it('ticked, it asks for its last day — a year ahead to start — and sends it', async () => {
+    const sent: unknown[] = [];
+    const { fixture, instance } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'activation' }, { createActivation: (_id: string, payload: unknown) => (sent.push(payload), of({ key: 'SLK-…', activation: null })) });
+    instance.form.controls['link'].setValue(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-space-link] sa-datepicker')).not.toBeNull();
+    expect(instance.form.controls['linkUntil'].value).toBe(ahead(365));
+    instance.form.controls['linkUntil'].setValue('2027-12-31');
+    instance.store.save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent[0]).toMatchObject({ linkUntil: '2027-12-31' });
+    // A day is required while it is ticked.
+    instance.form.controls['linkUntil'].setValue('');
+    expect(instance.form.valid).toBe(false);
+  });
+
+  it('a re-issue keeps the subscription the licence has, until its day', () => {
+    const until = `${ahead(200)}T23:59:59.999Z`;
+    const { fixture, instance } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: { ...LICENCE, featureEnds: { 'integrations.link': until } } });
+    expect(instance.form.controls['link'].value).toBe(true);
+    expect(instance.form.controls['linkUntil'].value).toBe(ahead(200));
+    expect(fixture.nativeElement.querySelector('[data-link-legacy]')).toBeNull();
+  });
+
+  it('a licence from before, with Space Link and no end: starts OFF, and says so', () => {
+    const { fixture, instance } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: LICENCE });
+    expect(instance.form.controls['link'].value).toBe(false);
+    expect(fixture.nativeElement.querySelector('[data-link-legacy]')).not.toBeNull();
+    expect(text(fixture)).toContain('portal.tenants.licence.linkLegacy');
+  });
+
+  it('«after Space Link ended» keeps every feature — WhatsApp too — and turns Space Link off', () => {
+    const until = `${ahead(200)}T23:59:59.999Z`;
+    const { instance } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: { ...LICENCE, featureEnds: { 'integrations.link': until } } });
+    expect(instance.form.controls['link'].value).toBe(true);
+    (instance as unknown as { package: { setValue(v: string): void } }).package.setValue('no-space-link');
+    expect(instance.form.controls['featureSource'].value).toBe('all');
+    expect(instance.form.controls['link'].value).toBe(false);
+  });
+
+  it('is not in the feature list to tick — its own box decides', () => {
+    const { fixture } = open({ tenantId: ID, code: 'alnoor', defaults: OVERVIEW.defaults, mode: 'reissue', current: { ...LICENCE, features: ['labs.core'] } });
+    const ticks = [...fixture.nativeElement.querySelectorAll('[data-feature]')].map((el) => (el as HTMLElement).getAttribute('data-feature'));
+    expect(ticks).toEqual(['labs.core', 'integrations.whatsapp']);
+  });
+
+  it('the licence list says until when, not included, or included with no end', () => {
+    const fixture = panel({
+      ...OVERVIEW,
+      licences: [
+        { ...LICENCE, _id: 'a', featureEnds: { 'integrations.link': '2027-06-30T23:59:59.999Z' } },
+        { ...LICENCE, _id: 'b', featureEnds: { 'integrations.link': LICENCE.issuedAt } },
+        { ...LICENCE, _id: 'c' },
+      ],
+    });
+    const cells = [...fixture.nativeElement.querySelectorAll('[data-licence-link]')].map((el) => (el as HTMLElement).textContent?.trim());
+    expect(cells[0]).toMatch(/2027/);
+    expect(cells[1]).toBe('portal.tenants.licence.linkNone');
+    expect(cells[2]).toBe('portal.tenants.licence.linkLegacyShort');
   });
 });

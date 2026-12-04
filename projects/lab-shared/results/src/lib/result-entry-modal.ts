@@ -43,6 +43,7 @@ import {
 } from './culture/culture.models';
 import { downscaleImage } from './downscale-image';
 import { formatRange } from './format-range';
+import { ReportHistogramView } from '@lab-shared/reports';
 import { RESULT_ENTRY_BACKEND } from './result-entry-backend';
 import {
   PreviousResult,
@@ -64,6 +65,7 @@ import {
   entryControl,
   entryProblem,
   evaluateCalculated,
+  formulaPatientValues,
   FormulaResult,
   numericOf,
   previewFlag,
@@ -186,6 +188,7 @@ interface PendingImage {
     LocalizedPipe,
     DatePipe,
     CultureEntry,
+    ReportHistogramView,
   ],
 })
 export class ResultEntryModal {
@@ -418,7 +421,8 @@ export class ResultEntryModal {
 
   /** The derived columns, recomputed on every keystroke of a source. */
   protected readonly calculated = computed<Map<string, FormulaResult>>(() =>
-    evaluateCalculated(this.columns(), this.numericByCode()),
+    // The patient too: an eGFR reads the age and the sex the intervals are for.
+    evaluateCalculated(this.columns(), this.numericByCode(), formulaPatientValues(this.sheet()?.context)),
   );
 
   /** "Female · 29 years · pregnant, trimester 2" — who the intervals are for. */
@@ -548,10 +552,17 @@ export class ResultEntryModal {
     const computed = this.calculated().get(column.code);
     if (!computed || computed.value !== undefined) return '';
     if (computed.error === 'missing' && computed.missing?.length) {
-      return this.transloco.translate('lis.results.awaiting', {
-        codes: computed.missing.join('، '),
-      });
+      // The patient's age or sex is a field of the patient's file, not a code.
+      const names = computed.missing.map((code) =>
+        code === 'AGE'
+          ? this.transloco.translate('lis.results.patientAge')
+          : code === 'FEMALE' || code === 'MALE'
+            ? this.transloco.translate('lis.results.patientSex')
+            : code,
+      );
+      return this.transloco.translate('lis.results.awaiting', { codes: [...new Set(names)].join('، ') });
     }
+    if (computed.error === 'adults-only') return this.transloco.translate('lis.results.adultsOnly');
     return this.transloco.translate('lis.results.cannotCalculate');
   }
 

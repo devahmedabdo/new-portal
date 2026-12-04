@@ -7,12 +7,13 @@ import { Alert, Btn, Card, Option, Select } from '@space/ui';
 import { DesktopPrinter, DesktopPrinters, PRINT_KINDS, PrintKind, canPrint } from '../../core/desktop/desktop';
 import { SampleLabelSettings } from '../visits/labels/sample-label-settings';
 import { labelSize } from '../visits/labels/sample-labels';
+import { InvoicePaperSettings, invoicePage, invoiceWidth } from '../visits/print/invoice-paper';
 import { PrintingTestSheet } from './printing-test-sheet';
 import { ThisPcState } from './this-pc.state';
 
 /**
  * The printer each kind of job goes to on THIS PC (D31) — the results report,
- * the tube labels — so printing does not ask every time. A kind left on "ask
+ * the tube labels, the client's invoice — so printing does not ask every time. A kind left on "ask
  * every time" opens the print dialog as before. Kept in the desktop app's own
  * settings: another PC at the same laboratory chooses its own.
  *
@@ -31,6 +32,7 @@ export class PrintingTab {
   private readonly transloco = inject(TranslocoService);
   private readonly printService = inject(PrintService);
   private readonly labelSettings = inject(SampleLabelSettings);
+  private readonly invoicePaper = inject(InvoicePaperSettings);
 
   protected readonly kinds = PRINT_KINDS;
   protected readonly supported = canPrint(this.state.bridge);
@@ -44,6 +46,7 @@ export class PrintingTab {
   protected readonly form = new FormGroup({
     report: new FormControl(this.loaded.report, { nonNullable: true }),
     labels: new FormControl(this.loaded.labels, { nonNullable: true }),
+    invoice: new FormControl(this.loaded.invoice, { nonNullable: true }),
   });
 
   constructor() {
@@ -51,7 +54,8 @@ export class PrintingTab {
   }
 
   private saved(): DesktopPrinters {
-    return this.state.settings()?.printers ?? { report: '', labels: '' };
+    // A shell from before the invoice kind saved none: it asks, as a new choice does.
+    return { report: '', labels: '', invoice: '', ...this.state.settings()?.printers };
   }
 
   private async load(): Promise<void> {
@@ -108,9 +112,14 @@ export class PrintingTab {
     const printer = this.printers()?.find((p) => p.name === chosen)?.displayName ?? chosen;
     const label = labelSize(this.labelSettings.preferences().size);
     this.printService.printComponent(PrintingTestSheet, {
-      inputs: { kind, printer, width: label.width, height: label.height },
+      inputs: { kind, printer, width: label.width, height: label.height, rollWidth: invoiceWidth(this.invoicePaper.paper()) },
       title: `Space Lab — ${this.transloco.translate('lis.thisPc.printing.sheet.title')}`,
-      page: kind === 'labels' ? { size: `${label.width}mm ${label.height}mm`, margin: '0' } : { size: 'A4', margin: '15mm' },
+      page:
+        kind === 'labels'
+          ? { size: `${label.width}mm ${label.height}mm`, margin: '0' }
+          : kind === 'invoice'
+            ? invoicePage(this.invoicePaper.paper(), 3, 1)
+            : { size: 'A4', margin: '15mm' },
       kind,
     });
   }

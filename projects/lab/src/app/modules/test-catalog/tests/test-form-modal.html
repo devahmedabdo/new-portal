@@ -19,6 +19,11 @@
               [label]="t('lis.tests.fields.code')"
               [hint]="t('lis.common.codeGenerated')"></sa-control>
 
+            <!-- What the tube label prints in place of the name: CBC, CR, FBS. -->
+            <sa-control formControlName="shortName" autocomplete="off" data-test-short-name
+              [label]="t('lis.tests.fields.shortName')"
+              [hint]="t('lis.tests.fields.shortNameHint')"></sa-control>
+
             <sa-select formControlName="sampleType" [required]="true"
               [label]="t('lis.tests.fields.sampleType')">
               @for (type of sampleTypes; track type) {
@@ -70,6 +75,12 @@
             <div class="sm:col-span-2" data-test-is-culture>
               <sa-selection type="switch" formControlName="isCulture">{{ t('lis.tests.fields.isCulture') }}</sa-selection>
               <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.tests.fields.isCultureHint') }}</p>
+            </div>
+
+            <!-- A blood count, a urine or stool examination: printed on a page of its own. -->
+            <div class="sm:col-span-2" data-test-full-page>
+              <sa-selection type="switch" formControlName="fullPage">{{ t('lis.tests.fields.fullPage') }}</sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.tests.fields.fullPageHint') }}</p>
             </div>
 
             <!-- Asked at reception when the test is ordered — once per visit, however many tests ask it. -->

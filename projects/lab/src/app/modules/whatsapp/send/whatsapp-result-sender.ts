@@ -6,6 +6,7 @@ import { firstValueFrom, of } from 'rxjs';
 import { VisitStatus } from '../../../core/models/lis.enums';
 import { ObjectId } from '../../../core/models/lis.models';
 import { ReportsApi } from '../../reports/data-access/reports.api';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
 import { WhatsappSendAnswer } from '../data-access/whatsapp.models';
 import { SendResultModal, SendResultModalData } from './send-result-modal';
 import { resultSendMode } from './whatsapp-send.helpers';
@@ -49,9 +50,12 @@ export class WhatsappResultSender {
   private readonly output = inject(ReportOutput);
   private readonly modals = inject(ModalService);
   private readonly confirm = inject(ConfirmService);
+  private readonly visitSettings = inject(VisitSettingsService);
 
   async open(options: SendResultOptions): Promise<WhatsappSendAnswer | null> {
-    const mode = resultSendMode(options.visitStatus);
+    // Where the laboratory sends before approval, the report carries the entered results too.
+    const { whatsappBeforeApproval } = await firstValueFrom(this.visitSettings.whenLoaded());
+    const mode = resultSendMode(options.visitStatus, whatsappBeforeApproval);
     if (mode === 'hidden') return null;
     if (mode === 'confirm' && !options.force) {
       // Nothing is requested until the answer: a plain question, no action to wait on.
@@ -67,7 +71,7 @@ export class WhatsappResultSender {
 
     const data: SendResultModalData = {
       visitId: options.visitId,
-      report: options.report ? of(options.report) : this.reports.visitReport(options.visitId),
+      report: options.report ? of(options.report) : this.reports.visitReport(options.visitId, 0, null, whatsappBeforeApproval),
       pdf: (report) => this.output.pdfBlob(report),
       phone: options.phone ?? null,
       force: Boolean(options.force),

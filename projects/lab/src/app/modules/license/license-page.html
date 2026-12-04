@@ -29,8 +29,20 @@
               </dd>
               <dt class="text-ink-secondary">{{ t('lis.license.fields.features') }}</dt>
               <dd>{{ featureCount() === null ? t('lis.license.allFeatures') : t('lis.license.someFeatures', { n: featureCount() }) }}</dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.link') }}</dt>
+              <dd data-license-link>
+                @if (link(); as k) {
+                  @if (k.until) {
+                    {{ t('lis.license.link.until', { date: (k.until | date: 'longDate') }) }}
+                  } @else {
+                    {{ t('lis.license.link.' + k.kind) }}
+                  }
+                }
+              </dd>
               <dt class="text-ink-secondary">{{ t('lis.license.fields.maxDevices') }}</dt>
               <dd>{{ l.limits.maxDevices ?? t('lis.license.unlimited') }}</dd>
+              <dt class="text-ink-secondary">{{ t('lis.license.fields.machine') }}</dt>
+              <dd data-license-machine>{{ t(l.boundToMachine ? 'lis.license.machineBound' : 'lis.license.machineNotBound') }}</dd>
             </dl>
           }
 
@@ -60,6 +72,30 @@
         }
       </div>
     </sa-card>
+
+    <!-- Moving to another PC: cancel here first — online — and the supplier resets the key for the new one. -->
+    @if (status(); as s) {
+      @if (s.license && usable()) {
+        <sa-card [title]="t('lis.license.release.title')" *appHasPerm="PERM.labProfileUpdate" data-license-release>
+          <div class="grid gap-3">
+            <p class="text-sm text-ink-secondary">{{ t('lis.license.release.hint') }}</p>
+            <sa-alert color="warning">{{ t('lis.license.release.warning') }}</sa-alert>
+            <sa-control name="releaseCode" [(ngModel)]="releaseCode" [label]="t('lis.license.release.typeCode', { code: s.license.laboratory.code })"
+              autocomplete="off" data-release-code></sa-control>
+            <div>
+              <sa-btn icon="unlink" color="error" variant="primary" [loading]="releasing()" [disabled]="!releaseReady()" (clicked)="release()" data-release>
+                {{ t('lis.license.release.button') }}
+              </sa-btn>
+            </div>
+            @if (releaseFailed(); as reason) {
+              <sa-alert color="error" data-release-failed>{{ t('lis.license.release.failed.' + reason) }}</sa-alert>
+            }
+          </div>
+        </sa-card>
+      } @else if (s.state === 'released') {
+        <sa-alert color="warning" data-license-released>{{ t('lis.license.release.isReleased') }}</sa-alert>
+      }
+    }
 
     <sa-card [title]="t('lis.license.renew.title')" *appHasPerm="PERM.labProfileUpdate">
       <ol class="grid list-decimal gap-3 ps-5">

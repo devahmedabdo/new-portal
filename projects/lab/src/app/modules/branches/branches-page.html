@@ -15,10 +15,12 @@
 
     <ng-template #rowTpl let-row>
       <td class="text-ink">
-        {{ row.name | localized }}
-        @if (row.isDefault) {
-          <sa-badge classes="ms-2" color="primary">{{ t('lis.branches.default') }}</sa-badge>
-        }
+        <div class="flex items-center gap-2">
+          {{ row.name | localized }}
+          @if (row.isDefault) {
+            <sa-badge classes="ms-2" color="primary">{{ t('lis.branches.default') }}</sa-badge>
+          }
+        </div>
       </td>
       <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
       <td class="text-ink-secondary">

@@ -196,6 +196,14 @@ export class Notifications {
       return;
     }
 
+    // The platform answered a suggestion: that one, opened.
+    if (item.data?.['kind'] === 'suggestion') {
+      this.open.set(false);
+      const suggestionId = item.data['suggestionId'];
+      void this.router.navigate(['/suggestions'], typeof suggestionId === 'string' ? { queryParams: { open: suggestionId } } : {});
+      return;
+    }
+
     // A home visit a patient booked: the request, opened.
     if (item.data?.['kind'] === 'home-visit') {
       this.open.set(false);

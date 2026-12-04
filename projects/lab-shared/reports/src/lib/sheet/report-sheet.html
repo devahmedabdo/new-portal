@@ -122,7 +122,7 @@
                       @if (pictures) {
                         <!-- A share of the width rather than the picture's own, which on a
                              photograph off an analyser would take the whole page. -->
-                        <th class="px-3 py-0.5 border text-start font-medium" style="width: 30%">{{ hasPictures(group) ? labels().images : labels().trend }}</th>
+                        <th class="px-3 py-0.5 border text-start font-medium" style="width: 30%">{{ hasPictures(group) ? labels().images : hasHistograms(group) ? labels().histograms : labels().trend }}</th>
                       }
                     </tr>
                     }
@@ -720,6 +720,15 @@
 -->
 <ng-template #picturesCell let-side let-body="body">
   <td class="px-3 py-1 align-top" data-report-images [attr.rowspan]="PICTURE_ROWSPAN">
+    @for (histogram of side?.histograms ?? []; track $index) {
+      <!--
+        The analyser's histograms, at the top: WBC, RBC, PLT, each in the same
+        frame — the curve drawn here from its numbers, or the analyser's own
+        picture fitted into it. Kept whole on a sheet, as a photograph is.
+      -->
+      <figure labReportHistogram [histogram]="histogram" class="mb-2 break-inside-avoid last:mb-0"
+        data-report-histogram [attr.data-kind]="histogram.kind"></figure>
+    }
     @for (trend of side?.trends ?? []; track trend.code) {
       <!--
         A reading's history beside it: earlier values grey, today's black and

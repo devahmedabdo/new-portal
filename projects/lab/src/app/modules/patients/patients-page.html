@@ -28,6 +28,10 @@
         </ng-template>
       </app-filter-menu>
 
+      <sa-btn toolbar-end icon="merge" variant="edge" color="warning" *appHasPerm="PERM.patientsMerge"
+        routerLink="/merge/patients" data-patients-duplicates>
+        {{ t('lis.merge.patients.open') }}
+      </sa-btn>
       <sa-btn toolbar-end variant="primary" color="success" icon="plus"
         *appHasPerm="PERM.patientsCreate" (clicked)="patientRoute.open('new')">
         {{ t('lis.patients.add') }}

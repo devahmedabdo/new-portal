@@ -43,12 +43,12 @@ const TONE: Record<LabSiteState, 'error' | 'warning' | 'success' | 'neutral'> = 
         } @else if (loading() && !rows().length) {
           <p class="py-10 text-center text-sm text-ink-secondary">{{ t('common.loading') }}</p>
         } @else if (!rows().length) {
-          <p class="rounded-xl border border-dashed border-line py-10 text-center text-sm text-ink-secondary" data-lab-sites-empty>{{ t('portal.labSites.empty') }}</p>
+          <p class="rounded-xl border border-dashed border-edge py-10 text-center text-sm text-ink-secondary" data-lab-sites-empty>{{ t('portal.labSites.empty') }}</p>
         } @else {
           <p class="text-sm text-ink-secondary">{{ t('portal.labSites.counts', { all: rows().length, due: due() }) }}</p>
-          <div class="overflow-x-auto rounded-xl border border-line bg-surface">
+          <div class="overflow-x-auto rounded-xl border border-edge bg-panel">
             <table class="w-full text-sm">
-              <thead class="border-b border-line text-start text-xs text-ink-secondary">
+              <thead class="border-b border-edge text-start text-xs text-ink-secondary">
                 <tr>
                   <th class="px-4 py-3 text-start font-medium">{{ t('portal.labSites.fields.lab') }}</th>
                   <th class="px-4 py-3 text-start font-medium">{{ t('portal.labSites.fields.page') }}</th>
@@ -60,7 +60,7 @@ const TONE: Record<LabSiteState, 'error' | 'warning' | 'success' | 'neutral'> = 
               </thead>
               <tbody>
                 @for (row of rows(); track row.tenantId) {
-                  <tr class="border-b border-line last:border-0" [attr.data-lab-site-row]="row.code">
+                  <tr class="border-b border-edge last:border-0" [attr.data-lab-site-row]="row.code">
                     <td class="px-4 py-3">
                       <span class="block font-medium text-ink">{{ (row.name | localized) || row.code }}</span>
                       <span class="flex items-center gap-2 text-xs text-ink-secondary">

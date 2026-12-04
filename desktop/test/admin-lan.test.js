@@ -91,3 +91,20 @@ test('the other commands still need a LAN host', async () => {
     fs.rmSync(base, { recursive: true, force: true });
   }
 });
+
+test('a branch copy serves the branch’s other PCs with no licence at all (D37 step 3)', async () => {
+  const { base, dataDir, current } = installedForOnePc(null);
+  try {
+    const config = loadServerConfig(dataDir);
+    writeServerConfig(dataDir, { ...config, copy: { cloud: 'https://lab.spacea.dev/api', tenantId: '6b105cf65ade3de3bc84399c', code: 'alandalus', name: 'الأندلس' } });
+    fs.writeFileSync(paths(dataDir).status, JSON.stringify({ version: '1.1.19', state: 'running', gateway: { enabled: false } }));
+    const result = await admin(['lan', `--data-dir=${dataDir}`, ...quietly]);
+    assert.deepEqual(result, { enabled: true, port: 8443, firewall: 'skipped' });
+    const after = loadServerConfig(dataDir);
+    assert.equal(after.gateway.enabled, true);
+    assert.equal(after.gateway.labRoot, path.join(current, 'lab'));
+    assert.equal(after.copy.code, 'alandalus', 'still a copy');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});

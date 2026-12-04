@@ -2,6 +2,10 @@
   <!-- A row opens his page: what he refers and earns. Editing is from there. -->
   <app-data-table [stickyHeader]="true" (rowClick)="openDoctor($event._id)">
     <app-toolbar>
+      <sa-btn toolbar-end icon="merge" variant="edge" color="warning" *appHasPerm="PERM.doctorsMerge"
+        routerLink="/merge/doctors" data-doctors-duplicates>
+        {{ t('lis.merge.doctors.open') }}
+      </sa-btn>
       <sa-btn toolbar-end variant="primary" color="success" icon="plus"
         *appHasPerm="PERM.doctorsCreate" (clicked)="doctorRoute.open('new')">
         {{ t('lis.doctors.add') }}

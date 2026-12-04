@@ -37,6 +37,18 @@ const { MessageQueue } = require('./queue');
  */
 
 const BATCH = 100;
+/**
+ * A batch's JSON, at most — under the lab API's 6 MB body limit with room to
+ * spare, and under what a proxy in front of it may allow. One message always
+ * goes, whatever its size: each is capped well below this by its reader.
+ */
+const BATCH_BYTES = 2 * 1024 * 1024;
+/**
+ * Past this many messages waiting, a new one goes WITHOUT its histograms. A
+ * connector offline for days must keep every result; the pictures are what
+ * would grow the queue file past what it can rewrite on every add.
+ */
+const KEEP_ATTACHMENTS_UNDER = 500;
 
 class ConnectorService extends EventEmitter {
   /**
@@ -57,6 +69,11 @@ class ConnectorService extends EventEmitter {
     this.version = options.version ?? '0.0.0';
     this.dataDir = options.dataDir;
     this.client = new GatewayClient({ serverUrl: options.serverUrl, key: options.key, fetchImpl: options.fetchImpl, headers: options.headers });
+    /** Where results go when nothing else is said: the laboratory's own API (its cached configuration is kept under it). */
+    this.primaryUrl = this.client.serverUrl;
+    /** `copy` while results and host queries go to the branch's copy (D37, `retarget`); null otherwise. */
+    /** @type {string | null} */
+    this.via = null;
     this.createLink = options.createLink ?? ((instrument, hooks) => new Link(instrument, hooks));
     this.heartbeatMs = options.heartbeatMs ?? 30_000;
     this.retryMs = options.retryMs ?? 15_000;
@@ -116,6 +133,25 @@ class ConnectorService extends EventEmitter {
     this.setState('stopped');
   }
 
+  /**
+   * Sends to another server from now on — the branch's COPY while the lab
+   * window shows it (D37), and the laboratory again once the window is back —
+   * with the same key, the same queue and the same open lines: the analysers
+   * see nothing change, and the host queries they make are answered by the
+   * copy, which holds the visits registered while the internet was cut.
+   *
+   * @param {{ serverUrl: string, headers?: Record<string, string>, fetchImpl?: typeof fetch, via?: string | null }} target
+   */
+  retarget(target) {
+    const via = target.via ?? null;
+    if (target.serverUrl === this.client.serverUrl && via === this.via) return;
+    this.client = new GatewayClient({ serverUrl: target.serverUrl, key: this.client.key, fetchImpl: target.fetchImpl, headers: target.headers });
+    this.via = via;
+    this.log(via === 'copy' ? `the internet is cut: results go to the branch’s copy (${target.serverUrl})` : `results go to the laboratory again (${target.serverUrl})`);
+    this.changed();
+    if (this.running) void this.sync();
+  }
+
   // ── the server ────────────────────────────────────────────────────────────
 
   /** Heartbeat, configuration, then whatever is queued. Runs every 30 s. */
@@ -141,7 +177,7 @@ class ConnectorService extends EventEmitter {
         await this.flush();
       } else {
         next = this.retryMs;
-        this.refused(reply.status, reply.message);
+        this.refused(reply.status, reply.message, reply.errors);
       }
     } catch (error) {
       if (!this.running) return;
@@ -155,8 +191,21 @@ class ConnectorService extends EventEmitter {
     if (this.running) this.heartbeatTimer = setTimeout(() => void this.sync(), next);
   }
 
-  /** @param {number} status @param {string} [message] */
-  refused(status, message) {
+  /** @param {number} status @param {string} [message] @param {Record<string, unknown>} [errors] */
+  refused(status, message, errors) {
+    // A branch copy that follows the cloud again — or was replaced by another
+    // PC's — takes nothing (D37); either is known only once the cloud answers
+    // it, so results go back to the laboratory: whoever moved us there moves us back.
+    if (status === 402 && (errors?.copy === 'following' || errors?.copy === 'removed')) {
+      this.setState('offline', 'the branch’s copy takes nothing now: results go to the online laboratory again');
+      this.emit('copy-following');
+      return;
+    }
+    // A week without the cloud is the most a copy works on its own: results wait here, nothing is lost.
+    if (status === 402 && errors?.copy === 'lease') {
+      this.setState('offline', message || 'the branch’s copy has worked without the online laboratory for as long as it may; results wait here');
+      return;
+    }
     if (status === 401) this.setState('unauthorized', 'the server does not know this key — enter the current one');
     else if (status === 402 || status === 403) this.setState('unpaid', message || 'analyser connection is not part of this laboratory’s plan, or the subscription has lapsed');
     else this.setState('offline', `the server answered ${status}${message ? `: ${message}` : ''}`);
@@ -230,13 +279,18 @@ class ConnectorService extends EventEmitter {
   /**
    * Results go to the disk queue BEFORE the session acknowledges them.
    * @param {LinkEntry} entry
-   * @param {{ kind: 'result' | 'qc', sampleId: string, records: object[], raw: string }[]} samples
+   * @param {{ kind: 'result' | 'qc', sampleId: string, records: object[], raw: string,
+   *   attachments?: { code: string, name?: string, data: string }[] }[]} samples
    */
   received(entry, samples) {
     entry.link.touched();
     const keep = samples.filter((s) => s.kind !== 'qc' || entry.instrument.logQc !== false);
     if (!keep.length) return;
     const receivedAt = new Date().toISOString();
+    const roomForPictures = this.queue.size < KEEP_ATTACHMENTS_UNDER;
+    if (!roomForPictures && keep.some((s) => s.attachments?.length)) {
+      this.log(`${entry.instrument.name}: ${this.queue.size} messages waiting — histograms are not kept until the queue empties; the results are`, 'warn');
+    }
     this.queue.add(
       ...keep.map((s) => ({
         messageId: randomUUID(),
@@ -246,6 +300,7 @@ class ConnectorService extends EventEmitter {
         ...(s.sampleId ? { sampleId: s.sampleId.slice(0, 64) } : {}),
         raw: s.raw,
         records: s.records.slice(0, 500),
+        ...(roomForPictures && s.attachments?.length ? { attachments: s.attachments } : {}),
       })),
     );
     for (const s of keep) {
@@ -268,7 +323,7 @@ class ConnectorService extends EventEmitter {
     const sampleIds = query.sampleIds.map((id) => id.slice(0, 64)).slice(0, 50);
     const reply = await this.client.orders({ instrument: String(entry.instrument.id), sampleIds, messageId: randomUUID(), raw: query.raw });
     if (reply.status < 200 || reply.status >= 300) {
-      this.refused(reply.status, reply.message);
+      this.refused(reply.status, reply.message, reply.errors);
       throw new Error(`the server answered ${reply.status}`);
     }
     const orders = reply.body?.orders ?? [];
@@ -294,7 +349,7 @@ class ConnectorService extends EventEmitter {
     this.flushing = true;
     try {
       while (this.queue.size && this.state === 'online') {
-        if (!(await this.send(this.queue.peek(BATCH)))) break;
+        if (!(await this.send(this.queue.peekBatch(BATCH, BATCH_BYTES)))) break;
       }
     } finally {
       this.flushing = false;
@@ -327,7 +382,7 @@ class ConnectorService extends EventEmitter {
       return true;
     }
     if ([401, 402, 403].includes(reply.status)) {
-      this.refused(reply.status, reply.message);
+      this.refused(reply.status, reply.message, reply.errors);
       return false;
     }
     if (reply.status === 429 || reply.status >= 500) {
@@ -363,6 +418,7 @@ class ConnectorService extends EventEmitter {
       error: this.error,
       connector: this.connector,
       serverUrl: this.client.serverUrl,
+      via: this.via,
       lastSyncAt: this.lastSyncAt,
       queue: this.queue.size,
       stats: { ...this.stats },
@@ -418,11 +474,16 @@ class ConnectorService extends EventEmitter {
     return path.join(this.dataDir, 'config-cache.json');
   }
 
-  /** Only the cache of THIS server and key: another laboratory's analysers are never opened. */
+  /**
+   * Only the cache of THIS server and key: another laboratory's analysers are
+   * never opened. Kept under the laboratory's own address even while results
+   * go to its branch copy — the same analysers — so a PC started without
+   * internet still opens them.
+   */
   readCache() {
     try {
       const cache = JSON.parse(fs.readFileSync(this.cacheFile, 'utf8'));
-      if (cache.serverUrl === this.client.serverUrl && cache.keyHint === this.client.key.slice(-6)) return cache.config;
+      if (cache.serverUrl === this.primaryUrl && cache.keyHint === this.client.key.slice(-6)) return cache.config;
     } catch {
       // No cache yet.
     }
@@ -433,7 +494,7 @@ class ConnectorService extends EventEmitter {
   writeCache(config) {
     try {
       fs.mkdirSync(this.dataDir, { recursive: true });
-      fs.writeFileSync(this.cacheFile, JSON.stringify({ serverUrl: this.client.serverUrl, keyHint: this.client.key.slice(-6), config }));
+      fs.writeFileSync(this.cacheFile, JSON.stringify({ serverUrl: this.primaryUrl, keyHint: this.client.key.slice(-6), config }));
     } catch (error) {
       this.log(`the configuration could not be cached: ${/** @type {Error} */ (error).message}`, 'warn');
     }

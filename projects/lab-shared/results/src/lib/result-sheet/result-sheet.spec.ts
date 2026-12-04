@@ -8,6 +8,7 @@ import {
   entryProblem,
   evaluateCalculated,
   evaluateFormula,
+  formulaPatientValues,
   previewFlag,
   previewNumeric,
   previewQualitative,
@@ -40,6 +41,51 @@ function column(overrides: Partial<TestParameter> = {}): TestParameter {
     ...overrides,
   } as TestParameter;
 }
+
+describe('formulas that read the patient, as the server computes them', () => {
+  const woman50 = formulaPatientValues({ gender: 'female', ageDays: 50 * 365.2425 + 40 });
+  const man50 = formulaPatientValues({ gender: 'male', ageDays: 50 * 365.2425 + 40 });
+
+  it('reads the age in whole years and the sex as 1 or 0', () => {
+    expect(woman50).toEqual({ AGE: 50, FEMALE: 1, MALE: 0 });
+    expect(formulaPatientValues({ gender: null, ageDays: null })).toEqual({});
+  });
+
+  it('raises to a power, right to left, below a unary minus', () => {
+    expect(evaluateFormula('2 ^ 3 ^ 2', {}).value).toBe(512);
+    expect(evaluateFormula('-2 ^ 2', {}).value).toBe(-4);
+    expect(evaluateFormula('2 ^ -1', {}).value).toBe(0.5);
+  });
+
+  it('calls MIN, MAX and EGFR, and nothing else', () => {
+    expect(evaluateFormula('MIN(A, 1)', { A: 0.8 }).value).toBe(0.8);
+    expect(evaluateFormula('max(A, 1, 3)', { A: 2 }).value).toBe(3);
+    expect(evaluateFormula('FOO(1)', {}).error).toBe('invalid');
+  });
+
+  it('computes HOMA-IR and the CKD-EPI 2021 eGFR the server stores', () => {
+    const homa = column({ _id: 'h', code: 'HOMA-IR', isCalculated: true, calculation: { formula: 'GLU * INS / 405', dependsOn: [], precision: 2 } });
+    expect(evaluateCalculated([homa], { GLU: 100, INS: 12 }).get('HOMA-IR')?.value).toBe(2.96);
+
+    const egfr = column({ _id: 'e', code: 'EGFR', isCalculated: true, calculation: { formula: 'EGFR(CREA)', dependsOn: [], precision: 0 } });
+    expect(evaluateCalculated([egfr], { CREA: 0.8 }, woman50).get('EGFR')?.value).toBe(90);
+    expect(evaluateCalculated([egfr], { CREA: 1.0 }, man50).get('EGFR')?.value).toBe(92);
+    expect(evaluateCalculated([egfr], { CREA: 2.4 }, formulaPatientValues({ gender: 'male', ageDays: 65 * 365.2425 + 40 })).get('EGFR')?.value).toBe(29);
+  });
+
+  it('waits for an unknown patient and refuses a child', () => {
+    const unknown = evaluateFormula('EGFR(CREA)', { CREA: 1 });
+    expect(unknown.error).toBe('missing');
+    expect(unknown.missing?.sort()).toEqual(['AGE', 'FEMALE']);
+    const child = evaluateFormula('EGFR(CREA)', { CREA: 0.5, ...formulaPatientValues({ gender: 'male', ageDays: 12 * 365 }) });
+    expect(child.error).toBe('adults-only');
+  });
+
+  it('lets the patient win over a column of the same name', () => {
+    const age = column({ _id: 'a', code: 'X', isCalculated: true, calculation: { formula: 'AGE', dependsOn: [], precision: 0 } });
+    expect(evaluateCalculated([age], { AGE: 3 }, { AGE: 40 }).get('X')?.value).toBe(40);
+  });
+});
 
 describe('formulas, as the server computes them', () => {
   it('computes MCV the way the analyser reports it', () => {

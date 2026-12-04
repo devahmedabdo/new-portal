@@ -101,10 +101,10 @@ describe('the portal sidebar', () => {
     expect(host.textContent).not.toContain('المكتبة');
   });
 
-  it('keeps the sales work together: prospects, their analysis and the demo requests', () => {
+  it('keeps the sales work together: prospects, their analysis, the demo requests and the suggestions', () => {
     const { service } = render(true);
     const sales = service.sections().find((section) => section.id === 'sidebar.sections.sales');
-    expect(sales?.items.map((item) => item.link)).toEqual(['/prospects', '/prospects/analysis', '/leads']);
+    expect(sales?.items.map((item) => item.link)).toEqual(['/prospects', '/prospects/analysis', '/leads', '/suggestions']);
     expect(sales?.items[0].countKey).toBe('dueProspects');
   });
 

@@ -27,7 +27,8 @@
 
         <!-- The search box reads the phone and the file name only; a patient is found by name here. -->
         <ng-template filterField="patient" [label]="t('lis.whatsapp.log.fields.patient')">
-          <sa-select #patients api="patients" class="w-full" filterColumn>
+          <sa-select #patients api="patients" class="w-full" filterColumn
+            [show_search]="true" [server_search]="true" [fetch_cache]="false">
             <sa-option value="" [label]="t('common.all')"></sa-option>
             @for (option of patients.data(); track option._id) {
               <sa-option [value]="option._id" [label]="option.label"></sa-option>

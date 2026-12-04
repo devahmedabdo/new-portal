@@ -18,14 +18,29 @@ export interface RestoreSystem {
   accept: string[];
 }
 
+/** Left out by a restore from a day: the older visits, and what only they needed. */
+export interface RestoreLeftOut {
+  visits: number;
+  patients: number;
+  doctors: number;
+  tests: number;
+  laterPayments: number;
+  expenses: number;
+}
+
 export interface RestoreSummary {
   counts: {
     tests: number; doctors: number; patients: number; visits: number; results: number; readings: number; laterPayments: number;
     /** What the laboratory paid out, and the categories (one per name) it is filed under. */
     expenses: number; expenseCategories: number;
   };
+  /** The first and last visit of what is KEPT — the whole file's when no `fromDay` is set. */
   period: { from: string; to: string } | null;
-  money: { charged: number; discount: number; paidAtVisits: number; paidLater: number; owed: number; paidOut: number };
+  /** The whole file's first and last visit (absent on a read from before 2026-12-02). */
+  filePeriod?: { from: string; to: string } | null;
+  /** What a `fromDay` leaves out; null with none. */
+  leftOut?: RestoreLeftOut | null;
+  money:{ charged: number; discount: number; paidAtVisits: number; paidLater: number; owed: number; paidOut: number };
   problems: { code: string; count: number }[];
   /** Old numbers this laboratory already uses for records of its own — the run is refused until they are cleared. */
   clashes: { patients: number; visits: number; invoices: number };
@@ -83,6 +98,11 @@ export interface RestoreJob {
   summary: RestoreSummary;
   matches?: TestMatch[];
   applyPrices: boolean;
+  /**
+   * Restore from this day on (`yyyy-MM-dd`, on the laboratory's clock); null:
+   * the whole file. The summary and the matches are of what it keeps.
+   */
+  fromDay: string | null;
   progress: { stage: RestoreStage; done: number; total: number } | null;
   report: RestoreReport | null;
   error: string | null;
@@ -156,7 +176,8 @@ export class DataRestoreApi {
     return this.api.patch<RestoreJob>(`${this.path}/jobs/${id}/matches/${encodeURIComponent(testKey)}`, choice);
   }
 
-  setOptions(id: string, options: { applyPrices: boolean }): Observable<RestoreJob> {
+  /** A new `fromDay` has the server read the kept file again: seconds, for a large one. */
+  setOptions(id: string, options: { applyPrices?: boolean; fromDay?: string | null }): Observable<RestoreJob> {
     return this.api.patch<RestoreJob>(`${this.path}/jobs/${id}`, options);
   }
 

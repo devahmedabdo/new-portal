@@ -84,7 +84,7 @@
         visit, which the server refuses.
       -->
       @if (whatsappMode() !== 'hidden') {
-        <sa-btn color="primary" variant="semi-primary"  icon="whatsapp" [disabled]="!report()" (clicked)="sendWhatsapp()" data-send-whatsapp>
+        <sa-btn color="primary" variant="semi-primary"  icon="whatsapp" [disabled]="!whatsappReady()" (clicked)="sendWhatsapp()" data-send-whatsapp>
           {{ t('lis.whatsapp.send.action') }}
         </sa-btn>
       }
@@ -116,6 +116,12 @@
   } @else if (error(); as message) {
     <sa-alert color="error">{{ message }}</sa-alert>
   } @else if (report(); as r) {
+    @if (unapproved()) {
+      <!-- The laboratory prints before approval: say which part of the sheet is not signed yet. -->
+      <sa-alert color="warning" class="mb-3 block" data-report-unapproved>
+        {{ t('lis.visitSettings.report.unapproved', { count: unapproved() }) }}
+      </sa-alert>
+    }
     @if (chosenCount() < testChoices().length) {
       <!-- Said once, above the sheet: what prints now is not the whole visit. -->
       <sa-alert color="primary" class="mb-3 block" data-report-partial>

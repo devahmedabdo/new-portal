@@ -55,6 +55,16 @@
             <ng-template tabContent><app-this-pc-backups /></ng-template>
           </tab>
         }
+        @if (state.isServer() && linkSupported) {
+          <tab [label]="t('lis.thisPc.tabs.link')" url="link" [badge]="linkTrouble() ? '!' : ''">
+            <ng-template tabContent><app-this-pc-space-link /></ng-template>
+          </tab>
+        }
+        @if (copySupported && state.profile() === 'online') {
+          <tab [label]="t('lis.thisPc.tabs.copy')" url="copy">
+            <ng-template tabContent><app-copy-this-pc /></ng-template>
+          </tab>
+        }
         @if (state.isHost()) {
           <tab [label]="t('lis.thisPc.tabs.network')" url="network">
             <ng-template tabContent><app-this-pc-network /></ng-template>

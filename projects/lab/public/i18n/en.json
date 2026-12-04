@@ -1987,13 +1987,15 @@
       "endAlign": "Last column alignment",
       "divider": "Line under the row",
       "bgColor": "Row background",
-      "textColor": "Row text"
+      "textColor": "Row text",
+      "settings": "Row settings"
     },
     "columns": {
       "start": "Left",
       "center": "Centre",
       "end": "Right",
-      "empty": "Empty"
+      "empty": "Empty",
+      "align": "Column alignment"
     },
     "align": {
       "start": "Aligned left",
@@ -2046,7 +2048,8 @@
       "signaturesHint": "The lab's signatures marked to show on reports. Placed in the footer, they print on every page inside the footer itself, and not again after the last analysis.",
       "stampHint": "The stamp from the lab profile. In the footer it prints on every page, and not again after the last analysis.",
       "fieldRequired": "Pick the detail to print.",
-      "imageRequired": "Pick a picture."
+      "imageRequired": "Pick a picture.",
+      "moveTo": "Move to another column"
     },
     "labFields": {
       "name": "Lab name (English)",
@@ -2074,8 +2077,6 @@
       "signatures": "Signatures and stamp",
       "signaturesHint": "Who signs, and the stamp image, come from the lab profile. To sign every page, add \"Signatures\" and \"Lab stamp\" to the letterhead's footer.",
       "layout": "Layout",
-      "fullPage": "Full page",
-      "fullPageHint": "Each test printed with this template starts on a new page, and the test after it starts on another — in print and in the PDF.",
       "singleValueOneRow": "One-value tests on one row",
       "singleValueOneRowHint": "A test with a single value prints as one row under the test's name, instead of the name over a row repeating it. Turn it off to print every test's name above its values.",
       "headings": "Headings",
@@ -2442,7 +2443,8 @@
       "bulk_update": "Bulk update",
       "bulk_soft_delete": "Bulk delete",
       "bulk_hard_delete": "Bulk permanent delete",
-      "bulk_restore": "Bulk restore"
+      "bulk_restore": "Bulk restore",
+      "merge": "Merge"
     },
     "patients": {
       "title": "Patients",
@@ -2595,9 +2597,21 @@
       },
       "existingPatient": "Registered patient",
       "newPatient": "Register a new patient",
+      "patientPlaceholder": "Type the patient’s name, phone or code",
+      "patientNew": "New patient:",
+      "newPatientHint": "A new patient by this name — fill in the rest; they are registered with the visit.",
+      "duplicates": {
+        "title": "Already registered?",
+        "hint": "If one of these is the same person, pick them instead of registering them again.",
+        "byName": "Same name",
+        "byPhone": "Same phone number",
+        "both": "Same name and phone",
+        "use": "Same person — use this"
+      },
       "workspace": {
         "pickTitle": "Pick a visit from the list",
         "pickHint": "Its tests appear here — collect samples, enter results and verify them from this panel.",
+        "clinical": "Clinical questions:",
         "back": "List",
         "refresh": "Refresh",
         "verifyAll": "Verify all ({{count}})",
@@ -2634,7 +2648,10 @@
         "clear": "Clear all",
         "empty": "Pick tests from the list — click, or ↑ ↓ and Enter.",
         "remove": "Remove",
-        "required": "Pick at least one test."
+        "required": "Pick at least one test.",
+        "later": "Not drawn",
+        "laterHint": "Its sample is not drawn now (the patient has eaten, say) — collect it with «Collect samples» when they come back; no result before that",
+        "heldCount": "Not drawn · {{count}}"
       },
       "doctorPlaceholder": "Type the doctor’s name",
       "doctorNew": "Will be added as a new doctor:",
@@ -2650,11 +2667,15 @@
         "hint": "One row per tube, with the tests it is drawn for. Untick a tube that is not drawn now — its tests stay waiting.",
         "submit": "Collect {{count}} tests",
         "done": "Samples collected",
-        "nothing": "Every sample on this visit has been collected."
+        "nothing": "Every sample on this visit has been collected.",
+        "which": "Which tube?",
+        "newTube": "A new tube, drawn now",
+        "sameTube": "From tube {{id}}, already drawn"
       },
       "labels": {
         "print": "Print labels",
         "printTest": "Print a label for this test",
+        "collectAndPrint": "Draw its sample and print its label",
         "printOnCollect": "Print barcode labels after collecting",
         "size": "Label size",
         "deviceHint": "Remembered on this computer — turn it on only where a barcode printer is attached."
@@ -2680,6 +2701,10 @@
         "banner": "This visit was cancelled on {{date}}.",
         "by": "by {{name}}"
       },
+      "collectLater": {
+        "badge": "Not drawn yet",
+        "hint": "Held for later when the visit was saved — collect its sample with «Collect samples» when the patient comes back, then enter the result"
+      },
       "rejectSamples": {
         "action": "Reject the sample",
         "title": "Reject a sample",
@@ -2702,6 +2727,44 @@
           "delayed": "Arrived too late",
           "other": "Other"
         }
+      },
+      "history": {
+        "action": "Visit history",
+        "title": "Visit history",
+        "by": "by {{name}}",
+        "byAnalyser": "from analyser {{name}}",
+        "nobody": "not recorded",
+        "amended": "Amended",
+        "kinds": {
+          "registered": "Visit registered",
+          "collected": "Samples collected",
+          "rejected": "Sample rejected",
+          "cultureReading": "Culture reading",
+          "resultEntered": "Result entered",
+          "resultApproved": "Result approved",
+          "paid": "Payment",
+          "paymentCancelled": "Payment cancelled",
+          "whatsappSent": "Sent on WhatsApp",
+          "cancelled": "Visit cancelled"
+        }
+      },
+      "aiExplain": {
+        "action": "Explain results with AI",
+        "title": "Results explained by AI",
+        "privacy": "Only the patient’s sex, age and results are sent to the AI — never their name, number or phone.",
+        "by": "Answered by {{name}}",
+        "notDiagnosis": "This is a helping explanation, not a diagnosis: the treating doctor interprets the results with the patient’s history.",
+        "again": "Ask again",
+        "copy": "Copy",
+        "copied": "Explanation copied",
+        "noResults": "No result has been entered on this visit yet.",
+        "setUp": "Set up AI",
+        "close": "Close",
+        "writing": "Writing…"
+      },
+      "clinicalAnswers": {
+        "title": "Clinical questions",
+        "close": "Close"
       }
     },
     "results": {
@@ -2721,6 +2784,7 @@
         "closed": "This analysis no longer takes new pictures. Those already here are kept, and can still be removed."
       },
       "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
+      "histograms": "Histograms from the analyser",
       "noParameters": "This test has no parameters defined.",
       "verify": "Verify",
       "verified": "Result verified",
@@ -2747,6 +2811,9 @@
       "calculatedHint": "Worked out from the other values. It is filled in when you save.",
       "awaiting": "Waiting for {{codes}}",
       "cannotCalculate": "Cannot be calculated from these values",
+      "patientAge": "the patient's age",
+      "patientSex": "the patient's sex",
+      "adultsOnly": "eGFR is for adults only (18 and over)",
       "required": "Required",
       "noInterval": "No interval covers this patient",
       "judgedFor": "Intervals for",
@@ -2950,6 +3017,8 @@
         "nameAr": "Name (Arabic)",
         "nameEn": "Name (English)",
         "code": "Code",
+        "shortName": "Abbreviation",
+        "shortNameHint": "Printed on the tube label in place of the name: CBC, CR, FBS",
         "category": "Category",
         "sampleType": "Sample type",
         "sampleVolume": "Sample volume",
@@ -2982,6 +3051,8 @@
         "acceptsImagesHint": "For an analysis read under a microscope or on a gel — a urine sediment. Its result entry then offers pictures, which print under it on the report. Leave it off for a number such as a fasting sugar.",
         "isCulture": "Culture and sensitivity",
         "isCultureHint": "For a culture — urine, stool, a swab. Its result is the growth, the organisms grown and an S / I / R for each antibiotic, entered on a form of its own and printed as an antibiogram. Its parameters, if it has any (a Gram stain), are entered beside it.",
+        "fullPage": "Printed on a page of its own",
+        "fullPageHint": "For the big analyses — a blood count, a urine or stool examination, a lipid profile, a semen analysis. It starts on a new page and the analysis after it on another, in print and in the PDF.",
         "descriptionAr": "Description (Arabic)",
         "descriptionEn": "Description (English)"
       },
@@ -3640,7 +3711,6 @@
       "cyclePhase": "Cycle phase",
       "fasting": "Fasting",
       "onBloodThinners": "On blood thinners",
-      "homeCollection": "Home collection",
       "notSet": "Not recorded",
       "locked": "Results have been entered on this visit, so its sample context can no longer change: they were flagged against the reference ranges it chose.",
       "trimester": "Trimester",
@@ -3703,7 +3773,7 @@
         "entryMin": "Lowest value that can be entered",
         "entryMax": "Highest value that can be entered",
         "formula": "Formula",
-        "formulaHint": "Parameter codes, numbers, + − × ÷ and brackets — e.g. (HCT / RBC) * 10",
+        "formulaHint": "Parameter codes, numbers, + − × ÷ ^ and brackets — e.g. (HCT / RBC) * 10",
         "precision": "Result decimals",
         "when": "When the answer is",
         "flag": "It means",
@@ -3726,7 +3796,15 @@
       "restored": "Parameter restored",
       "purgeTitle": "Delete this parameter for ever?",
       "purgeMessage": "It cannot be restored afterwards. The record leaves the database and its code is freed.",
-      "purged": "Deleted for ever"
+      "purged": "Deleted for ever",
+      "formulaTools": {
+        "title": "Besides parameter codes, a formula can use:",
+        "operators": "Add, subtract, multiply, divide, a power (^) and brackets",
+        "minMax": "The smaller or the larger of several values",
+        "age": "The patient's age in years, from their file",
+        "sex": "The patient's sex: FEMALE is 1 for a woman and 0 for a man; MALE the other way round",
+        "egfr": "eGFR by CKD-EPI 2021, from creatinine (mg/dL) and the patient's age and sex — adults only. Put your creatinine code in the brackets."
+      }
     },
     "catalogueImport": {
       "title": "Import from the platform catalogue",
@@ -3753,7 +3831,11 @@
         "outdated": "Changed on the platform",
         "deprecated": "Retired on the platform"
       },
-      "reviewUpdates": "Review platform updates"
+      "reviewUpdates": "Review platform updates",
+      "takePlatform": "Update the tests you already have to the platform's version",
+      "takePlatformHint": "The selected tests you already have take the platform's data: name, description, method, tubes, volume, turnaround, sections, interpretations, report comment, and their parameters' definitions and units. Code, price and reference ranges stay yours; a backup is kept first.",
+      "platformDone": "Platform version taken: {{tests}} tests, {{parameters}} parameters.",
+      "platformRanges": "Reference ranges were not changed — those that differ from the platform's are on Platform updates."
     },
     "labProfile": {
       "title": "Lab profile",
@@ -4887,13 +4969,39 @@
         "not_on_test": "Not on this test",
         "verified": "Already verified",
         "cancelled": "The visit is cancelled",
+        "held": "Its sample is not drawn yet — this value came off another tube of the visit. Collect it, then run it on its own tube",
         "error": "Error",
-        "unknown_instrument": "An analyser this connector does not hold"
+        "unknown_instrument": "An analyser this connector does not hold",
+        "ambiguous": "The code means more than one test on this sample (fasting and after-meal, say) — read the tube's own label, or type the value on the right test"
       },
       "fate": {
         "applied": "Entered",
         "unmapped": "Unmapped code",
         "notOrdered": "Not ordered on the visit"
+      },
+      "histograms": {
+        "title": "Histograms",
+        "hint": "Cell counters send the WBC, RBC and PLT histograms as a picture or as the curve’s numbers; the server reads them the same way for every analyser and prints them beside the analysis. Each is known by its name; set here only the codes whose name does not say.",
+        "name": "Name in the message",
+        "kind": "Is",
+        "inMessage": "In the message",
+        "auto": "From its name",
+        "reset": "Read it from its name again",
+        "none": "The message above carries no histogram. Paste a blood count from the analyser to see what will be read.",
+        "addCode": "A code not in the message",
+        "add": "Add",
+        "format": {
+          "image": "Image — stored, and printed",
+          "data": "Curve — {{points}} points",
+          "unreadable": "Not read"
+        },
+        "kinds": {
+          "wbc": "WBC",
+          "rbc": "RBC",
+          "plt": "PLT",
+          "other": "Another histogram",
+          "none": "Not a histogram"
+        }
       },
       "reading": {
         "intro": "Where the analyser writes the sample and the test in its messages. These settings reach the connector within seconds of saving, so a new analyser needs no program update.",
@@ -5048,7 +5156,9 @@
         "malformed": "Not a licence file",
         "unsupported-schema": "A licence this version cannot read",
         "unknown-key": "Not signed by a known key",
-        "bad-signature": "Altered or forged"
+        "bad-signature": "Altered or forged",
+        "other-machine": "Licensed to another PC",
+        "released": "Cancelled on this PC"
       },
       "explain": {
         "usable": "everyone can work as usual.",
@@ -5060,7 +5170,9 @@
         "expiresAt": "Valid until",
         "features": "Features",
         "maxDevices": "PCs on the network",
-        "installation": "This server"
+        "installation": "This server",
+        "machine": "PC",
+        "link": "Space Link"
       },
       "editions": {
         "offline-standalone": "One PC",
@@ -5111,7 +5223,32 @@
         "clock-rolled-back": "Refused: this PC’s clock is behind. Correct the date and time, then try again.",
         "missing": "Refused: the file is empty.",
         "grace": "Refused.",
-        "valid": "Refused."
+        "valid": "Refused.",
+        "other-machine": "Refused: this licence is bound to another PC. This server is a copy: ask your supplier for a licence for this PC.",
+        "released": "Refused: the licence was cancelled on this PC. Activate again once your supplier has reset the key."
+      },
+      "machineBound": "Bound to this PC",
+      "machineNotBound": "Not bound to a PC yet — it is, the first time this PC is online",
+      "release": {
+        "title": "Cancel the licence on this PC",
+        "hint": "Moving the laboratory to another PC? Cancel the licence here first. The platform learns you cancelled it, and your supplier resets the key so the new PC can be activated with it.",
+        "warning": "Once cancelled, the laboratory on this PC is read-only for good: you can still look, print and back up, but nothing new is saved. Nothing is deleted. It needs the internet.",
+        "typeCode": "Type the laboratory’s code ({{code}}) to confirm",
+        "button": "Cancel the licence on this PC",
+        "done": "The licence is cancelled. The platform knows; activate the new PC once your supplier has reset the key.",
+        "isReleased": "The licence was cancelled on this PC; the laboratory here is read-only. To work on another PC, activate it with the key once your supplier has reset it.",
+        "failed": {
+          "unreachable": "This PC has no internet: cancelling needs the platform to know. Connect and try again. Nothing was changed.",
+          "not-configured": "This server does not know the platform’s address, so it cannot cancel. Contact your supplier.",
+          "other-machine": "This licence belongs to another PC: it cannot be cancelled from here.",
+          "missing": "There is no licence on this PC to cancel.",
+          "refused": "The platform refused. Try again, or contact your supplier. Nothing was changed."
+        }
+      },
+      "link": {
+        "until": "Subscribed until {{date}}",
+        "included": "Included",
+        "none": "Not included — a yearly subscription; contact Space Lab to add it"
       }
     },
     "moveOnline": {
@@ -5242,7 +5379,9 @@
         "settings": "Settings",
         "updates": "Updates",
         "printing": "Printing",
-        "backups": "Backups"
+        "backups": "Backups",
+        "link": "Space Link",
+        "copy": "Working without internet"
       },
       "recovery": {
         "backup": "The settings file could not be read, so the last good copy was restored. Check the settings and save.",
@@ -5481,11 +5620,13 @@
         "hint": "Choose the printer each kind of job prints on, and it goes straight there instead of asking every time. A kind left on “Ask every time” opens the print dialog, as now. The choice is this PC’s own: every PC in the laboratory chooses its printers.",
         "kinds": {
           "report": "Result reports",
-          "labels": "Sample labels (barcode)"
+          "labels": "Sample labels (barcode)",
+          "invoice": "Client invoice"
         },
         "hints": {
           "report": "The patient’s report, on the paper its template sets — usually the office printer.",
-          "labels": "Tube labels when samples are drawn, at this PC’s label size — on the label printer."
+          "labels": "Tube labels when samples are drawn, at this PC’s label size — on the label printer.",
+          "invoice": "The patient’s receipt or invoice, when a visit is saved and from its menu — usually a receipt printer."
         },
         "ask": "Ask every time (print dialog)",
         "missingOption": "{{printer}} — not on this PC",
@@ -5613,6 +5754,63 @@
           "invalid": "The settings were refused: {{why}}",
           "failed": "Not done: {{why}}"
         }
+      },
+      "link": {
+        "title": "Space Link",
+        "hint": "Open the laboratory from a phone, a branch or home over the internet — no fixed IP, nothing to set on the router. No device gets in before it is linked with a code from here; then it signs in with its own account as usual.",
+        "updateServer": "The laboratory server needs an update (1.1.19 or later) for Space Link — from the Updates tab.",
+        "notIncluded": "The laboratory’s licence does not include Space Link. Contact Space Lab to add it, then Licence → Check for an update.",
+        "reading": "Reading the server’s state…",
+        "state": {
+          "connected": "Connected: every linked device reaches it from anywhere",
+          "connecting": "Connecting to the Space Lab platform…",
+          "unreachable": "Cannot reach the Space Lab platform — check this PC’s internet ({{why}})"
+        },
+        "refused": {
+          "not-included": "The platform refused: the licence does not include Space Link",
+          "expired": "The platform refused: the licence has expired",
+          "licence": "The platform refused: the licence could not be verified",
+          "clock": "The platform refused: this PC’s clock is wrong. Set the date and time automatically",
+          "no-licence": "This server has no licence yet",
+          "other": "The platform refused ({{why}})"
+        },
+        "off": {
+          "switched-off": "Off",
+          "not-included": "Off: the licence does not include it",
+          "damaged": "Off: the program files need repairing",
+          "moved": "Off: the laboratory moved to the cloud",
+          "no-lab-build": "Off: the server’s copy of the app is incomplete — update the server"
+        },
+        "since": "since {{at}}",
+        "switchOn": "Switch Space Link on",
+        "switchOff": "Switch off",
+        "switchedOn": "Switched on. It connects within seconds.",
+        "switchedOff": "Switched off.",
+        "address": "The laboratory’s internet address",
+        "copy": "Copy",
+        "copied": "Copied",
+        "steps": {
+          "one": "Press “Link a device” here: a window shows a QR code and a code, good for ten minutes.",
+          "two": "Scan the QR with the phone’s camera to open the link page with the code filled in — or open the address above and type the code.",
+          "three": "Once linked, the device’s owner signs in with their own account as usual. Each device is linked once."
+        },
+        "devices": "Devices linked over the internet",
+        "device": "Device",
+        "linkedAt": "Linked",
+        "lastSeen": "Last used",
+        "remove": "Remove",
+        "noDevices": "No devices linked yet.",
+        "linkDevice": "Link a device",
+        "codeShown": "The QR and the code are in the app’s window: scan it with the phone within ten minutes.",
+        "removed": "The device was removed: it stops at its next request.",
+        "failed": {
+          "cancelled": "Administrator permission was not given",
+          "no-server": "There is no server on this PC",
+          "update-server": "The server needs an update first (it has {{why}})",
+          "link-off": "Switch Space Link on first",
+          "failed": "Failed: {{why}}"
+        },
+        "until": "Yearly subscription until {{date}}. After it Space Link stops by itself; the rest of the program keeps working."
       }
     },
     "setup": {
@@ -5808,7 +6006,8 @@
         "hint": "The old system's database file — copy it while the old program is closed.",
         "hints": {
           "lab2k": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
-          "reallab": "realLab keeps everything in one .mdb file beside the program. Copy it while realLab is closed. It keeps no list of patients: visits are joined into one patient by name, sex and age."
+          "reallab": "realLab keeps everything in one .mdb file beside the program. Copy it while realLab is closed. It keeps no list of patients: visits are joined into one patient by name, sex and age.",
+          "andalus": "Al-Andalus keeps everything in one data.mdb file in its program folder. Copy it while the program is closed. It recorded no payments, so every visit is restored as paid in full."
         },
         "reading": "Reading the file — a large one takes a minute…"
       },
@@ -5825,7 +6024,15 @@
         "clashes": "This laboratory already uses some of the old numbers for its own records (patients {{patients}}, visits {{visits}}, invoices {{invoices}}). The old numbers are kept, so the restore cannot run here: restore before the laboratory registers its own patients.",
         "already": "Already restored from this system: {{patients}} patients and {{visits}} visits. They are kept as they are; only what is missing is written.",
         "problemsTitle": "Brought over with a note",
+        "problemsWholeFile": "Brought over with a note — counted over the whole file",
         "expenses": "Paid out: {{count}} expenses under {{categories}} names, {{total}} in all — each name becomes an expense category"
+      },
+      "from": {
+        "label": "Restore from",
+        "hint": "Leave it empty to restore the whole file ({{from}} – {{to}}). Pick a day to leave out everything older.",
+        "reading": "Reading the file again from that day…",
+        "leftOut": "From {{day}}: {{visits}} older visits are left out, with {{patients}} patients and {{doctors}} doctors seen only before it, {{tests}} tests only they ordered and {{expenses}} expenses. The figures above count only what is kept; an earlier day can be restored later and adds the older visits.",
+        "restoredFrom": "Restored from {{day}} on — older visits were left out."
       },
       "problems": {
         "patient-without-name": "{{count}} patients with no name — left out",
@@ -5846,6 +6053,9 @@
         "profile-not-resulted": "{{count}} panels ordered and never filled in — left out, since which of their tests were ordered is not recorded",
         "profile-not-carried": "{{count}} forms of a kind this restore does not read — left out",
         "money-without-tests": "{{count}} visits with money but no tests — the money is not carried, as there is no bill to put it on",
+        "payment-not-recorded": "{{count}} visits with no payment recorded in the old system — restored as paid in full",
+        "result-without-order": "{{count}} results of a test missing from the visit’s order — added to the visit at no charge",
+        "reading-without-label": "{{count}} readings on an unnamed line of a test’s form — not carried, as what they measure is unknown",
         "expense-not-positive": "{{count}} expenses with no amount (zero or less) — not carried",
         "expense-without-date": "{{count}} expenses with no date — not carried",
         "expense-without-name": "{{count}} expenses with no name — filed under “مصروفات أخرى”"
@@ -5946,6 +6156,10 @@
         "expenses": "· {{count}} expenses",
         "deletedExpenses": "{{expenses}} expenses and {{categories}} expense categories it created",
         "keptExpenses": "{{count}} expenses kept: their day is closed, and the closing counted them"
+      },
+      "merge": {
+        "title": "Duplicates after the restore",
+        "hint": "An old system that opened a new file on every visit leaves one person in many files, and one doctor typed many ways. Work through them here: nothing is merged until you tick the records that are the same."
       }
     },
     "menus": {
@@ -6333,6 +6547,639 @@
       "newNumber": "A new number — not registered at the lab",
       "prescriptionGone": "The prescription photo was deleted automatically when its keeping period ended.",
       "prescriptionUntil": "Deleted automatically on {{date}}"
+    },
+    "suggestions": {
+      "title": "Suggestions",
+      "intro": "An idea for a new feature, something to improve, a problem? Send it from here instead of WhatsApp, and follow where it stands. You are told at every step.",
+      "new": "New suggestion",
+      "newTitle": "New suggestion",
+      "editTitle": "Edit the suggestion",
+      "send": "Send",
+      "sent": "Sent. Its number is #{{ref}}",
+      "empty": "No suggestions from the laboratory yet. Send the first.",
+      "loadFailed": "The suggestions could not be loaded.",
+      "progress": "Steps",
+      "reply": "From the Space Lab team",
+      "doneIn": "Done in version {{version}}",
+      "more": "Details",
+      "less": "Hide details",
+      "showImage": "Show the screenshot",
+      "addImage": "Add a screenshot",
+      "removeImage": "Remove the picture",
+      "hasImage": "Has a screenshot",
+      "withdraw": "Withdraw",
+      "withdrawTitle": "Withdraw the suggestion?",
+      "withdrawMessage": "It is deleted, and the Space Lab team will not see it.",
+      "withdrawn": "The suggestion was withdrawn",
+      "fields": {
+        "kind": "Kind",
+        "title": "In one line",
+        "details": "Details",
+        "area": "Screen or part",
+        "image": "Screenshot (optional)"
+      },
+      "kinds": {
+        "feature": "New feature",
+        "improvement": "Improvement",
+        "problem": "Problem"
+      },
+      "placeholders": {
+        "feature": "e.g. a monthly report of tests per doctor",
+        "improvement": "e.g. find a patient by name and phone number",
+        "problem": "e.g. barcode printing cuts the last line",
+        "details": "What you need or what happened — and how you work today, if you can.",
+        "area": "e.g. Reports, or the results page"
+      },
+      "states": {
+        "new": "New",
+        "reviewing": "Under review",
+        "planned": "Planned",
+        "in_progress": "In progress",
+        "done": "Done",
+        "declined": "Declined"
+      }
+    },
+    "merge": {
+      "tabs": {
+        "duplicates": "Possible duplicates",
+        "history": "Past merges"
+      },
+      "byHand": "Merge by hand",
+      "review": "Review",
+      "close": "Close",
+      "searchPlaceholder": "Search a name…",
+      "columns": {
+        "name": "Name",
+        "count": "Records",
+        "signs": "Signs",
+        "span": "Created"
+      },
+      "filters": {
+        "birth": "Date of birth",
+        "birthAny": "Any",
+        "birthSame": "The same date of birth",
+        "min": "Records under one name",
+        "minAny": "2 or more",
+        "minAtLeast": "{{count}} or more"
+      },
+      "spellings": "{{count}} spellings",
+      "signs": {
+        "mixedSex": "Both sexes",
+        "birth": "Born {{date}}",
+        "sameBirth": "Same date of birth",
+        "births": "{{count}} dates of birth"
+      },
+      "emptyTitle": "No duplicates found",
+      "emptyHint": "No two live records have names that look alike.",
+      "noMatch": "No duplicates match this search",
+      "reviewSubtitle": "Pick the record to keep, then tick each record you know is the same.",
+      "confirmSubtitle": "Check what will happen. There is no undo.",
+      "missing": "{{count}} of the records asked for were deleted or merged meanwhile, and are not shown.",
+      "keep": "Keep",
+      "merge": "Merge",
+      "tickAll": "Tick them all",
+      "kept": "Kept",
+      "restored": "Old system",
+      "holds": {
+        "visits": "Visits",
+        "results": "Results",
+        "invoices": "Invoices",
+        "insurance_claims": "Insurance claims",
+        "critical_value_alerts": "Critical alerts",
+        "lab_whatsapp_messages": "WhatsApp messages"
+      },
+      "lastVisit": "Last visit",
+      "age": "{{age}} y",
+      "warnings": {
+        "mixedSex": "These files are of BOTH sexes. The patient takes the sex with the most visits — change it below if that is wrong.",
+        "differentNationalId": "These records carry DIFFERENT national IDs — usually two different people.",
+        "differentBirth": "The dates of birth differ. Check they are one person (an age typed instead of a date is common in old records).",
+        "differentPhone": "The phone numbers differ — pick the one to keep below.",
+        "differentSpecialty": "The specialties differ — check they are one doctor."
+      },
+      "profileTitle": "{{kept}} after the merge",
+      "profileHint": "Where the records disagree, pick what the record kept will hold. An empty field is filled from the others.",
+      "profileSame": "The record kept stays exactly as it is.",
+      "combined": "All of them, together",
+      "filled": "From another record",
+      "noUndo": "A merge cannot be undone. The records merged are deleted for good and can never be restored; everything they hold moves to the record kept.",
+      "confirmKeep": "The record kept",
+      "confirmMoves": "Moves to the record kept",
+      "movesNothing": "Nothing — these records hold no visits.",
+      "confirmChanges": "Changes to the record kept",
+      "selected": "{{count}} ticked to merge",
+      "continue": "Continue",
+      "historyDetail": "Merged into {{kept}}",
+      "historyBefore": "The record kept, before the merge",
+      "historyColumns": {
+        "when": "When",
+        "kept": "Kept",
+        "merged": "Merged into it",
+        "moved": "Moved",
+        "by": "By"
+      },
+      "historyEmpty": "No merges yet",
+      "historyEmptyHint": "Every merge is kept here, with each merged record as it was.",
+      "patients": {
+        "title": "Duplicate patients",
+        "description": "One person in more than one file: check, and fold the files into one.",
+        "hint": "These are files whose names look alike — a suggestion, never a decision. Open a name, and merge only the files you know are the same person: same sex, same date of birth, same phone. Some names belong to many different people.",
+        "reviewTitle": "Merge patient files",
+        "intro": "Each ticked file is folded into the one kept: its visits, results, invoices, insurance claims, alerts and WhatsApp messages move there, and the file is deleted. Nothing is ticked for you.",
+        "add": "Add another file:",
+        "addPlaceholder": "Search by name, code or phone…",
+        "confirmDelete": "{{count}} file(s) deleted for good",
+        "sure": "I checked: these files are the same person.",
+        "submit": "Merge {{count}} file(s)",
+        "done": "{{count}} file(s) merged into {{kept}}",
+        "bulk": "Merge the selected files",
+        "open": "Duplicates"
+      },
+      "doctors": {
+        "title": "Duplicate doctors",
+        "description": "One doctor typed more than one way: fold the spellings into one.",
+        "hint": "These are doctors whose names look alike once a title («Dr.», «د.») is set aside. Open a name, and merge only the entries you know are the same doctor. Each visit keeps the commission rate it was registered at.",
+        "reviewTitle": "Merge doctors",
+        "intro": "Each ticked entry is folded into the one kept: every visit naming it names the doctor kept, and the entry is deleted. Nothing is ticked for you.",
+        "add": "Add another doctor:",
+        "addPlaceholder": "Search a doctor…",
+        "confirmDelete": "{{count}} entry(ies) deleted for good",
+        "sure": "I checked: these are the same doctor.",
+        "submit": "Merge {{count}} entry(ies)",
+        "done": "{{count}} entry(ies) merged into {{kept}}",
+        "bulk": "Merge the selected doctors",
+        "open": "Duplicates"
+      },
+      "mergeAll": "Merge all",
+      "sex": {
+        "chosen": "After the merge: {{sex}}"
+      },
+      "all": {
+        "title": "Merge every duplicate in the list",
+        "patients": {
+          "summary": "{{groups}} names in {{files}} files. Each name keeps its file with the most visits; {{merged}} files are folded into them and deleted."
+        },
+        "doctors": {
+          "summary": "{{groups}} names in {{files}} entries. Each name keeps the entry with the most visits; {{merged}} entries are folded into them and deleted."
+        },
+        "mixedSex": "{{count}} names have files of both sexes: each patient takes the sex with the most visits.",
+        "filtered": "Only what the list shows now, with its search and filters.",
+        "noUndo": "A merge cannot be undone. Every merge is kept in «Past merges», with each merged file as it was.",
+        "sure": "I understand: {{merged}} files will be merged and deleted.",
+        "start": "Merge {{groups}} names",
+        "nothing": "Nothing to merge: the list holds no duplicates now.",
+        "counts": "{{merged}} files merged · {{skipped}} names left as they were · {{failed}} failed",
+        "closeNote": "You can close this window: the merge carries on, and opening it again shows where it got to.",
+        "interruptedHint": "The merge stopped before the end (the server restarted). Start it again: it takes only what is left.",
+        "again": "Start again",
+        "state": {
+          "running": "Merging…",
+          "done": "Done",
+          "failed": "Stopped with an error",
+          "interrupted": "Stopped"
+        }
+      }
+    },
+    "visitSettings": {
+      "title": "Visit settings",
+      "intro": "How your laboratory works a visit: steps it can skip, what goes out before approval, and what prints when a new visit is saved. Each switch saves as it is flipped and applies on every computer of the laboratory.",
+      "saved": "Visit settings saved",
+      "sections": {
+        "steps": "The visit’s steps",
+        "beforeApproval": "Before approval",
+        "onSave": "When a new visit is saved",
+        "tubes": "Tubes"
+      },
+      "hideCollect": "Hide the «collect samples» button",
+      "hideCollectHint": "A visit’s samples count as collected when it is saved, by whoever saved it, and results are entered straight away.",
+      "resultsBeforeCollection": "Allow entering results before the sample is collected",
+      "resultsBeforeCollectionHint": "The «enter result» button shows on a test whose sample is not drawn yet.",
+      "hideApprove": "Hide the «approve» button",
+      "hideApproveHint": "A result is approved as it is saved, in the name of whoever entered it. An analyser’s result is approved when a person saves it from the entry form.",
+      "printBeforeApproval": "Allow printing before approval",
+      "printBeforeApprovalHint": "The report prints entered results even when not approved, and the report screen says how many.",
+      "whatsappBeforeApproval": "Allow sending on WhatsApp before approval",
+      "whatsappBeforeApprovalHint": "The report sent carries entered results even when not approved.",
+      "printJobOrderOnSave": "Print the job order after saving a visit",
+      "printJobOrderOnSaveHint": "A sheet for the bench: the patient, the visit’s barcode and the tests by tube, on the report printer.",
+      "printInvoiceOnSave": "Print the client’s invoice after saving a visit",
+      "printInvoiceOnSaveHint": "On the printer chosen for invoices in the desktop app’s «This PC → Printing».",
+      "tubePerSection": "A separate tube per section",
+      "tubePerSectionHint": "Tests of different main sections never share a tube, even of the same kind: a CBC (haematology) and an HbA1c (chemistry) each get their own EDTA tube and ID. Tests of one section still share.",
+      "invoicePaper": "Client invoice paper on this computer",
+      "invoicePaperHint": "Kept on this computer only: each desk has its own printer.",
+      "papers": {
+        "receipt80": "Receipt 80 mm",
+        "receipt58": "Receipt 58 mm",
+        "A5": "A5",
+        "A4": "A4"
+      },
+      "report": {
+        "unapproved": "{{count}} of the tests on this report are not approved yet."
+      }
+    },
+    "visitPrint": {
+      "phone": "Phone",
+      "testsCount": "{{count}} tests",
+      "patientCode": "Patient code",
+      "tax": "Tax",
+      "taxNumber": "Tax number",
+      "payments": "Payments",
+      "jobOrder": {
+        "title": "Job order",
+        "action": "Print the job order",
+        "failed": "Could not load the visit to print its job order.",
+        "visitNo": "Visit no.",
+        "patientNo": "Patient no.",
+        "patientName": "Patient name",
+        "contract": "Contract",
+        "sex": "Sex",
+        "date": "Date",
+        "age": "Age",
+        "ageYmd": "{{y}} Y {{m}} M {{d}} D",
+        "birthDate": "Birth date",
+        "remaining": "Remaining",
+        "group": "Group",
+        "resultDate": "Result date",
+        "sample": "Sample",
+        "sampleId": "Sample ID",
+        "tubes": "Tubes",
+        "held": "Postponed samples",
+        "noGroup": "No group",
+        "comments": "Comments",
+        "collectedByName": "This sample was collected by {{name}}",
+        "homeVisit": "Home visit",
+        "collectedReviewedBy": "Collected and reviewed by",
+        "collectedDate": "Collected date",
+        "printedBy": "Printed by",
+        "printedDate": "Printed date",
+        "page": "Page {page} of {pages}"
+      },
+      "invoice": {
+        "title": "Invoice",
+        "action": "Print the client’s invoice",
+        "failed": "Could not load the invoice to print it.",
+        "thanks": "Thank you for your visit"
+      }
+    },
+    "ai": {
+      "title": "AI",
+      "failed": "The AI settings could not be loaded.",
+      "retry": "Try again",
+      "tabs": {
+        "connections": "Connections",
+        "preferences": "Preferences",
+        "try": "Try it",
+        "usage": "Usage"
+      },
+      "connections": {
+        "intro": "Connect the laboratory to an AI provider with your own key: the use is on your account and your quota with the provider, shared with no other laboratory. The key is stored encrypted and never shown after it is saved.",
+        "default": "Default",
+        "off": "Off",
+        "model": "Model",
+        "noModel": "No model chosen",
+        "key": "Key",
+        "testedOk": "Works ({{ms}} ms)",
+        "notTested": "Not tested yet",
+        "test": "Test",
+        "edit": "Edit",
+        "makeDefault": "Make default",
+        "switchOff": "Switch off",
+        "switchOn": "Switch on",
+        "delete": "Delete",
+        "confirmDelete": "Press again to delete",
+        "none": "No connections yet. Add a provider and its key to start — Gemini, Groq, OpenRouter and Cloudflare have a free allowance to begin with.",
+        "add": "Add a connection"
+      },
+      "form": {
+        "addTitle": "New connection",
+        "editTitle": "Edit the connection",
+        "provider": "Provider",
+        "name": "Name",
+        "keyFrom": "A {{provider}} key from:",
+        "freeTier": "free allowance to start with",
+        "apiKey": "API key",
+        "keepKey": "Leave empty to keep the saved key ({{hint}})",
+        "accountId": "Account ID",
+        "accountIdHint": "32 characters, from the Cloudflare dashboard",
+        "model": "Model",
+        "modelHint": "Or type another model’s name",
+        "loadModels": "Show suitable models",
+        "moreModels": "and {{count}} more — type part of a name to search",
+        "noModels": "The provider returned no models for this key.",
+        "test": "Test",
+        "testOkModel": "The key and the model work ({{model}}, {{ms}} ms).",
+        "testOkKey": "The key works ({{ms}} ms). Choose a model, then test again.",
+        "save": "Save",
+        "cancel": "Cancel",
+        "saved": "The connection was saved.",
+        "chooseModel": "Choose the model",
+        "reloadModels": "Refresh the list",
+        "loadFirst": "Type the key, then press “Show suitable models”: they are ordered best first and the recommended one is chosen for you.",
+        "freeOnly": "Free only",
+        "noFree": "This provider has no free models: it needs credit on your account with it.",
+        "free": "Free",
+        "preview": "Preview",
+        "showAll": "All models ({{count}})",
+        "hideAll": "Hide the full list",
+        "replacedModel": "The saved model ({{model}}) cannot chat or is no longer available, so “Recommended” is chosen instead — press Save to keep it."
+      },
+      "preferences": {
+        "intro": "How every answer is written, with any provider. These choices become one set of instructions the AI is given before every question.",
+        "language": "Answer language",
+        "tone": "Tone",
+        "length": "Length",
+        "formatting": "Formatting",
+        "custom": "The laboratory’s own instructions",
+        "customHint": "Added to every question. Up to {{max}} characters.",
+        "defaultConnection": "Default connection",
+        "defaultHint": "None chosen: the first connection that is on.",
+        "save": "Save the preferences",
+        "preview": "What the AI is told",
+        "saved": "The preferences were saved."
+      },
+      "language": {
+        "ar-eg": "Egyptian Arabic",
+        "ar": "Modern Standard Arabic",
+        "en": "English",
+        "ar-en": "Arabic + English",
+        "auto": "Auto (the question’s language)"
+      },
+      "tone": {
+        "professional": "Professional",
+        "friendly": "Friendly",
+        "technical": "Technical",
+        "concise": "Concise",
+        "detailed": "Detailed"
+      },
+      "length": {
+        "short": "Short",
+        "balanced": "Balanced",
+        "detailed": "Detailed"
+      },
+      "format": {
+        "bullets": "Bullets",
+        "headings": "Headings",
+        "examples": "Examples"
+      },
+      "try": {
+        "none": "No connection is ready: add one and choose its model on the Connections tab.",
+        "intro": "Ask as any part of the app will: with the saved connection and preferences. Neither the question nor the answer is kept.",
+        "connection": "Connection",
+        "useDefault": "The default",
+        "prompt": "Question",
+        "example": "e.g. Explain the HbA1c test in three points",
+        "ask": "Ask",
+        "tokens": "Tokens: {{input}} in · {{output}} out",
+        "seconds": "{{seconds}} s"
+      },
+      "usage": {
+        "intro": "Requests and tokens as the provider counts them. No question or answer is kept.",
+        "period": "Period",
+        "lastDays": "Last {{days}} days",
+        "failed": "The usage could not be loaded.",
+        "requests": "Requests",
+        "failedRequests": "Failed",
+        "inputTokens": "Input tokens",
+        "outputTokens": "Output tokens",
+        "empty": "No use in this period.",
+        "perDay": "Requests per day",
+        "connection": "Connection",
+        "model": "Model",
+        "removed": "A deleted connection",
+        "recent": "Latest requests",
+        "purposes": {
+          "try": "Try",
+          "test": "Connection test"
+        }
+      },
+      "reasons": {
+        "no-connection": "No connection is ready",
+        "disabled": "The connection is switched off",
+        "no-model": "No model is chosen for this connection",
+        "key-unreadable": "The saved key cannot be read — enter it again",
+        "empty-answer": "The model answered with nothing: it spent its whole allowance thinking. Try the «Detailed» length in Preferences, or the «Fastest and cheapest» model.",
+        "invalid-key": "The provider refused the key",
+        "rate-limited": "The quota is spent, or too many requests, at the provider",
+        "not-in-free-tier": "This model is not in your key’s free plan — choose “Recommended”, or turn on billing with the provider",
+        "model-not-found": "This model is not available to this key",
+        "model-unsupported": "This model cannot hold a text chat (audio, images or tools only) — choose another",
+        "bad-request": "The provider refused the request",
+        "provider-error": "An error at the provider",
+        "timeout": "The provider did not answer in time",
+        "unreachable": "The provider cannot be reached — check the internet",
+        "bad-response": "An answer from the provider that could not be read"
+      },
+      "tier": {
+        "recommended": "Recommended",
+        "recommendedHint": "Balanced: good quality and good speed — right for most use.",
+        "strong": "Strongest",
+        "strongHint": "The best quality, but slower, and it may cost more or not be free.",
+        "fast": "Fastest and cheapest",
+        "fastHint": "For quick, simple answers, using the least.",
+        "other": "Another model",
+        "otherHint": "One of the best available with this choice."
+      }
+    },
+    "copy": {
+      "refused": {
+        "following": "This is the branch’s copy of the laboratory, and the laboratory online is working: work on it there. The copy is written to only when the internet is cut.",
+        "online-only": "Without the internet this PC takes the day’s work only — registration, results, payments and expenses. Change this online once the internet is back.",
+        "no-numbers": "This PC has given every number it may give without the internet. Connect, and it takes more by itself.",
+        "lease": "This PC has worked without the laboratory online for as long as it may (a week). Connect it to the internet: everything done here is kept and sent, and it takes new work again once it reaches the laboratory.",
+        "removed": "This PC’s copy was removed, or another PC keeps the branch’s copy now: what was done here goes online, and it takes no new work."
+      },
+      "banner": {
+        "offline": "Working without internet on the branch’s copy",
+        "waiting": "{{count}} changes wait to go to the laboratory online as soon as the internet is back — carry on as usual.",
+        "nothingWaiting": "Carry on as usual: everything you do goes to the laboratory online as soon as the internet is back.",
+        "back": "The internet is back",
+        "sending": "Sending {{count}} changes to the laboratory online…",
+        "allSent": "All the branch’s work is online. Go back online when you are done with what you are doing.",
+        "following": "This is the branch’s copy of the laboratory",
+        "followingHint": "The laboratory online is working — work on it there. This copy is kept current with every change, for when the internet is cut.",
+        "taking": "The copy is taking the laboratory",
+        "takingHint": "{{done}} of {{total}} done — then the branch can work on it when the internet is cut.",
+        "blocksLow": "Only {{left}} numbers left for {{kind}} — connect before they run out.",
+        "backOnline": "Back online",
+        "notYet": {
+          "unreachable": "No internet yet: carry on here, and nothing is lost.",
+          "pending": "{{count}} changes are still being sent — wait a moment and try again.",
+          "other": "The copy did not answer — try again in a moment."
+        },
+        "leaseUntil": "It may work without the internet until {{until}}.",
+        "leaseLow": "Less than a day left: it may work without the internet only until {{until}} — connect before then.",
+        "leaseOver": "The copy takes no new work",
+        "lease": {
+          "expired": "The week this copy may work without the internet is over. You can still look and print, and {{count}} changes are kept — connect, and it takes new work again.",
+          "missing": "The laboratory online has not yet given this PC time to work on its own. Connect it once and it will.",
+          "clock": "This PC’s date and time are behind what it saw before — set them right and it carries on.",
+          "plan": "The laboratory’s subscription allows no new work now — renew it online."
+        },
+        "removed": "This is no longer the branch’s copy",
+        "replacedHint": "Another PC keeps this branch’s copy now. What was done here was (or will be) sent online, and this copy takes no new work.",
+        "removedHint": "The laboratory removed this copy. What was done here was (or will be) sent online, and this copy takes no new work."
+      },
+      "kinds": {
+        "patients": "patients",
+        "visits": "visits",
+        "invoices": "invoices",
+        "expenses": "expenses"
+      },
+      "phases": {
+        "new": "Starting",
+        "snapshot": "Taking the laboratory",
+        "following": "Following online",
+        "local": "Working without internet",
+        "removed": "Replaced or removed"
+      },
+      "pc": {
+        "title": "A copy on this PC",
+        "hint": "A whole copy of the laboratory on this PC, kept current with every change online, for the branch to work on when the internet is cut.",
+        "reading": "Reading this PC…",
+        "otherServer": "This PC runs a laboratory server of its own — it needs no copy.",
+        "notOnline": "Copies are for online laboratories: this PC does not open the laboratory online.",
+        "what": {
+          "one": "The PC takes the whole laboratory once: tests, prices, report designs, groups, patients and users.",
+          "two": "Then every change online reaches it within seconds — a price, a design, a new patient.",
+          "three": "When the internet is cut the app moves to the copy by itself: register, enter results, take payments, print. When it is back, everything done goes to the laboratory’s account."
+        },
+        "name": "This PC’s name",
+        "namePlaceholder": "e.g. Maadi branch — reception",
+        "keep": "Keep a copy on this PC",
+        "ownerOnly": "The laboratory’s owner (or whoever has the permission) can keep a copy.",
+        "unregistered": "The copy is installed on this PC, but the laboratory online does not know it yet.",
+        "register": "Register the copy",
+        "error": "The copy says: {{why}}",
+        "state": "State",
+        "lastInStep": "Last in step",
+        "notYet": "Not yet",
+        "taking": "Taking the laboratory: {{done}} of {{total}} ({{rows}} rows)",
+        "pending": "Waiting to be sent",
+        "blocks": "Numbers kept for working offline",
+        "syncNow": "Sync now",
+        "serverDown": "The copy’s server on this PC does not answer.",
+        "kept": "Done — the copy is registered and is taking the laboratory now.",
+        "failed": {
+          "cancelled": "Cancelled.",
+          "not-online": "This PC does not open the laboratory online.",
+          "installed": "This PC already has a copy.",
+          "server-here": "This PC runs a laboratory server of its own.",
+          "no-media": "This app carries no server — download the full app from the website.",
+          "light-media": "This app is a light update — download the full app from the website.",
+          "refused": "Refused: {{why}}",
+          "failed": "It did not work: {{why}}",
+          "invalid": "The laboratory’s details are missing — reload the page and try again.",
+          "server-down": "The copy’s server did not start — try “Register the copy” in a minute.",
+          "signature": "This request is not from a laboratory server.",
+          "other-laboratory": "This copy was set up for another laboratory.",
+          "offline": "This laboratory runs on its own server — it needs no copy.",
+          "branch-required": "Choose the branch this PC is in: each branch keeps one copy.",
+          "branch": "That branch is not the laboratory’s — refresh the page and choose again."
+        },
+        "paired": "This PC is paired with the branch’s copy at",
+        "pairedHint": "While the internet works, this PC works online as before. When it is cut, it moves to the branch’s copy by itself.",
+        "pairedDown": "The copy’s PC does not answer now — check it is on, and on the same network.",
+        "unpair": "Unpair",
+        "confirmUnpair": "Sure? Press again",
+        "pairTitle": "Or: pair this PC with the branch’s copy",
+        "pairHint": "When the copy is on another PC of the branch: open “This PC → Working without internet” there, ask for “A pairing code for a new PC”, and type its address and the code here.",
+        "pairUrl": "The copy PC’s address",
+        "pairCode": "Pairing code",
+        "pair": "Pair with the branch’s copy",
+        "pairedNow": "Done — this PC is paired with the branch’s copy. When the internet is cut it moves there by itself.",
+        "pairFailed": {
+          "not-a-copy": "That PC holds no copy of the laboratory — check the address.",
+          "other-laboratory": "That copy is another laboratory’s — check the address.",
+          "on-copy": "This PC is working on the copy now — go back online first.",
+          "not-online": "This PC does not open the laboratory online.",
+          "installed": "This PC holds the copy itself.",
+          "server-here": "This PC runs a laboratory server of its own."
+        },
+        "branch": "The branch this PC is in",
+        "branchHint": "Each branch keeps one copy: if this branch has one on another PC, the new one replaces it.",
+        "keptReplacing": "Done — this PC keeps the branch’s copy now, in place of the one on: {{names}}.",
+        "leaseUntil": "May work without the internet until",
+        "leaseNone": "Not yet — once it reaches the laboratory online",
+        "leaseHint": "A week from the last time it reached the laboratory online, started again each time the internet is back.",
+        "removed": {
+          "replaced": "Another PC keeps this branch’s copy now — this one takes no new work.",
+          "removed": "The laboratory removed this copy — it takes no new work."
+        }
+      },
+      "page": {
+        "title": "Working without internet",
+        "intro": "When a branch’s internet is cut, the branch carries on on a copy of the laboratory on one of its PCs, and everything done goes to the laboratory’s account as soon as the internet is back. Here: the PCs that keep a copy, and what was changed in both places during an outage.",
+        "failed": "The copies could not be loaded.",
+        "retry": "Try again"
+      },
+      "conflicts": {
+        "title": "After the outage",
+        "hint": "Rows changed both online and on a branch’s copy at the same time. The online one stands until you choose.",
+        "from": "From {{copy}} — {{at}}",
+        "deletedThere": "The branch deleted this row.",
+        "goneOnline": "This row was deleted online while the branch changed it.",
+        "field": "Field",
+        "online": "Online",
+        "branch": "On the branch",
+        "keepOnline": "Keep the online one",
+        "takeBranch": "Take the branch’s",
+        "none": "Nothing waits for a choice."
+      },
+      "copies": {
+        "title": "PCs keeping a copy",
+        "hint": "One PC per branch is enough — the one that is always on.",
+        "name": "PC",
+        "state": "State",
+        "lastSeen": "Last seen",
+        "pending": "Waiting",
+        "version": "Version",
+        "removed": "Removed",
+        "notYet": "Not yet",
+        "never": "Never",
+        "remove": "Remove the copy",
+        "confirmRemove": "Sure? Press again",
+        "none": "No PC keeps a copy yet. Open the app on a branch’s PC and choose “Working without internet”.",
+        "noneHere": "No PC keeps a copy yet — keep one on this PC above.",
+        "branch": "Branch",
+        "replaced": "Replaced"
+      },
+      "collections": {
+        "patients": "Patient",
+        "doctors": "Doctor",
+        "visits": "Visit",
+        "visit_items": "Test in a visit",
+        "results": "Result",
+        "invoices": "Invoice",
+        "payments": "Payment",
+        "expenses": "Expense",
+        "critical_value_alerts": "Critical value alert"
+      },
+      "branch": {
+        "title": "The branch’s other PCs",
+        "hint": "When the internet is cut, the branch’s other PCs can work on this copy over the branch’s network. Open the copy to the network once, then pair each PC with a code.",
+        "serve": "Let the branch’s PCs reach the copy",
+        "howToPair": "On each other PC: “This PC → Working without internet → Pair with the branch’s copy”, with one of these addresses and a pairing code:",
+        "fingerprint": "This PC’s fingerprint",
+        "pairCode": "A pairing code for a new PC",
+        "pc": "PC",
+        "pairedAt": "Paired",
+        "remove": "Remove",
+        "confirmRemove": "Sure? Press again",
+        "none": "No PC paired yet.",
+        "served": "Done — the copy is open to the branch’s PCs. Pair each one with a code.",
+        "codeShown": "The code is shown in the app’s own window — type it on the other PC within ten minutes.",
+        "removed": "Removed: that PC no longer reaches the copy.",
+        "failed": {
+          "cancelled": "Nothing changed.",
+          "not-server": "This PC does not hold the copy.",
+          "no-server": "The copy’s server is not installed on this PC.",
+          "update-server": "The copy’s server needs an update first ({{why}}).",
+          "not-host": "The copy is not open to the branch’s PCs yet.",
+          "bad-device": "That PC is not known.",
+          "failed": "It did not work: {{why}}"
+        }
+      }
     }
   },
   "notification": {
@@ -6345,6 +7192,9 @@
     },
     "homeVisit": {
       "new": "Home visit request from {{name}} — {{area}}, {{date}} ({{periodEn}})"
+    },
+    "suggestion": {
+      "changed": "Your suggestion “{{title}}” is now: {{stateEn}}"
     }
   },
   "patientAccess": {

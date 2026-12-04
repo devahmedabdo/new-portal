@@ -13,6 +13,13 @@
 const MAX_RAW = 64 * 1024;
 /** Value types that carry binary — a histogram, a scattergram — never a result. */
 const BINARY_TYPES = new Set(['ED', 'RP']);
+/**
+ * A histogram's bytes, kept: one attachment at most this long (its OBX-5 as
+ * sent — a Mindray WBC bitmap is a few kilobytes of base64), and at most this
+ * many per tube. Past either, it is left out — the RESULTS still go.
+ */
+const MAX_ATTACHMENT = 256 * 1024;
+const MAX_ATTACHMENTS = 12;
 
 /**
  * @typedef {{ field: string, component: string, repeat: string, escape: string, sub: string }} Hl7Delimiters
@@ -105,11 +112,21 @@ function hl7Stamp(date = new Date()) {
 }
 
 /**
- * An ORU's tubes: one per OBR, with the OBX results under it.
+ * @typedef {{ code: string, name?: string, data: string }} Attachment
+ *   A histogram or scattergram as the analyser sent it: the OBX's code and the
+ *   name beside it (`WBC Histogram. BMP`), and its OBX-5 untouched — an ED's
+ *   `^Image^BMP^Base64^Qk0…`, a list of numbers, whatever this analyser writes.
+ *   The connector does not read it: the server does, so a new analyser's way
+ *   of writing one is a server change, never a reinstall.
+ */
+
+/**
+ * An ORU's tubes: one per OBR, with the OBX results under it — and its
+ * histograms (`attachments`), when it sent any.
  *
  * @param {Hl7Message} message
  * @param {Hl7ReadSettings} settings
- * @returns {{ kind: 'result', sampleId: string, records: ResultRecord[], raw: string }[]}
+ * @returns {{ kind: 'result', sampleId: string, records: ResultRecord[], raw: string, attachments?: Attachment[] }[]}
  */
 function resultsOf(message, settings = {}) {
   const d = message.delimiters;
@@ -117,7 +134,7 @@ function resultsOf(message, settings = {}) {
   const codeComponent = Math.max(1, Number(settings.codeComponent ?? 1));
   const codeField = settings.codeField === 'OBX.4' ? 4 : 3;
 
-  /** @type {{ segments: Record<string, Segment>, records: ResultRecord[], lines: string[] }[]} */
+  /** @type {{ segments: Record<string, Segment>, records: ResultRecord[], lines: string[], attachments: Attachment[] }[]} */
   const groups = [];
   /** @type {Record<string, Segment>} */
   let context = {};
@@ -136,7 +153,7 @@ function resultsOf(message, settings = {}) {
         context = { ...context, ORC: segment };
         break;
       case 'OBR':
-        group = { segments: { ...context, OBR: segment }, records: [], lines: [segment.line] };
+        group = { segments: { ...context, OBR: segment }, records: [], lines: [segment.line], attachments: [] };
         groups.push(group);
         delete context.ORC;
         break;
@@ -148,12 +165,17 @@ function resultsOf(message, settings = {}) {
         break;
       case 'OBX': {
         if (!group) {
-          group = { segments: { ...context }, records: [], lines: [] };
+          group = { segments: { ...context }, records: [], lines: [], attachments: [] };
           groups.push(group);
         }
         const valueType = (segment.fields[2] ?? '').trim().toUpperCase();
-        // A histogram's bytes are not a result, and would swamp the raw text.
+        // A histogram's bytes are not a result, and would swamp the raw text:
+        // they travel beside it, as an attachment, for the server to read.
         group.lines.push(BINARY_TYPES.has(valueType) ? omitValue(segment, d) : segment.line);
+        if (valueType === 'ED') {
+          const attachment = attachmentOf(segment, d, codeComponent, codeField);
+          if (attachment && group.attachments.length < MAX_ATTACHMENTS) group.attachments.push(attachment);
+        }
         const record = obxRecord(segment, d, codeComponent, codeField);
         if (record) group.records.push(record);
         break;
@@ -177,7 +199,13 @@ function resultsOf(message, settings = {}) {
       const sampleId = source ? unescapeHl7(comps(source.fields[Number(fieldNumber)] ?? '', d).find(Boolean) ?? '', d) : '';
       const head = [message.msh.line, g.segments.PID?.line, g.segments.ORC?.line].filter(Boolean);
       const raw = [...head, ...g.lines].join('\r');
-      return { kind: /** @type {const} */ ('result'), sampleId, records: g.records, raw: raw.slice(0, MAX_RAW) };
+      return {
+        kind: /** @type {const} */ ('result'),
+        sampleId,
+        records: g.records,
+        raw: raw.slice(0, MAX_RAW),
+        ...(g.attachments.length ? { attachments: g.attachments } : {}),
+      };
     });
 }
 
@@ -202,6 +230,45 @@ function unreadOf(message, settings = {}) {
   return { kind: 'result', sampleId, records: [], raw: raw.slice(0, MAX_RAW) };
 }
 
+/**
+ * An ED OBX as an attachment — its code and name as a result's would be read,
+ * its OBX-5 as sent. Null with no code, no data in it, or data past the limit.
+ * @param {Segment} segment @param {Hl7Delimiters} d @param {number} codeComponent @param {3 | 4} codeField
+ * @returns {Attachment | null}
+ */
+function attachmentOf(segment, d, codeComponent, codeField) {
+  const { code, name } = codeAndName(segment, d, codeComponent, codeField);
+  const data = segment.fields[5] ?? '';
+  // An ED's data is its fifth component (`^Image^BMP^Base64^<data>`); a value
+  // written without the header is the data itself. An empty one carries nothing.
+  const parts = data.split(d.component);
+  const payload = (parts.length >= 5 ? parts[4] : parts[parts.length - 1]).trim();
+  if (!code || !payload || data.length > MAX_ATTACHMENT) return null;
+  return { code: code.slice(0, 64), ...(name ? { name: name.slice(0, 120) } : {}), data };
+}
+
+/**
+ * The code an OBX names, and the name it gives beside it (`6690-2^WBC^LN` →
+ * `6690-2`, `WBC`): the code from the component the analyser's settings say,
+ * the name from the first OTHER of the first two — the third is usually the
+ * coding system (`LN`, `99MRC`).
+ * @param {Segment} segment @param {Hl7Delimiters} d @param {number} codeComponent @param {3 | 4} codeField
+ */
+function codeAndName(segment, d, codeComponent, codeField) {
+  const f = segment.fields;
+  const id = comps(f[codeField] ?? '', d);
+  // Some name the test in OBX-4 instead (Wondfo's Finecare: OBX-3 empty, `PRL`
+  // in OBX-4): `codeField` says so, and an empty OBX-3 falls back to OBX-4
+  // anyway rather than drop the result.
+  const named =
+    unescapeHl7(id[codeComponent - 1] || id.find(Boolean) || '', d).trim() ||
+    (codeField === 3 ? unescapeHl7(comps(f[4] ?? '', d).find(Boolean) ?? '', d).trim() : '');
+  // A run of spaces ends a code: the Finecare names fT4 `fT4  fT4`.
+  const code = named.split(/\s{2,}/)[0];
+  const name = unescapeHl7(id.slice(0, 2).find((part, index) => index !== codeComponent - 1 && part) ?? '', d).trim();
+  return { code, name: name && name !== code ? name : '' };
+}
+
 /** @param {Segment} segment @param {Hl7Delimiters} d */
 function omitValue(segment, d) {
   const fields = [...segment.fields];
@@ -220,15 +287,7 @@ function obxRecord(segment, d, codeComponent, codeField = 3) {
   if (BINARY_TYPES.has(valueType)) return null;
 
   // OBX-3: `6690-2^WBC^LN` — the analyser's own code is in one component.
-  // Some name the test in OBX-4 instead (Wondfo's Finecare: OBX-3 empty, `PRL`
-  // in OBX-4): `codeField` says so, and an empty OBX-3 falls back to OBX-4
-  // anyway rather than drop the result.
-  const id = comps(f[codeField] ?? '', d);
-  const named =
-    unescapeHl7(id[codeComponent - 1] || id.find(Boolean) || '', d).trim() ||
-    (codeField === 3 ? unescapeHl7(comps(f[4] ?? '', d).find(Boolean) ?? '', d).trim() : '');
-  // A run of spaces ends a code: the Finecare names fT4 `fT4  fT4`.
-  const code = named.split(/\s{2,}/)[0];
+  const { code, name } = codeAndName(segment, d, codeComponent, codeField);
   if (!code) return null;
 
   // OBX-5: a coded value (`CE`/`CWE`) reads its text, anything else its first part.
@@ -241,6 +300,9 @@ function obxRecord(segment, d, codeComponent, codeField = 3) {
 
   /** @type {ResultRecord} */
   const record = { code: code.slice(0, 64), value };
+  // The name beside it (`RBC Histogram. Left Line`): how the server tells a
+  // histogram's dividing line from a result nobody mapped.
+  if (name) record.name = name.slice(0, 120);
   if (unit) record.unit = unit;
   if (alternatives.length) record.alternatives = alternatives;
   const flags = (f[8] ?? '')

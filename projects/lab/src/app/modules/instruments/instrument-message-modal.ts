@@ -8,6 +8,7 @@ import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { Alert, Badge, Btn, SaControl, ToastService } from '@space/ui';
 import { ModalShell } from '@space/ui-modal';
+import { ReportHistogramView } from '@lab-shared/reports';
 import { catchError, of } from 'rxjs';
 
 import { PERM } from '../../core/permissions/perm-keys';
@@ -26,7 +27,7 @@ interface MessageModalData {
 @Component({
   selector: 'app-instrument-message-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, DatePipe, FormsModule, ModalShell, Btn, Badge, Alert, SaControl, HasPermDirective],
+  imports: [TranslocoDirective, DatePipe, FormsModule, ModalShell, Btn, Badge, Alert, SaControl, HasPermDirective, ReportHistogramView],
   template: `
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="t('lis.instruments.message.title')" size="lg" variant="top">
@@ -97,7 +98,7 @@ interface MessageModalData {
             }
 
             @if (m.outcome.applied.length) {
-              <div class="text-sm">
+              <div class="flex flex-wrap items-center gap-2 text-sm">
                 <span class="font-medium">{{ t('lis.instruments.message.appliedTo') }}</span>
                 @for (a of m.outcome.applied; track a.visitItem) {
                   <sa-badge color="success" class="ms-1">{{ a.testName || a.test }}</sa-badge>
@@ -150,6 +151,37 @@ interface MessageModalData {
                 </div>
                 <p class="text-xs text-ink-secondary">{{ t('lis.instruments.message.resolveHint') }}</p>
               </div>
+            }
+
+            @if (m.histograms?.length) {
+              <!--
+                Its histograms, as the server read them: a curve is drawn as the
+                report draws it; an image is stored and goes to the report; one
+                that could not be read shows the start of what came.
+              -->
+              <section class="grid gap-2" data-message-histograms>
+                <span class="text-sm font-medium text-ink">{{ t('lis.instruments.histograms.title') }}</span>
+                <ul class="grid gap-2">
+                  @for (h of m.histograms; track $index) {
+                    <li class="rounded-lg border border-edge p-2 text-sm" [attr.data-message-histogram]="h.kind">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-medium">{{ t('lis.instruments.histograms.kinds.' + h.kind) }}</span>
+                        <bdi class="font-mono text-xs text-ink-secondary">{{ h.code }}{{ h.name ? ' · ' + h.name : '' }}</bdi>
+                        <sa-badge [color]="h.format === 'unreadable' ? 'warning' : 'success'">
+                          {{ t('lis.instruments.histograms.format.' + h.format, { points: h.points?.length ?? 0 }) }}
+                        </sa-badge>
+                      </div>
+                      @if (h.format === 'data') {
+                        <div class="mt-2 max-w-xs rounded bg-white p-2 text-black">
+                          <figure labReportHistogram [histogram]="{ kind: h.kind, name: h.name, points: h.points, lines: h.lines }"></figure>
+                        </div>
+                      } @else if (h.format === 'unreadable' && h.preview) {
+                        <pre class="mt-2 overflow-auto rounded bg-panel-secondary p-2 text-xs" dir="ltr">{{ h.preview }}</pre>
+                      }
+                    </li>
+                  }
+                </ul>
+              </section>
             }
 
             @if (m.raw) {

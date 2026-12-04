@@ -138,6 +138,28 @@ describe('sections on a new test', () => {
     expect(on.request.body.isCulture).toBe(true);
   });
 
+  it('offers "a page of its own" — and sends nothing until it is touched, so the platform can still fill it in', () => {
+    const { fixture, modal } = newTest();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-test-full-page] sa-selection')).not.toBeNull();
+    modal.store.save();
+    const untouched = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect('fullPage' in untouched.request.body).toBe(false);
+
+    // A blood count: on a page of its own…
+    const cbc = newTest();
+    cbc.modal.form.get('fullPage')?.setValue(true);
+    cbc.modal.store.save();
+    const on = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(on.request.body.fullPage).toBe(true);
+
+    // …and switched off again, a "no" the laboratory decided — sent as one.
+    const no = newTest();
+    no.modal.form.get('fullPage')?.setValue(false);
+    no.modal.store.save();
+    const off = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(off.request.body.fullPage).toBe(false);
+  });
+
   it('keeps the description, the method and the default note together on “Additional information”, and sends the description', () => {
     const { fixture, modal } = newTest();
     const host = fixture.nativeElement as HTMLElement;

@@ -36,7 +36,10 @@ export interface TenantCatalogueData {
  * The import COPIES. Everything a lab takes is its own outright — it can rename
  * it, reprice it, retire it, narrow its intervals — and re-importing never
  * reverts an edit, because the import is additive and skips what the lab already
- * has. That is what makes this button safe to leave enabled permanently.
+ * has. That is what makes this button safe to leave enabled permanently —
+ * unless the operator switches on the PLATFORM'S VERSION (2026-12-03): then the
+ * selected tests the lab has take the platform's data and their readings'
+ * definitions, never their code, price or reference ranges (backed up first).
  *
  * Selection is by CATEGORY rather than by test: a lab picks disciplines, not 180
  * individual ids.
@@ -118,6 +121,14 @@ export interface TenantCatalogueData {
               Imported intervals arrive unvalidated. Only the laboratory can
               clear that flag, against its own analyser and method.
             -->
+            @if (result.platform; as taken) {
+              <!-- What the platform's version rewrote; the ranges stay the laboratory's. -->
+              <sa-alert color="success" data-platform-taken>
+                <p>{{ t('portal.catalogue.import.platformDone', { tests: taken.tests, parameters: taken.parameters }) }}</p>
+                <p class="mt-1 text-xs">{{ t('portal.catalogue.import.platformRanges') }}</p>
+              </sa-alert>
+            }
+
             <sa-alert color="warning">{{ t('portal.catalogue.import.validationNote') }}</sa-alert>
           } @else if (status(); as state) {
             <!-- ----- how much of the template this lab is missing ---------- -->
@@ -135,7 +146,9 @@ export interface TenantCatalogueData {
               }
             </div>
 
-            <p class="text-xs text-ink-secondary">{{ t('portal.catalogue.import.hint') }}</p>
+            @if (!takePlatform()) {
+              <p class="text-xs text-ink-secondary">{{ t('portal.catalogue.import.hint') }}</p>
+            }
 
             <div class="rounded-lg border border-edge p-3">
               <sa-selection type="checkbox" [checked]="importAll()" (change)="toggleAll()">
@@ -167,6 +180,14 @@ export interface TenantCatalogueData {
                 }
               </div>
             }
+
+            <!-- Off by default: the import is additive unless asked for the platform's version. -->
+            <div class="rounded-lg border border-edge p-3" data-take-platform>
+              <sa-selection type="switch" [checked]="takePlatform()" (change)="takePlatform.set(!takePlatform())">
+                <span class="text-sm text-ink">{{ t('portal.catalogue.import.takePlatform') }}</span>
+              </sa-selection>
+              <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.import.takePlatformHint') }}</p>
+            </div>
 
             <div class="rounded-lg border border-edge p-3">
               <sa-selection type="switch" [checked]="addToPriceList()"
@@ -219,6 +240,8 @@ export class TenantCatalogueModal {
   protected readonly picked = signal<ReadonlySet<ObjectId>>(new Set());
   /** Server default is true — imported tests land on the lab's default list. */
   protected readonly addToPriceList = signal(true);
+  /** The tests the lab already has: left alone (off), or given the platform's version. */
+  protected readonly takePlatform = signal(false);
 
   // The shared rules (`@lab-shared/catalogue`), the same the dashboard uses.
   protected readonly outstandingCount = computed(() => outstandingTests(this.status()));
@@ -282,6 +305,7 @@ export class TenantCatalogueModal {
           all: this.importAll(),
           categories: [...this.picked()],
           addToPriceList: this.addToPriceList(),
+          takePlatform: this.takePlatform(),
         }),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))

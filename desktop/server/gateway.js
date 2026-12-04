@@ -1,15 +1,10 @@
 // @ts-check
 'use strict';
 
-const fs = require('node:fs');
-const http = require('node:http');
 const https = require('node:https');
-const net = require('node:net');
-const path = require('node:path');
 
-const { contentSecurityPolicy } = require('../src/shared/lab-csp');
-const { cacheFor } = require('../src/shared/static-cache');
 const { spkiFingerprint } = require('./cert');
+const { PAIRED_DEVICE_HEADER, apiPath, cookieOf, json, labFiles, proxyToApi, upgradeToApi, upstreamHeaders: headersFor } = require('./serve-lab');
 
 /**
  * The host gateway: the ONLY part of the laboratory server on the network.
@@ -29,25 +24,6 @@ const { spkiFingerprint } = require('./cert');
  * reaches the login screen.
  */
 
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.woff': 'font/woff',
-  '.ttf': 'font/ttf',
-  '.mp4': 'video/mp4',
-  '.txt': 'text/plain; charset=utf-8',
-};
-
 /** At most this many pairing attempts a minute, from anywhere: guessing is slow on purpose. */
 const CLAIMS_PER_MINUTE = 10;
 
@@ -55,30 +31,20 @@ const CLAIMS_PER_MINUTE = 10;
 function credentialOf(request) {
   const header = request.headers['x-space-device'];
   if (typeof header === 'string' && header) return header;
-  const cookie = String(request.headers.cookie ?? '')
-    .split(';')
-    .map((part) => part.trim())
-    .find((part) => part.startsWith('space_device='));
-  return cookie ? decodeURIComponent(cookie.slice('space_device='.length)) : undefined;
+  return cookieOf(request, 'space_device');
 }
 
-/** The request's headers as they go to the API: the device credential removed, the client's address added. */
-function upstreamHeaders(request) {
-  const headers = { ...request.headers };
-  delete headers['x-space-device'];
-  if (headers.cookie) {
-    const rest = String(headers.cookie)
-      .split(';')
-      .map((part) => part.trim())
-      .filter((part) => part && !part.startsWith('space_device='));
-    if (rest.length) headers.cookie = rest.join('; ');
-    else delete headers.cookie;
-  }
-  const client = request.socket.remoteAddress ?? '';
-  headers['x-forwarded-for'] = headers['x-forwarded-for'] ? `${headers['x-forwarded-for']}, ${client}` : client;
-  headers['x-forwarded-proto'] = 'https';
-  return headers;
-}
+/**
+ * The request's headers as they go to the API: the device credential removed, the client's address added —
+ * and, once the gateway has let a paired PC through, that PC's id (a branch copy takes it, D37).
+ *
+ * @param {import('node:http').IncomingMessage} request
+ * @param {{ id: string } | null} [device]
+ */
+const upstreamHeaders = (request, device = null) => ({
+  ...headersFor(request, { cookie: 'space_device', header: 'x-space-device', client: request.socket.remoteAddress ?? '' }),
+  ...(device ? { [PAIRED_DEVICE_HEADER]: device.id } : {}),
+});
 
 const NOT_PAIRED_PAGE = `<!doctype html><html dir="rtl"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Space Lab</title></head>
@@ -102,20 +68,11 @@ const NOT_PAIRED_PAGE = `<!doctype html><html dir="rtl"><head><meta charset="utf
 function startGateway(options) {
   const { keyPem, certPem, port, bindHost, apiPort, labRoot, pairing, log } = options;
   const fingerprint = spkiFingerprint(certPem);
-  const index = path.join(labRoot, 'index.html');
-  const base = path.normalize(labRoot + path.sep);
-  // Same origin for everything, so the API and its socket are 'self'.
-  const policy = fs.existsSync(index) ? contentSecurityPolicy({ html: fs.readFileSync(index, 'utf8'), apiOrigin: null }) : "default-src 'self'";
+  const serveLab = labFiles(labRoot);
   /** @type {number[]} */
   let claims = [];
 
-  /** @param {http.ServerResponse} response @param {number} status @param {unknown} body */
-  const json = (response, status, body) => {
-    response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    response.end(JSON.stringify(body));
-  };
-
-  /** @param {http.IncomingMessage} request @param {http.ServerResponse} response */
+  /** @param {import('node:http').IncomingMessage} request @param {import('node:http').ServerResponse} response */
   function claim(request, response) {
     const now = Date.now();
     claims = claims.filter((at) => now - at < 60_000);
@@ -147,40 +104,6 @@ function startGateway(options) {
     });
   }
 
-  /** The API, at /api/… → 127.0.0.1:<apiPort>/… ; the socket keeps its path. */
-  function proxy(request, response, upstreamPath) {
-    const upstream = http.request(
-      { host: '127.0.0.1', port: apiPort, method: request.method, path: upstreamPath, headers: upstreamHeaders(request) },
-      (reply) => {
-        response.writeHead(reply.statusCode ?? 502, reply.headers);
-        reply.pipe(response);
-      },
-    );
-    upstream.on('error', () => {
-      if (!response.headersSent) json(response, 502, { reason: 'api-unreachable' });
-      else response.destroy();
-    });
-    request.pipe(upstream);
-  }
-
-  /** @param {http.IncomingMessage} request @param {http.ServerResponse} response */
-  function serveLab(request, response, pathname) {
-    const file = path.normalize(path.join(labRoot, pathname));
-    const target = file.startsWith(base) && fs.existsSync(file) && fs.statSync(file).isFile() ? file : index;
-    if (!fs.existsSync(target)) return json(response, 503, { reason: 'no-lab-build' });
-    // Kept for ever only when the name changes with the content — see src/shared/static-cache.js.
-    const cache = cacheFor(target, fs.statSync(target), { index: target === index, ifNoneMatch: request.headers['if-none-match'] });
-    response.writeHead(cache.notModified ? 304 : 200, {
-      'Content-Type': TYPES[path.extname(target).toLowerCase()] ?? 'application/octet-stream',
-      ...cache.headers,
-      'Content-Security-Policy': policy,
-      'X-Content-Type-Options': 'nosniff',
-      'Referrer-Policy': 'no-referrer',
-    });
-    if (cache.notModified) response.end();
-    else fs.createReadStream(target).pipe(response);
-  }
-
   const server = https.createServer({ key: keyPem, cert: certPem, minVersion: 'TLSv1.2' }, (request, response) => {
     let pathname;
     try {
@@ -202,11 +125,8 @@ function startGateway(options) {
       return json(response, 401, { reason: 'not-paired' });
     }
 
-    if (pathname === '/api' || pathname.startsWith('/api/')) {
-      const rest = (request.url ?? '/').slice('/api'.length) || '/';
-      return proxy(request, response, rest.startsWith('/') ? rest : `/${rest}`);
-    }
-    if (pathname.startsWith('/socket.io/')) return proxy(request, response, request.url ?? '/');
+    const upstream = apiPath(request.url ?? '/', pathname);
+    if (upstream !== null) return proxyToApi(apiPort, request, response, upstream, upstreamHeaders(request, device));
     serveLab(request, response, pathname);
   });
 
@@ -219,20 +139,12 @@ function startGateway(options) {
     upgraded.add(socket);
     socket.on('close', () => upgraded.delete(socket));
     const pathname = (request.url ?? '').split('?')[0];
-    if (!pathname.startsWith('/socket.io/') || !pairing.verify(credentialOf(request))) {
+    const device = pathname.startsWith('/socket.io/') ? pairing.verify(credentialOf(request)) : null;
+    if (!device) {
       socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
       return;
     }
-    const upstream = net.connect({ host: '127.0.0.1', port: apiPort }, () => {
-      const headers = upstreamHeaders(request);
-      const lines = [`${request.method} ${request.url} HTTP/1.1`, ...Object.entries(headers).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((v) => `${name}: ${v}`))];
-      upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
-      if (head?.length) upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
-    });
-    upstream.on('error', () => socket.destroy());
-    socket.on('error', () => upstream.destroy());
+    upgradeToApi(apiPort, request, socket, head, upstreamHeaders(request, device));
   });
 
   return new Promise((resolve, reject) => {

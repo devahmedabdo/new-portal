@@ -132,6 +132,8 @@ export interface VisitPayload extends VisitSampleContext {
   patient: ObjectId | InlinePatient;
   /** At least one test definition id. */
   tests: ObjectId[];
+  /** Of `tests`, the ones whose sample is not drawn now — see `VisitItem.collectLater`. */
+  collectLater?: ObjectId[];
   priority?: VisitPriority;
   /** Defaults to the default price list when omitted. */
   priceList?: ObjectId | null;
@@ -192,6 +194,8 @@ export interface VisitItemTest {
   _id: ObjectId;
   name: string;
   code: string;
+  /** What the tube label calls it — CBC, CR, FBS; absent or empty where the lab set none. */
+  shortName?: string;
   sampleType: SampleType;
   /**
    * The tubes the test can be run from. Tests drawn into one tube share a label
@@ -201,21 +205,41 @@ export interface VisitItemTest {
   tubes?: TubeCode[];
   /** Hours. */
   turnaroundTime: number;
+  /**
+   * The section it is run in — `GET /visits/:id/items` names it (2026-12-02);
+   * null where it has none. `parent` is its main section, which a laboratory
+   * drawing one tube per section groups by (2026-12-03).
+   */
+  category?: { _id: ObjectId; name: string; parent?: ObjectId | null } | ObjectId | null;
 }
 
 /**
- * `POST /visits/:id/collect` — a visit's tubes drawn together, under the visit's
- * barcode (its code). `items` left out collects every pending test; an item
- * already collected is skipped.
+ * `POST /visits/:id/collect` — a visit's tubes drawn together, each with its own
+ * sample ID, `<visit code>-<n>`. `items` left out collects every pending test; an
+ * item already collected is skipped.
  */
 export interface CollectVisitPayload {
   items?: ObjectId[];
+  /**
+   * The tubes as the dialog drew them; their items count as named. `join` puts a
+   * tube's tests in one already drawn on the visit, by its sample ID — a test
+   * added to the visit and run from the serum already taken.
+   */
+  tubes?: { items: ObjectId[]; join?: string }[];
   notes?: string;
 }
 
 export interface VisitItemSample {
   collectedAt?: string | null;
+  /** Who drew it — populated by `GET /visits/:id/items`. */
+  collectedBy?: ObjectId | UserStamp | null;
+  /**
+   * The TUBE's sample ID, `<visit code>-<n>` — every tube drawn has its own. A visit
+   * collected before 2026-12-02 carries the visit's code on every tube.
+   */
   barcode?: string | null;
+  /** The tube it was drawn into; null when its tests name none. Absent before tube IDs. */
+  tube?: string | null;
   notes?: string | null;
 }
 
@@ -274,6 +298,14 @@ export interface VisitItem {
   price: number;
   sample?: VisitItemSample | null;
   result?: VisitItemResult | null;
+  /**
+   * Its sample was not drawn when the visit was saved — a lipid profile for a
+   * patient who has eaten, who comes back. Means something while `pending`: it
+   * takes no result until it is collected (the server refuses one from a
+   * person), and a laboratory that collects on save leaves it out. Cleared when
+   * it is collected.
+   */
+  collectLater?: boolean;
   /**
    * Samples turned away, oldest first — a rejection sends the item back to
    * `pending`, to be drawn again, and is kept here to say why.
@@ -341,6 +373,8 @@ export interface CollectSamplePayload {
  */
 export interface AddVisitTestsPayload {
   tests: ObjectId[];
+  /** Of `tests`, the ones whose sample is not drawn now — see `VisitItem.collectLater`. */
+  collectLater?: ObjectId[];
 }
 
 /**
@@ -457,9 +491,47 @@ export function deriveVisitStatus(items: readonly VisitItem[]): VisitStatus {
   return 'pending';
 }
 
+/** One step of a visit's history (`GET /visits/:id/history`). */
+export type VisitEventKind =
+  | 'registered'
+  | 'collected'
+  | 'rejected'
+  | 'cultureReading'
+  | 'resultEntered'
+  | 'resultApproved'
+  | 'paid'
+  | 'paymentCancelled'
+  | 'whatsappSent'
+  | 'cancelled';
+
+export interface VisitEvent {
+  kind: VisitEventKind;
+  at: string;
+  /** Who did it; null when nobody did (an analyser) or nobody was recorded. */
+  by: { _id: ObjectId; name?: LocalizedText | string | null; username?: string | null } | null;
+  /** The tests it touched, by name. */
+  tests?: (LocalizedText | string | null)[];
+  /**
+   * What else says what happened: `reason`/`note` (a rejection, a cancel, an
+   * amendment), `amount`/`method` (a payment), `analyser`/`amended`, `stage`
+   * (a culture), `phone`/`status` (WhatsApp).
+   */
+  detail?: Record<string, unknown>;
+}
+
+export interface VisitHistory {
+  visit: { _id: ObjectId; code: string; status: VisitStatus };
+  events: VisitEvent[];
+}
+
 /** A sample can only be collected once, while the item is still `pending`. */
 export function canCollect(item: VisitItem): boolean {
   return item.status === 'pending';
+}
+
+/** Held for later: still waiting for the sample reception said would come. */
+export function isHeldForLater(item: VisitItem): boolean {
+  return item.status === 'pending' && !!item.collectLater;
 }
 
 /** Results can be entered once the sample exists and before sign-off. */

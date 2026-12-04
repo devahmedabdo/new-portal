@@ -19,7 +19,7 @@ class EchoLoader implements TranslocoLoader {
   }
 }
 
-function render(addTests: (visitId: string, tests: string[]) => Observable<unknown>) {
+function render(addTests: (visitId: string, tests: string[], collectLater?: string[]) => Observable<unknown>) {
   const close = vi.fn();
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -66,8 +66,20 @@ describe('adding tests to a visit', () => {
     modal.form.get('tests')?.setValue(['t2', 't3']);
     modal.store.save();
 
-    expect(addTests).toHaveBeenCalledWith('v1', ['t2', 't3']);
+    expect(addTests).toHaveBeenCalledWith('v1', ['t2', 't3'], []);
     expect(close).toHaveBeenCalledWith([{ _id: 'i9' }]);
+  });
+
+  it('sends the added tests held for later — only ones being added', () => {
+    const addTests = vi.fn(() => of([{ _id: 'i9' }]));
+    const { fixture } = render(addTests);
+    const modal = fixture.componentInstance as unknown as Modal;
+
+    modal.form.get('tests')?.setValue(['t2', 't3']);
+    modal.form.get('collectLater')?.setValue(['t3', 't8']);
+    modal.store.save();
+
+    expect(addTests).toHaveBeenCalledWith('v1', ['t2', 't3'], ['t3']);
   });
 
   it('shows the server refusal under the tests picker, not only as a toast', async () => {

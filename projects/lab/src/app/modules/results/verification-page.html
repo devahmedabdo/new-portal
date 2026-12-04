@@ -14,7 +14,8 @@
         <!-- Each picker reads a lookup behind its own module's view permission. -->
         @if (canPick.patients) {
           <ng-template filterField="patient" [label]="t('lis.results.queue.fields.patient')">
-            <sa-select #patients api="patients" class="w-full" filterColumn>
+            <sa-select #patients api="patients" class="w-full" filterColumn
+              [show_search]="true" [server_search]="true" [fetch_cache]="false">
               <sa-option value="" [label]="t('common.all')"></sa-option>
               @for (option of patients.data(); track option._id) {
                 <sa-option [value]="option._id" [label]="option.label"></sa-option>
@@ -81,10 +82,12 @@
             <div class="mt-0.5 font-mono text-xs text-ink-secondary">{{ test.code }}</div>
           }
         } @else {
-          <span class="text-ink-secondary">—</span>
-          @if (row.isAmended) {
-            <sa-badge classes="ms-1" color="warning">{{ t('lis.result.amended') }}</sa-badge>
-          }
+          <div class="flex items-center gap-2">
+            <span class="text-ink-secondary">—</span>
+            @if (row.isAmended) {
+              <sa-badge classes="ms-1" color="warning">{{ t('lis.result.amended') }}</sa-badge>
+            }
+          </div>
         }
       </td>
 

@@ -38,16 +38,18 @@
     <ng-template #rowTpl let-row>
       <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
       <td class="text-ink">
-        {{ row.name | localized }}
-        @if (row.calculation?.formula) {
-          <sa-badge color="primary" class="ms-1">{{ t('lis.parameters.calculated') }}</sa-badge>
-        }
-        @if (row.needsReview) {
-          <!-- The migration's work queue: flagged, never guessed at. -->
-          <sa-badge color="warning" class="ms-1" [title]="row.reviewNote ?? ''">
-            {{ t('lis.parameters.needsReview') }}
-          </sa-badge>
-        }
+        <div class="flex flex-wrap items-center gap-2">
+          {{ row.name | localized }}
+          @if (row.calculation?.formula) {
+            <sa-badge color="primary" class="ms-1">{{ t('lis.parameters.calculated') }}</sa-badge>
+          }
+          @if (row.needsReview) {
+            <!-- The migration's work queue: flagged, never guessed at. -->
+            <sa-badge color="warning" class="ms-1" [title]="row.reviewNote ?? ''">
+              {{ t('lis.parameters.needsReview') }}
+            </sa-badge>
+          }
+        </div>
       </td>
       <td>{{ row.unit || '—' }}</td>
       <td>{{ t('lis.parameters.inputType.' + row.inputType) }}</td>

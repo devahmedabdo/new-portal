@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { copyTree, writeManifest, verifyBundle } = require('../server/bundle');
 const { ASSEMBLES } = require('../server/versions');
 const { compileBundle } = require('./bytecode');
+const { assertShippableLabBuild } = require('./lab-build');
 const { mongodBuild, needsVcRuntime } = require('../server/mongodb');
 
 /**
@@ -112,7 +113,8 @@ async function main() {
   // The WhatsApp gateway (server/whatsapp.js, D28): every bundle carries it; the licence decides whether it runs.
   const whatsappEntry = path.join(backend, 'dist', 'apps', 'whatsapp', 'apps', 'whatsapp', 'src', 'main.js');
   if (!fs.existsSync(whatsappEntry)) throw new Error(`No WhatsApp gateway build at ${whatsappEntry}: run "npx nest build whatsapp" in ${backend}.`);
-  if (!fs.existsSync(path.join(lab, 'index.html'))) throw new Error(`No lab app build at ${lab}: run "ng build lab".`);
+  // A production build only: a development one ships screens that fail (tools/lab-build.js).
+  assertShippableLabBuild(lab);
   const signKey = values.get('sign-key');
   const plain = values.has('plain');
   if (plain && signKey) throw new Error('--plain is for an unsigned developer bundle: a signed one is a release, and ships as bytecode.');

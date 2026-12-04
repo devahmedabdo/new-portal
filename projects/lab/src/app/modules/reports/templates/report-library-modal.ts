@@ -80,8 +80,16 @@ import { PlatformLibraryRefresh } from '../../test-catalog/platform-library/plat
             </ul>
 
             @if (selected(); as design) {
-              <div class="grid min-w-0 content-start gap-3">
-                <div class="max-h-[28rem] overflow-auto rounded-lg bg-panel-secondary p-3">
+              <!--
+                Held in view while the list beside it scrolls, as the letterhead
+                library's is (the owner, 2026-11-30): a library of several designs is
+                longer than the modal, and the preview — and the two switches under it —
+                must not scroll away from the one picked. Drawn over a SHORT report (a
+                blood count and one more analysis), so the whole page, header to footer,
+                is seen with nothing to scroll; capped at the modal's height all the same.
+              -->
+              <div class="grid min-w-0 content-start gap-3 self-start lg:sticky lg:top-0" data-report-library-preview>
+                <div class="overflow-auto rounded-lg bg-panel-secondary p-3 lg:max-h-[calc(100dvh_-_380px)]">
                   <lab-report-sheet [report]="sample" [chrome]="selectedLook()" [letterhead]="design.letterhead"></lab-report-sheet>
                 </div>
                 <div class="grid gap-3 rounded-lg border border-edge p-3">
@@ -132,7 +140,16 @@ export class ReportLibraryModal {
     () => this.designs().find((design) => design._id === this.selectedId()) ?? null,
   );
   protected readonly selectedLook = computed(() => completeTemplate(this.selected()));
-  protected readonly sample = sampleReport();
+  /**
+   * A made-up report cut to its blood count and one more analysis: a table, a
+   * flag, a comment and a second category — what a design styles — with the
+   * header and the footer on screen together. The whole sample was a page of
+   * results to scroll through inside the preview.
+   */
+  protected readonly sample = (() => {
+    const sample = sampleReport();
+    return { ...sample, tests: sample.tests.slice(0, 2) };
+  })();
 
   constructor() {
     this.load();

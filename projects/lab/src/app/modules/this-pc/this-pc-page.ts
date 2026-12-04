@@ -3,13 +3,15 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Tab, TabContent, Tabs } from '@space/ui';
 
-import { canManageBackups } from '../../core/desktop/desktop';
+import { canKeepCopy, canManageBackups, canSpaceLink } from '../../core/desktop/desktop';
+import { CopyThisPc } from '../working-offline/copy-this-pc';
 import { BackupsTab } from './backups-tab';
 import { ConnectorTab } from './connector-tab';
 import { NetworkTab } from './network-tab';
 import { PrintingTab } from './printing-tab';
 import { ServerTab } from './server-tab';
 import { SettingsTab } from './settings-tab';
+import { SpaceLinkTab } from './space-link-tab';
 import { UpdatesTab } from './updates-tab';
 import { ThisPcState } from './this-pc.state';
 
@@ -27,7 +29,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-page',
-  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, BackupsTab, NetworkTab, SettingsTab, PrintingTab, UpdatesTab],
+  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, BackupsTab, SpaceLinkTab, NetworkTab, SettingsTab, PrintingTab, UpdatesTab, CopyThisPc],
   templateUrl: './this-pc-page.html',
   providers: [ThisPcState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +79,17 @@ export class ThisPcPage {
       if (d.last.reason !== 'not-connected') return true;
       return !d.last.copiedAt || Date.now() - Date.parse(d.last.copiedAt) > week;
     });
+  });
+
+  /** Working without internet (D37): an online laboratory's PC whose shell keeps a branch copy. */
+  protected readonly copySupported = canKeepCopy(this.state.bridge);
+
+  /** The Space Link tab (D38): only with a shell that switches it. */
+  protected readonly linkSupported = canSpaceLink(this.state.bridge);
+  /** Switched on, but refused or not reaching the platform: the tab says so before it is opened. */
+  protected readonly linkTrouble = computed(() => {
+    const link = this.state.server()?.link;
+    return !!link?.enabled && (link.state === 'refused' || link.state === 'unreachable');
   });
 
   protected readonly movedCompleted = computed(() => {

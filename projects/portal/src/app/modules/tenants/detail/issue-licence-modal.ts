@@ -23,9 +23,11 @@ import {
   LicenceDefaults,
   LicenceEdition,
   OfflineLicence,
+  SPACE_LINK,
+  licenceLink,
 } from '../data-access/tenants.models';
 import { CountryCode, countryOf } from '../../../core/models/countries';
-import { LICENCE_PRESETS, OfflinePackage, YEARLY_PLAN_FEATURES, daysAhead, packageFromPlan } from './offline-packages';
+import { LICENCE_PRESETS, OfflinePackage, daysAhead, packageFromPlan } from './offline-packages';
 
 export interface IssueLicenceData {
   tenantId: ObjectId;
@@ -59,8 +61,27 @@ const someFeatures = (group: AbstractControl): ValidationErrors | null => {
   return value.featureSource === 'custom' && !value.features?.length ? { features: 'empty' } : null;
 };
 
+/**
+ * Space Link's starting state (2026-12-04: a yearly subscription of its own, never in a
+ * package): off on a new licence or key; on a re-issue, the current licence's end while it
+ * is ahead. One included with no end (`legacy`, issued before) starts OFF — the owner's
+ * call: existing laboratories do not keep it free — and the form says so beside the box.
+ */
+function startingLink(data: IssueLicenceData) {
+  const yearAhead = daysAhead(365);
+  const current = data.mode === 'reissue' ? data.current : undefined;
+  if (!current) return { link: false, linkUntil: yearAhead, legacyLink: false };
+  const link = licenceLink(current);
+  if (link.kind === 'until' && Date.parse(link.until) > Date.now()) return { link: true, linkUntil: link.until.slice(0, 10), legacyLink: false };
+  return { link: false, linkUntil: yearAhead, legacyLink: link.kind === 'legacy' };
+}
+
 /** The form's starting values: the current licence's terms when re-issuing, else the package's. */
 function startingTerms(data: IssueLicenceData) {
+  return { ...termsWithoutLink(data), ...startingLink(data) };
+}
+
+function termsWithoutLink(data: IssueLicenceData) {
   const { defaults, current, mode } = data;
   const fromPackage = defaults.fromPackage && Array.isArray(defaults.features) && defaults.features.length > 0;
   if (mode === 'reissue' && current && data.takePackage) {
@@ -254,7 +275,7 @@ const count = (value: unknown) => (value === null || value === undefined || valu
               @if (form.hasError('features')) {
                 <sa-alert color="warning">{{ t('portal.tenants.licence.noFeatures') }}</sa-alert>
               }
-              @for (group of catalogue(); track group.group.en) {
+              @for (group of pickable(); track group.group.en) {
                 <section class="rounded-lg border border-edge p-3">
                   <div class="mb-2 flex items-center justify-between gap-2">
                     <h5 class="text-xs font-medium uppercase text-ink-secondary">{{ group.group | localized }}</h5>
@@ -274,6 +295,27 @@ const count = (value: unknown) => (value === null || value === undefined || valu
               }
             </div>
           }
+
+          <!-- Space Link: its own yearly subscription, never a package's (2026-12-04). The licence carries its last day; the relay closes it after. -->
+          <div class="grid gap-3 rounded-lg border border-edge p-3 sm:col-span-2 sm:grid-cols-2" data-space-link>
+            <div class="flex items-center sm:col-span-2">
+              <sa-selection type="checkbox" formControlName="link">{{ t('portal.tenants.licence.link') }}</sa-selection>
+            </div>
+            @if (link()) {
+              <sa-datepicker
+                formControlName="linkUntil"
+                [range]="false"
+                [required]="true"
+                [label]="t('portal.tenants.licence.fields.linkUntil')"
+                [hint]="t('portal.tenants.licence.linkUntilHint')"
+              ></sa-datepicker>
+            } @else {
+              <p class="text-sm text-ink-secondary sm:col-span-2" data-link-off>{{ t('portal.tenants.licence.linkOffHint') }}</p>
+            }
+            @if (legacyLink) {
+              <sa-alert color="warning" class="sm:col-span-2" data-link-legacy>{{ t('portal.tenants.licence.linkLegacy') }}</sa-alert>
+            }
+          </div>
 
           <sa-control formControlName="users" type="number" [min]="1" [label]="t('portal.tenants.licence.fields.users')" [hint]="t('portal.tenants.licence.noLimitHint')"></sa-control>
           <sa-control formControlName="branches" type="number" [min]="1" [label]="t('portal.tenants.licence.fields.branches')" [hint]="t('portal.tenants.licence.noLimitHint')"></sa-control>
@@ -304,6 +346,8 @@ const count = (value: unknown) => (value === null || value === undefined || valu
           noEnd: fb.control(start.noEnd),
           featureSource: fb.control<FeatureSource>(start.featureSource),
           features: fb.control<string[]>(start.features),
+          link: fb.control(start.link),
+          linkUntil: fb.control<string>(start.linkUntil, Validators.required),
           users: fb.control<number | null>(start.users, Validators.min(1)),
           branches: fb.control<number | null>(start.branches, Validators.min(1)),
           graceDays: fb.control<number>(start.graceDays, [Validators.required, Validators.min(0), Validators.max(90)]),
@@ -311,6 +355,8 @@ const count = (value: unknown) => (value === null || value === undefined || valu
         }, { validators: someFeatures });
         // A licence with no end date: the date leaves the form's validity from the start.
         if (start.noEnd) group.controls.expires.disable({ emitEvent: false });
+        // Space Link off: its day leaves the form's validity the same way.
+        if (!start.link) group.controls.linkUntil.disable({ emitEvent: false });
         return group;
       },
       // Built in `submit`, which the store runs in an injection context (`toPayload` is not).
@@ -328,6 +374,8 @@ const count = (value: unknown) => (value === null || value === undefined || valu
               : source === 'custom'
                 ? [...((v['features'] as string[] | undefined) ?? [])].sort()
                 : 'all',
+          // Always sent: null is "not included", whatever the features say (the server leaves it out of them).
+          linkUntil: v['link'] ? String(v['linkUntil']).slice(0, 10) : null,
           ...(host && count(v['maxDevices']) !== undefined ? { maxDevices: count(v['maxDevices']) } : {}),
           ...(count(v['users']) !== undefined ? { users: count(v['users']) } : {}),
           ...(count(v['branches']) !== undefined ? { branches: count(v['branches']) } : {}),
@@ -365,6 +413,9 @@ export class IssueLicenceModal {
   protected readonly noEnd = computed(() => !!this.value()['noEnd']);
   protected readonly packageFeatures = computed(() => (Array.isArray(this.data.defaults.features) ? this.data.defaults.features : []));
   protected readonly custom = computed(() => this.value()['featureSource'] === 'custom');
+  protected readonly link = computed(() => !!this.value()['link']);
+  /** The licence being changed has Space Link with no end of its own (issued before it was a subscription). */
+  protected readonly legacyLink = startingLink(this.data).legacyLink;
 
   /**
    * The offline packages, then the trial and the re-issue without the yearly plan;
@@ -374,14 +425,18 @@ export class IssueLicenceModal {
   protected readonly packages = signal<readonly OfflinePackage[]>(LICENCE_PRESETS);
   protected readonly package = new FormControl('', { nonNullable: true });
   protected readonly chosenPackage = signal<OfflinePackage | null>(null);
-  /** «Without the yearly plan» picked before the catalogue arrived: its features are ticked when it does. */
-  private withoutYearlyPending = false;
   /** The note a package wrote, so the next pick replaces it rather than what the operator typed. */
   private packageNote = '';
 
   /** The platform's feature catalogue, for ticking features one by one — loaded once, the first time it is needed. */
   protected readonly catalogue = signal<readonly FeatureGroup[]>([]);
   protected readonly catalogueFailed = signal(false);
+  /** The catalogue to tick from: without Space Link, which has its own box and day below. */
+  protected readonly pickable = computed(() =>
+    this.catalogue()
+      .map((group) => ({ ...group, features: group.features.filter((feature) => feature.code !== SPACE_LINK) }))
+      .filter((group) => group.features.length > 0),
+  );
   private catalogueAsked = false;
   /** The ticked codes, from the form control. */
   protected readonly granted = computed(() => new Set((this.value()['features'] as string[] | undefined) ?? []));
@@ -410,6 +465,12 @@ export class IssueLicenceModal {
         // Without them the form still issues: the terms are typed by hand, as before there were packages.
         error: () => undefined,
       });
+    this.form.controls['link'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((on) => {
+      const until = this.form.controls['linkUntil'];
+      if (on) until.enable({ emitEvent: false });
+      else until.disable({ emitEvent: false });
+      until.updateValueAndValidity();
+    });
     // "No end date" takes the date out of the form's validity, and puts it back.
     this.form.controls['noEnd'].valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((noEnd) => {
       const expires = this.form.controls['expires'];
@@ -426,10 +487,7 @@ export class IssueLicenceModal {
       .featureCatalogue()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (catalogue) => {
-          this.catalogue.set(catalogue);
-          this.tickWithoutYearlyPlan();
-        },
+        next: (catalogue) => this.catalogue.set(catalogue),
         error: () => this.catalogueFailed.set(true),
       });
   }
@@ -446,30 +504,15 @@ export class IssueLicenceModal {
     if (p.days) c['expires'].setValue(daysAhead(p.days));
     if (p.users !== undefined) c['users'].setValue(p.users);
     if (p.branches !== undefined) c['branches'].setValue(p.branches);
-    if (p.withoutYearlyPlan) {
-      c['featureSource'].setValue('custom');
-      this.withoutYearlyPending = true;
-      this.loadCatalogue();
-      this.tickWithoutYearlyPlan();
-    } else {
-      this.withoutYearlyPending = false;
-      c['featureSource'].setValue('all');
-    }
+    // Every package is every feature — WhatsApp too, never a subscription; Space Link has its own box below.
+    c['featureSource'].setValue('all');
+    if (p.withoutSpaceLink) c['link'].setValue(false);
     const note = String(c['note'].value ?? '').trim();
     if (!note || note === this.packageNote) {
       c['note'].setValue(p.name.ar);
       this.packageNote = p.name.ar;
     }
     this.form.markAsDirty();
-  }
-
-  /** Every feature in the catalogue but the yearly plan's — once the catalogue is here. */
-  private tickWithoutYearlyPlan(): void {
-    if (!this.withoutYearlyPending) return;
-    const every = this.catalogue().flatMap((group) => group.features.map((feature) => feature.code));
-    if (!every.length) return;
-    this.withoutYearlyPending = false;
-    this.commit(new Set(every.filter((code) => !(YEARLY_PLAN_FEATURES as readonly string[]).includes(code))));
   }
 
   protected has(code: string): boolean {

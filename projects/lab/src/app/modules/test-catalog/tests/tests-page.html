@@ -42,7 +42,13 @@
 
     <ng-template #rowTpl let-row>
       <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
-      <td class="text-ink">{{ row.name | localized }}</td>
+      <td class="text-ink">
+        {{ row.name | localized }}
+        @if (row.shortName) {
+          <!-- What its tube label prints. -->
+          <span class="ms-1.5 rounded border border-edge bg-panel-secondary px-1.5 py-0.5 font-mono text-xs text-ink-secondary">{{ row.shortName }}</span>
+        }
+      </td>
       <td class="text-ink-secondary">{{ row.order ?? 0 }}</td>
       <td>{{ t('lis.sampleType.' + row.sampleType) }}</td>
       <td><app-tube-chips [codes]="row.tubes"></app-tube-chips></td>

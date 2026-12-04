@@ -13,12 +13,15 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { labBuildProblem } = require('./lab-build');
 
 const source = path.resolve(__dirname, '..', '..', 'dist', 'lab', 'browser');
 const target = path.resolve(__dirname, '..', 'app-bundle', 'lab');
 
-if (!fs.existsSync(path.join(source, 'index.html'))) {
-  console.error(`No lab build at ${source}. Run "npx ng build lab" in the workspace root first.`);
+// A production build only: a development one ships screens that fail (tools/lab-build.js).
+const problem = labBuildProblem(source);
+if (problem) {
+  console.error(problem);
   process.exit(1);
 }
 

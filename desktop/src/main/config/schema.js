@@ -37,10 +37,12 @@ const SCHEMA_VERSION = 2;
  *   host        this PC serves the laboratory to other PCs on the LAN
  *   client      this PC uses another PC's server over the LAN
  *
- * @typedef {{ url: string, fingerprint: string, deviceId: string, token: string }} HostPairing
+ * @typedef {{ url: string, fingerprint: string, deviceId: string, token: string, copy?: boolean }} HostPairing
  *   The laboratory server a CLIENT uses: its address, the SPKI fingerprint
  *   pinned at pairing, and this PC's device id and token. The token is a
- *   secret: stored encrypted, never shown to a window.
+ *   secret: stored encrypted, never shown to a window. With `copy` on an
+ *   ONLINE PC: the PC of its branch holding the laboratory's copy (D37), shown
+ *   instead of the cloud while the cloud cannot be reached.
  * @typedef {{ profile: Profile | null, cloudUrl: string, host: HostPairing }} Deployment
  * @typedef {{ serverUrl: string, key: string }} ConnectorSettings
  * @typedef {{ language: 'ar' | 'en', openAtLogin: boolean, startHidden: boolean, printers: import('../printing').Printers }} Preferences
@@ -123,6 +125,7 @@ function fromStored(stored, key, hostToken = '') {
         fingerprint: deployment.host?.fingerprint ?? '',
         deviceId: deployment.host?.deviceId ?? '',
         token: hostToken,
+        ...(deployment.host?.copy === true ? { copy: true } : {}),
       },
     },
     connector: { serverUrl: connector.serverUrl ?? base.connector.serverUrl, key },
@@ -182,8 +185,8 @@ function validate(config, { packaged }) {
     if (problem) add('deployment.cloudUrl', problem);
   }
 
-  if (profile === 'client') {
-    // A laboratory server on the LAN: HTTPS always, its certificate pinned.
+  if (profile === 'client' || (profile === 'online' && config.deployment.host.copy === true)) {
+    // A laboratory server on the LAN — or, online, the branch's copy (D37): HTTPS always, its certificate pinned.
     const { url, fingerprint, deviceId, token } = config.deployment.host;
     const problem = url ? urlProblem(url, { packaged: true, requireHttps: true }) : 'required';
     if (problem) add('deployment.host.url', problem);

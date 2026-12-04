@@ -45,7 +45,14 @@ server-sent setting as well, tried on a real message in the analyser form's *Rea
 (`modules/instruments/reading/`: a browser copy of the connector's readers, held to it by
 `reading-cases.json`, which `ng test lab` and the desktop's `test/reading-cases.test.js` BOTH run —
 change a reading rule in both, with a case). A message it can read no result from is sent anyway, as
-`unread`, raw text and all, so a new analyser is a setting, not a release. Read `desktop/README.md`
+`unread`, raw text and all, so a new analyser is a setting, not a release. **Histograms the same way**
+(2026-11-30): the connector sends an HL7 `ED` OBX untouched, as an attachment beside the message; the
+SERVER reads it (`libs/shared/src/labs/instruments/instrument-histograms.ts` — a bitmap becomes a PNG,
+or the curve's numbers are kept; which histogram from its name or the analyser's `histogramCodes`; the
+dividing lines from records named beside their codes) and puts it on the result; the report draws every
+analyser's in ONE frame (`labReportHistogram`, `@lab-shared/reports`), at the top of the column beside
+the count. The kind guess is mirrored in `modules/instruments/reading/histogram-kinds.ts` — change both.
+`node tools/simulate.js … --histograms bitmap|data` sends a count with them. Read `desktop/README.md`
 and the lab backend's `apps/lab/src/modules/instruments/FRONTEND.md` before touching either side.
 The desktop editions — online, standalone, LAN host and client — with their decisions, open
 questions and phase plan are in `desktop/docs/ARCHITECTURE.md` (installing, licensing, updating,
@@ -57,10 +64,12 @@ that bridge is `core/desktop/desktop.ts` (`DesktopService`, `desktopGuard`) and 
 in `modules/this-pc` — connector, laboratory server, paired PCs, what this PC is, its printers — which exist only
 where the bridge does: a menu entry flagged `desktop: true`, and `/this-pc` + `/auth/this-pc`.
 **Printing with no dialog (D31)** goes through the same bridge: a print job that passes `kind`
-(`report`, `labels`) to `@space/core-print` is handed to the lab app's `PRINT_DISPATCHER`
+(`report`, `labels`, `invoice`) to `@space/core-print` is handed to the lab app's `PRINT_DISPATCHER`
 (`core/desktop/desktop-printing.ts`), which prints on the printer that PC chose on *This PC →
 Printing*; no kind, no printer chosen, or a browser → the dialog, as before. A new kind of job
-is added in three places: the job's `kind`, `PRINT_KINDS` in `desktop.ts`, and `printing.js` in the shell.
+is added in three places: the job's `kind`, `PRINT_KINDS` in `desktop.ts`, and `printing.js` in the shell
+(plus `noPrinters()` there). A shell from before a kind answers `unknown-kind` and the job opens the dialog —
+so `invoice` (2026-12-02) prints silently only from the desktop app release that carries it.
 **An analyser's network (D33)** too: the analyser form's connection tab
 (`modules/instruments/network/`) shows what to type into the analyser and, through the bridge's
 `analyserNetwork` / `setUpAnalyserNetwork` (`src/main/analyser-network.js`), checks the PC that holds
@@ -144,11 +153,161 @@ it is set the laboratory's Publish is refused (`errors.site: 'held'`, the cloud 
 platform's `/activation/site` alike), and **Run** puts the very page back. Never delete a stopped page's
 folder: it is the only copy of a cloud laboratory's page as it was published, results button and all.
 
+**A customer is deleted FOR GOOD only from the portal's deleted customers** (2026-11-30; admin API
+`GET|POST /tenants/:id/delete-forever`, `tenants:hard_delete`; portal `DeleteTenantForeverModal`). Only a
+customer already soft-deleted, after a preview of what goes (rows by collection, PAID invoices, a licence
+still in use on a PC, a page online) and the code typed again. It takes everything with its `tenantId` AND
+the platform's licence records named `laboratoryId` (`BY_LABORATORY` in `tenants.service.ts` — a new one
+goes there), its code counters and its page folder (the one exception to the rule above), and frees the
+code: a soft-deleted customer keeps its code taken for ever. Its own row goes LAST, so a delete stopped
+half-way is run again from the same list.
+
+**Laboratories send the platform SUGGESTIONS from their own app** (2026-11-29; lab API `modules/suggestions`,
+admin API `modules/suggestions`, contracts in their `FRONTEND.md`; lab app `/suggestions` from the header's user
+menu — every user, no permission; portal *Customer suggestions* `/suggestions`). The state is `suggestionState`
+(new → reviewing → planned → in_progress → done, or declined) — never `status`. A change of state or reply rings the
+author's bell (`notification.suggestion.changed`, `data.kind: 'suggestion'` → `/suggestions?open=<id>`); the
+portal's `internalNote` never reaches the laboratory. An offline laboratory's live on the platform, relayed by its
+server (`/activation/suggestions…`), which polls for answers and rings its own bell (server 1.1.12).
+
+**A laboratory chooses how its visits run** (2026-12-02; lab API `modules/labs/visit-settings`, contract in its
+`FRONTEND.md`; lab app *Settings → Visit settings* at `/visit-settings`). Eight switches, all OFF by default (how
+every laboratory worked before): results before collection, hide «collect», hide «approve», print / send on WhatsApp
+before approval, print the job order / the client's invoice after a NEW visit is saved, and one tube per main section
+(`tubePerSection`, 2026-12-03 — a CBC and an HbA1c never share an EDTA tube; a section is a category's parent, else itself). A switch that SKIPS a step
+makes the SERVER do it — `hideCollect` collects on save, `hideApprove` approves a person's whole save in their name
+(never an analyser's partial one) — so worklists, statuses and the patient's page keep working; never fake a skipped
+step in the UI alone. A test whose sample is NOT drawn now (a lipid profile, the patient has eaten) is HELD on the
+save — `collectLater`, the «not drawn» toggle on the test picker's basket, offered only with `hideCollect` — and stays
+pending until *collect samples* draws it (the button shows whenever something waits); the server refuses a person's
+result on it, and a save collects only ITS OWN tests, never one already waiting. Screens read them through `VisitSettingsService` (`core/settings/visit-settings.ts`): `settings()`
+in a template or computed, `whenLoaded()` before a request that depends on them (the report's `?unverified=true`). The
+job order (`report` kind, A4) and the invoice (`invoice` kind, paper per computer — `InvoicePaperSettings`, a receipt
+roll's page is as long as the receipt) live in `modules/visits/print`; *Visit history* (`GET /visits/:id/history`,
+who did each step) is `modules/visits/history`. The patient's own page never shows an unapproved result.
+
+**Every tube drawn has its OWN sample ID, `<visit code>-<n>`** (2026-12-02; the owner's fasting and after-meal glucose
+go on one analyser — under one barcode per visit the after-meal tube ran the visit again and wrote over the fasting
+value). Given by the server at collection (`sample.barcode`, with `sample.tube`); the collect dialog sends its `tubes`
+and may `join` a tube already drawn (an added test run from the serum taken). An analyser reading a tube's ID gets and
+fills THAT tube's tests only; the visit's code still names the whole visit (pre-printed labels, visits collected
+before). A code may now map to two parameters — the tube decides; where it cannot, the value is refused `ambiguous`.
+Once drawn, a tube IS its ID: `sampleGroups(items, visit.code)` groups by it — labels, job order, reject dialog — and
+the undrawn by the rule, which mirrors the server's `groupIntoTubes` (`libs/shared/src/labs/sample-tubes.ts`): change both.
+With `tubePerSection` both group within a section (`{ bySection }` / `{ sectionOf }`); every caller passes the setting.
+
+**Duplicate patients and doctors are MERGED by a person, never by a name** (2026-12-01; lab API
+`modules/labs/merge`, contract in its `FRONTEND.md`; lab app `modules/merge` at `/merge/patients` and
+`/merge/doctors`, cards on Settings → Data, a *Duplicates* button and a *Merge* bulk action on both lists,
+and the same screen — `MergePanel` — as the Restore page's last card, where a restore's duplicates come from;
+that card shows one kind at a time and clears the list's `q`/`page`/`f.*` keys on a switch, because a data
+table keeps its query in the address and the patients' filters would otherwise filter the doctors').
+The list groups names that FOLD alike (`name-fold.ts`: hamza forms, ة/ه, ى/ي, harakat, «عبد ال…»; for
+doctors a title too). A review of one name ticks NOTHING by itself and goes through a confirm step listing what
+moves. **«دمج الكل» on the list's toolbar merges the WHOLE list** as filtered (the owner, 2026-12-01: 5,000+
+names) — a background job (`POST /merge/<kind>/all`, `record_merge_jobs`, polled at `/all/latest`) after a
+window with the counts and a box to tick: each name keeps its most-visited file, empty fields are filled from
+the others, and files of both sexes take the sex with the MOST VISITS (`auto-merge.ts`, mirrored by
+`majoritySex` in `merge-fields.ts`, which a review uses as its default — change both). One
+transaction moves every row naming a folded record (`PATIENT_REFS` / `DOCTOR_REFS` — a new collection with
+`ref: 'Patient'` or `'Doctor'` goes there; `merge-refs.spec.ts` fails until it does), applies only the fields
+the person chose (`profile`), and soft-deletes the others with `mergedInto` — never restored. `record_merges`
+keeps each folded record as it was. Permissions `patients:merge` / `doctors:merge`; the owner role is given
+both at every API start (cloud and offline), because a system role cannot be edited.
+
+**An offline licence is bound to its PC, and cancelled online to move** (D36, 2026-11-29). The server names its
+PC in every activation request (`machine`, a hash — `apps/lab/src/offline/license/machine-id.ts`), SIGNED with the
+rest: any schema that parses a request must let `machine` through, or the signature fails. On another PC the
+licence is `other-machine` (read-only). *Cancel the licence on this PC* (lab app Licence page) → the platform's
+`/activation/release` → the portal's *Licence alerts* (`/licence-alerts`) with the key's Reset. Servers before
+1.1.12 send no PC and get the very same answers as before — keep it so.
+
+**Space Link: an offline laboratory reached from phones and branches** (D38, 2026-12-02; backend
+`apps/link` — its README is the tunnel's contract; server `desktop/server/space-link.js`; lab app
+*This PC → Space Link*; `tools/deploy-link.sh`). The server DIALS OUT to `link.spacea.dev` and keeps
+the connection (HTTP/2 inside it, one CONNECT stream per phone connection); each laboratory is
+`https://<code>.link.spacea.dev`. A device gets in only once linked with a one-time code from This PC
+(shown with its QR in a small window of the shell's own — `link-code-window.js` — never the page; the
+QR is drawn by the server with the lab API's own encoder, `server/qr-path.js` mirroring `patient-qr.ts`),
+then signs in as anyone. Off until switched on,
+and only while the licence has `integrations.link`. **It is a YEARLY SUBSCRIPTION of its own** (the owner,
+2026-12-04 — never in a package; WhatsApp is NEVER a subscription: every package and licence has it, and
+no preset takes it away): the licence carries its last day as
+`featureEnds["integrations.link"]` (`linkUntil` in the portal's terms; `null` = not included, an end at the
+issue instant under `features: 'all'`), the portal's licence form has its own box for it and starts it OFF —
+a licence from before, with no end, too — and the RELAY refuses a tunnel past that day and closes an open one,
+so a server too old to read it is held to it as well. Nothing renews it but a re-issue with a later day. Its request signing mirrors the backend's `canonicalJson` — change both.
+Every stream handed to the site goes through `bytesOnly`: an HTTP/2 stream does not decode strings,
+and the API's headers arrived as garbage without it. The relay keeps nothing and needs only Node,
+so moving it to its own server is the deploy script and two DNS records. Not deployed yet.
+
+**An ONLINE laboratory keeps working when a branch's internet is cut** (D37, 2026-12-02; backend
+`apps/lab/src/copy` — the shared rules in `copy-format.ts`, the cloud's feed and `/branch-copies` — and
+`apps/lab/src/offline/copy`, the copy itself; contract `apps/lab/src/copy/FRONTEND.md`; desktop `server/copy.js`,
+`setup.js --copy-of`, `src/main/branch-copy.js`; lab app `core/copy` (the banner) and `modules/working-offline` at
+`/working-offline`, also *This PC → Working without internet*). One PC of a branch holds a COPY — the server bundle
+installed `--copy-of` the cloud, no owner, licence or backups of its own — that takes the whole laboratory once and
+follows every change from a change feed on the cloud. While the cloud answers the copy refuses every write (402
+`following`) and the window shows the cloud; when it does not, the app moves the window to the copy (same passwords),
+which takes the DAY'S WORK only (402 `online-only` for the rest) with codes from blocks the cloud reserved
+(`OFFLINE_CODES`; 409 `no-numbers`). Once the cloud answers, what was done is sent by itself, a row also changed
+online goes to *After the outage* with the online one in force, and the window returns only on *Back online*. A
+collection with a `tenantId` is copied by itself — one that must not be goes into `NEVER_COPIED`; a new offline
+route goes into `OFFLINE_WRITE_ROUTES` with its collection in `PUSHED` (and `COPY_PUSHED` in `server/copy.js`,
+held to it by `test/copy.test.js`) and its generated code in `OFFLINE_CODES`. Control fields cross as plain JSON
+(`plain()`), rows as canonical EJSON: an `Int32` broke the copy's signature once. The branch's OTHER PCs (step 3) pair
+with the copy's PC through its gateway (`admin.js lan`, a code from *This PC*) and stay online — the pairing lives in
+`deployment.host` with `copy: true` — moving to the copy PC's address when the cloud is gone; the gateway names the
+paired PC to the API (`x-space-paired-device`, never taken from a PC) and the copy takes go-local / finish / sync from
+it (`fromBranch`). **The analysers go to the copy too** (2026-12-03): `/instrument-gateway` is the day's work, the
+connector follows the window (`connectorTarget()` in `main.js`, `ConnectorService.retarget` — same key, queue and lines;
+its config cache stays under the cloud's address), `instrument_messages` is PUSHED (taken once online), and after a push
+the cloud re-matches its `unmatched_sample` messages for the codes that arrived (`rematchArrived`). **One copy per
+branch, a week at most** (the owner, 2026-12-03): a laboratory with branches names the copy's branch and a new copy
+REPLACES that branch's old one (`revokeReason: 'replaced'` — it sends what it holds, then takes nothing: phase
+`removed`); and the copy writes only under a LEASE the cloud signs at every contact — a week from then, the plan
+inside, Ed25519 with a key of its own (`libs/common/src/license/copy-lease.ts`; `COPY_LEASE_KEY_FILE` on the cloud lab
+API, made by `tools/setup-copy-lease-key.sh`, its public half in `COPY_LEASE_PUBLIC_KEYS` — EMPTY until then, so no
+copy can work offline before that key exists); past it a write is 402 `lease`. A replaced or removed copy answers
+402 `removed`.
+
+**A parameter's formula may read the PATIENT** (2026-12-04, for the eGFR): besides codes, numbers, `+ - * /`
+and brackets, a formula has `^`, `MIN(…)`, `MAX(…)`, `AGE` (whole years), `FEMALE` / `MALE` (1 or 0) — from the
+visit's reference context, never a parameter, never in `dependsOn` — and `EGFR(<creatinine>)`, CKD-EPI 2021 in
+mg/dL, blank under 18 (`adults-only`). The engine is the server's `libs/shared/src/labs/parameters/formula.ts`,
+MIRRORED by `@lab-shared/results` (`result-sheet/formula.ts`, the live preview) — change both, with a case in both
+specs. Both parameter forms list the tools under the formula (`FORMULA_TOOLS`, `@lab-shared/catalogue`).
+
+**A laboratory's AI is ITS OWN** (2026-12-02; lab API `modules/ai`, contract in its `FRONTEND.md`; lab app
+`modules/ai` at `/ai`, *Connections → AI*). Each laboratory connects its own providers — Gemini, Groq,
+OpenRouter, OpenAI, Anthropic Claude, Cloudflare Workers AI — with its own keys and quotas; the addresses are
+fixed on the server (a connection names a provider, never a URL). A key is typed once, stored AES-256-GCM
+(`AI_KEYS_SECRET`, else derived from `JWT_SECRET`), and NEVER answered — `keyHint` (`…abcd`) only; testing and
+listing models work on the key being typed, before it is saved. Every AI call goes through the gateway
+(`AiService.ask({ purpose, messages, task? })`): the connection, the key, the laboratory's preferences as ONE
+system text (`ai-prompt.ts`, the same for every provider — no per-provider tuning), and a usage row WITHOUT the
+question or the answer. A feature that uses AI imports `AiModule`, guards on `ai:create`, and calls `ask()`.
+Permissions `ai:view|update|test|create`, given to the owner role at every API start; no plan feature.
+Its first feature (2026-12-03): «explain the results with AI» in the visit menu beside the job order —
+`POST /reports/visits/:visitId/ai-explanation`, which sends ONLY the patient's sex and age with the results (`report-ai.ts`)
+and never a name, code, phone or doctor; the lab app's `modules/visits/ai-explain` draws the answer without HTML.
+Answers are WRITTEN AS THEY COME (2026-12-03): every `…/stream` route (`ai/ask/stream`, `…/ai-explanation/stream`) sends
+newline-delimited JSON — `{t}` pieces, then the plain body with `done: true` — with `X-Accel-Buffering: no` for nginx
+(`ai/ai-stream.ts`, `streamWith` in `ai-clients.ts`); the lab app reads it through HttpClient's download progress
+(`modules/ai/data-access/ai-stream.ts`) and asks the plain route when a server answers the stream 404.
+
 **The desktop app has TWO download channels** (D35, 2026-11-29). `/desktop/download/latest` is ALWAYS the
 full installer — the link to give a new laboratory, and the update every app since 1.0.1 reads.
 `/desktop/download/update` is a LIGHT one for laboratories whose server is its base. The release tool, the
 admin API and the app each refuse a light installer on the full channel: a laboratory installed from it
 would fail. Publish a light one with `--channel=update --base=…` only (`desktop/docs/OPERATIONS.md`).
+
+**The portal's home is ONE request** (2026-12-02; admin API `modules/overview`, contract in its `FRONTEND.md`;
+portal `modules/overview`). `GET /overview?tz=` answers customers, subscriptions and their money, the cloud
+laboratories' use, what needs an operator and the team — each block only for the permission of the screen it
+summarises, ABSENT otherwise, so the page draws what arrived and never a zero for a missing block. Its attention
+counts are the modules' own `summary()` services (exported for it), the same numbers the sidebar shows: add a new
+count there, not a second request on the page. Money is per currency, never added across them.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
@@ -475,6 +634,13 @@ anyway; do not work around it client-side.
   from the loaded row. The stock movement modal does this in `primeLines()`;
   without it the lot column rendered as a dash on every existing draft.
 
+- **`<ng-template tabContent>` renders only where `TabContent` is IMPORTED.** `sa-tabs` draws a
+  tab's pane from the `tabContent` directive; a component that imports `Tabs` and `Tab` but not
+  `TabContent` compiles, shows the tab headers, and leaves every pane EMPTY — no request, no error.
+  The merge screens shipped that way in server 1.1.16 (2026-12-01): «المكرر المحتمل» showed nothing on
+  a laboratory with thousands of duplicates. A smoke test must assert something INSIDE the active tab,
+  not only the component around the tabs.
+
 - **`FormStore` exposes the form, not the record behind it.** There is no
   `data` signal. A screen that needs the loaded row — to know it is immutable, to
   show a stamped figure the form cannot produce — should carry it out of the
@@ -586,6 +752,12 @@ anyway; do not work around it client-side.
   initials, then three letters), and "create a parameter from this test" uses the same rule —
   it used to take the test's code, which is how a laboratory's catalogue filled with readings
   called `TD-00001`.
+- **A test's `shortName` is what its TUBE LABEL prints** (2026-12-03, the owner: CBC, CR, FBS — a name
+  is too long for 50 mm and many labs' codes are an old system's numbers). On both test forms (lab and
+  portal), at most 16 characters, kept as typed; the label falls back to a code that reads, then the name
+  (`labelTestName` in `modules/visits/labels/sample-labels.ts`). The import copies the platform's and
+  fills an empty one (`shortNamesFilled`); the platform library's come from
+  `scripts/lab-catalogue/short-names.cjs` + `apply-short-names.cjs` (space-sass).
 - **Server-fed selects go through the cache.** Register the endpoint under `api_urls` in the
   app's `provideCache(…)` call, then drive the dropdown with `<sa-select api="name">` and
   render from its own `data()` signal — never fetch a list into the page and loop it into

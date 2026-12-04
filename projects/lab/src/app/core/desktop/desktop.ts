@@ -101,6 +101,29 @@ export interface ServerStatus {
   license?: { state?: string; edition?: string; expiresAt?: string | null };
   /** `enabled: false` on a server for this PC only; on a LAN host, where the network reaches it and the PCs paired with it. */
   gateway?: { enabled?: boolean; addresses?: string[]; fingerprint?: string; devices?: { id: string; name: string; pairedAt: string }[] };
+  /** Space Link (D38), from server 1.1.19 — absent on a server from before. */
+  link?: SpaceLinkStatus;
+}
+
+/**
+ * Space Link as the server reports it (`status.json` → `link`, D38): switched on or not, whether the
+ * licence includes it, the address phones open, and the tunnel's state — `off` with why
+ * (`switched-off`, `not-included`, `damaged`, `moved`, `no-lab-build`), or `connecting`, `connected`,
+ * `refused` (the relay's reason: `not-included`, `expired`, `licence`, `clock`, `no-licence` …) and
+ * `unreachable` (the network's: `ENOTFOUND`, `ECONNREFUSED`, `timed out` …).
+ */
+export interface SpaceLinkStatus {
+  enabled: boolean;
+  allowed: boolean;
+  /** The yearly subscription's last instant, while it runs (servers since 1.1.23); null: no end of its own. */
+  until?: string | null;
+  address: string | null;
+  state: 'off' | 'connecting' | 'connected' | 'refused' | 'unreachable' | 'stopped';
+  reason: string | null;
+  since: string | null;
+  connectedAt: string | null;
+  devices: { id: string; name: string; pairedAt: string; lastSeenAt: string | null }[];
+  maxDevices: number;
 }
 
 /** Moving online, or moved: where to, and its API. */
@@ -264,6 +287,68 @@ export interface SpaceDesktop {
   chooseBackupFile?(): Promise<DesktopOutcome & { item?: RestorableBackup }>;
   /** The shell asks first, then Windows; afterwards the window opens the laboratory again. */
   restoreBackup?(input: { id: string; passphrase: string }): Promise<DesktopOutcome & { documents?: number | null }>;
+  // Space Link on the server PC (D38) — added the same way: ask `canSpaceLink()` first. Its state is
+  // `serverStatus().link`; `update-server` from a server before 1.1.19.
+  /** On or off: the shell asks in its own dialog, then Windows. */
+  switchSpaceLink?(on: boolean): Promise<DesktopOutcome & { enabled?: boolean }>;
+  /** `pair`: a one-time code shown in the shell's own dialog (never returned); `revoke`: that device removed. Windows asks. */
+  spaceLinkAdmin?(action: 'pair' | 'revoke', deviceId?: string): Promise<DesktopOutcome & { shown?: 'dialog'; address?: string | null }>;
+  // The branch copy (D37) — added the same way: ask `canKeepCopy()` first.
+  /** Whether this PC could hold, or holds, a copy; whether the window shows it; the copy's own `GET /copy`. */
+  copyStatus?(): Promise<CopyStatusOnPc>;
+  /** Installs the server as a copy of this laboratory: the shell asks in its own dialog, then Windows. */
+  installCopy?(laboratory: { id: string; code: string; name: { ar: string; en: string } }): Promise<DesktopOutcome & { version?: string; fullDownload?: string }>;
+  /** The installation's last lines. */
+  copyInstallLog?(): Promise<string[]>;
+  /** The copy's signed request, for `POST /branch-copies` — waited for while its server starts. */
+  copyRequest?(): Promise<DesktopOutcome & { request?: unknown }>;
+  /** A round with the cloud now. */
+  syncCopy?(): Promise<unknown>;
+  /** Back online: the copy sends what is left, then the window shows the cloud. `pending` / `unreachable` when not yet. */
+  returnToCloud?(): Promise<DesktopOutcome & { pending?: number }>;
+  /**
+   * Step 3: this online PC paired with the PC of its branch holding the copy, with a code from that PC.
+   * `laboratory` is this laboratory's code: a copy of another is refused (`other-laboratory`), as is a server that is no copy.
+   */
+  pairCopy?(url: string, code: string, laboratory: string): Promise<DesktopOutcome & { settings?: DesktopSettings }>;
+  unpairCopy?(): Promise<DesktopOutcome>;
+}
+
+/** `copyStatus()`: the branch copy on this PC (D37). */
+export interface CopyStatusOnPc {
+  profile: 'online' | 'standalone' | 'host' | 'client' | null;
+  /** An online laboratory's PC with no laboratory server of its own. */
+  canInstall: boolean;
+  installed: boolean;
+  /** This PC runs a laboratory server of its own: it cannot also hold a copy. */
+  otherServer: boolean;
+  laboratory: { id: string; code: string; name: string } | null;
+  /** An online PC paired with its branch's copy PC (step 3): that PC's address. */
+  paired?: { url: string; fingerprint: string } | null;
+  /** The window shows the copy now. */
+  onCopy: boolean;
+  copy: import('../copy/branch-copy').CopyView | null;
+}
+
+/** A shell that keeps a branch copy (D37). */
+export type CopyDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'copyStatus' | 'installCopy' | 'copyInstallLog' | 'copyRequest' | 'syncCopy' | 'returnToCloud'>>;
+
+/** Whether this shell can pair this PC with its branch's copy PC (D37 step 3). */
+export function canPairCopy(bridge: SpaceDesktop | null | undefined): bridge is CopyDesktop & Required<Pick<SpaceDesktop, 'pairCopy' | 'unpairCopy'>> {
+  return canKeepCopy(bridge) && typeof bridge.pairCopy === 'function' && typeof bridge.unpairCopy === 'function';
+}
+
+/** Whether this shell can keep a branch copy; one from before has no *Working without internet* on This PC. */
+export function canKeepCopy(bridge: SpaceDesktop | null | undefined): bridge is CopyDesktop {
+  return !!bridge && typeof bridge.copyStatus === 'function' && typeof bridge.installCopy === 'function' && typeof bridge.returnToCloud === 'function';
+}
+
+/** A shell that switches Space Link and links devices (D38). */
+export type SpaceLinkDesktop = SpaceDesktop & Required<Pick<SpaceDesktop, 'switchSpaceLink' | 'spaceLinkAdmin'>>;
+
+/** Whether this shell can manage Space Link; one from before has no Space Link tab. */
+export function canSpaceLink(bridge: SpaceDesktop | null | undefined): bridge is SpaceLinkDesktop {
+  return !!bridge && typeof bridge.switchSpaceLink === 'function' && typeof bridge.spaceLinkAdmin === 'function';
 }
 
 /** How often the laboratory server backs itself up (D34): `server/backup-schedule.js` knows the same list. */
@@ -350,8 +435,11 @@ export function canManageBackups(bridge: SpaceDesktop | null | undefined): bridg
   );
 }
 
-/** The kinds of job a printer is chosen for on a PC. The shell knows the same list (`printing.js`). */
-export const PRINT_KINDS = ['report', 'labels'] as const;
+/**
+ * The kinds of job a printer is chosen for on a PC. The shell knows the same list (`printing.js`);
+ * a shell from before a kind answers `unknown-kind` for it, and that job opens the dialog.
+ */
+export const PRINT_KINDS = ['report', 'labels', 'invoice'] as const;
 export type PrintKind = (typeof PRINT_KINDS)[number];
 
 /** The printer each kind of job goes to on this PC; `''` = the print dialog. */

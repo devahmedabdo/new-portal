@@ -21,7 +21,7 @@ import { of, tap } from 'rxjs';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Btn, Combobox, Option, SaControl, Select, Selection, Tab, Tabs } from '@space/ui';
-import { suggestParameterCode } from '@lab-shared/catalogue';
+import { FORMULA_TOOLS, suggestParameterCode } from '@lab-shared/catalogue';
 import { LangService, localize } from '@space/core-translate';
 
 import { LocalizedText, ObjectId } from '../../../core/models/admin.models';
@@ -323,6 +323,8 @@ export class TemplateMasterParameterFormModal {
   protected readonly valueTypes = VALUE_TYPES;
   protected readonly inputTypes = INPUT_TYPES;
   protected readonly flags = RESULT_FLAGS;
+  /** Beside the formula: what it may read off the patient, and the ready-made eGFR. */
+  protected readonly formulaTools = FORMULA_TOOLS;
 
   private readonly api = inject(TemplateParametersApi);
   private readonly holder = inject(LoadedMasterParameter);

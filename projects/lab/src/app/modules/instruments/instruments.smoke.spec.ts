@@ -32,6 +32,7 @@ import {
   statusColor,
 } from './data-access/instruments.models';
 import { InstrumentFormModal } from './instrument-form-modal';
+import { InstrumentHistograms } from './reading/instrument-histograms';
 import { InstrumentMappingsPage } from './instrument-mappings-page';
 import { InstrumentMessageModal } from './instrument-message-modal';
 import { InstrumentMessagesPage } from './instrument-messages-page';
@@ -199,6 +200,38 @@ describe('the analyser screens render', () => {
       expect(fixture.nativeElement).toBeTruthy();
     });
   }
+
+  it('lists the histograms a pasted count carries, read off their names — and saves a code set by hand', async () => {
+    configure(dialog({ value: 'new' }));
+    const fixture = TestBed.createComponent(InstrumentFormModal);
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as FormModal & { readingText: { set(text: string): void } };
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-histograms-none]')).not.toBeNull();
+
+    modal.form.get('protocol')?.setValue('hl7', { emitModelToViewChange: false });
+    modal.readingText.set(
+      [
+        'MSH|^~\\&|||||20261129174505||ORU^R01|1|P|2.3.1',
+        'OBR|1||V-00090|00001^Automated Count^99MRC',
+        'OBX|1|NM|6690-2^WBC^LN||11.8|10*3/uL',
+        'OBX|2|ED|15008^WBC Histogram. BMP^99MRC||<binary omitted>||||||F',
+        'OBX|3|ED|15116^Curve 3^99MRC||<binary omitted>||||||F',
+      ].join('\r'),
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const rows = [...host.querySelectorAll<HTMLElement>('[data-histogram-code]')];
+    expect(rows.map((row) => row.getAttribute('data-histogram-code'))).toEqual(['15008', '15116']);
+    // Read off its name; the second one's name says nothing, so it is "another" until set.
+    expect(rows[0].querySelector('[data-histogram-kind]')?.getAttribute('data-histogram-kind')).toBe('wbc');
+    expect(rows[1].querySelector('[data-histogram-kind]')?.getAttribute('data-histogram-kind')).toBe('other');
+
+    const table = fixture.debugElement.query(By.directive(InstrumentHistograms)).componentInstance as unknown as { setKind(code: string, kind: string): void };
+    table.setKind('15116', 'plt');
+    expect(modal.form.get('histogramCodes')?.value).toEqual([{ code: '15116', kind: 'plt' }]);
+  });
 
   it('renders the settings each choice reveals: serial, a TCP client’s host, HL7', async () => {
     configure(dialog({ value: 'new' }));
@@ -401,6 +434,23 @@ describe('an analyser message', () => {
 
     const noVisit = await openMessage({ ...CENSORED, visit: null, visitCode: null });
     expect(noVisit.host.querySelector('[data-message-manual]')).toBeNull();
+  });
+
+  it('shows its histograms as the server read them — a curve drawn, an image stored, one unread with what came', async () => {
+    const curve = Array.from({ length: 64 }, (_, i) => (i * 7) % 120);
+    const { host } = await openMessage({
+      ...MESSAGE,
+      histograms: [
+        { code: '15008', name: 'WBC Histogram. BMP', kind: 'wbc', format: 'image', image: { key: 'k', mimeType: 'image/png', size: 700 } },
+        { code: '15050', name: 'RBC Histogram. Binary', kind: 'rbc', format: 'data', points: curve, lines: [33] },
+        { code: '15116', kind: 'plt', format: 'unreadable', preview: '^Image^BMP^Base64^@@@' },
+      ],
+    });
+    const items = [...host.querySelectorAll<HTMLElement>('[data-message-histogram]')];
+    expect(items.map((item) => item.getAttribute('data-message-histogram'))).toEqual(['wbc', 'rbc', 'plt']);
+    expect(items[1].querySelector('[data-histogram-curve]')).not.toBeNull();
+    expect(items[2].querySelector('pre')?.textContent).toContain('^Image^BMP^Base64^@@@');
+    expect(items[0].textContent).toContain('lis.instruments.histograms.format.image');
   });
 
   it('offers nothing to resolve on a message that needs no one', async () => {

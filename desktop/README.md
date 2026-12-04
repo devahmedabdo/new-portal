@@ -119,7 +119,7 @@ this: it always asks.
 | **ASTM bare records** | `lowLevel: none` — records over TCP with no framing; a transmission ends at its `L` record, or after a pause. |
 | **ASTM E1394** (records) | Delimiters are read from the H record. Several tubes in one transmission become one message each. Results are R records, with C records attached as comments. **O.12 = Q** marks a QC run. Escapes are undone. |
 | **ASTM host query** | The tube is read from the Q record's Q.3 (bare id, `PID^SID`, or Sysmex `rack^pos^SID^B`). The answer is P and O records, with O.3 echoing the analyser's own specimen field. With nothing to run, the answer is `L\|1\|I` ("no information"), so the analyser moves on. |
-| **HL7 v2 over MLLP** (or bare) | One message per OBR in an ORU^R01. The test is read from OBX-3, or OBX-4 (`hl7.codeField`); an empty OBX-3 falls back to OBX-4. A unit written into the value as well (`>200.0 ng/mL`) is taken out of it; a second reading in another unit (`22.02 pmol/L  1.70 ng/dl`) is sent as `alternatives`, exactly as written, and the server enters the one in its parameter's unit with no conversion; an arrow (`↑`/`↓`) becomes the flag H/L. CE values read their text. ED/RP (histograms) are skipped and blanked in the raw text. NTE becomes a comment. Every message is ACKed (MSA AA), echoing MSH-18. |
+| **HL7 v2 over MLLP** (or bare) | One message per OBR in an ORU^R01. The test is read from OBX-3, or OBX-4 (`hl7.codeField`); an empty OBX-3 falls back to OBX-4. A unit written into the value as well (`>200.0 ng/mL`) is taken out of it; a second reading in another unit (`22.02 pmol/L  1.70 ng/dl`) is sent as `alternatives`, exactly as written, and the server enters the one in its parameter's unit with no conversion; an arrow (`↑`/`↓`) becomes the flag H/L. CE values read their text. An ED OBX (a histogram) is blanked in the raw text and sent BESIDE it as an attachment, `{ code, name, data }` with its OBX-5 untouched (≤ 256 KB each, ≤ 12 a tube) — the SERVER reads it, a bitmap or the curve's numbers (`instruments/FRONTEND.md`, "Histograms"), so a new analyser's format needs no reinstall; RP is skipped. Every record carries the name beside its code (`RBC Histogram. Left Line`). NTE becomes a comment. Every message is ACKed (MSA AA), echoing MSH-18. |
 | **HL7 host query** | Mindray BS-series style: QRY^Q02 → QCK^Q02 + DSR^Q03 (DSP-21 barcode, DSP-29+ one test each). Any other HL7 query is ACKed and answered "not found". |
 
 Analysers whose preset is marked **proprietary** (their own format, not ASTM or
@@ -130,6 +130,11 @@ HL7) need a driver of their own. The analyser form says so.
 - A result is written to `queue.json` **before** the analyser is acknowledged.
   Each message keeps its own `messageId`, and the server answers a re-sent id
   from its first answer, so sending twice never enters anything twice.
+- A batch is cut at 100 messages or about 2 MB, whichever comes first (one
+  message always goes): a count with its histograms is a few hundred KB, and
+  a hundred of them would be a request the server refuses every time. With
+  more than 500 messages waiting, a new one is queued WITHOUT its histograms —
+  every result is kept; the pictures are what would grow the queue file.
 - The last configuration is cached. The lines open even when the PC starts
   without internet.
 - 401 (key refused), 402/403 (plan or subscription), 429, 5xx and network
@@ -193,6 +198,7 @@ node tools/simulate.js --port 5100 --sample V-00070 --results WBC=7.2,HGB=14.1
 node tools/simulate.js --port 5100 --sample V-00070 --query
 node tools/simulate.js --port 5600 --protocol hl7 --code-component 1 --sample V-00070 --results 1=5.1
 node tools/simulate.js --port 5600 --protocol hl7 --sample V-00070 --query
+node tools/simulate.js --port 5600 --protocol hl7 --code-component 1 --sample V-00070 --results 6690-2=7.2 --histograms bitmap   # or data
 ```
 
 `--listen` is for when the connector is the TCP **client**. `--lowlevel none`

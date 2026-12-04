@@ -12,9 +12,14 @@
         {{ row.deletedAt ? (row.deletedAt | date: 'short') : '—' }}
       </td>
       <td class="px-4 py-3">
-        <sa-btn *appHasPerm="PERM.tenantsRestore" variant="" color="success" icon="reload" [saTooltip]="t('common.restore')" (clicked)="restore(row)">
-          {{ t('common.restore') }}
-        </sa-btn>
+        <div class="flex items-center gap-1">
+          <sa-btn *appHasPerm="PERM.tenantsRestore" variant="" color="success" icon="reload" [saTooltip]="t('common.restore')" (clicked)="restore(row)">
+            {{ t('common.restore') }}
+          </sa-btn>
+          <sa-btn *appHasPerm="PERM.tenantsPurge" variant="" color="error" icon="delete" [saTooltip]="t('common.deleteForever')" (clicked)="deleteForever(row)">
+            {{ t('common.deleteForever') }}
+          </sa-btn>
+        </div>
       </td>
     </ng-template>
   </app-data-table>

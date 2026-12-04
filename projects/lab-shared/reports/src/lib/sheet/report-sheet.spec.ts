@@ -609,10 +609,7 @@ describe('the report sheet', () => {
 
   it('starts a page at a full-page test and at the test after it, and draws the break on screen only', () => {
     const report = sampleReport();
-    const tests = report.tests.slice(0, 3).map((test, index) => ({
-      ...test,
-      template: index === 1 ? { body: { fullPage: true } } : null,
-    }));
+    const tests = report.tests.slice(0, 3).map((test, index) => ({ ...test, fullPage: index === 1 }));
     const fixture = render({ report: { ...report, tests } });
     const host = fixture.nativeElement as HTMLElement;
     const testBlocks = () => [...host.querySelectorAll<HTMLElement>('[data-report-group]')];
@@ -630,19 +627,60 @@ describe('the report sheet', () => {
     expect(testBlocks()[1].style.borderTop).toBe('');
   });
 
-  it('breaks nowhere by default, and before every test but the first when the template being designed asks', () => {
+  it('prints a count’s histograms at the top of the column beside it, each in the same frame — drawn, or the analyser’s picture', () => {
+    const report = sampleReport();
+    const curve = Array.from({ length: 64 }, (_, i) => Math.round(100 * Math.exp(-((i - 30) ** 2) / 80)));
+    const tests = report.tests.map((test, index) =>
+      index === 0
+        ? {
+            ...test,
+            histograms: [
+              { kind: 'wbc' as const, points: curve, lines: [10, 40] },
+              { kind: 'rbc' as const, src: 'data:image/png;base64,iVBORw0KGgo=' },
+              { kind: 'other' as const, name: 'Retic scatter', points: curve },
+            ],
+          }
+        : test,
+    );
+    const host = render({ report: { ...report, tests } }).nativeElement as HTMLElement;
+
+    const figures = [...host.querySelectorAll<HTMLElement>('[data-report-histogram]')];
+    expect(figures.map((figure) => figure.getAttribute('data-kind'))).toEqual(['wbc', 'rbc', 'other']);
+    expect(figures.map((figure) => figure.querySelector('[data-histogram-title]')?.textContent?.trim())).toEqual(['WBC', 'RBC', 'Retic scatter']);
+    // Drawn from its numbers, its dividing lines dashed…
+    expect(figures[0].querySelector('[data-histogram-curve]')).not.toBeNull();
+    expect(figures[0].querySelectorAll('[data-histogram-divider]').length).toBe(2);
+    // …or the analyser's own picture, in the same box.
+    expect(figures[1].querySelector<HTMLImageElement>('[data-histogram-image]')?.getAttribute('src')).toBe('data:image/png;base64,iVBORw0KGgo=');
+    // Above anything else in the column, and the column is headed by them.
+    const cell = figures[0].closest('[data-report-images]')!;
+    expect(cell.firstElementChild?.hasAttribute('data-report-histogram')).toBe(true);
+    expect(host.textContent).toContain('Histograms');
+  });
+
+  it('gives an ANALYSIS marked for it a page of its own, whatever its template — and the first never a break', () => {
+    const report = sampleReport();
+    // The sample is CBC, HBs Ag, HCV Ab, urine: the blood count and the urine analysis are the big ones.
+    const tests = report.tests.map((test, index) => ({ ...test, fullPage: index === 0 || index === 3 }));
+    const host = render({ report: { ...report, tests } }).nativeElement as HTMLElement;
+    const blocks = [...host.querySelectorAll<HTMLElement>('[data-report-group]')];
+
+    // The CBC is first: no break before it, but the virology after it starts the next page,
+    // the two virology tests share it, and the urine analysis takes one more.
+    expect(blocks.map((block) => block.hasAttribute('data-page-break'))).toEqual([false, true, true]);
+    expect(blocks.map((block) => block.querySelectorAll('[data-report-test]').length)).toEqual([1, 2, 1]);
+  });
+
+  it('breaks nowhere by default — and a design never breaks a page, even one saved with the old switch', () => {
     const plain = render({ report: sampleReport() }).nativeElement as HTMLElement;
     expect(plain.querySelector('[data-page-break]')).toBeNull();
 
-    const designed = render({
-      report: sampleReport(),
-      chrome: completeTemplate({ body: { fullPage: true } }),
-    }).nativeElement as HTMLElement;
-    const blocks = [...designed.querySelectorAll('[data-report-group]')];
-    // A table per test: none can share a page.
-    expect(blocks).toHaveLength(sampleReport().tests.length);
-    // Never the first: the patient block must not stand alone on a page.
-    expect(blocks[0].hasAttribute('data-page-break')).toBe(false);
-    expect(blocks.slice(1).every((block) => block.hasAttribute('data-page-break'))).toBe(true);
+    // A design read raw from a server that has not moved its switch onto the tests yet.
+    const old = { body: { fullPage: true } } as unknown as Parameters<typeof completeTemplate>[0];
+    const designed = render({ report: sampleReport(), chrome: completeTemplate(old) }).nativeElement as HTMLElement;
+    expect(designed.querySelector('[data-page-break]')).toBeNull();
+    const tests = sampleReport().tests.map((test) => ({ ...test, template: old }));
+    const perTest = render({ report: { ...sampleReport(), tests } }).nativeElement as HTMLElement;
+    expect(perTest.querySelector('[data-page-break]')).toBeNull();
   });
 });

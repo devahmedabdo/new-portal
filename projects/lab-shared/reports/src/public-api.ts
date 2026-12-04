@@ -14,6 +14,7 @@ export * from './lib/letterhead/letterhead-block';
 export * from './lib/sheet/report-content';
 export * from './lib/sheet/report-sheet';
 export * from './lib/sheet/report-test-renderer';
+export * from './lib/sheet/histogram/report-histogram';
 export * from './lib/output/report-output';
 export * from './lib/letterhead/letterhead-presets';
 export * from './lib/letterhead/letterhead-form';

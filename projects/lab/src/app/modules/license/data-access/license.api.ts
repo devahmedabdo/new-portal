@@ -14,6 +14,10 @@ export type LicenseState =
   | 'not-yet-valid'
   | 'other-laboratory'
   | 'other-installation'
+  /** The licence is bound to another PC: this server is a copy (2026-11-29). */
+  | 'other-machine'
+  /** The licence was cancelled on this PC (to move to another): read-only for good. */
+  | 'released'
   | 'clock-rolled-back'
   | 'missing'
   | 'malformed'
@@ -26,15 +30,30 @@ export interface LicenseStatus {
   daysRemaining: number | null;
   /** This installation's key fingerprint — what a licence is bound to. */
   installation: string;
+  /** When the licence was cancelled on this PC. */
+  releasedAt?: string | null;
   license: {
     licenseId: string;
     laboratory: { id: string; code: string; name: string };
     edition: 'offline-standalone' | 'offline-host';
     expiresAt: string | null;
     graceDays: number;
+    /** What it grants now: an ended feature (Space Link past its yearly end) is not in it. */
     features: string[] | 'all';
+    /** Features that end before the licence, code → ISO end (servers since 1.1.23): Space Link's yearly subscription. */
+    featureEnds?: Record<string, string> | null;
     limits: { maxDevices?: number; users?: number; branches?: number };
+    /** The licence names this PC (servers since 1.1.12). */
+    boundToMachine?: boolean;
   } | null;
+}
+
+/** `POST /license/release`: `released`, or `failed` with `reason` (unreachable · not-configured · other-machine · refused …). */
+export interface ReleaseResult {
+  outcome: 'released' | 'failed';
+  reason?: string;
+  message?: string;
+  status: LicenseStatus;
 }
 
 /** Usable now: full use, writes included. Anything else is read-only. */
@@ -74,6 +93,15 @@ export class LicenseApi {
   /** Installs a licence file's text. The server refuses with `errors.license` = the state. */
   install(license: string): Observable<LicenseStatus> {
     return this.api.post<LicenseStatus>('license', { license });
+  }
+
+  /**
+   * CANCELS the licence on this PC, before the laboratory moves to another: the
+   * platform is told (online), and this server is read-only for good. `code` is
+   * the laboratory's, typed to confirm.
+   */
+  release(code: string): Observable<ReleaseResult> {
+    return this.api.post<ReleaseResult>('license/release', { code });
   }
 
   /** Asks the platform for this server's newest licence; installs it when newer. */

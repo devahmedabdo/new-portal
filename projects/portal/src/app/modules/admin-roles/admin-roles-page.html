@@ -15,10 +15,14 @@
 
     <ng-template #rowTpl let-row>
       <td class="px-4 py-3 text-ink">
-        {{ row.name | localized }}
+
+           <div class="flex items-center gap-2">
+           {{ row.name | localized }}
         @if (row.isSystem) {
           <sa-badge classes="ms-2" color="neutral">{{ t('portal.common.system') }}</sa-badge>
         }
+        </div>
+
       </td>
       <td class="px-4 py-3">
         <sa-badge color="primary">{{ row.permissions?.length ?? 0 }}</sa-badge>

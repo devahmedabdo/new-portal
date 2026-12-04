@@ -260,6 +260,23 @@ describe('pictures only where the analysis takes them', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
+  it('shows the analyser’s histograms to look at — drawn as the report draws them — and none when it sent none', async () => {
+    const curve = Array.from({ length: 64 }, (_, i) => (i * 3) % 90);
+    const host = await ready({
+      ...SHEET,
+      histograms: [
+        { kind: 'wbc', points: curve, lines: [10, 40] },
+        { kind: 'rbc', src: 'data:image/png;base64,iVBORw0KGgo=' },
+      ],
+    });
+    const figures = [...host.querySelectorAll('[data-result-histograms] figure')];
+    expect(figures.map((figure) => figure.getAttribute('data-kind'))).toEqual(['wbc', 'rbc']);
+    expect(figures[0].querySelector('[data-histogram-curve]')).not.toBeNull();
+    expect(figures[1].querySelector('[data-histogram-image]')).not.toBeNull();
+
+    expect((await ready(SHEET)).querySelector('[data-result-histograms]')).toBeNull();
+  });
+
   it('a fasting sugar shows no pictures section at all', async () => {
     const host = await ready({ ...SHEET, acceptsImages: false });
     expect(host.querySelector('[data-result-images]')).toBeNull();

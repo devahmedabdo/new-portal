@@ -19,6 +19,8 @@ import { StatusBadge } from '../../shared/status-badge/status-badge';
 import { PatientsApi } from './data-access/patients.api';
 import { PatientRow, patientAge } from './data-access/patients.models';
 import { PatientFormModal } from './patient-form-modal';
+import { MAX_MERGED } from '../merge/data-access/merge.models';
+import { injectOpenMerge } from '../merge/merge-kind';
 
 /**
  * Patients (`/patients`) — the registration desk's list.
@@ -74,9 +76,24 @@ import { PatientFormModal } from './patient-form-modal';
             danger: true,
             perm: PERM.patientsDelete,
           },
+          {
+            // The rows picked, side by side — for files the duplicates list cannot pair by name.
+            id: 'merge',
+            labelKey: 'lis.merge.patients.bulk',
+            icon: 'merge',
+            perm: PERM.patientsMerge,
+          },
         ],
         trackBy: (row) => row._id,
-        onAction: (_action, rows, host) => {
+        onAction: (action, rows, host) => {
+          if (action.id === 'merge') {
+            const store = injectDataTable<PatientRow>();
+            injectOpenMerge()('patients', rows.slice(0, MAX_MERGED + 1).map((row) => row._id), () => {
+              host.selection.set([]);
+              store.revalidate();
+            });
+            return;
+          }
           const confirm = inject(ConfirmService);
           const api = inject(PatientsApi);
           const toaster = inject(ToastService);

@@ -3,11 +3,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { HasPermDirective } from '@space/core-permissions';
-import { Alert, Btn, Card, ToastService } from '@space/ui';
+import { FormsModule } from '@angular/forms';
+import { Alert, Btn, Card, SaControl, ToastService } from '@space/ui';
 
 import { PERM } from '../../core/permissions/perm-keys';
 import { FeaturesService } from '../../core/system/features.service';
-import { LicenseApi, LicenseState, LicenseStatus, RefreshResult, usable } from './data-access/license.api';
+import { LicenseApi, LicenseState, LicenseStatus, RefreshResult, ReleaseResult, usable } from './data-access/license.api';
 
 /** `failed` reasons that are about reaching the platform, not about the licence it sent. */
 const PLATFORM_REASONS = ['unreachable', 'not-configured', 'unknown', 'moved', 'refused', 'malformed'];
@@ -49,7 +50,7 @@ export function refreshView(result: RefreshResult): { color: 'success' | 'neutra
  */
 @Component({
   selector: 'app-license-page',
-  imports: [TranslocoDirective, HasPermDirective, Alert, Btn, Card, DatePipe],
+  imports: [TranslocoDirective, HasPermDirective, Alert, Btn, Card, DatePipe, FormsModule, SaControl],
   templateUrl: './license-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -67,6 +68,10 @@ export class LicensePage {
   /** Why the last installed file was refused, as a state, or null. */
   protected readonly refused = signal<LicenseState | null>(null);
   protected readonly checking = signal(false);
+  /** Cancelling: the code typed to confirm, the request in flight, and why it failed. */
+  protected releaseCode = '';
+  protected readonly releasing = signal(false);
+  protected readonly releaseFailed = signal<string | null>(null);
   /** What the last look at the platform found, as the alert says it; null before one. */
   protected readonly checked = signal<ReturnType<typeof refreshView> | null>(null);
 
@@ -78,6 +83,16 @@ export class LicensePage {
     const state = this.status()?.state;
     return state === 'valid' ? 'success' : state === 'grace' ? 'warning' : 'error';
   });
+  /** Space Link, a yearly subscription of its own: until when, included with no end of its own, or not included. */
+  protected readonly link = computed(() => {
+    const l = this.status()?.license;
+    if (!l) return null;
+    const end = l.featureEnds?.['integrations.link'];
+    if (end && Date.parse(end) > Date.now()) return { kind: 'until' as const, until: end };
+    const has = !end && (l.features === 'all' || l.features.includes('integrations.link'));
+    return { kind: has ? ('included' as const) : ('none' as const), until: null };
+  });
+
   protected readonly featureCount = computed(() => {
     const features = this.status()?.license?.features;
     return features === 'all' ? null : (features?.length ?? 0);
@@ -125,6 +140,43 @@ export class LicensePage {
         // A server error is toasted by the interceptor; nothing more to say here.
         error: () => this.checking.set(false),
       });
+  }
+
+  /**
+   * Cancels the licence on this PC — before moving the laboratory to another.
+   * Only once the laboratory's code is typed, and only online: the platform is
+   * told first, then this server is read-only for good (nothing is deleted).
+   */
+  protected release(): void {
+    const code = this.status()?.license?.laboratory.code ?? '';
+    if (!code || this.releaseCode.trim().toLowerCase() !== code.toLowerCase() || this.releasing()) return;
+    this.releasing.set(true);
+    this.releaseFailed.set(null);
+    this.api
+      .release(this.releaseCode.trim())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (result: ReleaseResult) => {
+          this.releasing.set(false);
+          this.status.set(result.status);
+          if (result.outcome === 'released') {
+            this.releaseCode = '';
+            this.toaster.show({ icon: 'circle-check', message: this.transloco.translate('lis.license.release.done'), type: 'success' });
+            this.features.reset();
+            this.features.load();
+          } else {
+            const reason = result.reason ?? 'refused';
+            this.releaseFailed.set(['unreachable', 'not-configured', 'other-machine', 'missing'].includes(reason) ? reason : 'refused');
+          }
+        },
+        error: () => this.releasing.set(false),
+      });
+  }
+
+  /** The code typed matches the laboratory's: the button may be pressed. */
+  protected releaseReady(): boolean {
+    const code = this.status()?.license?.laboratory.code ?? '';
+    return !!code && this.releaseCode.trim().toLowerCase() === code.toLowerCase();
   }
 
   protected downloadRequest(): void {

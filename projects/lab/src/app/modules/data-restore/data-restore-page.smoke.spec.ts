@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
@@ -52,6 +52,7 @@ const READY: RestoreJob = {
   },
   matches: [CBC, SEMEN, FERRITIN],
   applyPrices: true,
+  fromDay: null,
   progress: null,
   report: null,
   error: null,
@@ -83,7 +84,7 @@ const UNDONE: UndoReport = {
 
 type Api = Partial<Record<keyof DataRestoreApi, (...args: any[]) => Observable<unknown>>>;
 
-function render(job: RestoreJob | null, api: Api = {}) {
+function render(job: RestoreJob | null, api: Api = {}, may: (key: string) => boolean = () => true) {
   const calls: { name: string; args: unknown[] }[] = [];
   const record = (name: string, answer: unknown) => (...args: unknown[]) => {
     calls.push({ name, args });
@@ -98,7 +99,7 @@ function render(job: RestoreJob | null, api: Api = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       provideRouter([]),
-      { provide: PermissionsService, useValue: { has: () => true, hasAny: () => true, hasAll: () => true } },
+      { provide: PermissionsService, useValue: { has: may, hasAny: (keys: string[]) => keys.some(may), hasAll: (keys: string[]) => keys.every(may) } },
       {
         provide: DataRestoreApi,
         useValue: {
@@ -122,7 +123,21 @@ function render(job: RestoreJob | null, api: Api = {}) {
   return { fixture, calls };
 }
 
-type Page = { show(job: RestoreJob): void; onlyLook: { set(v: boolean): void }; file: { set(f: File): void }; read(): void; edit(m: TestMatch): void; picked: { set(v: string): void }; decide(m: TestMatch, d: string): void };
+type Page = { show(job: RestoreJob): void; onlyLook: { set(v: boolean): void }; file: { set(f: File): void }; read(): void; edit(m: TestMatch): void; picked: { set(v: string): void }; decide(m: TestMatch, d: string): void; setFromDay(v: string | null): void };
+
+/** READY, restored from 2024 on: what the server answers once a day is chosen. */
+const FROM_2024: RestoreJob = {
+  ...READY,
+  fromDay: '2024-01-01',
+  summary: {
+    ...READY.summary,
+    counts: { ...READY.summary.counts, patients: 2100, visits: 3000 },
+    period: { from: '2024-01-01T07:00:00Z', to: '2026-10-12T10:00:00Z' },
+    filePeriod: READY.summary.period,
+    leftOut: { visits: 3770, patients: 2585, doctors: 200, tests: 40, laterPayments: 120, expenses: 600 },
+  },
+  matches: [CBC],
+};
 const at = (fixture: ReturnType<typeof render>['fixture'], selector: string) => (fixture.nativeElement as HTMLElement).querySelector(selector);
 const all = (fixture: ReturnType<typeof render>['fixture'], selector: string) => (fixture.nativeElement as HTMLElement).querySelectorAll(selector);
 
@@ -174,6 +189,44 @@ describe('the restore page', () => {
       ['job-1', '99', { decision: 'match', labTestId: 't-ferritin' }],
       ['job-1', '393', { decision: 'skip' }],
     ]);
+  });
+
+  it('restores from a chosen day: the server works the file out again, and the page says what is left out', async () => {
+    const { fixture, calls } = render(null, { setOptions: (...args: unknown[]) => (calls.push({ name: 'setOptions', args }), of(FROM_2024)) });
+    const page = fixture.componentInstance as unknown as Page;
+    page.show(READY);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    // The whole file to begin with: the picker, its span, nothing left out.
+    expect(at(fixture, '[data-restore-from] sa-datepicker')).toBeTruthy();
+    expect(at(fixture, '[data-restore-from-hint]')?.textContent).toContain('lis.dataRestore.from.hint');
+    expect(at(fixture, '[data-restore-left-out]')).toBeNull();
+
+    page.setFromDay('2024-01-01');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(calls.filter((c) => c.name === 'setOptions').map((c) => c.args)).toEqual([['job-1', { fromDay: '2024-01-01' }]]);
+    expect(at(fixture, '[data-restore-left-out]')?.textContent).toContain('lis.dataRestore.from.leftOut');
+    expect(all(fixture, '[data-restore-match]').length).toBe(0);
+    // The problems are the reader's, over the whole file — and say so.
+    expect(at(fixture, '[data-restore-problems]')?.textContent).toContain('lis.dataRestore.summary.problemsWholeFile');
+
+    // The same day again asks nothing; cleared, the whole file comes back.
+    page.setFromDay('2024-01-01');
+    page.setFromDay(null);
+    expect(calls.filter((c) => c.name === 'setOptions').map((c) => c.args[1])).toEqual([{ fromDay: '2024-01-01' }, { fromDay: null }]);
+  });
+
+  it('once run, says from which day it restored, and offers no day to change', async () => {
+    const { fixture, calls } = render(null);
+    const page = fixture.componentInstance as unknown as Page;
+    page.show({ ...FROM_2024, status: 'done' });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-from]')).toBeNull();
+    expect(at(fixture, '[data-restore-from-done]')?.textContent).toContain('lis.dataRestore.from.restoredFrom');
+    page.setFromDay('2025-01-01');
+    expect(calls.some((c) => c.name === 'setOptions')).toBe(false);
   });
 
   it('holds the run while the laboratory already uses old numbers', async () => {
@@ -284,6 +337,43 @@ describe('the restore page — deleting', () => {
   });
 });
 
+describe('the restore page — the duplicates it leaves', () => {
+  it('shows the merge screen, patients first, and the doctors’ on a switch — each list with its own filters', async () => {
+    const { fixture } = render(null);
+    expect(at(fixture, '[data-restore-merge] [data-merge-page="patients"]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-merge] [data-duplicate-groups]')).toBeTruthy();
+    expect(all(fixture, '[data-restore-merge-kind]').length).toBe(2);
+
+    // The patients' list left a sex and a search in the address; the doctors' must not read them.
+    const router = TestBed.inject(Router);
+    await router.navigate([], { queryParams: { q: 'نضال', 'f.gender': 'male', keep: 'me' } });
+    (fixture.componentInstance as unknown as { showMerge(kind: string): void }).showMerge('doctors');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-merge] [data-merge-page="doctors"]')).toBeTruthy();
+    expect(at(fixture, '[data-restore-merge] [data-merge-page="patients"]')).toBeNull();
+    const params = router.parseUrl(router.url).queryParams;
+    expect(params).toEqual({ keep: 'me' });
+  });
+
+  it('offers only the kind this user may merge, and nothing to one who may merge neither', () => {
+    const doctorsOnly = render(null, {}, (key) => key !== 'patients:merge').fixture;
+    expect(at(doctorsOnly, '[data-restore-merge] [data-merge-page="doctors"]')).toBeTruthy();
+    expect(at(doctorsOnly, '[data-restore-merge-kinds]')).toBeNull();
+
+    const neither = render(null, {}, (key) => !key.endsWith(':merge')).fixture;
+    expect(at(neither, '[data-restore-merge]')).toBeNull();
+  });
+
+  it('names each kind in both bundles', () => {
+    for (const kind of ['patients', 'doctors']) {
+      for (const bundle of [enBundle, arBundle] as Record<string, any>[]) {
+        expect(typeof bundle['lis']['merge'][kind]['title']).toBe('string');
+      }
+    }
+  });
+});
+
 describe('the restore page — its words', () => {
   const sources = {
     ...((import.meta as any).glob('./*.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>),
@@ -295,8 +385,8 @@ describe('the restore page — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.dataRestore.${prefix}.${name}`);
   const built = [
-    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests']),
-    ...family('file.hints', ['lab2k', 'reallab']),
+    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests', 'payment-not-recorded', 'result-without-order', 'reading-without-label']),
+    ...family('file.hints', ['lab2k', 'reallab', 'andalus']),
     ...family('basis', ['code', 'template', 'name', 'chosen']),
     ...family('fieldAction', ['match', 'link', 'create']),
     ...family('stages', ['reading', 'catalogue', 'doctors', 'patients', 'visits', 'prices']),

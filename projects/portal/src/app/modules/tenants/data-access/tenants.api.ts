@@ -9,6 +9,8 @@ import {
   ActivationKeyState,
   CreateActivationPayload,
   CreatedActivation,
+  DeleteForeverPreview,
+  DeleteForeverResult,
   IssuedLicence,
   IssueLicencePayload,
   LicencesOverview,
@@ -68,6 +70,19 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
    */
   purgeData(id: ObjectId, payload: PurgeTenantDataPayload): Observable<PurgeTenantDataResult> {
     return this.api.post<PurgeTenantDataResult>(`${this.path}/${id}/purge-data`, payload);
+  }
+
+  /** What deleting the customer for good would take. Reads only. */
+  deleteForeverPreview(id: ObjectId): Observable<DeleteForeverPreview> {
+    return this.api.get<DeleteForeverPreview>(`${this.path}/${id}/delete-forever`);
+  }
+
+  /**
+   * Deletes a customer in the deleted list for good — its data, account, billing,
+   * licences and page — and frees its code. The body repeats the code. Irreversible.
+   */
+  deleteForever(id: ObjectId, code: string): Observable<DeleteForeverResult> {
+    return this.api.post<DeleteForeverResult>(`${this.path}/${id}/delete-forever`, { code });
   }
 
   /** What replacing a cloud customer's catalogue with the platform's would do. Writes nothing. */

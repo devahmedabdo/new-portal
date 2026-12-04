@@ -34,6 +34,31 @@
       <!-- 2. What the file holds. -->
       <sa-card [title]="t('lis.dataRestore.summary.title', { file: current.fileName })" data-restore-summary>
         <div class="grid gap-4">
+          <!-- From which day: the visits before it, and what only they needed, are left out. -->
+          @if (editable() && fileSpan(); as span) {
+            <div class="flex flex-wrap items-end gap-3" *appHasPerm="PERM.dataRestoreImport" data-restore-from>
+              <sa-datepicker class="w-56" [range]="false" format="yyyy-MM-dd" [can_clear]="true"
+                [disabled]="busy()" [disabled_from]="span.from" [disabled_to]="span.to"
+                [label]="t('lis.dataRestore.from.label')" [ngModel]="current.fromDay" (ngModelChange)="setFromDay($event)"
+                [ngModelOptions]="{ standalone: true }"></sa-datepicker>
+              <p class="text-ink-secondary pb-2 text-sm" data-restore-from-hint>
+                {{ narrowing()
+                  ? t('lis.dataRestore.from.reading')
+                  : t('lis.dataRestore.from.hint', { from: (span.from | date: 'dd/MM/yyyy'), to: (span.to | date: 'dd/MM/yyyy') }) }}
+              </p>
+            </div>
+          } @else if (current.fromDay) {
+            <p class="text-sm" data-restore-from-done>{{ t('lis.dataRestore.from.restoredFrom', { day: (current.fromDay | date: 'dd/MM/yyyy') }) }}</p>
+          }
+          @if (current.fromDay && current.summary.leftOut; as left) {
+            <sa-alert color="primary" data-restore-left-out>
+              {{ t('lis.dataRestore.from.leftOut', {
+                day: (current.fromDay | date: 'dd/MM/yyyy'),
+                visits: (left.visits | number), patients: (left.patients | number), doctors: (left.doctors | number),
+                tests: (left.tests | number), expenses: (left.expenses | number)
+              }) }}
+            </sa-alert>
+          }
           <div class="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <sa-kpi icon="user" [label]="t('lis.dataRestore.summary.patients')" [value]="(current.summary.counts.patients | number) ?? ''"></sa-kpi>
             <sa-kpi icon="calendar" [label]="t('lis.dataRestore.summary.visits')" [value]="(current.summary.counts.visits | number) ?? ''"></sa-kpi>
@@ -74,7 +99,8 @@
           }
           @if (current.summary.problems.length) {
             <div class="grid gap-1" data-restore-problems>
-              <span class="text-sm font-medium">{{ t('lis.dataRestore.summary.problemsTitle') }}</span>
+              <!-- Counted by the file's reader over the whole file, whatever day is chosen. -->
+              <span class="text-sm font-medium">{{ t(current.fromDay ? 'lis.dataRestore.summary.problemsWholeFile' : 'lis.dataRestore.summary.problemsTitle') }}</span>
               <ul class="text-ink-secondary list-inside list-disc text-sm">
                 @for (problem of current.summary.problems; track problem.code) {
                   <li>{{ t('lis.dataRestore.problems.' + problem.code, { count: problem.count }) }}</li>
@@ -313,6 +339,29 @@
                 </sa-btn>
               </div>
             </div>
+          }
+        </div>
+      </sa-card>
+    }
+
+    <!-- The duplicates a restore leaves: one person in many files, one doctor typed many ways. -->
+    @if (mergeKinds.length) {
+      <sa-card [title]="t('lis.dataRestore.merge.title')" data-restore-merge>
+        <div class="grid gap-4">
+          <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.merge.hint') }}</p>
+          @if (mergeKinds.length > 1) {
+            <div class="flex flex-wrap gap-2" role="group" data-restore-merge-kinds>
+              @for (kind of mergeKinds; track kind) {
+                <sa-btn icon="merge" [variant]="kind === mergeKind() ? 'primary' : 'edge'" [color]="kind === mergeKind() ? 'warning' : ''"
+                  [attr.aria-pressed]="kind === mergeKind()" (clicked)="showMerge(kind)" [attr.data-restore-merge-kind]="kind">
+                  {{ t('lis.merge.' + kind + '.title') }}
+                </sa-btn>
+              }
+            </div>
+          }
+          <!-- A new panel per kind: its lists read the kind once. -->
+          @for (kind of [mergeKind()]; track kind) {
+            <app-merge-panel [kind]="kind" [syncTabs]="false"></app-merge-panel>
           }
         </div>
       </sa-card>

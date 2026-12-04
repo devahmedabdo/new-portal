@@ -41,7 +41,7 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
 const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 /** What setup.js takes and install.js passes on as it is. */
-const SETUP_FLAGS = ['tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
+const SETUP_FLAGS = ['copy-of', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
 
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */

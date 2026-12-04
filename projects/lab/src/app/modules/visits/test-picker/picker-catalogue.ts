@@ -28,6 +28,8 @@ export interface PickerTest {
   _id: ObjectId;
   name: string;
   code: string;
+  /** The tube label's abbreviation (CBC, CR, FBS) — searched as the code is. */
+  shortName?: string;
   sampleType: SampleType;
   turnaroundTime?: number;
   /** What the category chips narrow by — here, not on the server. */
@@ -136,6 +138,7 @@ function toPickerTest(row: TestDefinitionRow): PickerTest {
     _id: row._id,
     name: row.name,
     code: row.code,
+    ...(row.shortName ? { shortName: row.shortName } : {}),
     sampleType: row.sampleType,
     turnaroundTime: row.turnaroundTime,
     // Populated by the list (`name code order`), an id when it is not.

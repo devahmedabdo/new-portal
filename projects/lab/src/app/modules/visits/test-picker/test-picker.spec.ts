@@ -29,6 +29,15 @@ class Host {
   readonly exclude = ['t3'];
 }
 
+/** The same picker where the laboratory collects on save: picked tests can be held for later. */
+@Component({
+  imports: [TestPicker],
+  template: `<app-test-picker [control]="control" [exclude]="exclude" [later]="later"></app-test-picker>`,
+})
+class LaterHost extends Host {
+  readonly later = new FormControl<string[]>([], { nonNullable: true });
+}
+
 // The category comes populated from the list, or as a bare id.
 const CATALOGUE = [
   { _id: 't1', name: 'Complete Blood Count', code: 'CBC', sampleType: 'blood', turnaroundTime: 4, category: { _id: 'c1' } },
@@ -46,7 +55,7 @@ function flushCatalogue(http: HttpTestingController): void {
   }
 }
 
-async function render() {
+async function render(component: typeof Host = Host) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -62,7 +71,7 @@ async function render() {
     ] as never[],
   });
 
-  const fixture = TestBed.createComponent(Host);
+  const fixture = TestBed.createComponent(component);
   fixture.detectChanges();
 
   const http = TestBed.inject(HttpTestingController);
@@ -87,7 +96,8 @@ async function render() {
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  return { fixture, host, http, options, search, type, control: fixture.componentInstance.control };
+  const later = (fixture.componentInstance as Partial<LaterHost>).later ?? null;
+  return { fixture, host, http, options, search, type, control: fixture.componentInstance.control, later };
 }
 
 /** Picking a visit's tests: find, pick, review — and never a test the visit already has. */
@@ -260,5 +270,47 @@ describe('the test picker', () => {
     expect(stamp[0].request.params.get('limit')).toBe('1');
     stamp[0].flush({ data: CATALOGUE });
     expect(catalogueRequests(http)).toHaveLength(0);
+  });
+
+  it('offers nothing about holding a test where the laboratory has the «collect» step', async () => {
+    const { fixture, host, options } = await render();
+    options()[0].click();
+    fixture.detectChanges();
+    expect(host.querySelector('[data-picker-picked]')).not.toBeNull();
+    expect(host.querySelector('[data-picker-later]')).toBeNull();
+  });
+
+  it('holds a picked test for later: out of the sample counts, kept within what is picked', async () => {
+    const { fixture, host, options, control, later } = await render(LaterHost);
+    options()[0].click(); // CBC — blood
+    options()[1].click(); // urine
+    fixture.detectChanges();
+
+    const toggles = () => [...host.querySelectorAll<HTMLButtonElement>('[data-picker-later]')];
+    expect(toggles()).toHaveLength(2);
+    expect(toggles()[0].getAttribute('aria-pressed')).toBe('false');
+
+    toggles()[0].click();
+    fixture.detectChanges();
+    expect(later!.value).toEqual(['t1']);
+    expect(toggles()[0].getAttribute('aria-pressed')).toBe('true');
+    // Its tube is not drawn now: the counts say urine only, and one held.
+    const samples = host.querySelector('[data-picker-samples]')?.textContent ?? '';
+    expect(samples).not.toContain('lis.sampleType.blood');
+    expect(samples).toContain('lis.sampleType.urine');
+    expect(host.querySelector('[data-picker-held]')).not.toBeNull();
+
+    // Taken out of the basket, it is no longer held — the server refuses a held test not on the save.
+    options()[0].click();
+    fixture.detectChanges();
+    expect(control.value).toEqual(['t2']);
+    expect(later!.value).toEqual([]);
+    expect(host.querySelector('[data-picker-held]')).toBeNull();
+
+    // Pressed twice, back into what is drawn now.
+    toggles()[0].click();
+    toggles()[0].click();
+    fixture.detectChanges();
+    expect(later!.value).toEqual([]);
   });
 });

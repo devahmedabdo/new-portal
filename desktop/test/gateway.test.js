@@ -179,6 +179,21 @@ test('before pairing, a PC gets "not paired" and nothing of the laboratory', asy
   assert.ok(!seen.some((s) => s.url === '/patients'), 'the API never saw it');
 });
 
+test('the API is told which paired PC a request comes from — the gateway’s word, never the PC’s (D37)', async () => {
+  const { code } = pairing.issueCode('branch reception');
+  const paired = await pairWithHost({ url: base, code, deviceName: 'RECEPTION-PC' });
+  const credential = `${paired.deviceId}.${paired.token}`;
+  const forged = '0123456789abcdef01234567';
+  const answered = await get('/api/copy/finish-check', { credential, headers: { 'x-space-paired-device': forged } });
+  assert.equal(answered.status, 200);
+  const reached = seen.find((s) => s.url === '/copy/finish-check');
+  assert.equal(reached?.headers['x-space-paired-device'], paired.deviceId);
+  // Unpaired: refused at the gateway, whatever it claims.
+  const refused = await get('/api/copy/finish-other', { headers: { 'x-space-paired-device': forged } });
+  assert.equal(refused.status, 401);
+  assert.ok(!seen.some((s) => s.url === '/copy/finish-other'));
+});
+
 test('pairing pins the certificate this PC sees and returns a working credential', async () => {
   const { code } = pairing.issueCode('lab bench');
   const paired = await pairWithHost({ url: base, code, deviceName: 'BENCH-PC' });

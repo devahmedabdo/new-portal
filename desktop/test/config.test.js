@@ -240,3 +240,34 @@ test('an old address that breaks a newer rule is reported, and does not block sa
   store.savePreferences({ language: 'en' });
   assert.equal(store.config.deployment.cloudUrl, 'http://lab.example.com', 'reported, not rewritten behind the person’s back');
 });
+
+// ── an online PC paired with its branch's copy (D37 step 3) ─────────────────
+
+test('an online PC may keep the branch’s copy PC: pinned, over HTTPS, like a client’s server', () => {
+  const PAIRED_COPY = { url: 'https://192.168.1.20:8443', fingerprint: 'A'.repeat(43) + '=', deviceId: '0123456789abcdef01234567', token: 'secret', copy: true };
+  const online = { profile: 'online', cloudUrl: 'https://lab.spacea.dev' };
+  assert.deepEqual(codes(schema.validate(config({ deployment: { ...online, host: PAIRED_COPY } }), { packaged: true })), []);
+  assert.deepEqual(codes(schema.validate(config({ deployment: { ...online, host: { ...PAIRED_COPY, url: 'http://192.168.1.20:8443' } } }), { packaged: true })), ['deployment.host.url:https-required']);
+  // An online PC that is no copy's ignores whatever a LAN pairing left behind.
+  assert.deepEqual(codes(schema.validate(config({ deployment: { ...online, host: { ...PAIRED_COPY, copy: undefined, fingerprint: 'x' } } }), { packaged: true })), []);
+});
+
+test('the copy pairing is kept with its token sealed, and left behind when the laboratory’s address changes', () => {
+  const dir = tempDir();
+  try {
+    const store = new ConfigStore(dir, vault, { packaged: true });
+    store.load();
+    store.changeDeployment({ profile: 'online', cloudUrl: 'https://lab.spacea.dev' });
+    store.changeDeployment({ host: { url: 'https://192.168.1.20:8443', fingerprint: 'A'.repeat(43) + '=', deviceId: '0123456789abcdef01234567', token: 'secret', copy: true } });
+    const again = new ConfigStore(dir, vault, { packaged: true });
+    again.load();
+    assert.equal(again.config.deployment.host.copy, true);
+    assert.equal(again.hostCredential(), '0123456789abcdef01234567.secret');
+    assert.ok(!fs.readFileSync(path.join(dir, fs.readdirSync(dir).find((name) => name.endsWith('.json'))), 'utf8').includes('"secret"'), 'the token is sealed');
+    again.changeDeployment({ cloudUrl: 'https://other.spacea.dev' });
+    assert.equal(again.config.deployment.host.url, '');
+    assert.equal(again.hostCredential(), '');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

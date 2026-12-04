@@ -29,7 +29,8 @@ class GatewayClient {
 
   /**
    * @param {'GET' | 'POST'} method @param {string} route @param {unknown} [body]
-   * @returns {Promise<{ status: number, body: any, message?: string }>}
+   * @returns {Promise<{ status: number, body: any, message?: string, errors?: Record<string, unknown> }>}
+   *   `errors`: a refusal's reasons — a branch copy's `errors.copy` (D37) among them.
    */
   async request(method, route, body) {
     const controller = new AbortController();
@@ -66,7 +67,8 @@ class GatewayClient {
       json = text;
     }
     const data = json && typeof json === 'object' && 'data' in json ? json.data : json;
-    return { status: response.status, body: data, message: json?.message };
+    const errors = json && typeof json === 'object' ? (json.errors ?? json.data?.errors) : undefined;
+    return { status: response.status, body: data, message: json?.message, ...(errors && typeof errors === 'object' ? { errors } : {}) };
   }
 
   config() {

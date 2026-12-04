@@ -7,6 +7,7 @@ import {
   CollectSamplePayload,
   CollectVisitPayload,
   RejectSamplesPayload,
+  VisitHistory,
   VisitItem,
   VisitPayload,
   VisitQuote,
@@ -50,12 +51,17 @@ export class VisitsApi extends LisResource<VisitRow, VisitPayload> {
     return this.api.get<VisitItem[]>(`${this.path}/${visitId}/items`);
   }
 
+  /** Everything that happened to the visit, oldest first, each with who did it (`GET /visits/:id/history`). */
+  history(visitId: ObjectId): Observable<VisitHistory> {
+    return this.api.get<VisitHistory>(`${this.path}/${visitId}/history`);
+  }
+
   /**
    * More tests on an existing visit. The server prices them from the visit's
    * price list and re-prices its invoice; the answer is all the visit's items.
    */
-  addTests(visitId: ObjectId, tests: ObjectId[]): Observable<VisitItem[]> {
-    const body: AddVisitTestsPayload = { tests };
+  addTests(visitId: ObjectId, tests: ObjectId[], collectLater: ObjectId[] = []): Observable<VisitItem[]> {
+    const body: AddVisitTestsPayload = { tests, ...(collectLater.length ? { collectLater } : {}) };
     return this.api.post<VisitItem[]>(`${this.path}/${visitId}/items`, body);
   }
 
@@ -70,7 +76,8 @@ export class VisitsApi extends LisResource<VisitRow, VisitPayload> {
   }
 
   /**
-   * Collects the visit's samples together, under the visit's barcode — its code.
+   * Collects the visit's samples together — each tube with its own sample ID,
+   * `<visit code>-<n>`, drawn as `tubes` says.
    * `400 sampleAlreadyCollected` when nothing among them is still pending.
    * Answers with the visit's items.
    */

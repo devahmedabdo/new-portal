@@ -10,7 +10,7 @@ import { ObjectId } from '../../../core/models/admin.models';
 import { CountryCode } from '../../../core/models/countries';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { TenantsApi } from '../data-access/tenants.api';
-import { ActivationKeyState, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence } from '../data-access/tenants.models';
+import { ActivationKeyState, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence, licenceLink } from '../data-access/tenants.models';
 import { IssueLicenceData, IssueLicenceModal } from './issue-licence-modal';
 
 /** Saves `text` as a file named `fileName` — the licence the operator hands to the laboratory. */
@@ -269,5 +269,11 @@ export class TenantLicencePanel implements OnInit {
 
   protected ended(licence: OfflineLicence): boolean {
     return !!licence.expiresAt && Date.parse(licence.expiresAt) < Date.now();
+  }
+
+  /** Space Link on this licence: until when (and whether that is past), left out, or included with no end (before 2026-12-04). */
+  protected linkOf(licence: OfflineLicence) {
+    const link = licenceLink(licence);
+    return link.kind === 'until' ? { ...link, past: Date.parse(link.until) <= Date.now() } : { ...link, past: false };
   }
 }

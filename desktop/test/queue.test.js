@@ -20,6 +20,18 @@ test('what is added is on disk, whole, and read back', () => {
   assert.ok(!fs.existsSync(`${file}.tmp`), 'no temporary file is left behind');
 });
 
+test('a batch stops at its size as well as its count — and always takes one', () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-queue-')), 'queue.json');
+  const heavy = (id) => ({ ...message(id), attachments: [{ code: 'H', data: 'x'.repeat(400 * 1024) }] });
+  const queue = new MessageQueue(file).load();
+  queue.add(heavy('a'), heavy('b'), heavy('c'), message('d'));
+
+  assert.deepEqual(queue.peekBatch(100, 1024 * 1024).map((m) => m.messageId), ['a', 'b']);
+  assert.deepEqual(queue.peekBatch(1, 1024 * 1024).map((m) => m.messageId), ['a']);
+  // One message larger than the whole budget still goes, alone: the queue must move.
+  assert.deepEqual(queue.peekBatch(100, 1000).map((m) => m.messageId), ['a']);
+});
+
 test('an unreadable queue is copied aside before anything replaces it', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-queue-'));
   const file = path.join(dir, 'queue.json');

@@ -155,6 +155,33 @@ export interface PurgeTenantDataResult {
   total: number;
 }
 
+/**
+ * What deleting a customer for good would take (`GET /tenants/:id/delete-forever`):
+ * the rows by collection, and what deserves a second look before the code is typed.
+ */
+export interface DeleteForeverPreview {
+  code: string;
+  hosting: string;
+  /** Only a customer already in the deleted list can be deleted for good. */
+  deleted: boolean;
+  records: Record<string, number>;
+  total: number;
+  /** Subscription invoices it paid — the platform's revenue history goes with it. */
+  paidInvoices: number;
+  /** Offline licences not released: that server can no longer renew its licence. */
+  licencesInUse: number;
+  /** When a PC last used one of its licences. */
+  lastSeenAt: string | null;
+  /** A page on its own host, live or stopped. */
+  sitePublished: boolean;
+}
+
+export interface DeleteForeverResult {
+  code: string;
+  deleted: Record<string, number>;
+  total: number;
+}
+
 /** One analysis of the customer's, as the replace names it. */
 export interface ReplacedTest {
   _id: ObjectId;
@@ -218,6 +245,12 @@ export interface OfflineLicence {
   edition: LicenceEdition;
   features: string[] | 'all';
   /**
+   * Features that end before the licence does, code → ISO end (2026-12-04): Space Link's
+   * yearly end (`SPACE_LINK`) — or its end at the issue instant, when it was not included.
+   * Absent on licences issued before: what `features` lists runs to the licence's end.
+   */
+  featureEnds?: Record<string, string>;
+  /**
    * Absent on a licence with no limits at all — a one-PC licence for any number of users, say:
    * Mongoose drops an empty object when it saves, so `{}` never came back. Read it with `?.`.
    */
@@ -276,11 +309,32 @@ export interface IssueLicencePayload {
   /** The last day included, `YYYY-MM-DD`; null: no end. */
   expires: string | null;
   features: string[] | 'all';
+  /**
+   * Space Link, a yearly subscription of its own: its last day (`YYYY-MM-DD`), or null —
+   * not included, whatever `features` says. The portal always sends it; a key made before
+   * 2026-12-04 has none (its licence keeps Space Link as `features` say, with no end).
+   */
+  linkUntil?: string | null;
   maxDevices?: number;
   users?: number;
   branches?: number;
   graceDays?: number;
   note?: string;
+}
+
+/** Space Link's feature code (D38): a yearly subscription with its own end in the licence. */
+export const SPACE_LINK = 'integrations.link';
+
+/**
+ * Space Link on a recorded licence: `until` (its last instant) while it runs or ran,
+ * `none` when the licence left it out, `legacy` when it was included with no end of
+ * its own (issued before 2026-12-04).
+ */
+export function licenceLink(licence: Pick<OfflineLicence, 'features' | 'featureEnds' | 'issuedAt'>): { kind: 'until'; until: string } | { kind: 'none' } | { kind: 'legacy' } {
+  const end = licence.featureEnds?.[SPACE_LINK];
+  if (end) return Date.parse(end) <= Date.parse(licence.issuedAt) ? { kind: 'none' } : { kind: 'until', until: end };
+  const included = licence.features === 'all' || licence.features.includes(SPACE_LINK);
+  return included ? { kind: 'legacy' } : { kind: 'none' };
 }
 
 /** The licence just issued: `file` is its text, to be saved as `fileName`. */

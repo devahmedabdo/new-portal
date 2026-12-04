@@ -82,6 +82,16 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         countKey: 'dueSites',
       },
       {
+        // An offline laboratory that cancelled its licence on its PC (reset its key for the new one),
+        // and a licence seen from another PC — a copy. The number is what waits for the operator.
+        id: '/licence-alerts',
+        name: { ar: 'تنبيهات التراخيص', en: 'Licence alerts' },
+        link: '/licence-alerts',
+        icon: 'lock',
+        permission: PERM.licencesView,
+        countKey: 'licenceAlerts',
+      },
+      {
         // The platform's own servers, live: every API, the databases, the job
         // queues and the machine. Its own permission — it names internal addresses.
         id: '/system',
@@ -149,6 +159,15 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         icon: 'call',
         permission: PERM.siteLeadsView,
         countKey: 'newLeads',
+      },
+      {
+        // What the laboratories asked for from their own app; the number is the ones nobody has looked at.
+        id: '/suggestions',
+        name: { ar: 'اقتراحات العملاء', en: 'Customer suggestions' },
+        link: '/suggestions',
+        icon: 'lamp',
+        permission: PERM.tenantsView,
+        countKey: 'newSuggestions',
       },
     ],
   },

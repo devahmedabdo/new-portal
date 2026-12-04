@@ -345,6 +345,24 @@
 
       <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.results.flagHint') }}</p>
 
+      @if (sheet()?.histograms; as histograms) {
+        @if (histograms.length) {
+          <!--
+            The histograms the analyser sent with these values, as the report
+            prints them — to look at while the numbers are checked (two
+            populations, clumped platelets). Nothing here is entered.
+          -->
+          <section class="mt-5 border-t border-edge pt-4" data-result-histograms>
+            <span class="mb-2 block text-sm font-medium text-ink">{{ t('lis.results.histograms') }}</span>
+            <div class="grid gap-3 rounded-lg bg-white p-3 text-black sm:grid-cols-3">
+              @for (histogram of histograms; track $index) {
+                <figure labReportHistogram [histogram]="histogram" [attr.data-kind]="histogram.kind"></figure>
+              }
+            </div>
+          </section>
+        }
+      }
+
       <!--
         Pictures attached to this result — urine sediment, an analyser's
         histogram.

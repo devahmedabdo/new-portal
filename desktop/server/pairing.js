@@ -91,6 +91,8 @@ class PairingStore {
     this.maxDevices = maxDevices;
     /** @type {{ mtimeMs: number, devices: StoredDevice[] } | null} */
     this.cache = null;
+    /** When each device's `lastSeenAt` was last written (`seen`). @type {Map<string, number>} */
+    this.lastWrites = new Map();
   }
 
   /** @returns {StoredCode[]} */
@@ -174,6 +176,57 @@ class PairingStore {
       { id: deviceId, name: deviceName.slice(0, 80) || 'PC', tokenHash: tokenHash(token), pairedAt: new Date(this.now()).toISOString() },
     ]);
     return { ok: true, deviceId, token, hostProof: hostProof(Buffer.from(match.key, 'base64'), clientNonce, hostFingerprint, deviceId) };
+  }
+
+  /**
+   * A BROWSER's claim — a phone linking itself through Space Link (D38) — with
+   * the code itself, typed or carried in a link. A browser cannot see the
+   * certificate it is talking through (the platform's, not this server's), so
+   * there is no fingerprint to prove anything over: the code is the whole
+   * proof, which is why it has 60 bits, ten minutes and five tries, and why the
+   * page asking for it is rate-limited as well. Same bookkeeping as `claim`.
+   *
+   * @param {{ code: string, deviceName: string }} claim
+   * @returns {{ ok: true, deviceId: string, credential: string } | { ok: false, reason: 'no-code' | 'wrong-code' | 'device-limit' | 'bad-request' }}
+   */
+  claimCode({ code, deviceName }) {
+    const typed = normalizeCode(code);
+    if (!/^[0-9A-Z]{12}$/.test(typed) || typeof deviceName !== 'string') return { ok: false, reason: 'bad-request' };
+    const codes = this.liveCodes();
+    if (!codes.length) return { ok: false, reason: 'no-code' };
+    const key = codeKey(typed).toString('base64');
+    const match = codes.find((c) => same(c.key, key));
+    if (!match) {
+      this.saveCodes(codes.map((c) => ({ ...c, triesLeft: c.triesLeft - 1 })));
+      return { ok: false, reason: 'wrong-code' };
+    }
+    const max = this.maxDevices();
+    if (max !== null && this.devices().filter((d) => !d.revokedAt).length >= max) return { ok: false, reason: 'device-limit' };
+
+    this.saveCodes(codes.filter((c) => c !== match));
+    const deviceId = randomBytes(12).toString('hex');
+    const token = randomBytes(32).toString('base64url');
+    this.saveDevices([
+      ...this.devices(),
+      { id: deviceId, name: deviceName.trim().slice(0, 80) || match.label || 'Phone', tokenHash: tokenHash(token), pairedAt: new Date(this.now()).toISOString() },
+    ]);
+    return { ok: true, deviceId, credential: `${deviceId}.${token}` };
+  }
+
+  /**
+   * Notes that a device was used, for "last used" beside it — written at most
+   * once every ten minutes per device, so a busy phone costs no disk.
+   * @param {string} deviceId
+   */
+  seen(deviceId) {
+    const now = this.now();
+    if (now - (this.lastWrites.get(deviceId) ?? 0) < 10 * 60_000) return;
+    this.lastWrites.set(deviceId, now);
+    try {
+      this.saveDevices(this.devices().map((d) => (d.id === deviceId ? { ...d, lastSeenAt: new Date(now).toISOString() } : d)));
+    } catch {
+      // A note, never a failure.
+    }
   }
 
   /**

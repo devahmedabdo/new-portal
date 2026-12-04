@@ -104,6 +104,7 @@ interface TestFormValue {
   category: ObjectId;
   name: string;
   code: string;
+  shortName: string;
   sampleType: SampleType;
   tubes: TubeCode[];
   clinicalQuestions: ClinicalQuestionKey[];
@@ -116,6 +117,7 @@ interface TestFormValue {
   reportComment: string;
   acceptsImages: boolean;
   isCulture: boolean;
+  fullPage: boolean;
   isActive: boolean;
   parameters: PendingRow[];
 }
@@ -178,8 +180,14 @@ interface TestFormValue {
           <sa-tabs>
             <tab [label]="t('portal.catalogue.tests.tabs.details')">
               <div class="grid gap-4 pt-4">
-                <sa-control formControlName="name" [required]="true"
-                  [label]="t('portal.catalogue.fields.name')"></sa-control>
+                <div class="grid gap-4 sm:grid-cols-3">
+                  <sa-control class="sm:col-span-2" formControlName="name" [required]="true"
+                    [label]="t('portal.catalogue.fields.name')"></sa-control>
+                  <!-- What a laboratory's tube label prints (CBC, CR, FBS); copied on import. -->
+                  <sa-control formControlName="shortName" autocomplete="off"
+                    [label]="t('portal.catalogue.tests.fields.shortName')"
+                    [hint]="t('portal.catalogue.tests.fields.shortNameHint')"></sa-control>
+                </div>
 
                 <div class="grid gap-4 sm:grid-cols-2">
                   <sa-control formControlName="code" autocomplete="off" [required]="true"
@@ -238,6 +246,12 @@ interface TestFormValue {
                 <div data-template-is-culture>
                   <sa-selection type="switch" formControlName="isCulture">{{ t('portal.catalogue.tests.fields.isCulture') }}</sa-selection>
                   <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.tests.fields.isCultureHint') }}</p>
+                </div>
+
+                <!-- Copied to a laboratory on import: a blood count, a urine analysis prints on a page of its own. -->
+                <div data-template-full-page>
+                  <sa-selection type="switch" formControlName="fullPage">{{ t('portal.catalogue.tests.fields.fullPage') }}</sa-selection>
+                  <p class="mt-1 text-xs text-ink-secondary">{{ t('portal.catalogue.tests.fields.fullPageHint') }}</p>
                 </div>
 
                 <!-- Copied to a laboratory on import: what its reception asks when the test is ordered. -->
@@ -486,6 +500,8 @@ interface TestFormValue {
           sampleType: fb.control<SampleType>('blood', Validators.required),
           tubes: fb.control<TubeCode[]>([]),
           clinicalQuestions: fb.control<ClinicalQuestionKey[]>([]),
+          // What a laboratory's tube label prints; the server's limit is 16.
+          shortName: fb.control('', Validators.maxLength(16)),
           sampleVolume: fb.control<number | null>(null),
           turnaroundTime: fb.control<number | null>(null),
           method: fb.group({ ar: fb.control(''), en: fb.control('') }),
@@ -498,6 +514,7 @@ interface TestFormValue {
           // Its results take pictures at an importing lab (a urine sediment).
           acceptsImages: fb.control(false),
           isCulture: fb.control(false),
+          fullPage: fb.control(false),
           isActive: fb.control(true),
           parameters: fb.array<FormGroup>([]),
         });
@@ -524,6 +541,7 @@ interface TestFormValue {
               category: categoryOf(row.category)?._id ?? '',
               name: row.name,
               code: row.code,
+              shortName: row.shortName ?? '',
               sampleType: row.sampleType,
               tubes: row.tubes ?? [],
               clinicalQuestions: row.clinicalQuestions ?? [],
@@ -536,6 +554,7 @@ interface TestFormValue {
               reportComment: row.reportComment ?? '',
               acceptsImages: row.acceptsImages === true,
               isCulture: row.isCulture === true,
+              fullPage: row.fullPage === true,
               isActive: row.isActive !== false,
             }
           : {
@@ -543,6 +562,7 @@ interface TestFormValue {
               category: '',
               name: '',
               code: '',
+              shortName: '',
               sampleType: 'blood',
               tubes: [],
               clinicalQuestions: [],
@@ -555,6 +575,7 @@ interface TestFormValue {
               reportComment: '',
               acceptsImages: false,
               isCulture: false,
+              fullPage: false,
               isActive: true,
             },
       submit: (value) => {
@@ -568,6 +589,8 @@ interface TestFormValue {
           category: v.category,
           name: v.name,
           code: v.code.trim().toUpperCase(),
+          // On every save: `''` is how one is cleared.
+          shortName: (v.shortName ?? '').trim(),
           sampleType: v.sampleType,
           tubes: v.tubes ?? [],
           clinicalQuestions: v.clinicalQuestions ?? [],
@@ -581,6 +604,7 @@ interface TestFormValue {
           reportComment: v.reportComment?.trim() ?? '',
           acceptsImages: v.acceptsImages === true,
           isCulture: v.isCulture === true,
+          fullPage: v.fullPage === true,
           isActive: v.isActive,
         };
 

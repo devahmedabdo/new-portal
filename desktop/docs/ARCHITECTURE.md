@@ -13,6 +13,7 @@ is made or a phase lands; it is the first thing to read before touching either s
 | **standalone** | a laboratory with one PC | the bundled lab build, on this PC's own server | this PC |
 | **host** | the server PC of a laboratory with several | the same, served to the others on the LAN | this PC |
 | **client** | the other PCs of that laboratory | the host's address, its certificate pinned | the host |
+| *online with a branch copy* (D37) | an online laboratory's branch | the cloud; the branch's copy while the cloud cannot be reached | the cloud, and a copy on one PC of the branch |
 
 ```
 ONLINE                 STANDALONE / LAN HOST (one PC)                         LAN CLIENT
@@ -70,6 +71,9 @@ which does all the interpreting.
 | D33 | **An analyser’s network is checked against the PC that holds it, and set up with one button — the app reads the PC, and adds only what is missing** (the owner, 2026-11-24: "connecting a device on a network confused me a lot, problems in the firewall and so on — I want something inside the device settings that makes the firewall commands from what I write: device IP and gateway, LIS IP, protocol and port; it shows what I should set, and a button that does it for the computer in one press"). The analyser keeps `tcp.deviceIp`, `deviceMask`, `deviceGateway` and `lisIp` (optional IPv4; the connector reads none of them — it listens on `port` or dials `host`, which the form keeps equal to `deviceIp` in client role). The analyser form shows what to type into the analyser, and in the desktop app checks THIS PC through the bridge (`analyserNetwork`, `setUpAnalyserNetwork`; `src/main/analyser-network.js`): read unelevated — adapters and their addresses and network type by the NetTCPIP cmdlets, the firewall through its COM interface `HNetCfg.FwPolicy2` (language-neutral, and readable by a standard user, where `Get-NetFirewallRule` returns NO rules and netsh prints translated text). Three lines: the LIS IP on an adapter; the firewall on THAT adapter’s network type (an analyser’s network has no internet, so Windows makes it Public) — a BLOCK rule covering the port beats any allow, then any allow rule covering the port, the analyser’s address and this app (or no app) counts whatever its name (the laboratory that asked had let its Finecare in by hand, “Finecare LIS 8004”); and the connector’s line for the analyser, live. The button: the PC read again in the main process (never the page’s word), the work listed in the shell’s own dialog, then ONE elevated PowerShell script (UAC): `Space Lab Analyser (TCP <port>)` inbound from the analyser’s address only, any profile, replaced whole; this app’s OWN block rules (what Windows’ “allow this app” prompt makes for the unticked network types) switched off, never deleted, and another program’s named and never touched; the LIS IP ADDED to the adapter the person picked (`New-NetIPAddress`, no gateway, nothing removed — beside a DHCP lease, as on the PC this was written on). Refused before anything asks: a public address, a port under 1024, the PC already on the analyser’s network under another address (the page offers that one as the LIS IP instead). Everything in the script is validated and quoted; it runs through the same `runElevated` as the shell’s other administrator work, so a PC with only a connector (no server) can do it too. | Built 2026-11-24; `test/analyser-network.test.js` 12/12 (and read on the laboratory’s own PC: address on Ethernet, firewall by “Finecare LIS 8004”, nothing to do), lab `analyser-network-panel.spec.ts` 7/7, instruments smoke 59/59, server `instrument-network.validation.spec.ts` 3/3. Not yet driven elevated on a clean PC |
 | D34 | **Backups on the laboratory's schedule, to its other places, and brought back from This PC** (the owner, 2026-11-26: "backups to Google Drive, or an option called Backups where the time is set — how often — and the place: Google Drive, a flash, a certain disk; and a place to restore the backup; and do the fix too"). A backup is DUE when a scheduled time passed since the last good one, not only at 02:30, so a PC switched off at night is backed up at its next start (before, it had none at all). The schedule: `every` 6h / 12h / daily / weekly from `time` (+ `weekday`), and `keep`. `destinations` (≤ 5): folders on this PC's drives (a USB stick found again under another letter by its marker) and the laboratory's own Google Drive (`drive.file` scope, the refresh token in `secrets\backup-drive.json`, the OAuth client served by the platform's `GET /desktop/google-drive`). Changed by the installed admin.js, elevated; brought back by restore.js `bring-back` in one elevated step. | Built 2026-11-26 (see *Backups* below) |
 | D35 | **Two channels: the download is always FULL, the update may be LIGHT** (the owner, 2026-11-29: "a link to update and a link to download — I sent two customers the version on the portal, so nothing may break"). The platform serves `latest.json` exactly as before — the download link (`/desktop/download/latest`) and the update every app since 1.0.1 checks — and beside it `update.json` (`/desktop/update`, `/desktop/download/update`): an installer carrying a LIGHT server (D32), its manifest signed with `light: { serverVersion, serverBase }`. Each channel holds only its own kind, checked three times: the release tool refuses a light installer on `latest`, a full one on `update`, and a light one whose left-out files the base does not have as signed (it reads the carried server from `win-unpacked`); the admin API serves a light manifest found on `latest` as broken (`light-on-latest`); the app refuses one too. Apps from 1.0.15 read both and take the light one only where its server can be assembled — this PC's server IS the base, or the PC has none (`chooseRelease`) — else the full one; 1.0.14 never reads `update`, so its laboratories get the update LINK by hand. A light installer on a PC with no server installs the app and says plainly that installing a laboratory needs the full one (`light-media`, with its link) instead of failing on a missing file. | Decided and built 2026-11-29; no light release published yet |
+| D36 | **A licence is bound to its PC; a laboratory cancels it online before it moves** (the owner, 2026-11-29: "something that protects against copying" — a key Reset on request could be for a friend, and a data folder copied whole was the same licensed server). The server names its PC in every activation request (`machine`: a hash of the board's SMBIOS UUID and Windows' MachineGuid, `offline/license/machine-id.ts`, signed with the rest — every request schema must let it through), the platform puts it in `binding.machine`, and on any other PC the licence is `other-machine`: read-only. Licences from before are bound on the server's first online check (the first PC claims the installation; the same terms issued again bound); a copy asking later — or an older server asking for a bound licence — is refused and counted (`offline_licence_sightings`), and a copy still on an unbound licence is read-only once the platform says so (`machine-conflict`). *Cancel the licence on this PC* (Licence page, typed code, online only: `POST /license/release` → `/activation/release`) makes the server read-only for good (`release`: every licence issued before it is `released`; one issued after — the key activated again — works); the portal's *Licence alerts* shows it with the key's Reset. Servers before 1.1.12 send no PC and are answered exactly as before. Not stopped: an administrator changing the code or faking both ids, and a data folder copied before cancelling and restored on the same PC — both end at the licence's end date, which the platform no longer moves, so licences carry one. | Decided and built 2026-11-29; ships with server 1.1.12 |
+| D38 | **Space Link: an offline laboratory reached from phones, branches and home through the platform's relay, with no fixed IP and nothing set on its router** (the owner, 2026-11-26: «هنطور تقنيه شبه كلاروس لينك»; 2026-12-02: «ابنيه طريقه وفي المستقبل لما المشتركين يكترو نحطه علي سيرفر لوحده» — build it the simple way now, on its own server once there are more subscribers). The laboratory's server DIALS OUT to `link.spacea.dev` (backend `apps/link`) and keeps that connection; each laboratory is `https://<code>.link.spacea.dev`. A device gets in only once LINKED with a one-time code from *This PC → Space Link* (60 bits, ten minutes, five tries, ten attempts a minute), then signs in as anyone. Off until the laboratory switches it on (elevated), and runs only while its licence has `integrations.link` — since 2026-12-04 a YEARLY SUBSCRIPTION OF ITS OWN (the owner: «مش عايزه يستخدمها، عايزها اشتراك سنوي»; never in a package; WhatsApp is never a subscription — «انا عايز الواتس شغال مش باشتراك» — every licence has it): the licence carries its last day (`featureEnds`), the portal's licence form has its own box and day and starts it OFF, and the relay refuses and closes the tunnel after that day on every server, old ones too. Simple first: TLS ends at the platform's nginx, so the platform's server is where phone and laboratory meet (as a cloud laboratory's data lives there); the relay keeps and logs nothing. | Built 2026-12-02; not deployed (see *Space Link* below) |
+| D37 | **An online laboratory keeps working when its internet is cut: one PC of each branch holds a copy, the branch works on it while the cloud cannot be reached, and the copy sends what was done when it can** (the owner, 2026-12-01: "offline support for those subscribed online, on the desktop — the program works completely normally and saves the data locally until the internet returns, then it is synced; what the program needs, like the report designs, is saved the first time, and any change to the prices and so on updates it — so that a branch whose internet is cut does not stop entirely"). The cloud stays the truth: while it answers, every PC works on it exactly as today and the copy follows it; only when it does not does the branch move to the copy, and back once the copy's work is sent. The copy runs the same lab app and API build (D1) as an offline server, so every rule the cloud applies is applied offline too. See *Working without internet* below. | Steps 1–3 built 2026-12-02 (`test/branch-copy.e2e.js` in the backend, the branch's other PCs through the real gateway included); 2026-12-03 the analysers to the copy, the week's lease and one copy per branch; not released; step 4's WhatsApp and portal view open |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -648,6 +652,297 @@ hold nothing anyone opens without the recovery passphrase.
 `bring-back` on an installed server (the live `server.test.js` proves restore and `use`
 separately, not the one step); LocalService writing to an NTFS external disk after the grant.
 
+## Space Link: the laboratory from anywhere (D38)
+
+**Why.** An offline laboratory's server has no address on the internet: a branch, the owner at
+home or on a phone cannot reach it without a fixed IP and a router someone configures — which a
+laboratory does not have and its competitors sell around (Clarus Link). Space Link makes the
+laboratory reachable at `https://<code>.link.spacea.dev` with neither.
+
+**How.**
+
+```
+laboratory server ──HTTPS, Upgrade: space-link──▶ link.spacea.dev/tunnel ──▶ relay :5105   (it dials OUT, stays connected)
+phone ──https://<code>.link.spacea.dev──▶ nginx (TLS) ──▶ relay :5106 ──CONNECT stream in that tunnel──▶ linkSite on the server
+```
+
+- **The relay** (backend `apps/link`, its own service `space-link`, no database, no framework,
+  ~150 KB): admits a server that shows its licence file and an `ActivationRequest` signed NOW
+  by its installation key (`tunnel-auth.ts`, the platform's own `verifyLicense` /
+  `verifyActivationRequest` / `evaluateLicense`): the request names the licence's installation,
+  is within ten minutes of the relay's clock, the licence is usable and has `integrations.link`,
+  not past its own end (`featureEnds`, 2026-12-04 — the yearly subscription); an open tunnel is
+  closed at the first ping after that end or the licence's (`tunnelUntil`).
+  Refusals say why (`not-included`, `expired`, `licence`, `clock`, `other-installation`).
+  The upgraded connection then carries HTTP/2 with the relay as the CLIENT: each connection a
+  phone makes becomes one CONNECT stream, piped untouched — pages, API, uploads, the socket.
+  A newer tunnel for a laboratory replaces the older one. `/health` gives a count, never names.
+  Nothing is stored or logged but tunnels opening and closing.
+- **The server** (`server/space-link.js`): `SpaceLink` dials out (`space-link-request.js` signs
+  the request — its `canonicalJson` MIRRORS the backend's), pings every 25 s, reconnects by
+  itself (1 s after a drop, slower after failures, minutes after a refusal no retry fixes).
+  `linkSite` is an HTTP server with no port: the streams are handed to it as connections. An
+  unlinked device gets only the *link this device* page (a plain form, no script); a linked one
+  carries the `space_link` cookie (HttpOnly, Secure, SameSite=Lax, 400 days; only its hash is
+  kept, in `secrets\link-devices` — apart from the LAN's PCs) and gets the lab app, its API and
+  its socket through `serve-lab.js`, the same code the LAN gateway now uses. The supervisor
+  runs it while server.json's `link.enabled` is on (taken within one health check, no restart)
+  and the licence allows it, never on damaged program files, after a move online, or without
+  the lab build; `status.json → link` says how it stands and lists the devices.
+- **This PC → Space Link** (lab app `modules/this-pc/space-link-tab`): the state in words, the
+  address, *Switch on / off* and *Link a device* / *Remove* — each through the shell's own dialog
+  and then Windows (`admin.js link-on | link-off | link-pair | link-devices | link-revoke`). The
+  code is shown in a small window of the shell's own (`src/main/link-code-window.js`: no script,
+  CSP `default-src 'none'`, a `data:` URL with no bridge) with the address and a QR of
+  `<address>/link/pair?code=…`: scanned, the phone opens the link page with the code filled in, one
+  tap left. The QR is drawn by the server with the lab API's own encoder (`qrcode`, already in every
+  bundle) and the patient link's own function, mirrored in `server/qr-path.js`. Never handed to the page.
+- **The platform**: `tools/deploy-link.sh` — its own certificate (`*.link.spacea.dev`), its own
+  nginx file (`00-spacea-link`), `MemoryMax=128M`. **Moving it to its own server** is that script
+  with `SERVER_HOST` set and the `link` / `*.link` DNS records moved; nothing in any laboratory
+  changes (`src/shared/platform.js` names only the host).
+
+**Simple first, on purpose.** TLS ends at the platform's nginx: what passes is encrypted on the
+internet both ways, but the platform's server is where the two halves meet — as every cloud
+laboratory's data lives there already. On a server of its own the relay can own port 443 and pass
+TLS untouched to a certificate on the laboratory's PC (DNS-01 through the platform), so not even
+the platform could read it; not built.
+
+**Found while proving it.** Node's HTTP server writes its headers as latin1 STRINGS, and an
+HTTP/2 stream does not decode strings: through the real relay, the real lab API's answers (~20
+headers) arrived with their first 16 bytes as garbage — "Expected HTTP/" on the phone — while a
+static file's few headers passed. Every stream handed to `linkSite` is wrapped by `bytesOnly`
+(strings become bytes before they reach the stream). Also fixed on the way: an upgraded socket
+left HALF-OPEN on the API after its client went (`serve-lab.js upgradeToApi`, the gateway too).
+
+### Proved (D38)
+
+| What | Result |
+|---|---|
+| Backend `apps/link/src/relay.spec.ts`: admitted with Space Link or `all`; refused, with the reason, for no headers, another key, another installation's request, a request an hour old, no Space Link, an expired licence, an altered licence; the host read off `<code>.link.spacea.dev` only; 503 until the server dials in, then a GET, a 2 MB upload, 25 at once, another laboratory's name not reached, 503 again after it goes; an upgraded socket both ways; a newer tunnel replacing the older; `/health` a count | 9/9 |
+| `test/space-link.test.js`: the request's canonical bytes and signature; `linkAllowed`; the address and a released relay never overridden; the code (no code, bad, wrong, loose typing, label as name, used once, five tries, revoked); the whole way over real sockets (link page, refused API, the code, the cookie, lab files, API with the cookie stripped and the client's address, socket refused then joined, API socket closed after, a removed device refused, a dropped tunnel back by itself); strings written as bytes, and every stream wrapped; ten attempts a minute; refusal and unreachable named; admin.js on/off/pair/devices/revoke | 11/11 |
+| `test/space-link.test.js`, the QR: identical to the lab API's own `qrPath` (its build) for the same link; none without an encoder; the code's window escaped, no script, CSP none; the link page filled from `?code=` and nothing else reflected. The window rendered in Electron and looked at | 3 more: 14/14 |
+| The REAL relay (`dist/apps/link`) with a licence signed by a test key: one without Space Link refused (`not-included`); the server's own signed request admitted; through it, the link page, a code, the real lab build (index, a 119 KB script cached immutable), the real lab API on 5010 (`/health`, `/auth/login-context`), `/health` counting one; switched off → the "not connected" page (scratchpad `link-proto/e2e.js`) | 11/11 |
+| Lab `this-pc.smoke.spec.ts` (tab only with a capable shell; connected, address, devices, *Link a device* through the shell; off → *Switch on* through the shell; licence without it; refused and unreachable in words; a server before 1.1.19); every key in both bundles. Portal `tenant-licence.smoke.spec.ts` | 76/76 with patient-access · 27/27 |
+| The whole desktop suite (the gateway on `serve-lab.js` included) | 310 pass, 0 fail |
+
+**Not proved:** on the real platform (not deployed: DNS, certificate, `deploy-link.sh`); from a
+real phone over a mobile network; an installed 1.1.19 server (not built); a lab sign-in and a day's
+work through the tunnel on a slow line (the 2 MB upload and 25 parallel requests are the only
+load measured); the elevated *Switch on* and *Link a device* clicked in the packaged app; a real phone scanning the QR.
+
+## Working without internet: the branch copy (D37)
+
+**Why.** An online laboratory stops entirely when its line drops: no registration, no result, no
+report — only the analysers' results survive, on the connector's disk queue
+(`src/connector/queue.js`), where nobody can see them. Laboratories in the provinces lose the line
+often, and until now the only answer was "buy offline". D37 lets the online one survive it.
+
+```
+THE CLOUD ANSWERS                                 THE CLOUD DOES NOT
+branch PCs ──HTTPS──▶ cloud (the truth)           branch PCs ──LAN, pinned──▶ branch copy (one PC)
+                        │ the laboratory's                                    │ what was done here,
+                        ▼ change feed                                         ▼ row by row
+                 branch copy follows              the cloud answers ─▶ the copy sends ─▶ PCs back on the cloud
+```
+
+**One copy per branch, not per PC.** Reception registers, the bench enters results, the desk
+prints: three PCs that must see the same visits while cut off. So one PC of the branch — the one
+that is always on — holds the copy (the server bundle as it is: MongoDB and the lab API, D19/D23),
+and the others reach it over the LAN as clients reach a host today (Phase 4: pairing, the pinned
+key, the device token). A branch with one PC is its own copy.
+
+**What the copy holds.**
+
+- Everything the program needs, whole: the laboratory's profile, logo, signatures and stamp;
+  branches, users and roles; the catalogue with its prices, price lists and contracts; report
+  designs and letterheads; doctors and referrers; analysers and their mappings; settings; and the
+  platform library a cloud laboratory reads from the platform's database (taken the way D30 takes it).
+- Every patient — small rows, and a returning patient must be found by phone or name.
+- The branch's working visits: every open one, and the last N days of finished ones with their
+  results, payments and pictures — enough to reprint and to answer "is my result ready" (Q9). Older
+  visits are read online; offline the screen says so instead of showing nothing.
+
+Taken whole at the first sync (the owner's "saved the first time"), then kept current by the feed:
+a price changed online reaches the copy within seconds while the line is up. A copy whose PC was off
+for longer than the feed keeps catches up by a full sync, never by guessing.
+
+**Changed offline: the day's work only.** Patients, visits, samples, results, payments, expenses.
+The catalogue, prices, contracts, designs, users, roles and settings are read-only on the copy and
+changed online, where they flow to every branch's copy — which removes most conflicts before they
+can happen (Q12).
+
+**Pull: a change feed per laboratory.** The cloud's MongoDB is a replica set (`rs0` in
+`docker-compose.prod.yml`), so a change stream can write each change of a laboratory's rows to a log
+of its own, numbered; the copy asks "after N" and applies in order. A log, not `updatedAt > since`:
+a deletion or a TTL removal leaves nothing to compare, and a clock is not an order.
+
+**Push: rows, keeping every `_id`, as the move online does (Phase 6).** Offline, the copy's API runs
+the same rules as the cloud's and writes ordinary rows, recording for each row it changes the version
+it started from. When the cloud answers, they go to a receiver built on the migration one —
+canonical EJSON, upsert by `_id` AND laboratory, files stored at their key — which takes a row only if
+the cloud's is still at the version the copy started from. ObjectIds made on a PC never clash with the
+cloud's. *Replaying the requests* instead was considered and rejected: the cloud would make new ids
+for everything the later requests point at, and a request it refuses after the patient left with a
+printed report has nowhere to go.
+
+**What can conflict, and what cannot.** A patient, visit, payment, expense or result entered
+offline is a NEW row: nothing to clash with. A row changed on both sides while cut off — a visit
+edited from another branch, say — is not settled by a rule: it goes to an *After the outage* list
+with both versions side by side, the cloud's kept until someone chooses. A result is never
+overwritten silently. Money is added as rows of its own, never edited, so totals add up on both sides.
+
+**Numbers.** Patient, visit and invoice codes come from one atomic counter per laboratory
+(`generateCode`, `code_counters`: `P-`, `V-`, `INV-`, unique per laboratory), and a visit's code is
+printed on its tubes and read back by the analysers: it can never change after the fact, so it cannot
+be "fixed at sync". The copy therefore holds a BLOCK of each, reserved for it by the cloud while
+online (Q11), and takes offline numbers only from it; the cloud's counter skips reserved blocks. A
+block running low is said on screen while there is still line to refill it.
+
+**Signing in offline.** Cloud tokens are signed with the platform's one `JWT_SECRET`
+(`libs/common/src/config/jwt.config.ts`), which never leaves the cloud, so a cloud session cannot be
+checked on a PC. Offline, people sign in to the copy with their own password, checked against the
+copy's row of their account (as on an offline server today), and the copy signs its own tokens with a
+secret of its own. A password changed or a user disabled online reaches the copy through the feed.
+
+**Moving between the two.** The desktop app already probes its server. When the cloud stops
+answering — several probes, not one — the window says so and moves to the copy's address, as a LAN
+client's does, with a sign-in. What was being typed when the line dropped is not lost: the open form's
+draft goes through the bridge and the copy's page offers it back. On the copy a banner says *Working
+without internet — N changes waiting*. When the cloud answers again, the copy sends; once everything
+is in, the window returns to the cloud — never with unsaved work on the screen (`liveDocument`'s rule).
+
+**The analysers.** While the cloud cannot be reached, the connector sends to the copy instead, so
+results appear and reports print offline. The gateway's message rows travel with the push, so a
+message the copy took is answered by the cloud as one it already has — never entered twice.
+
+**What waits for the internet** — said on screen rather than failing: results on WhatsApp (queued on
+the copy, sent by the cloud after the push); the patient link and the report's QR (Q10); patients'
+home-visit bookings and online sign-ins, which reach the cloud and come to the copy afterwards; other
+branches' visits; reports across branches.
+
+**How long.** The copy works offline under a signed LEASE from the platform, renewed at every sync —
+the licence's machinery: signed as D20, bound to the PC as D36, with `expiresAt` and `graceDays` —
+of about a week. Past it the copy is read-only (the 402 an expired licence gives): a laboratory that
+stopped paying cannot carry on on its copy, and one cut off for longer still sees and prints everything.
+
+**Steps** (each worth shipping alone):
+
+| Step | What it gives | Writes to the cloud |
+|---|---|---|
+| 1 | The copy, the feed, moving between the two; offline the branch FINDS patients, sees its visits and results and REPRINTS reports | Nothing |
+| 2 | Working offline on a one-PC branch: registration, payments, results; number blocks; the push with the version check; *After the outage* | Yes — the receiver |
+| 3 | Several PCs per branch: the copy on one, the others its LAN clients while the cloud is down; the analysers to the copy | Through step 2 |
+| 4 | WhatsApp after the outage; the lease; the portal's view of each laboratory's copies (last sync, changes waiting, blocks left) | — |
+
+Step 1 alone removes the worst moment of an outage today: a patient at the desk, and a report nobody
+can print again.
+
+### As built (2026-12-02): steps 1, 2 and 3
+
+The owner, 2026-12-02: "we do not stop the customer working if the internet cuts on them; the data
+is kept until the internet returns and is synced to their account". Built in the backend
+(`apps/lab/src/copy` — the shared rules and the cloud's side; `apps/lab/src/offline/copy` — the
+copy's), this app (`server/copy.js`, `setup.js --copy-of`, `src/main/branch-copy.js`) and the lab
+app (`core/copy`, `modules/working-offline`, *This PC → Working without internet*). Contract:
+`apps/lab/src/copy/FRONTEND.md`.
+
+- **The feed.** One MongoDB change stream on the cloud (any process; a 30-second lease in
+  `copy_feed_state` keeps it to one) writes each change of a laboratory that HAS a copy to
+  `copy_changes`, numbered, kept 30 days. It runs only while some laboratory has a copy. History
+  lost (the oplog rolled past the resume token) starts a new EPOCH, and every copy takes the
+  laboratory whole again — never a guess.
+- **What a copy holds** is worked out from the lab API's own models: the laboratory's row, its code
+  counters, the platform library, and every collection with a `tenantId` — the WHOLE laboratory,
+  every visit (Q9, for now) — less `NEVER_COPIED` (sessions, logs, the bell, billing, WhatsApp, AI
+  keys, patients' access codes and photos, analyser messages, …). A new collection is copied by
+  itself; one that must not be goes into `NEVER_COPIED` (`copy-format.ts`).
+- **The copy** is this PC's server installed with `--copy-of=<the cloud lab API>`: no owner, no
+  password, no licence, no backups — the cloud keeps the laboratory. It proves who it is with an
+  activation request signed by its installation key (D20's machinery), fresh for ten minutes, for a
+  copy the laboratory registered (`POST /branch-copies` from *This PC*) and has not removed. It takes
+  the laboratory a collection at a time, then asks the feed every five seconds. While the cloud
+  answers it refuses every write (402 `following`); the window shows the cloud.
+- **Moving.** The app looks at the cloud every 10 s on a PC holding a copy. Two misses, or the cloud
+  not loading at all, and a copy that has held the laboratory whole (`firstSyncedAt`) → the copy is
+  asked to go local (it refuses while the cloud answers IT), the server's own lab build is served on
+  127.0.0.1:4310, and the window shows it: a sign-in with the same passwords. The copy also goes
+  local by itself after 30 s without the cloud.
+- **Offline**, the copy takes the day's work only (Q12): `/visits`, `/patients`, `/results`,
+  `/payments`, `/invoices`, `/expenses`, `/critical-alerts`, `/doctors`; anything else is 402
+  `online-only`. Every change to those collections is listed in an outbox by a change stream on the
+  copy, with the version the row had BEFORE (MongoDB pre-images, which the supervisor turns on as
+  root — `COPY_PUSHED` mirrors the backend's `PUSHED`).
+- **Numbers** (Q11): the cloud reserves 500 patient, visit and invoice codes and 100 expense codes
+  per copy, topped up when half is used, and its own counter jumps past them. Offline codes come
+  from those blocks only; a kind used up is 409 `no-numbers`, and the banner warns below 50.
+- **The push.** Whenever the cloud answers a copy working on its own, the outbox goes, 200 rows at a
+  time. A row is taken only if the cloud's is still the version the copy started from (or new);
+  otherwise both go to `copy_conflicts` and the cloud's stays — *After the outage* on
+  `/working-offline` shows them field by field, and a person keeps one. A unique-index clash (a
+  username, a code) is a conflict too. Files a pushed row names follow it.
+- **Back.** The window never leaves the copy by itself — a person may be half-way through a visit.
+  The banner (and the tray) say the internet is back and offer *Back online*: the copy sends what is
+  left, follows the cloud again and catches up, and the window shows the cloud. A copy left working
+  on its own while the window shows the cloud (the app restarted, say) is brought back by the app.
+- **The branch's other PCs** (step 3) reach the copy through the copy PC's GATEWAY — the LAN
+  host's (Phase 4: HTTPS on 8443, private networks only, a certificate each PC pins, a device
+  token), switched on with `admin.js lan` (no licence asked of a copy; 25 PCs unless
+  `gateway.maxDevices` says otherwise). Each is paired once with a code from the copy's PC (*This
+  PC → Working without internet*) and STAYS ONLINE: its pairing is kept in `deployment.host` with
+  `copy: true`, which only a client's would hold otherwise, and is dropped when the laboratory's
+  address changes. When the cloud is gone it moves to the copy PC's address exactly as the copy's
+  PC moves to its own — and takes the branch back online from its banner as well. The gateway names
+  the paired PC to the API (`x-space-paired-device`, set by it alone and stripped from what any PC
+  sends), and the copy takes "go local", "finish" and "sync" from those PCs (`fromBranch`); its
+  signed request stays this PC's alone.
+- **Not yet**: WhatsApp waits; the portal has no view of the copies. A row the cloud hard-deletes
+  before the feed ever logged it is not passed on (soft deletes are).
+
+### As built (2026-12-03): the analysers, the lease, one copy per branch
+
+The owner, 2026-12-03: an automated laboratory cannot type a day's analyser results in by hand, so
+the analysers must save to the copy as the branch does; and close the ways one subscription could
+carry another laboratory — "give the offline copy a week only, reset when the internet comes back,
+and let each copy overwrite the one before it" (one copy per BRANCH, he chose).
+
+- **The analysers to the copy.** `/instrument-gateway` is the day's work (`OFFLINE_WRITE_ROUTES`).
+  The connector follows the window: when the app moves it to the copy, `connectorTarget()` in
+  `main.js` points the running connector there (`ConnectorService.retarget`) — this PC's server, or
+  the copy PC's gateway with this PC's device credential — with the same key, queue and open lines,
+  and its cached configuration kept under the laboratory's own address. It goes back when the window
+  returns, or as soon as the copy answers `following` / `removed` (the `copy-following` event). Host
+  queries are answered by the copy, which holds the visits registered offline; nothing changes on
+  the analyser. `instrument_messages` is PUSHED (still never copied cloud → copy), and the cloud takes
+  a pushed message once — one with the same connector and `messageId` is skipped. After each push the
+  cloud retries, by itself, every `unmatched_sample` message naming a visit code or tube ID that just
+  arrived (`rematchArrived`): a bench PC that stayed online while the branch worked on its copy loses
+  nothing either.
+- **The lease.** At every contact (hello, push, finish) the cloud SIGNS how long the copy may work
+  on its own: a week from now, or until the subscription's grace ends if sooner, with the plan's
+  features, read-only and suspended states (`libs/common/src/license/copy-lease.ts`; Ed25519 over
+  canonical JSON, a key of its own — `COPY_LEASE_KEY_FILE` / `COPY_LEASE_KID` on the cloud lab API,
+  made by `tools/setup-copy-lease-key.sh`, the public half in `COPY_LEASE_PUBLIC_KEYS`). Bound to the
+  laboratory, the installation and the PC. The copy keeps the latest; past `until`, a write is 402
+  `lease` (reads, reports and printing go on); reaching the cloud again starts the week over. A clock
+  set more than 6 h behind the latest time the copy saw is `clock`. Offline the copy's plan is the
+  lease's, never its own. A copy whose cloud answers without a lease (no key yet) works only while
+  following: `missing`.
+- **One copy per branch.** A laboratory with branches names the copy's branch (`branch-required`
+  otherwise); registering one REPLACES the branch's earlier copy (`revokeReason: 'replaced'`). The
+  replaced copy may still send what it did on its own — its hello, push and files are still answered
+  — and takes nothing else: no changes, no numbers, no lease. It learns it at its next contact, sends
+  what is left, stops, and shows `removed`; the desktop app never moves a window to it.
+
+**Why these close the loopholes.** A subscription could otherwise keep copies without limit, each a
+laboratory that never needs the cloud. Copies are now bounded by the branches the plan prices; none
+works more than a week from its last contact with the cloud; and none can be kept alive by a server
+answering in the cloud's place, because only the platform's key signs a lease. The cloud's address
+is not pinned: it need not be, for the same reason.
+- **Not proved:** a copy installed by the packaged app on a real PC (`install.js --copy-of`,
+  elevated), and the window switching there; the feed on the production replica set (`rs0`,
+  `mongo:7`: change streams and pre-images need 6.0, so both are there).
+
 ## Open questions
 
 - **Q1 — Redis.** Decided: D11.
@@ -673,6 +968,21 @@ separately, not the one step); LocalService writing to an NTFS external disk aft
   certificate, or Azure Trusted Signing). Phase 7 is built to take it: `npm run dist:release`
   signs with `CSC_LINK` / `CSC_KEY_PASSWORD` and refuses to build without them. Until then every
   installer is unsigned; the app's own updates check the publisher with the release key (D27).
+- **Q8 — D37's price.** Included in every online package (the one-price rule of 2026-11-26), or an
+  option? It needs one PC per branch able to carry the server (MongoDB and the API, ~354 MB).
+  Built with no plan gate.
+- **Q9 — D37's working set.** How many days of finished visits a copy keeps, and whether it holds
+  its own branch's visits only (smaller, fewer conflicts) or the whole laboratory's. Built: the
+  whole laboratory, every visit — the simplest that is always right; narrow it when a laboratory's
+  size asks.
+- **Q10 — The report's QR offline.** A report printed on the copy carries none (as an offline
+  server's), or the cloud mints patient tokens in advance for the copy's block of visit numbers.
+  Built: none, as on an offline server.
+- **Q11 — Block sizes.** How many numbers of each kind a copy holds, and what happens when a
+  branch runs out while still cut off. Built: 500 patients, visits, invoices; 100 expenses;
+  topped up at half; used up → 409 `no-numbers` (the banner warns below 50).
+- **Q12 — The day's work only.** Confirm that the catalogue, prices, contracts, designs, users and
+  settings change only online (read-only on the copy). Built so.
 
 ## Phases
 
@@ -691,3 +1001,5 @@ separately, not the one step); LocalService writing to an NTFS external disk aft
 | D29 | The laboratory server updated by the app that carries it: offered at start, run by the installed updater, the outcome read back | Built 2026-11-17; run end to end on the owner's PC the same day (1.1.0 → 1.1.1 → 1.1.2 → 1.1.3, each kept) |
 | D30 | The platform library on an offline server: taken from the platform at activation and by a button, the laboratory's records re-pointed by code, a fresh laboratory starting on the platform's catalogue | Built 2026-11-17; `test/offline-licence-portal.e2e.js` (backend) 49/49 |
 | D31 | A printer per kind of job on each PC (*This PC → Printing*); reports and labels print there with no dialog, anything else through it | Built 2026-11-22; `test/printing.test.js` 12/12, `print.service.spec.ts` (space-libs) 5/5, lab `desktop-printing.spec.ts` + *This PC* smoke. Not yet driven on a real printer |
+| D38 | Space Link: the relay (`apps/link`), the server dialling out and linking devices with a code, *This PC → Space Link*, `tools/deploy-link.sh` | Built 2026-12-02; not deployed; ships with server 1.1.19 / app 1.0.22 |
+| D37 | An online laboratory keeps working without internet: a copy on one PC per branch, the feed, moving between the two, the push, number blocks, offline sign-in, the lease — in four steps (*Working without internet*) | Steps 1–3 built 2026-12-02: backend `test/branch-copy.e2e.js` 56/56 (with the desktop's gateway), `copy-format.spec.ts` + `copy.controller.spec.ts` 12/12; desktop suite 330/330; lab `working-offline.smoke.spec.ts` 17/17. Not released; Q8–Q12 built provisionally (see each); the analysers to the copy and step 4 open |

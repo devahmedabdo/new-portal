@@ -14,6 +14,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PERM } from '../../../core/permissions/perm-keys';
+import { NO_VISIT_SETTINGS, VisitSettings, VisitSettingsService } from '../../../core/settings/visit-settings';
 import { WhatsappResultSender } from '../../whatsapp/send/whatsapp-result-sender';
 import { VisitReportPage } from './visit-report-page';
 
@@ -23,7 +24,8 @@ class EchoLoader implements TranslocoLoader {
   }
 }
 
-function configure(perms: string[] | 'all' = 'all') {
+function configure(perms: string[] | 'all' = 'all', visitSettings: Partial<VisitSettings> = {}) {
+  const settings = { ...NO_VISIT_SETTINGS, ...visitSettings };
   const has = (key: string) => perms === 'all' || perms.includes(key);
   const sender = { open: vi.fn(async () => null) };
   TestBed.resetTestingModule();
@@ -46,16 +48,24 @@ function configure(perms: string[] | 'all' = 'all') {
       // Printing and the PDF are the library's; the page only calls them.
       { provide: ReportOutput, useValue: { print: vi.fn(), exportPdf: vi.fn(async () => undefined), pdfBlob: vi.fn() } },
       { provide: WhatsappResultSender, useValue: sender },
+      // The laboratory's visit settings: every switch off unless a test says otherwise.
+      { provide: VisitSettingsService, useValue: { settings: () => settings, whenLoaded: () => of(settings) } },
     ] as never[],
   });
   return sender;
 }
 
-async function open(visitStatus: string, perms: string[] | 'all' = 'all') {
-  const sender = configure(perms);
+async function open(
+  visitStatus: string,
+  perms: string[] | 'all' = 'all',
+  visitSettings: Partial<VisitSettings> = {},
+  report = sampleReport(),
+) {
+  const sender = configure(perms, visitSettings);
   const harness = await RouterTestingHarness.create('/reports/visits/v1');
   const http = TestBed.inject(HttpTestingController);
-  http.expectOne((req) => req.url.endsWith('/reports/visits/v1')).flush(sampleReport());
+  const request = http.expectOne((req) => req.url.includes('/reports/visits/v1'));
+  request.flush(report);
   for (const request of http.match((req) => req.url.endsWith('/visits/v1'))) {
     request.flush({ _id: 'v1', code: 'V-0001', status: visitStatus, patient: 'p1', priority: 'normal' });
   }
@@ -67,7 +77,7 @@ async function open(visitStatus: string, perms: string[] | 'all' = 'all') {
   }
   await harness.fixture.whenStable();
   harness.detectChanges();
-  return { harness, http, sender, host: harness.routeNativeElement as HTMLElement };
+  return { harness, http, sender, request, host: harness.routeNativeElement as HTMLElement };
 }
 
 /** The visit report page, with its WhatsApp button and trail. */
@@ -217,5 +227,45 @@ describe('a preliminary culture report', () => {
     harness.detectChanges();
     const host = harness.routeNativeElement as HTMLElement;
     expect(host.querySelector('[data-report-preliminary-text]')!.textContent).toContain('24');
+  });
+});
+
+/**
+ * The laboratory's visit settings (2026-12-02): printing before approval asks
+ * for the entered results too and says how many are not approved; WhatsApp
+ * sends them only where sending before approval is allowed as well.
+ */
+describe('a laboratory that prints before approval', () => {
+  /** The sample report with its first test entered and not approved yet. */
+  function partlyApproved() {
+    const report = sampleReport();
+    return { ...report, tests: report.tests.map((test, index) => (index === 0 ? { ...test, verifiedAt: null } : test)) };
+  }
+
+  it('asks for results not approved yet only where it prints them', async () => {
+    const off = await open('in_progress');
+    expect(off.request.request.urlWithParams).not.toContain('unverified');
+
+    const on = await open('in_progress', 'all', { printBeforeApproval: true }, partlyApproved());
+    expect(on.request.request.urlWithParams).toContain('unverified=true');
+    expect(on.host.querySelector('[data-report-unapproved]')?.textContent).toContain('lis.visitSettings.report.unapproved');
+  });
+
+  it('prints them, but sends on WhatsApp only the approved ones unless that is allowed too', async () => {
+    const all = partlyApproved().tests.length;
+    const { host, sender } = await open('in_progress', 'all', { printBeforeApproval: true }, partlyApproved());
+    host.querySelector<HTMLButtonElement>('sa-btn[icon="print"] button')!.click();
+    expect((TestBed.inject(ReportOutput).print as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0].tests).toHaveLength(all);
+
+    (host.querySelector('[data-send-whatsapp] button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    const sent = (sender.open.mock.calls.at(-1) as unknown as [{ report: { tests: unknown[] } }])[0];
+    expect(sent.report.tests).toHaveLength(all - 1);
+
+    const both = await open('in_progress', 'all', { printBeforeApproval: true, whatsappBeforeApproval: true }, partlyApproved());
+    (both.host.querySelector('[data-send-whatsapp] button') as HTMLButtonElement).click();
+    await Promise.resolve();
+    const sentAll = (both.sender.open.mock.calls.at(-1) as unknown as [{ report: { tests: unknown[] } }])[0];
+    expect(sentAll.report.tests).toHaveLength(all);
   });
 });

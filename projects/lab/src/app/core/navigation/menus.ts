@@ -316,6 +316,17 @@ const SETTINGS: MenuDefinition = {
           permission: PERM.labProfileView,
         },
         {
+          id: '/visit-settings',
+          name: { ar: 'إعدادات الزيارة', en: 'Visit settings' },
+          description: {
+            ar: 'خطوات الزيارة: السحب والاعتماد، الطباعة والواتساب قبل الاعتماد، وما يُطبع عند حفظ الزيارة.',
+            en: 'A visit’s steps: collection and approval, printing and WhatsApp before approval, and what prints when a visit is saved.',
+          },
+          link: '/visit-settings',
+          icon: 'workflow',
+          permission: PERM.labProfileView,
+        },
+        {
           id: '/lab-site',
           name: { ar: 'موقع المعمل', en: 'Lab website' },
           description: {
@@ -419,6 +430,31 @@ const SETTINGS: MenuDefinition = {
           feature: FEATURE.instruments,
         },
         {
+          // No plan gate: the laboratory brings its own keys and pays its own provider.
+          id: '/ai',
+          name: { ar: 'الذكاء الاصطناعي', en: 'AI' },
+          description: {
+            ar: 'اربط مزوّد الذكاء الاصطناعي بمفتاحك، واختر لغة الردود وأسلوبها، وجرّبه، وتابع الاستخدام.',
+            en: 'Connect your AI provider with your own key, choose how answers read, try it, and follow the usage.',
+          },
+          link: '/ai',
+          icon: 'sparkles',
+          permission: PERM.aiView,
+        },
+        {
+          // D37: an online laboratory keeps working when a branch's internet is cut. Cloud only: a copy is OF the cloud.
+          id: '/working-offline',
+          name: { ar: 'العمل بدون إنترنت', en: 'Working without internet' },
+          description: {
+            ar: 'نسخة من المعمل على جهاز في كل فرع تتحدث مع كل تغيير، يشتغل عليها الفرع لو النت فصل، وشغله يتبعت أول ما يرجع.',
+            en: 'A copy of the laboratory on a PC in each branch, kept current with every change, for the branch to work on when the internet is cut — its work sent when it is back.',
+          },
+          link: '/working-offline',
+          icon: 'cloud-download',
+          permission: PERM.branchCopiesView,
+          deployment: 'cloud',
+        },
+        {
           // The desktop app only: where its bridge to this PC exists.
           id: '/this-pc',
           name: { ar: 'هذا الجهاز', en: 'This PC' },
@@ -445,6 +481,29 @@ const SETTINGS: MenuDefinition = {
           link: '/data-restore',
           icon: 'history',
           permission: PERM.dataRestoreView,
+        },
+        {
+          // A person checks; nothing merges by itself (the owner, 2026-12-01).
+          id: '/merge/patients',
+          name: { ar: 'المرضى المكررون', en: 'Duplicate patients' },
+          description: {
+            ar: 'ملفات بنفس الاسم: راجعها وادمج ملفات الشخص نفسه في ملف واحد بزياراته ونتائجه وفواتيره.',
+            en: 'Files under the same name: check them, and fold one person’s files into one, with their visits, results and invoices.',
+          },
+          link: '/merge/patients',
+          icon: 'merge',
+          permission: PERM.patientsMerge,
+        },
+        {
+          id: '/merge/doctors',
+          name: { ar: 'الأطباء المكررون', en: 'Duplicate doctors' },
+          description: {
+            ar: 'الطبيب نفسه مكتوب بأكثر من طريقة: ادمجه في اسم واحد تتبعه كل زياراته.',
+            en: 'One doctor typed more than one way: fold the spellings into one, and every visit follows.',
+          },
+          link: '/merge/doctors',
+          icon: 'merge',
+          permission: PERM.doctorsMerge,
         },
         {
           // An offline laboratory's own server only.

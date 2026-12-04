@@ -1,5 +1,5 @@
 import { DIALOG_DATA } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
@@ -7,6 +7,7 @@ import { ModalShell } from '@space/ui-modal';
 import { Icon } from '@space/ui';
 
 import { ObjectId } from '../../../core/models/lis.models';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
 import { VisitsApi } from '../data-access/visits.api';
 import { VisitItem } from '../data-access/visits.models';
 import { TestPicker } from '../test-picker/test-picker';
@@ -38,7 +39,7 @@ export interface AddTestsModalData {
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="t('lis.visits.addTests.title')" [subtitle]="data.visitCode" size="lg" variant="top">
         <form appForm [formGroup]="form" class="grid gap-4">
-          <app-test-picker [control]="testsControl" [exclude]="data.existingTestIds"></app-test-picker>
+          <app-test-picker [control]="testsControl" [exclude]="data.existingTestIds" [later]="laterOffered()"></app-test-picker>
 
           <p class="flex items-center gap-2 text-xs text-ink-secondary">
             <sa-icon icon="circle-info" [size]="16"></sa-icon>
@@ -56,11 +57,18 @@ export interface AddTestsModalData {
         const fb = inject(NonNullableFormBuilder);
         return fb.group({
           tests: fb.control<ObjectId[]>([], [Validators.required, Validators.minLength(1)]),
+          // The added tests whose sample is not drawn now — written by the test picker.
+          collectLater: fb.control<ObjectId[]>([]),
         });
       },
       submit: (value) => {
         const data = inject<AddTestsModalData>(DIALOG_DATA);
-        return inject(VisitsApi).addTests(data.visitId, (value as { tests: ObjectId[] }).tests);
+        const { tests, collectLater } = value as { tests: ObjectId[]; collectLater?: ObjectId[] };
+        return inject(VisitsApi).addTests(
+          data.visitId,
+          tests,
+          (collectLater ?? []).filter((id) => tests.includes(id)),
+        );
       },
       successToastKey: 'lis.visits.addTests.added',
       embedded: true,
@@ -72,4 +80,10 @@ export class AddTestsModal {
   protected readonly store = inject(FormStoreProvider) as FormStore<null, VisitItem[]>;
   protected readonly form = this.store.form;
   protected readonly testsControl = this.form.get('tests') as AbstractControl<ObjectId[] | null>;
+  private readonly laterControl = this.form.get('collectLater') as AbstractControl<ObjectId[] | null>;
+  private readonly visitSettings = inject(VisitSettingsService);
+  /** «Not drawn now» on each added test — only where the laboratory collects on save. */
+  protected readonly laterOffered = computed(() =>
+    this.visitSettings.settings().hideCollect ? this.laterControl : null,
+  );
 }

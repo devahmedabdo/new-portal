@@ -46,7 +46,6 @@ export function reportSettingsControls(fb: NonNullableFormBuilder): {
       showComment: fb.control(defaults.body.showComment),
       showSignatures: fb.control(defaults.body.showSignatures),
       showStamp: fb.control(defaults.body.showStamp),
-      fullPage: fb.control(defaults.body.fullPage),
       singleValueOneRow: fb.control(defaults.body.singleValueOneRow),
       cultureLayout: fb.control<ReportCultureLayout>(defaults.body.cultureLayout),
       cultureMic: fb.control(defaults.body.cultureMic),

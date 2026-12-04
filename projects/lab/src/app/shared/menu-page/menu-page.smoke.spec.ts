@@ -68,7 +68,7 @@ describe('a menu page', () => {
   it('keeps out what the role may not open, and what only the desktop app or an offline lab has', async () => {
     const { links } = await open('/settings', { [PERM.usersView]: true, [PERM.labProfileView]: true });
     // The licence is an offline lab's, This PC the desktop app's.
-    expect(links()).toEqual(['/lab-profile', '/lab-site', '/users']); // the website: the profile's permission
+    expect(links()).toEqual(['/lab-profile', '/visit-settings', '/lab-site', '/users']); // the website: the profile's permission
   });
 
   // Cloud only: an offline server offers no link and prints no QR, so it offers no screen for them either.

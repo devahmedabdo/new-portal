@@ -223,17 +223,47 @@ describe('the letterhead designer', () => {
     expect(host.querySelectorAll('[data-letterhead-row] sa-btn[icon="arrow-up"]')).toHaveLength(0);
   });
 
-  it('gives every column the width, one under another', () => {
-    // There used to be a button to widen one column while it was edited. Each
-    // having the width to begin with is the same answer without the button —
-    // and a column of settings is read top to bottom, not in a narrow strip.
-    const { host, column } = render();
-    const grid = host.querySelector<HTMLElement>('[data-letterhead-columns]')!;
+  it('organises each row as tabs: its settings, then Left, Middle and Right', () => {
+    // The owner, 2026-12-02: a tab for the row's settings and one for each column.
+    const { host } = render();
+    const row = host.querySelector<HTMLElement>('[data-letterhead-row]')!;
+    const labels = [...row.querySelectorAll('[data-row-tabs] .tabs-nav-container button')].map((b) => b.textContent?.trim() ?? '');
 
-    expect(grid.className).not.toContain('grid-cols-');
-    expect(host.querySelectorAll('[data-column-wide]')).toHaveLength(0);
+    expect(labels).toHaveLength(4);
+    expect(labels[0]).toContain('reportDesign.rows.settings');
+    expect(labels[1]).toContain('reportDesign.columns.start');
+    expect(labels[2]).toContain('reportDesign.columns.center');
+    expect(labels[3]).toContain('reportDesign.columns.end');
+    // Each column's tab counts its elements: two on the left, one in the middle, none on the right.
+    expect(labels[1]).toContain('2');
+    expect(labels[2]).toContain('1');
+
+    // Every pane is built — the row's own settings and each column with its alignment and its elements.
+    expect(row.querySelector('[data-row-settings] sa-selection')).not.toBeNull();
     for (const name of ['start', 'center', 'end'] as const) {
-      expect(column(name).classList).toContain('bg-panel-secondary');
+      const pane = row.querySelector<HTMLElement>(`[data-letterhead-column="${name}"]`)!;
+      expect(pane).not.toBeNull();
+      expect(pane.querySelector('[data-column-align]')).not.toBeNull();
+      expect(pane.querySelector('[data-element-add]')).not.toBeNull();
     }
+    expect(row.querySelectorAll('[data-letterhead-column="start"] [data-letterhead-element]')).toHaveLength(2);
+  });
+
+  it('moves an element to another column from its own menu', () => {
+    const { fixture, types, group } = render();
+    const designer = fixture.componentInstance as unknown as {
+      moveToColumn(row: FormGroup, from: LetterheadColumn, index: number, to: LetterheadColumn): void;
+    };
+    const row = letterheadRows(group, 'header').at(0);
+
+    designer.moveToColumn(row, 'start', 0, 'end');
+    fixture.detectChanges();
+    expect(types('start')).toEqual(['divider']);
+    expect(types('end')).toEqual(['logo']);
+    expect(group.dirty).toBe(true);
+
+    // Every element offers the two OTHER columns.
+    const host = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('[data-letterhead-part="header"]')!;
+    expect(host.querySelectorAll('[data-letterhead-element] [data-element-move]')).toHaveLength(3);
   });
 });

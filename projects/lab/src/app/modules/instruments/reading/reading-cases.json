@@ -35,20 +35,11 @@
     "expect": { "samples": [{ "sampleId": "S-1", "records": [{ "code": "GLU", "value": "5.4", "unit": "mmol/L" }] }], "unread": 0 }
   },
   {
-    "name": "A Mindray-style count: the code in OBX-3 component 2, flags repeated, a histogram left out, two tubes",
+    "name": "A Mindray-style count: the code in OBX-3 component 2, flags repeated, a histogram kept as an attachment, two tubes",
     "protocol": "hl7",
     "settings": { "sampleIdField": "OBR.3", "codeField": "OBX.3", "codeComponent": 2 },
     "text": "MSH|^~\\&|Mindray|BC-6800|||20261012093000||ORU^R01|1234|P|2.3.1||||||UNICODE\rPID|1||P-00042^^^^MR||Adel^Mona||19960412|F\rOBR|1||V-00071|00001^Automated Count^99MRC\rOBX|1|NM|6690-2^WBC^LN||7.20|10*3/uL|4.00-10.00|N|||F\rOBX|2|NM|789-8^RBC^LN||4.80|10*6/uL|3.50-5.50|L~W|||F\rOBX|3|ED|15000^WBC Histogram. BMP^99MRC||^Image^BMP^Base64^Qk02AAAA||||||F\rOBR|2||V-00072|00001^Automated Count^99MRC\rOBX|1|NM|718-7^HGB^LN||13.1|g/dL|11.0-16.0|N|||F",
-    "expect": {
-      "samples": [
-        { "sampleId": "V-00071", "records": [
-          { "code": "WBC", "value": "7.20", "unit": "10*3/uL", "flags": ["N"] },
-          { "code": "RBC", "value": "4.80", "unit": "10*6/uL", "flags": ["L", "W"] }
-        ] },
-        { "sampleId": "V-00072", "records": [{ "code": "HGB", "value": "13.1", "unit": "g/dL", "flags": ["N"] }] }
-      ],
-      "unread": 0
-    }
+    "expect": { "samples": [{ "sampleId": "V-00071", "records": [{ "code": "WBC", "value": "7.20", "unit": "10*3/uL", "flags": ["N"] }, { "code": "RBC", "value": "4.80", "unit": "10*6/uL", "flags": ["L", "W"] }], "attachments": [{ "code": "WBC Histogram. BMP", "name": "15000" }] }, { "sampleId": "V-00072", "records": [{ "code": "HGB", "value": "13.1", "unit": "g/dL", "flags": ["N"] }] }], "unread": 0 }
   },
   {
     "name": "Nothing names the test: one unread message",
@@ -94,5 +85,12 @@
     "settings": { "sampleIdField": "O.3", "codeComponent": 4 },
     "text": "H|\\^&\rO|1|S1\rR|1|^^^|5.1\rO|2|S2\rL|1|N",
     "expect": { "samples": [], "unread": 1 }
+  },
+  {
+    "name": "Mindray BC-30s (the owner’s message, shortened): histograms as bitmaps in ED, their lines and totals as numbered results",
+    "protocol": "hl7",
+    "settings": { "sampleIdField": "OBR.3", "codeField": "OBX.3", "codeComponent": 1 },
+    "text": "MSH|^~\\&|||||20261129174505||ORU^R01|1|P|2.3.1||||||UNICODE\rPID|1||^^^^MR\rOBR|1||V-00090|00001^Automated Count^99MRC|||20261108153701|||||||||||||||||HM||||||||Administrator\rOBX|1|IS|08001^Take Mode^99MRC||O||||||F\rOBX|4|NM|6690-2^WBC^LN||11.8|10*3/uL|4.0-10.0|H~A|||F\rOBX|15|NM|777-3^PLT^LN||239|10*3/uL|100-300|A|||F\rOBX|25|NM|15009^WBC Histogram. Total^99MRC||128||||||F\rOBX|26|NM|15010^WBC Lym left line.^99MRC||10||||||F\rOBX|30|ED|15008^WBC Histogram. BMP^99MRC||^Image^BMP^Base64^Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABABgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA////AAAAAAA=||||||F\rOBX|31|NM|15051^RBC Histogram. Left Line^99MRC||33||||||F\rOBX|34|ED|15056^RBC Histogram. BMP^99MRC||^Image^BMP^Base64^Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABABgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA////AAAAAAA=||||||F\rOBX|38|ED|15116^PLT Histogram. BMP^99MRC||^Image^BMP^Base64^Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABABgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAA////AAAAAAA=||||||F",
+    "expect": { "samples": [{ "sampleId": "V-00090", "records": [{ "code": "08001", "value": "O" }, { "code": "6690-2", "value": "11.8", "unit": "10*3/uL", "flags": ["H", "A"] }, { "code": "777-3", "value": "239", "unit": "10*3/uL", "flags": ["A"] }, { "code": "15009", "value": "128" }, { "code": "15010", "value": "10" }, { "code": "15051", "value": "33" }], "attachments": [{ "code": "15008", "name": "WBC Histogram. BMP" }, { "code": "15056", "name": "RBC Histogram. BMP" }, { "code": "15116", "name": "PLT Histogram. BMP" }] }], "unread": 0 }
   }
 ]

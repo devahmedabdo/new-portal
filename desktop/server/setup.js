@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 const { DEFAULTS, backupEntry, initEntry, loadServerConfig, paths, validateServerConfig, writeServerConfig } = require('./config');
+const { cloudAddress } = require('./copy');
 const { ManagedMongo } = require('./mongo');
 const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secrets');
 
@@ -17,6 +18,14 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  *                 [--backup-username=<second administrator>]
  *                 [--mongo-port=27117] [--api-port=5000] [--no-catalogue]
  *                 [--lan --lab-root=<lab build> [--gateway-port=8443] [--no-firewall]]
+ *
+ *   node setup.js --copy-of=<the cloud lab API> --data-dir=… --server-root=… --mongod=… [--node=…]
+ *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…>
+ *
+ * --copy-of makes this PC a BRANCH COPY of an online laboratory (D37, copy.js):
+ * no owner, no passwords, no backups and no laboratory set up here — the API
+ * takes all of it from the cloud once the laboratory registers the copy (This
+ * PC → Working without internet). Nothing listens on the network.
  *
  * --lan makes this PC a LAN HOST: the gateway (gateway.js) serves the
  * laboratory to paired PCs over TLS, and Windows Firewall lets that one port
@@ -91,6 +100,82 @@ function allowThroughFirewall(config) {
     : `could not add the rule (${(result.stdout || result.stderr).trim()}) — run this as administrator, or allow TCP ${config.gateway.port} in on private networks by hand`;
 }
 
+/**
+ * A configuration for a PC set up for the first time.
+ *
+ * @param {Map<string, string>} values
+ * @param {(name: string) => string} need
+ * @returns {import('./config').ServerConfig}
+ */
+function newConfig(values, need) {
+  return {
+    ...DEFAULTS,
+    serverRoot: path.resolve(need('server-root')),
+    // The installer names the runtime through `current` (server/versions.js), so updates never rewrite this.
+    node: values.has('node') ? path.resolve(need('node')) : process.execPath,
+    mongod: { ...DEFAULTS.mongod, binary: path.resolve(need('mongod')), port: Number(values.get('mongo-port') ?? DEFAULTS.mongod.port) },
+    api: { ...DEFAULTS.api, port: Number(values.get('api-port') ?? DEFAULTS.api.port) },
+  };
+}
+
+/**
+ * A branch copy (--copy-of, D37): the configuration, the secrets, the
+ * installation's key (what the copy signs its calls to the cloud with) and
+ * MongoDB with its users — and nothing of the laboratory, which the API takes
+ * from the cloud. Safe to repeat, like the rest; refused over a server that
+ * holds a laboratory of its own, or a copy of another one.
+ *
+ * @param {Map<string, string>} values
+ * @param {(name: string) => string} need
+ * @param {string} cloud the cloud lab API
+ * @param {(line: string) => void} log
+ */
+async function setupCopy(values, need, cloud, log) {
+  const dataDir = path.resolve(need('data-dir'));
+  const where = paths(dataDir);
+  const tenantId = need('tenant-id');
+  const code = need('code').toLowerCase();
+  const existing = fs.existsSync(where.config) ? loadServerConfig(dataDir) : null;
+  if (existing && !existing.copy?.cloud) throw new Error('This PC already has a laboratory server of its own: it cannot also be a branch copy.');
+  if (existing && existing.copy.tenantId !== tenantId) throw new Error(`This PC is already a branch copy of ${existing.copy.code}.`);
+  const config = existing ?? newConfig(values, need);
+  config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;
+  config.copy = { cloud, tenantId, code, name: values.get('name-ar') || values.get('name-en') || code };
+  // The laboratory is the cloud's and is backed up there; what the branch does offline is sent to it.
+  config.backup = { ...config.backup, enabled: false };
+  const problems = validateServerConfig(config);
+  if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
+  writeServerConfig(dataDir, config);
+  log(`configuration: ${where.config} (a branch copy of ${code}, from ${cloud})`);
+
+  const secrets = ensureSecrets(where.secretsFile, log);
+  ensureKeyFile(where.keyFile, log);
+  ensureInstallationKey(where.installationKey, log);
+  const driver = require(path.join(config.serverRoot, 'node_modules', 'mongodb'));
+  const mongo = new ManagedMongo({
+    binary: config.mongod.binary,
+    dbPath: where.db,
+    port: config.mongod.port,
+    replSet: config.mongod.replSet,
+    keyFile: where.keyFile,
+    logFile: path.join(where.logs, 'mongod.log'),
+    driver,
+    secrets,
+    database: config.database,
+    log,
+  });
+  await mongo.start();
+  try {
+    await mongo.initialize();
+    const state = fs.existsSync(where.state) ? JSON.parse(fs.readFileSync(where.state, 'utf8')) : {};
+    fs.writeFileSync(where.state, JSON.stringify({ ...state, mongoInitialized: true }, null, 2));
+  } finally {
+    await mongo.stop();
+  }
+  log(`laboratory: ${code} (${tenantId}) — taken from the cloud once the laboratory registers this copy`);
+  return { dataDir, config: where.config, copy: true };
+}
+
 async function setup(argv, log = console.log) {
   const values = flags(argv);
   const need = (name) => {
@@ -98,8 +183,12 @@ async function setup(argv, log = console.log) {
     if (!value || value === 'true') throw new Error(`Missing --${name}=…`);
     return value;
   };
+  const copyOf = values.has('copy-of') ? cloudAddress(values.get('copy-of')) : null;
+  if (values.has('copy-of') && !copyOf) throw new Error('--copy-of must be the cloud lab API’s HTTPS address.');
+  if (copyOf && values.has('lan')) throw new Error('A branch copy does not serve the network yet: leave --lan out.');
   const owner = process.env.OFFLINE_OWNER_PASSWORD ?? '';
   const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
+  if (copyOf) return setupCopy(values, need, copyOf, log);
   if (owner.length < 8) throw new Error('OFFLINE_OWNER_PASSWORD must hold the owner’s password (at least 8 characters).');
   if (passphrase.length < 12) throw new Error('OFFLINE_BACKUP_PASSPHRASE must hold the recovery passphrase (at least 12 characters).');
   const backupUsername = values.has('backup-username') ? need('backup-username') : null;
@@ -108,16 +197,8 @@ async function setup(argv, log = console.log) {
 
   const dataDir = path.resolve(need('data-dir'));
   const where = paths(dataDir);
-  const config = fs.existsSync(where.config)
-    ? loadServerConfig(dataDir)
-    : {
-        ...DEFAULTS,
-        serverRoot: path.resolve(need('server-root')),
-        // The installer names the runtime through `current` (server/versions.js), so updates never rewrite this.
-        node: values.has('node') ? path.resolve(need('node')) : process.execPath,
-        mongod: { ...DEFAULTS.mongod, binary: path.resolve(need('mongod')), port: Number(values.get('mongo-port') ?? DEFAULTS.mongod.port) },
-        api: { ...DEFAULTS.api, port: Number(values.get('api-port') ?? DEFAULTS.api.port) },
-      };
+  const config = fs.existsSync(where.config) ? loadServerConfig(dataDir) : newConfig(values, need);
+  if (config.copy?.cloud) throw new Error(`This PC is a branch copy of ${config.copy.code}: it cannot be set up as a laboratory server of its own.`);
   // Through the `current` junction when the installer says so (server/versions.js): Node resolves
   // the junction in __dirname, and a version's own folder is gone once an update prunes it.
   config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;

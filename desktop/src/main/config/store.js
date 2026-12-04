@@ -120,10 +120,16 @@ class ConfigStore {
    * @param {Partial<Deployment>} next
    */
   changeDeployment(next) {
+    const cloudUrl = next.cloudUrl === undefined ? this.config.deployment.cloudUrl : schema.normalizeUrl(next.cloudUrl);
+    // A branch copy (D37) is the copy of ONE online laboratory: another address leaves its pairing behind.
+    const host =
+      this.config.deployment.host.copy === true && cloudUrl !== this.config.deployment.cloudUrl
+        ? { url: '', fingerprint: '', deviceId: '', token: '' }
+        : this.config.deployment.host;
     const deployment = {
       profile: next.profile === undefined ? this.config.deployment.profile : next.profile,
-      cloudUrl: next.cloudUrl === undefined ? this.config.deployment.cloudUrl : schema.normalizeUrl(next.cloudUrl),
-      host: next.host === undefined ? this.config.deployment.host : { ...this.config.deployment.host, ...next.host },
+      cloudUrl,
+      host: next.host === undefined ? host : { ...host, ...next.host },
     };
     return this.apply({ ...this.config, deployment }, 'deployment');
   }

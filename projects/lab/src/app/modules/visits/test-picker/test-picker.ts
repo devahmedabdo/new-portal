@@ -51,6 +51,12 @@ const ROW_HEIGHT = 52;
  * Tests already on the visit (`exclude`) are shown ticked and cannot be picked
  * again; the server would refuse them anyway.
  *
+ * **Not drawn now** (`later`): where the laboratory collects a visit's samples
+ * on save (`hideCollect`), each picked test can be held for later — a lipid
+ * profile for a patient who has eaten. Held tests leave the sample counts, and
+ * the save collects everything else (`collectLater`). Given no `later`
+ * control, nothing of it shows.
+ *
  * It writes the form's `tests` control directly and shows that control's errors
  * — a server refusal included — under itself. No prices: the visit's invoice is
  * priced server-side, from the price list and the insurance contract.
@@ -66,6 +72,12 @@ export class TestPicker {
   readonly control = input.required<AbstractControl<ObjectId[] | null>>();
   /** Tests already on the visit: shown, never offered again. */
   readonly exclude = input<readonly ObjectId[]>([]);
+  /**
+   * The form's `collectLater` control — the picked tests whose sample is not
+   * drawn now. Given only where the laboratory collects on save; kept within
+   * what is picked.
+   */
+  readonly later = input<AbstractControl<ObjectId[] | null> | null>(null);
 
   private readonly source = inject(PickerCatalogue);
   private readonly categoriesApi = inject(TestCategoriesApi);
@@ -96,6 +108,8 @@ export class TestPicker {
   protected readonly active = linkedSignal({ source: this.results, computation: () => 0 });
 
   protected readonly selectedIds = signal<ObjectId[]>([]);
+  /** The picked tests held for later — the `later` control's value. */
+  protected readonly laterIds = signal<ObjectId[]>([]);
   /** Every test seen, so a picked one keeps its name — one a group brought in included. */
   private readonly known = signal(new Map<ObjectId, PickerTest>());
   /** Bumped by every change of the control's state, which is not a signal itself. */
@@ -107,10 +121,17 @@ export class TestPicker {
       (id) => this.known().get(id) ?? { _id: id, name: '…', code: '', sampleType: 'other' },
     ),
   );
-  /** What the picked tests need collected, by sample type, largest first. */
+  /** How many picked tests are held for later — shown beside the sample counts. */
+  protected readonly heldCount = computed(() => {
+    const picked = new Set(this.selectedIds());
+    return this.later() ? this.laterIds().filter((id) => picked.has(id)).length : 0;
+  });
+  /** What the picked tests need collected NOW, by sample type, largest first. */
   protected readonly samples = computed(() => {
     const counts = new Map<SampleType, number>();
+    const held = this.later() ? new Set(this.laterIds()) : new Set<ObjectId>();
     for (const test of this.selected()) {
+      if (held.has(test._id)) continue;
       counts.set(test.sampleType, (counts.get(test.sampleType) ?? 0) + 1);
     }
     return [...counts.entries()]
@@ -194,6 +215,19 @@ export class TestPicker {
         });
       onCleanup(() => subscription.unsubscribe());
     });
+
+    // And the held ones, the same way, when there is a control for them.
+    effect((onCleanup) => {
+      const later = this.later();
+      if (!later) {
+        this.laterIds.set([]);
+        return;
+      }
+      const subscription = later.valueChanges
+        .pipe(startWith(later.value))
+        .subscribe((ids) => this.laterIds.set([...(ids ?? [])]));
+      onCleanup(() => subscription.unsubscribe());
+    });
   }
 
   protected readonly trackTest = (_: number, test: PickerTest): ObjectId => test._id;
@@ -272,6 +306,19 @@ export class TestPicker {
     this.write(this.selectedIds().filter((picked) => picked !== id));
   }
 
+  protected isLater(id: ObjectId): boolean {
+    return this.laterIds().includes(id);
+  }
+
+  /** Hold a picked test for later, or take it back into what is drawn now. */
+  protected toggleLater(id: ObjectId): void {
+    const later = this.later();
+    if (!later) return;
+    const ids = this.laterIds();
+    later.setValue(ids.includes(id) ? ids.filter((held) => held !== id) : [...ids, id]);
+    later.markAsDirty();
+  }
+
   protected clear(): void {
     this.write([]);
   }
@@ -333,5 +380,9 @@ export class TestPicker {
     control.setValue(ids);
     control.markAsDirty();
     control.markAsTouched();
+    // A test taken out is no longer held: the server refuses a held test not among `tests`.
+    const later = this.later();
+    const held = this.laterIds();
+    if (later && held.some((id) => !ids.includes(id))) later.setValue(held.filter((id) => ids.includes(id)));
   }
 }

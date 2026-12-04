@@ -18,7 +18,7 @@ export interface SidebarLink {
    * to be looked at; `newLeads`: demo requests nobody called; `dueProspects`:
    * the follow-ups due today.
    */
-  countKey?: 'openErrors' | 'newLeads' | 'dueProspects' | 'dueSites';
+  countKey?: 'openErrors' | 'newLeads' | 'dueProspects' | 'dueSites' | 'licenceAlerts' | 'newSuggestions';
 }
 
 export interface SidebarSection {

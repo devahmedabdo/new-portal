@@ -425,6 +425,28 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/lab-sites/lab-sites-page').then((m) => m.LabSitesPage),
       },
 
+      // ----- offline licences: cancelled on a PC, seen from another ----------------------
+      {
+        path: 'licence-alerts',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.licenceAlerts.title' }],
+          descriptionKey: 'portal.licenceAlerts.description',
+        }),
+        canMatch: [permissionGuard(PERM.licencesView)],
+        loadComponent: () => import('./modules/licence-alerts/licence-alerts-page').then((m) => m.LicenceAlertsPage),
+      },
+
+      // ----- what the laboratories suggest, from their own app ---------------------------
+      {
+        path: 'suggestions',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.suggestions.title' }],
+          descriptionKey: 'portal.suggestions.description',
+        }),
+        canMatch: [permissionGuard(PERM.tenantsView)],
+        loadComponent: () => import('./modules/suggestions/suggestions-page').then((m) => m.SuggestionsPage),
+      },
+
       // ----- demo requests from the landing -------------------------------------------
       {
         path: 'leads',

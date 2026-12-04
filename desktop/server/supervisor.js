@@ -10,6 +10,7 @@ const { backupDue, nextRun, scheduleProblems } = require('./backup-schedule');
 const { backupsIn, copyInto, destinationProblems, locateFolder, pruneFolder } = require('./backup-targets');
 const { DriveError, readLink, syncDrive } = require('./gdrive');
 const { getHealth, getLocal } = require('./local-http');
+const { copyApiEnv, enablePreImages, isCopy } = require('./copy');
 const { ManagedMongo, waitForPort } = require('./mongo');
 const { ensureInstallationKey, ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
 const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
@@ -17,7 +18,9 @@ const { startGateway } = require('./gateway');
 const { PairingStore } = require('./pairing');
 const { EXIT_CODE: REFUSED_FILES, readRefusal, verifyInstalled } = require('./integrity');
 const { WhatsappGateway, gatewayEnv, labApiWhatsappEnv, whatsappAllowed } = require('./whatsapp');
-const { platformApi } = require('../src/shared/platform');
+const { SpaceLink, linkAllowed, linkSite, LINK_FEATURE } = require('./space-link');
+const { tunnelHeaders } = require('./space-link-request');
+const { linkAddress, linkRelay, platformApi } = require('../src/shared/platform');
 
 /**
  * The offline laboratory server: what the Windows service runs.
@@ -52,6 +55,10 @@ const BACKUP_FIRST_LOOK_MS = 2 * 60_000;
 const COPY_RETRY_MS = 10 * 60_000;
 /** What the Drive holds is listed again this often, for the restore list, even with nothing new to upload. */
 const DRIVE_LIST_EVERY_MS = 6 * 60 * 60_000;
+/** The most devices Space Link may link (D38): a sanity bound, not a price. */
+const LINK_MAX_DEVICES = 50;
+/** The PCs a branch copy (D37) lets pair, unless server.json's gateway.maxDevices says otherwise. */
+const COPY_MAX_DEVICES = 25;
 
 /** The pause before restart number `attempt` (0-based): 1 s doubling to a minute. */
 function backoff(attempt) {
@@ -216,6 +223,10 @@ class Supervisor {
       whatsappDatabase: config.whatsapp.database,
       log: (line) => this.log.line(line),
     });
+    /** Space Link (D38, space-link.js): the tunnel while it runs, and the devices linked through it (kept while it is off). */
+    /** @type {SpaceLink | null} */
+    this.link = null;
+    this.linkDevices = new PairingStore(this.paths.linkDevices, { maxDevices: () => LINK_MAX_DEVICES });
     this.whatsappLog = new RollingLog(path.join(this.paths.logs, 'whatsapp.log'));
     this.whatsapp = new WhatsappGateway({
       node: config.node,
@@ -271,6 +282,7 @@ class Supervisor {
       this.writeState({ mongoInitialized: true });
     }
     await this.mongo.ensureAppAccess();
+    if (isCopy(this.config)) await this.preparePreImages();
     await this.startApi();
     // Before the gateway opens: the licence sets how many PCs may pair.
     await this.readLicense();
@@ -278,6 +290,8 @@ class Supervisor {
     // And whether WhatsApp runs. Not awaited: the gateway takes a while to boot,
     // and the server is up without it.
     void this.syncWhatsapp();
+    // And whether Space Link dials out.
+    await this.syncLink();
     this.timers.push(setInterval(() => void this.checkHealth(), HEALTH_EVERY_MS));
     this.startBackups();
     await this.writeStatus();
@@ -331,14 +345,34 @@ class Supervisor {
       ...labApiWhatsappEnv({ port: this.config.whatsapp.port, secrets: this.secrets }),
       LICENSE_FILE: this.paths.license,
       // Where it asks for a newer licence (POST /license/refresh, and by itself twice a
-      // day): the platform. A released bundle cannot be pointed elsewhere.
-      LICENSE_PLATFORM_URL: platformApi({ packaged: !fromRepository }),
+      // day): the platform. A released bundle cannot be pointed elsewhere. Not on a
+      // branch copy (D37): it has no licence — the laboratory's plan comes from the cloud it copies.
+      ...(isCopy(this.config) ? copyApiEnv(this.config) : { LICENSE_PLATFORM_URL: platformApi({ packaged: !fromRepository }) }),
       INSTALLATION_KEY_FILE: this.paths.installationKey,
       // Moving the laboratory online starts from a backup the API makes itself,
       // into backups\before-move-online (never pruned: not a nightly backup).
       BACKUP_KEYS_FILE: this.paths.backupKeys,
       BACKUP_DIR: this.paths.backups,
     };
+  }
+
+  /**
+   * A branch copy's day's work is sent with the version each row had before the
+   * branch changed it: MongoDB's pre-images, which only the database's
+   * administrator may turn on (copy.js). At every start, before the API.
+   */
+  async preparePreImages() {
+    const driver = this.mongo.options.driver;
+    let client;
+    try {
+      client = await driver.MongoClient.connect(this.mongo.rootUri());
+      const failed = await enablePreImages(client, this.config.database);
+      this.log.line(failed.length ? `copy: pre-images not set on ${failed.join('; ')}` : 'copy: pre-images on for the day’s work');
+    } catch (error) {
+      this.log.line(`copy: could not set pre-images (${/** @type {Error} */ (error).message})`);
+    } finally {
+      await client?.close().catch(() => undefined);
+    }
   }
 
   /** @param {string} reason @param {string | null} file */
@@ -449,7 +483,7 @@ class Supervisor {
           module: 'connected_devices',
           entityId: new this.driver.ObjectId(String(details.deviceId)),
           ...(lab ? { tenantId: lab._id } : {}),
-          newData: { deviceName: details.deviceName, pairedFrom: details.from },
+          newData: { deviceName: details.deviceName, pairedFrom: details.from, ...(details.via ? { via: details.via } : {}) },
           ip: details.from,
           userAgent: 'Space Lab Server (pairing)',
           createdAt: now,
@@ -470,6 +504,8 @@ class Supervisor {
    * `gateway.maxDevices` in server.json can only lower it.
    */
   maxDevices() {
+    // A branch copy (D37): the branch's PCs, as many as server.json allows — an online laboratory's PCs are not counted by a licence.
+    if (isCopy(this.config)) return this.config.gateway.maxDevices ?? COPY_MAX_DEVICES;
     const license = this.license;
     if (!license || (license.state !== 'valid' && license.state !== 'grace')) return 0;
     if (license.license?.edition === 'offline-standalone') return 0;
@@ -508,11 +544,90 @@ class Supervisor {
     }
   }
 
+  /**
+   * Space Link follows its switch and the licence (space-link.js, D38): dialling
+   * out while it is on and the licence includes it — and never on a server whose
+   * program files are damaged, once the laboratory has moved online, or without
+   * the lab app's build to serve.
+   */
+  async syncLink() {
+    if (this.stopping) return;
+    const want = !this.linkOffReason();
+    if (want && !this.link) this.startLink();
+    else if (!want && this.link) await this.stopLink();
+  }
+
+  /** Why Space Link is not running, or null when it should. */
+  linkOffReason() {
+    if (this.config.link?.enabled !== true) return 'switched-off';
+    if (!linkAllowed(this.license)) return 'not-included';
+    if (this.damaged) return 'damaged';
+    if (this.migration?.stage === 'completed') return 'moved';
+    if (!fs.existsSync(path.join(this.linkLabRoot(), 'index.html'))) return 'no-lab-build';
+    return null;
+  }
+
+  /** The lab app's build it serves: the gateway's, or the installed version's through `current` (admin.js does the same). */
+  linkLabRoot() {
+    if (this.config.gateway.labRoot) return this.config.gateway.labRoot;
+    return this.config.programDir ? path.join(path.dirname(this.config.programDir), 'lab') : '';
+  }
+
+  startLink() {
+    const site = linkSite({
+      labRoot: this.linkLabRoot(),
+      apiPort: this.config.api.port,
+      devices: this.linkDevices,
+      labName: () => this.license?.license?.laboratory?.name ?? 'Space Lab',
+      version: this.version,
+      log: (line) => this.log.line(line),
+      audit: (_action, details) => void this.auditPairing('paired', { ...details, via: 'space-link' }),
+    });
+    this.link = new SpaceLink({
+      relayUrl: linkRelay({ packaged: this.version !== null }),
+      site,
+      // Fresh at every attempt: the licence may have been renewed, and a request is good for minutes only.
+      headers: () => tunnelHeaders(fs.readFileSync(this.paths.license, 'utf8'), fs.readFileSync(this.paths.installationKey, 'utf8')),
+      log: (line) => this.log.line(line),
+      backoff,
+    });
+    this.log.line('space link: on');
+    this.link.start();
+  }
+
+  async stopLink() {
+    const link = this.link;
+    this.link = null;
+    await link?.stop();
+    this.log.line(`space link: off (${this.linkOffReason() ?? 'stopping'})`);
+  }
+
+  /** What status.json says of Space Link: never a token, never a code. */
+  linkStatus() {
+    const off = this.linkOffReason();
+    return {
+      enabled: this.config.link?.enabled === true,
+      allowed: linkAllowed(this.license),
+      // Its yearly subscription's end (2026-12-04): the lab API leaves it out of `features` once past.
+      until: (linkAllowed(this.license) && this.license?.license?.featureEnds?.[LINK_FEATURE]) || null,
+      address: linkAddress(this.license?.license?.laboratory?.code),
+      ...(this.link ? this.link.status() : { state: 'off', reason: off, since: null, connectedAt: null }),
+      devices: this.linkDevices
+        .devices()
+        .filter((d) => !d.revokedAt)
+        .map((d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null })),
+      maxDevices: LINK_MAX_DEVICES,
+    };
+  }
+
   async checkHealth() {
     if (this.stopping || !this.api) return;
     const health = await getHealth(this.config.api.port);
     await this.readLicense();
     void this.syncWhatsapp();
+    // Space Link's switch is taken within one check of This PC changing it.
+    this.reloadBackupSettings();
+    void this.syncLink();
     this.lastHealth = healthRecord(this.now().toISOString(), health);
     if (health) {
       this.healthFailures = 0;
@@ -563,13 +678,23 @@ class Supervisor {
     }
   }
 
-  /** The backup settings, taken again when server.json changed (admin.js writes it, elevated). A bad one is logged and left. */
+  /**
+   * The settings This PC changes, taken again when server.json changed (admin.js
+   * writes it, elevated): the backups' (a bad one is logged and left) and Space
+   * Link's switch.
+   */
   reloadBackupSettings() {
     const mtime = fileMtime(this.paths.config);
     if (mtime === null || mtime === this.configMtime) return;
     this.configMtime = mtime;
     try {
-      const backup = loadServerConfig(this.paths.dataDir).backup;
+      const stored = loadServerConfig(this.paths.dataDir);
+      if (stored.link.enabled !== (this.config.link?.enabled === true)) {
+        this.config = { ...this.config, link: stored.link };
+        this.log.line(`space link: switched ${stored.link.enabled ? 'on' : 'off'} on This PC`);
+        void this.syncLink().then(() => this.writeStatus());
+      }
+      const backup = stored.backup;
       const problems = [...scheduleProblems(backup), ...destinationProblems(backup.destinations)];
       if (problems.length) {
         this.log.line(`backup: new settings not taken — ${problems.join('; ')}`);
@@ -793,6 +918,8 @@ class Supervisor {
         : null,
       // Whether the licence lets WhatsApp run, and whether its gateway does.
       whatsapp: this.whatsapp.status(),
+      // Space Link (D38): on or off, connected or why not, its address, the devices linked.
+      link: this.linkStatus(),
       // Names and dates of the paired PCs, never their tokens: the desktop app
       // lists them without needing administrator rights.
       gateway: this.gateway
@@ -826,6 +953,7 @@ class Supervisor {
     this.log.line('server: stopping');
     for (const timer of this.timers) clearTimeout(timer);
     // The network side first: nothing new comes in while the rest stops.
+    await this.link?.stop();
     await this.gateway?.close();
     // WhatsApp before the API: its sockets closed cleanly, and its last receipts
     // still have an API to go to.

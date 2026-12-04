@@ -334,6 +334,8 @@ export interface PreviewTestDefinition {
   parameters?: PreviewTestParameter[] | null;
   /** A culture: the preview draws a sample growth and sensitivities, as a culture prints. */
   isCulture?: boolean | null;
+  /** Printed on a page of its own: the preview breaks the page as the report does. */
+  fullPage?: boolean | null;
 }
 
 /** English first, then Arabic — the same reading a printed report makes. */
@@ -497,6 +499,7 @@ export function previewTest(definition: PreviewTestDefinition): ReportTest {
     template: null,
     comment: definition.reportComment?.trim() || null,
     ...(definition.isCulture ? { culture: SAMPLE_CULTURE } : {}),
+    ...(definition.fullPage ? { fullPage: true } : {}),
     parameters: pairUp(
       parameters.map((parameter, index) => ({
         name: parameter.name,

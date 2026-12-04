@@ -21,6 +21,9 @@
     "site:wildcard": "node tools/deploy.mjs --script=deploy-site.sh --wildcard",
     "site:switch": "node tools/deploy.mjs --script=deploy-site.sh --switch",
     "site:verify": "node tools/deploy.mjs --script=deploy-site.sh --verify",
+    "link:cert": "node tools/deploy.mjs --script=deploy-link.sh --cert",
+    "link:install": "node tools/deploy.mjs --script=deploy-link.sh --install",
+    "link:verify": "node tools/deploy.mjs --script=deploy-link.sh --verify",
     "cloud-backup:deploy": "bash tools/deploy-cloud-backup.sh",
     "cloud-backup:link": "node tools/cloud-backup/link-drive.cjs"
   },

@@ -16,7 +16,9 @@ import { describe, expect, it } from 'vitest';
 import { provideSpaceUiTesting } from '@space/ui/testing';
 import { routes as appRoutes } from '../../../app.routes';
 import { AgeFields } from '../../../shared/age-fields/age-fields';
+import { NO_VISIT_SETTINGS } from '../../../core/settings/visit-settings';
 import { VisitItem } from '../data-access/visits.models';
+import { TestPicker } from '../test-picker/test-picker';
 import { VisitFormPage } from './visit-form-page';
 
 class EchoLoader implements TranslocoLoader {
@@ -66,7 +68,6 @@ type Page = {
     get(path: string): { setValue(value: unknown, options?: object): void; value: unknown; disabled: boolean } | null;
   };
   store: { save(): void };
-  setPatientMode(mode: 'existing' | 'new'): void;
 };
 
 const test = { _id: 't1', name: 'CBC', code: 'CBC', sampleType: 'blood', turnaroundTime: 4 };
@@ -76,7 +77,7 @@ async function newVisit() {
   configure();
   const harness = await RouterTestingHarness.create('/visits/new');
   const page = harness.routeDebugElement?.componentInstance as Page;
-  page.form.get('patient')?.setValue('p1', { emitModelToViewChange: false });
+  page.form.get('patientSearch')?.setValue({ _id: 'p1', label: 'Sara Ali' }, { emitModelToViewChange: false });
   page.form.get('tests')?.setValue(['t1', 't2'], { emitModelToViewChange: false });
   return { harness, page, host: harness.routeNativeElement as HTMLElement };
 }
@@ -122,7 +123,9 @@ describe('the visit form page', () => {
     configure();
     const harness = await RouterTestingHarness.create('/visits/new?patient=p1');
     const host = harness.routeNativeElement as HTMLElement;
-    expect(host.textContent).toContain('lis.visits.existingPatient');
+    // One patient field that suggests from the list — no "existing / new" buttons.
+    expect(host.querySelector('sa-autocomplete[data-visit-patient-search] input')).not.toBeNull();
+    expect(host.textContent).not.toContain('lis.visits.existingPatient');
     // Tests are picked in the test picker, not a dropdown.
     expect(host.querySelector('app-test-picker [data-test-picker]')).not.toBeNull();
     // The doctor is one field that suggests from the list.
@@ -146,6 +149,30 @@ describe('the visit form page', () => {
     await settle(harness);
 
     expect(TestBed.inject(Router).url).toBe('/visits?selected=v9');
+  });
+
+  it('sends no held test where nothing was held — how every save before it went', async () => {
+    const { page } = await newVisit();
+    page.store.save();
+    expect(postedBody()).not.toHaveProperty('collectLater');
+  });
+
+  it('offers «not drawn» on picked tests only where the laboratory collects on save, and sends what was held', async () => {
+    const { harness, page, host } = await newVisit();
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.endsWith('/visit-settings'))) {
+      request.flush({ ...NO_VISIT_SETTINGS, hideCollect: true });
+    }
+    await settle(harness);
+    // The picker is handed the control: each picked test can be held.
+    const picker = harness.fixture.debugElement.query(By.directive(TestPicker)).componentInstance as TestPicker;
+    expect(picker.later()).not.toBeNull();
+    expect(host.querySelector('app-test-picker')).not.toBeNull();
+
+    // Held: the lipid profile (t2). A held id that is not among the tests is never sent.
+    page.form.get('collectLater')?.setValue(['t2', 't9']);
+    page.store.save();
+    expect(postedBody()).toMatchObject({ tests: ['t1', 't2'], collectLater: ['t2'] });
   });
 
   it('sends a doctor picked from the list as his id', async () => {
@@ -187,7 +214,7 @@ describe('the visit form page', () => {
 
   it('asks nothing female of a male patient, and clears what was set', async () => {
     const { harness, page, host } = await newVisit();
-    page.setPatientMode('new');
+    page.form.get('patientSearch')?.setValue({ _id: null, label: 'Mona Adel' });
     page.form.get('pregnant')?.setValue(true);
     await settle(harness);
     expect(host.querySelector('[data-sample-context]')).not.toBeNull();
@@ -201,7 +228,7 @@ describe('the visit form page', () => {
 
   it('offers the priority and a new patient’s sex as full-width buttons, not dropdowns', async () => {
     const { harness, page, host } = await newVisit();
-    page.setPatientMode('new');
+    page.form.get('patientSearch')?.setValue({ _id: null, label: 'Mona Adel' });
     await settle(harness);
 
     for (const [field, count] of [['[data-visit-priority]', 3], ['[data-visit-gender]', 2]] as const) {
@@ -222,7 +249,7 @@ describe('the visit form page', () => {
 
   it('registers a new patient from a typed age, sending the date of birth it stands for', async () => {
     const { harness, page, host } = await newVisit();
-    page.setPatientMode('new');
+    page.form.get('patientSearch')?.setValue({ _id: null, label: 'Mona Adel' });
     await settle(harness);
     expect(host.querySelectorAll('app-age-fields [data-age-fields] sa-control').length).toBe(3);
     expect(host.querySelector('app-age-fields sa-datepicker')).not.toBeNull();
@@ -230,7 +257,6 @@ describe('the visit form page', () => {
     const ages = harness.routeDebugElement?.query(By.directive(AgeFields)).componentInstance as unknown as {
       age: { setValue(value: unknown): void };
     };
-    page.form.get('newPatient.name')?.setValue('Mona Adel');
     page.form.get('newPatient.gender')?.setValue('female');
     ages.age.setValue({ years: '30', months: '', days: '' });
     page.store.save();
@@ -241,6 +267,71 @@ describe('the visit form page', () => {
       gender: 'female',
       dateOfBirth: isoDay(dateOfBirthFor({ years: 30 })!),
     });
+  });
+
+  it('names the patient a link opened the form for, with code, phone and sex under the field', async () => {
+    configure();
+    const harness = await RouterTestingHarness.create('/visits/new?patient=p1');
+    TestBed.inject(HttpTestingController)
+      .expectOne((req) => req.method === 'GET' && req.url.endsWith('/patients/p1'))
+      .flush({ _id: 'p1', name: 'Sara Ali', code: 'P-0007', phone: '01012345678', gender: 'female', dateOfBirth: '1990-05-14' });
+    await settle(harness);
+
+    const host = harness.routeNativeElement as HTMLElement;
+    const page = harness.routeDebugElement?.componentInstance as Page;
+    expect(host.querySelector<HTMLInputElement>('[data-visit-patient-search] input')?.value).toBe('Sara Ali');
+    const picked = host.querySelector('[data-visit-patient-picked]')?.textContent ?? '';
+    expect(picked).toContain('P-0007');
+    expect(picked).toContain('01012345678');
+    expect(picked).toContain('lis.gender.female');
+    expect(page.form.get('patient')?.value).toBe('p1');
+    expect(host.querySelector('[data-visit-patient-new]')).toBeNull();
+  });
+
+  it('takes a name nobody has as a NEW patient, its fields opened under the field with the name in', async () => {
+    const { harness, page, host } = await newVisit();
+    expect(host.querySelector('[data-visit-gender]')).toBeNull();
+
+    page.form.get('patientSearch')?.setValue({ _id: null, label: '  Mona Adel ' });
+    await settle(harness);
+    expect(host.querySelector('[data-visit-patient-new]')).not.toBeNull();
+    expect(host.querySelector('[data-visit-gender]')).not.toBeNull();
+    expect(page.form.get('newPatient.name')?.value).toBe('Mona Adel');
+    expect(page.form.get('patient')?.value).toBeNull();
+
+    // Emptied: neither a patient nor a new one, and the new fields close.
+    page.form.get('patientSearch')?.setValue(null);
+    await settle(harness);
+    expect(host.querySelector('[data-visit-gender]')).toBeNull();
+  });
+
+  it('names a registered patient with the same name or phone under a new one, and uses them on a click', async () => {
+    const { harness, page, host } = await newVisit();
+    page.form.get('patientSearch')?.setValue({ _id: null, label: 'احمد محمد' });
+    page.form.get('newPatient.phone')?.setValue('010 1234 5678');
+    await new Promise((resolve) => setTimeout(resolve, 450));
+
+    const http = TestBed.inject(HttpTestingController);
+    const sameName = { _id: 'p9', label: 'أحمد محمد', code: 'P-0009', phone: '01099999999' };
+    const samePhone = { _id: 'p8', label: 'Mona Ali', code: 'P-0008', phone: '01012345678' };
+    for (const request of http.match((req) => req.url.includes('/patients/lookup'))) {
+      request.flush(request.request.urlWithParams.includes('012345678') ? [samePhone] : [sameName, { _id: 'p5', label: 'Someone else' }]);
+    }
+    await settle(harness);
+
+    const listed = [...host.querySelectorAll('[data-visit-duplicate]')].map((row) => row.getAttribute('data-visit-duplicate'));
+    expect(listed.sort()).toEqual(['p8', 'p9']);
+    const nine = host.querySelector('[data-visit-duplicate="p9"]')!;
+    expect(nine.textContent).toContain('lis.visits.duplicates.byName');
+    expect(host.querySelector('[data-visit-duplicate="p8"]')!.textContent).toContain('lis.visits.duplicates.byPhone');
+
+    // "Same person": the registered patient, not a new one.
+    nine.querySelector<HTMLButtonElement>('[data-visit-use-patient] button')!.click();
+    await settle(harness);
+    expect(page.form.get('patient')?.value).toBe('p9');
+    expect(host.querySelector('[data-visit-duplicates]')).toBeNull();
+    expect(host.querySelector('[data-visit-gender]')).toBeNull();
+    expect(host.querySelector('[data-visit-patient-picked]')?.textContent).toContain('P-0009');
   });
 
   it('edits only what a visit may change, locks the sample context once a result exists, and offers to remove a pending test', async () => {
@@ -275,7 +366,7 @@ describe('the visit form page', () => {
     expect(host.querySelector('[data-visit-patient]')?.textContent).toContain('Sara Ali');
     expect(host.querySelector('[data-visit-items]')?.textContent).toContain('CBC');
     // No patient or test pickers on an existing visit.
-    expect(host.textContent).not.toContain('lis.visits.existingPatient');
+    expect(host.querySelector('[data-visit-patient-search]')).toBeNull();
     expect(host.querySelector('[data-context-locked]')).not.toBeNull();
     // Only the test nothing has been done with can come off.
     expect(host.querySelectorAll('[data-remove-test]').length).toBe(1);

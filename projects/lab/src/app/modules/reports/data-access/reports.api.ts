@@ -89,10 +89,21 @@ export class ReportsApi {
    * profile and the letterhead. What hides when printing is the template's
    * `print` block — the old `printMode` query flag is no longer sent.
    */
-  visitReport(visitId: ObjectId, previous = 0, preliminary: ObjectId | null = null): Observable<VisitReport> {
+  visitReport(
+    visitId: ObjectId,
+    previous = 0,
+    preliminary: ObjectId | null = null,
+    unverified = false,
+  ): Observable<VisitReport> {
     // `previous`: how many of the patient's earlier results each analysis carries.
     // `preliminary`: a culture still on the bench, reported from its readings alone.
-    const query = preliminary ? `?preliminary=${preliminary}` : previous > 0 ? `?previous=${previous}` : '';
+    // `unverified`: entered results not approved yet too — honoured only where the
+    // laboratory's visit settings allow printing or sending before approval.
+    const params = new URLSearchParams();
+    if (preliminary) params.set('preliminary', String(preliminary));
+    else if (previous > 0) params.set('previous', String(previous));
+    if (unverified) params.set('unverified', 'true');
+    const query = params.toString() ? `?${params.toString()}` : '';
     return this.api.get<VisitReport>(`${ReportsApi.PATH}/visits/${visitId}${query}`);
   }
 }

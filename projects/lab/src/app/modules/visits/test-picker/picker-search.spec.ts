@@ -27,6 +27,17 @@ describe('finding a test in the picker', () => {
     expect(codes('glu')).toEqual(['GLU', 'GLU-PP', 'FBS']);
   });
 
+  it('finds a test by its abbreviation, typed exactly first — a laboratory coded by number (2026-12-03)', () => {
+    const numbered = indexTests([
+      { _id: '1', code: '1', name: 'Fasting blood sugar', shortName: 'FBS', sampleType: 'blood' },
+      { _id: '11', code: '11', name: 'Creatinine clearance', sampleType: 'urine' },
+      { _id: '12', code: '12', name: 'Creatinine', shortName: 'CR', sampleType: 'blood' },
+    ]);
+    const found = (typed: string) => searchTests(numbered, typed).map((test) => test.code);
+    expect(found('cr')).toEqual(['12', '11']);
+    expect(found('FBS')).toEqual(['1']);
+  });
+
   it('ignores case and spacing, and wants every word, in any order', () => {
     expect(codes('  BLOOD   count ')).toEqual(['CBC']);
     expect(codes('count blood')).toEqual(['CBC']);

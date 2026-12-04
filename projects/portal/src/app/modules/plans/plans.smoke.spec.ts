@@ -114,8 +114,9 @@ describe('Packages — smoke', () => {
     expect(offer).toContain('4,500');
     // Each says where it is sold; one from before says nothing, and is Egypt's.
     expect(el.querySelector('[data-plan-row="OFFLINE-2"] [data-plan-country]')?.getAttribute('data-plan-country')).toBe('EG');
-    // The country to filter by sits in the toolbar, in sight — not inside the filter menu.
-    expect(el.querySelector('app-toolbar [data-plan-country-filter]')).toBeTruthy();
+    // The country to filter by is a field of the filter menu, with the others (the owner, 2026-11-29) —
+    // no longer a select of its own in the toolbar.
+    expect(el.querySelector('app-toolbar > sa-select[data-plan-country-filter]')).toBeNull();
     // …in the package's own line, beside its name — not in a badge apart.
     expect(el.querySelector('[data-plan-row="OFFLINE-2"] [data-plan-country]')?.textContent).toContain('portal.countries.EG');
     // A long description keeps to a narrow column and two lines; the whole of it is on hover.
@@ -248,6 +249,15 @@ describe('an offer', () => {
     expect(said.ar).toContain('1,800');
     expect(offlinePriceText(offline, '2026-11-27').en).toContain('3,500 EGP once');
     expect(offlinePriceText({ ...offline, offerPrice: null }, '2026-11-27').en).toMatch(/^4,500 EGP once\./);
+  });
+
+  it('says WhatsApp comes with the program, and Space Link is a yearly subscription of its own (2026-12-04)', () => {
+    const said = offlinePriceText(offline, '2026-11-27');
+    expect(said.ar).toContain('يشمل إرسال النتائج على واتساب');
+    expect(said.ar).toContain('اشتراك سنوي منفصل بـ 1,800');
+    expect(said.ar).not.toContain('سنة أولى');
+    expect(said.en).toContain('Results on WhatsApp included');
+    expect(offlinePriceText({ ...offline, yearlyPrice: 0 }, '2026-11-27').ar).not.toContain('سبيس لينك');
   });
 });
 

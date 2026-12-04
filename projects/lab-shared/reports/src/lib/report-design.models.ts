@@ -37,11 +37,6 @@ export interface ReportBodyConfig {
   /** The lab profile's stamp beside them. */
   showStamp: boolean;
   /**
-   * A test printed with this template takes a page of its own: it starts a new
-   * page, and whatever test follows starts the next — in print and in the PDF.
-   */
-  fullPage: boolean;
-  /**
    * A test that measures one value prints as one row under the test's name,
    * rather than the name over a row naming the same thing again.
    */
@@ -57,10 +52,9 @@ export interface ReportBodyConfig {
    * How the ANALYSIS'S OWN NAME prints over its results — the line that reads
    * "Complete Blood Count" above the table.
    *
-   * Beside `fullPage` on purpose: the analyses a laboratory gives a page of
-   * their own — a blood count, a urine analysis, a lipid profile, a stool
-   * examination — are the same ones whose name is the heading OF that page
-   * rather than a label on a row. Px; 0 prints it at the results' own size,
+   * The analyses printed on a page of their own (`ReportTest.fullPage`) — a
+   * blood count, a urine analysis, a lipid profile, a stool examination — are
+   * the ones whose name is the heading OF that page rather than a label on a row. Px; 0 prints it at the results' own size,
    * which is how it printed before this existed.
    */
   testNameFontSize: number;
@@ -295,7 +289,6 @@ export function defaultTemplateConfig(): ReportTemplateConfig {
       showComment: true,
       showSignatures: true,
       showStamp: false,
-      fullPage: false,
       singleValueOneRow: true,
       // What the doctor reads a culture for: the drugs that work, in a column of their own.
       cultureLayout: 'panels',
@@ -874,6 +867,21 @@ export interface ReportImage {
   caption?: string | null;
 }
 
+/**
+ * A histogram from a cell counter, as the API sends it: the curve's heights
+ * to draw (`points`, one per channel), or the analyser's own picture (`src`,
+ * embedded) when it sent no numbers — with the dividing lines it drew, in the
+ * curve's channels. One of the two is there.
+ */
+export interface ReportHistogram {
+  kind: 'wbc' | 'rbc' | 'plt' | 'other';
+  /** The analyser's own name for it: what one of kind `other` is titled. */
+  name?: string | null;
+  points?: number[] | null;
+  src?: string | null;
+  lines?: number[] | null;
+}
+
 export interface ReportTest {
   name: string;
   /**
@@ -902,6 +910,19 @@ export interface ReportTest {
   verifiedBy?: string | null;
   performedBy?: string | null;
   isAmended: boolean;
+  /**
+   * The histograms the analyser sent with these values — a blood count's WBC,
+   * RBC and PLT, in that order — printed at the top of the column beside the
+   * analysis, each in the same frame whatever the analyser.
+   */
+  histograms?: ReportHistogram[] | null;
+  /**
+   * The ANALYSIS prints on a page of its own — a blood count, a urine or stool
+   * examination, a lipid profile. The analysis alone decides: since 2026-12-02 a
+   * report design has no such switch (the owner: not the design page's job).
+   * Sent only when true.
+   */
+  fullPage?: boolean;
   /**
    * The note saved with the result — it belongs to no column, so it prints
    * under the analysis across the full width. It starts from the analysis's own

@@ -8,7 +8,7 @@
  * A browser cannot do this: it always asks. The desktop app's lab window can,
  * through `webContents.print({ silent, deviceName })`, so this PC keeps one
  * printer per KIND of job — the results report on A4 paper, the tube labels on
- * a label printer — in its own settings (`preferences.printers`), and the lab
+ * a label printer, the client's invoice on a receipt printer — in its own settings (`preferences.printers`), and the lab
  * app's `PRINT_DISPATCHER` (`@space/core-print`) hands each job here by kind.
  * A kind with no printer chosen ('') opens the dialog as before, and so does a
  * printer chosen that is no longer installed: the page is told why.
@@ -17,7 +17,7 @@
  */
 
 /** The jobs a printer can be chosen for. A new one is added here and in the lab page. */
-const PRINT_KINDS = /** @type {const} */ (['report', 'labels']);
+const PRINT_KINDS = /** @type {const} */ (['report', 'labels', 'invoice']);
 
 /** @typedef {typeof PRINT_KINDS[number]} PrintKind */
 /** @typedef {Record<PrintKind, string>} Printers */
@@ -27,7 +27,7 @@ const MAX_NAME = 256;
 
 /** @returns {Printers} No printer chosen for anything: every job asks, as in a browser. */
 function noPrinters() {
-  return { report: '', labels: '' };
+  return { report: '', labels: '', invoice: '' };
 }
 
 /**

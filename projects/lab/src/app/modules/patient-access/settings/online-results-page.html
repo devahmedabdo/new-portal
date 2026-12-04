@@ -7,14 +7,14 @@
       <sa-btn variant="link" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
     </sa-alert>
   } @else if (settings(); as s) {
-    <div class="flex max-w-3xl flex-col gap-4">
+    <div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <p class="text-sm text-ink-secondary">{{ t('lis.onlineResults.intro') }}</p>
 
       @if (!s.available) {
         <!-- A laboratory's own server has no address on the internet: a link it printed would open nothing. -->
         <sa-alert color="warning" data-online-results-unavailable>{{ t('lis.onlineResults.unavailable') }}</sa-alert>
       } @else {
-        <section class="flex flex-col gap-4 rounded-lg border border-panel-active bg-panel-alt p-4">
+        <section class="flex flex-col gap-4 rounded-2xl border border-edge bg-panel p-4">
           <sa-selection type="switch" [ngModel]="s.enabled" (ngModelChange)="save('enabled', $event)"
             [disabled]="!canEdit" [loading]="saving() === 'enabled'" data-online-results-enabled>
             {{ t('lis.onlineResults.enabled') }}
@@ -37,7 +37,7 @@
         </section>
 
         @if (s.enabled) {
-          <section class="flex flex-col gap-2 rounded-lg border border-panel-active p-4" data-online-results-sign-in>
+          <section class="flex flex-col gap-2 rounded-2xl border border-edge bg-panel p-4" data-online-results-sign-in>
             <h2 class="font-semibold text-ink">{{ t('lis.onlineResults.signInTitle') }}</h2>
             <p class="text-sm text-ink-secondary">{{ t('lis.onlineResults.signInHint') }}</p>
             @if (s.signInUrl; as url) {
@@ -54,7 +54,7 @@
             }
           </section>
 
-          <section class="rounded-lg border border-panel-active p-4 text-sm text-ink-secondary">
+          <section class="rounded-2xl border border-edge bg-panel p-4 text-sm text-ink-secondary">
             <h2 class="mb-1 font-semibold text-ink">{{ t('lis.onlineResults.howTitle') }}</h2>
             <ul class="list-disc ps-5">
               <li>{{ t('lis.onlineResults.howWhatsapp') }}</li>

@@ -67,8 +67,8 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   // Printing straight to a printer chosen on this PC (D31). Added the same way:
   // a page that finds them missing prints through the dialog, as in a browser.
   printers: () => invoke('printers:list'),
-  /** The printer each kind of job goes to: `{ report, labels }`, '' = the print dialog. */
-  savePrinters: (/** @type {{ report?: string, labels?: string }} */ printers) => invoke('printers:save', printers),
+  /** The printer each kind of job goes to: `{ report, labels, invoice }`, '' = the print dialog. */
+  savePrinters: (/** @type {{ report?: string, labels?: string, invoice?: string }} */ printers) => invoke('printers:save', printers),
   /** Prints this window's job — laid out and showing for print — on its kind's printer, with no dialog. */
   print: (/** @type {{ kind: string, title?: string, page?: { size?: string, orientation?: string } }} */ job) => invoke('print:job', job),
   // The laboratory server this app carries, on a server PC (D29). Added the same way.
@@ -98,4 +98,30 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   chooseBackupFile: () => invoke('backup:choose-file'),
   /** The shell asks in its own dialog, then Windows; the passphrase goes no further than the server. */
   restoreBackup: (/** @type {{ id: string, passphrase: string }} */ input) => invoke('backup:restore', input),
+  // Space Link (D38): the laboratory reached from phones and branches. Added the
+  // same way: a page that finds them missing shows no Space Link tab. Its state
+  // is in serverStatus() (status.json → link); a link code is shown in the
+  // shell's own dialog, never returned.
+  /** On or off — the shell asks in its own dialog, then Windows. */
+  switchSpaceLink: (/** @type {boolean} */ on) => invoke('space-link:switch', { on }),
+  /** `pair`: a one-time code, in the shell's dialog; `revoke`: a device removed. Windows asks. */
+  spaceLinkAdmin: (/** @type {'pair' | 'revoke'} */ action, /** @type {string} */ deviceId = '') => invoke('space-link:admin', { action, deviceId }),
+  // The branch copy (D37): an online laboratory's PC keeping a copy to work on
+  // when the internet is cut. Added the same way: a page that finds them
+  // missing shows no "Working without internet" tab and no "Back online".
+  /** Whether this PC could hold, or holds, a copy; whether the window shows it; the copy's own `GET /copy`. */
+  copyStatus: () => invoke('copy:status'),
+  /** Installs the server as a copy of this laboratory — the shell asks in its own dialog, then Windows. */
+  installCopy: (/** @type {{ id: string, code: string, name: { ar: string, en: string } }} */ laboratory) => invoke('copy:install', { laboratory }),
+  /** The installation's progress lines. */
+  copyInstallLog: () => invoke('server:install-log'),
+  /** The copy's signed request, for `POST /branch-copies` (waits for the server to start). */
+  copyRequest: () => invoke('copy:request'),
+  /** A round with the cloud now. */
+  syncCopy: () => invoke('copy:sync'),
+  /** Back online: the copy sends what is left, and the window shows the cloud again. */
+  returnToCloud: () => invoke('copy:return'),
+  /** This online PC paired with the PC of its branch holding the copy, with a code from that PC (step 3). */
+  pairCopy: (/** @type {string} */ url, /** @type {string} */ code, /** @type {string} */ laboratory) => invoke('copy:pair', { url, code, laboratory }),
+  unpairCopy: () => invoke('copy:unpair'),
 });

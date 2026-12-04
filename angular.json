@@ -68,6 +68,17 @@
                   "with": "projects/lab/src/environments/environment.development.ts"
                 }
               ]
+            },
+            "local": {
+              "optimization": false,
+              "extractLicenses": false,
+              "sourceMap": true,
+              "fileReplacements": [
+                {
+                  "replace": "projects/lab/src/environments/environment.ts",
+                  "with": "projects/lab/src/environments/environment.local.ts"
+                }
+              ]
             }
           },
           "defaultConfiguration": "production"
@@ -80,6 +91,9 @@
             },
             "development": {
               "buildTarget": "lab:build:development"
+            },
+            "local": {
+              "buildTarget": "lab:build:local"
             }
           },
           "defaultConfiguration": "development",

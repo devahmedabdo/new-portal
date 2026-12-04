@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { PERM } from '../../../permissions/perm-keys';
+import { VISITS_TODAY_STATE } from '../../../../modules/visits/list/visits-today';
 import { QUICK_ACTIONS, QuickActions } from './quick-actions';
 
 class EchoLoader implements TranslocoLoader {
@@ -45,8 +46,17 @@ describe('the header quick actions', () => {
     const { host, keys } = render({ wide: true });
     expect(host.querySelector('[data-quick-actions="buttons"]')).not.toBeNull();
     expect(host.querySelector('[data-quick-actions="menu"]')).toBeNull();
-    expect(keys(host)).toEqual(['visit', 'patient', 'expense']);
+    expect(keys(host)).toEqual(['visit', 'today', 'expense']);
     expect(host.querySelector('[data-quick-action="visit"]')!.textContent).toContain('lis.visits.add');
+  });
+
+  it('a desktop button navigates the same way — "Today’s visits" with its state', async () => {
+    const { fixture, host } = render({ wide: true });
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    (host.querySelector('[data-quick-action="today"] button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(navigate).toHaveBeenCalledWith(['/visits'], { queryParams: {}, state: { [VISITS_TODAY_STATE]: true }, onSameUrlNavigation: 'reload' });
   });
 
   it('below that, folds them into ONE + button, and no copy of the buttons stays behind', async () => {
@@ -59,27 +69,28 @@ describe('the header quick actions', () => {
     (host.querySelector('[data-quick-actions-trigger]') as HTMLElement).closest('.cursor-pointer')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(keys(document)).toEqual(['visit', 'patient', 'expense']);
+    expect(keys(document)).toEqual(['visit', 'today', 'expense']);
   });
 
-  it('a pick from the menu goes to that page’s own form, and closes the menu', async () => {
+  it('a pick from the menu goes where its button does — today’s visits with the state that asks for today — and closes the menu', async () => {
     const { fixture, host } = render({ wide: false });
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     (host.querySelector('[data-quick-actions-trigger]') as HTMLElement).closest('.cursor-pointer')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     fixture.detectChanges();
     await fixture.whenStable();
 
-    const patient = document.querySelector('[data-quick-action="patient"] > div') as HTMLElement;
-    patient.click();
+    const today = document.querySelector('[data-quick-action="today"] > div') as HTMLElement;
+    today.click();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(navigate).toHaveBeenCalledWith(['/patients'], { queryParams: { patient: 'new' } });
+    // `reload`: pressed over a `/visits` that is already the URL, the router would otherwise ignore it.
+    expect(navigate).toHaveBeenCalledWith(['/visits'], { queryParams: {}, state: { [VISITS_TODAY_STATE]: true }, onSameUrlNavigation: 'reload' });
     expect(document.querySelector('[data-quick-action]')).toBeNull();
   });
 
   it('offers only what the role may both open and create — and nothing at all for a role that may start none', () => {
-    // May create patients but not open the patients list: the link would end on /forbidden.
-    let view = render({ wide: true, granted: [PERM.visitsCreate, PERM.patientsCreate, PERM.expensesView] });
+    // May create expenses but not open the expenses list, nor the visits: either link would end on /forbidden.
+    let view = render({ wide: true, granted: [PERM.visitsCreate, PERM.expensesCreate] });
     expect(view.keys(view.host)).toEqual(['visit']);
 
     view = render({ wide: true, granted: [] });

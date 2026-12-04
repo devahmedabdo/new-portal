@@ -23,6 +23,27 @@ Analysers connect to whichever PC runs the connector for them, in every edition.
 2. On each PC: install `Space Lab Setup x.y.z.exe` → *The laboratory works online* → the
    laboratory's address.
 
+### Working without internet: a copy on one PC of each branch (D37)
+
+1. On the branch PC that is always on (the reception's, usually): the lab app → *This PC* →
+   *Working without internet* → choose **the branch this PC is in** → *Keep a copy on this PC*. The
+   shell installs the server as a copy (Windows asks once) and registers it.
+2. On the branch's other PCs, the analysers' PC included: *Pair with the branch's copy*, with the
+   address and a code the copy's PC shows. Nothing changes on the analysers.
+3. **One copy per branch.** Keeping a copy on another PC of the same branch REPLACES the first — the
+   way to move it to a new PC. The old one sends what it still holds, then stops.
+4. **A week at most without internet.** Past a week from the last time the copy reached the
+   laboratory online, the branch can still look and print but not register or enter results; the
+   week starts over as soon as the internet is back. The analysers' results wait on their PC.
+
+**Once, on the platform, before the first release that carries this (2026-12-03):** the cloud lab
+API needs the lease key, or no copy can work without the internet at all.
+
+1. `bash tools/setup-copy-lease-key.sh` (Git Bash): makes `~/.space-lab/copy-lease/copy-lease-1.pem`
+   on the server, names it in `~/lab/.env`, and prints a line.
+2. Paste that line into `COPY_LEASE_PUBLIC_KEYS` (`space-sass/libs/common/src/license/license-keys.ts`).
+3. `bash tools/deploy-lab.sh --backend`, then build the server bundle and the app.
+
 ## An offline laboratory — first installation, with an activation key
 
 For a laboratory whose server PC can reach the internet **while it is being installed** (it may
@@ -66,6 +87,19 @@ activation request.
 A key licenses **one** server PC. A replaced PC: the operator presses **Reset** on the key, and
 it activates once more. **Revoke** stops a key at once; a licence it already gave runs to its
 end date (an offline server cannot be reached to take it back).
+
+**The licence is bound to the PC** (D36, server 1.1.12): the same server copied to another PC —
+data folder, key and licence file whole — is read-only there, and the portal's *Licence alerts*
+shows the copy. A new motherboard or a reinstalled Windows makes another PC: Reset the key.
+
+**Moving a laboratory to another PC:**
+
+1. **On the old PC, online:** *Licence* → **Cancel the licence on this PC** (type the laboratory's
+   code). It is read-only from then on, for good; nothing is deleted. Take a backup first.
+2. **Portal → Licence alerts:** the cancellation is there → **Reset the key**. (A Reset without a
+   cancellation is a judgement call: the old PC still works until its licence's end date.)
+3. **On the new PC:** install, activate with the same key, then bring the backup back
+   (*This PC → Backups*).
 
 ## An offline laboratory — first installation, with no internet
 
@@ -172,6 +206,40 @@ Removing the feature stops it. Its log is `logs\whatsapp.log`. Its data (the lin
 outbox) is its own and is **not** in the laboratory's backups: after a restore on another PC, link
 the number again — the laboratory's own record of what was sent is kept.
 
+## Space Link: the laboratory from phones and branches (D38)
+
+**Once, on the platform** (nothing in any laboratory changes):
+
+1. At Porkbun, DNS records `A link <server>` and `A *.link <server>`.
+2. `npm run link:cert` — one certificate for `link.spacea.dev` and `*.link.spacea.dev` (the
+   Porkbun keys saved by `site:wildcard`).
+3. `npm run link:install` — builds the relay, installs `space-link` and its nginx file, and
+   checks it. `npm run link:verify` any time after: `/health` counts the laboratories connected.
+
+**At a laboratory** (server 1.1.19 or later; the licence has Space Link — since 2026-12-04 a yearly
+subscription of its own: the portal's licence form ticks *Space Link subscription* with its last day,
+and the relay closes it after that day; *After the Space Link subscription ended* re-issues without it,
+WhatsApp kept):
+
+1. On the server PC: *This PC → Space Link → Switch Space Link on* (the app asks, then Windows).
+   Within seconds it says **Connected**, with the laboratory's address
+   (`https://<code>.link.spacea.dev`).
+2. For each phone or computer: *Link a device* — the app shows a QR and a code, good for ten
+   minutes. Scan the QR with the phone's camera (the link page opens with the code filled in —
+   press *Link this device*), or open the address and type the code; then sign in with the
+   person's own account.
+3. A lost phone: *Remove* beside it. It stops at its next request.
+
+**When it says…** *Cannot reach the platform* — the server PC's internet. *This PC's clock is
+wrong* — set the date and time automatically. *The licence does not include Space Link* —
+*Change the terms* in the portal, then the laboratory's *Licence → Check for an update*. A phone
+shows *the laboratory's server is not connected* — the server PC is off, offline, or Space Link
+is switched off there. The server's log (`logs\server.log`) has every line beginning `space link:`.
+
+**Moving the relay to its own server:** install Node 18+ there, run
+`SERVER_HOST=<new IP> bash tools/deploy-link.sh --cert` and `--install`, then point the `link` and
+`*.link` records at it. Laboratories reconnect by themselves within a minute.
+
 ## Backups and restoring one
 
 The server backs itself up, encrypted, into `C:\ProgramData\SpaceLab\server\backups` — every
@@ -272,8 +340,18 @@ that minute. A PC with no internet keeps working on its version; it can still ta
 
 Releasing one — **developer**, with the release key's media plugged in:
 
-1. Raise `version` in `desktop/package.json` (only a NEWER version is offered) and build the
-   installer (`npm run dist`, see the README).
+1. Build the release — **one command**, in `desktop/`:
+   `npm run release:build -- --server=1.1.20 --app=1.0.23` (each defaults to the next patch;
+   `--dry-run` shows the plan and the checks). It builds the libraries, the lab API and its
+   WhatsApp gateway, the lab app (production only), the signed server bundle
+   (`<day>\server-x`, its symbols beside it), puts both into the app, raises `version` in
+   `package.json` (only a NEWER version is offered) and builds the installer
+   (`<day>\installer-x`) under `C:\SpaceLab-release\<day>`; then it verifies the server inside
+   the installer and both lab copies. One line per step; each step's output goes to
+   `<day>\logs-<app>\`, and `<day>\release-<app>.txt` records versions, sizes, the three repos'
+   commits and the publish commands. Before the two heavy steps it refuses to start with less
+   than 6 GB of commit memory free (naming any `ng serve` to close). A failed step prints the end
+   of its log and the `--from=<step>` that resumes there. It publishes nothing.
 2. `npm run release:publish -- --installer="release\Space Lab Setup x.y.z.exe" --key=E:\space-lab-update-2026-1.pem --kid=2026-1 --notes-ar="…" --notes-en="…" --upload`
    — signs it, uploads it to the platform host (`~/desktop-releases`), and reads it back as an
    installed app would. From now on every PC that looks finds it.
@@ -418,6 +496,7 @@ a rebuild takes a new version.
 |---|---|---|
 | The licence signing key | the admin API host, as a read-only mounted file (`LICENSE_SIGNING_KEY_FILE`, `LICENSE_SIGNING_KID`) so the portal can issue; a backup offline | in a repository, an image, an environment variable, an e-mail |
 | The update signing key | the machine that builds releases | as above |
+| The branch-copy lease key (D37) | the platform host, the lab API user's `~/.space-lab/copy-lease/<kid>.pem`, readable by the lab API's user only (`tools/setup-copy-lease-key.sh`) | as above; losing it costs a new key and a release |
 | A release's symbols folder (`<bundle>-symbols`: the source maps of its bytecode) | the machine that builds releases, one per release, beside its bundle; and the platform's host, `~/error-symbols/<version>` (`npm run symbols:upload`), outside every folder the API serves | on media, in an installer, sent to a laboratory: it maps the bytecode back to the source |
 | The recovery passphrase | the laboratory's owner, on paper | on the server PC; it cannot be recovered |
 | A migration key | given once, from the platform to the laboratory | reused: it dies when the move completes or is cancelled |

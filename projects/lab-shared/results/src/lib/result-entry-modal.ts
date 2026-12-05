@@ -521,6 +521,13 @@ export class ResultEntryModal {
           this.isAmendment() ? (this.item.result?.notes ?? '') : (sheet.reportComment ?? ''),
         );
         this.sheet.set(sheet);
+        // The pictures as the server holds them now. The visit's row never
+        // carried them, so a picture added and the form closed came back
+        // missing — and could not be removed (2026-12-05).
+        if (sheet.images && this.resultId()) {
+          this.images.set(sheet.images);
+          this.drawThumbnails();
+        }
         // A culture is entered from the laboratory's lists; without them it can still be typed.
         if (sheet.isCulture) {
           this.backend.microbiologyLists().subscribe({

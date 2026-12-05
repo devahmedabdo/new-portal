@@ -82,6 +82,13 @@ export interface ResultSheet {
    * them. Absent when there are none, and from the portal's trial sheet.
    */
   histograms?: ReportHistogram[];
+  /**
+   * The pictures attached to the result as they are NOW — the form shows these
+   * rather than the visit row's copy, which a picture added or removed since
+   * the visit was read does not match. Absent on a first entry, from the
+   * portal's trial sheet, and from an API before 2026-12-05.
+   */
+  images?: ResultImageRow[];
 }
 
 /**

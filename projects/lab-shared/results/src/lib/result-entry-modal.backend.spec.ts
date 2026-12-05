@@ -50,7 +50,7 @@ const SHEET = {
   acceptsImages: true,
 } as unknown as ResultSheet;
 
-function render(backend: ResultEntryBackend) {
+function render(backend: ResultEntryBackend, item: Record<string, unknown> = { _id: 'test-1', test: { name: 'CBC' } }) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -61,7 +61,7 @@ function render(backend: ResultEntryBackend) {
         loader: EchoLoader,
       }),
       { provide: RESULT_ENTRY_BACKEND, useValue: backend },
-      { provide: DIALOG_DATA, useValue: { item: { _id: 'test-1', test: { name: 'CBC' } } } },
+      { provide: DIALOG_DATA, useValue: { item } },
       {
         provide: DialogRef,
         useValue: {
@@ -179,5 +179,57 @@ describe('how wide a field sits', () => {
         sections,
       ),
     ).toEqual(['xl:col-span-3', 'xl:col-span-3', 'col-span-full', 'col-span-full']);
+  });
+});
+
+/**
+ * The pictures are the SHEET's, read when the form opens (2026-12-05). The
+ * visit's row never carried them — `GET /visits/:id/items` selects no `images`
+ * — so a picture added and the form closed came back missing, and nothing in
+ * the form could remove it.
+ */
+describe('the pictures on a result that already exists', () => {
+  const picture = { _id: 'img-1', name: 'sediment.jpg', mimeType: 'image/jpeg', size: 1200, caption: 'x40', order: 0 };
+  // As the visit's row has it: the result, with no `images`.
+  const amended = { _id: 'test-1', test: { name: 'Urine' }, result: { _id: 'res-1', status: 'entered', items: [] } };
+
+  it('lists what the sheet says is attached, and removes it', async () => {
+    const removed: string[] = [];
+    const backend: ResultEntryBackend = {
+      ...trial,
+      sheet: () => of({ ...SHEET, images: [picture] } as unknown as ResultSheet),
+      enter: () => EMPTY as Observable<never>,
+      previous: () => of([]),
+      images: {
+        bytes: () => EMPTY,
+        add: () => EMPTY,
+        remove: (resultId, imageId) => {
+          removed.push(`${resultId}/${imageId}`);
+          return of({ _id: 'res-1', images: [] }) as never;
+        },
+      },
+    };
+    const fixture = render(backend, amended);
+    let host = await settle(fixture);
+
+    const rows = host.querySelectorAll('[data-result-images] li');
+    expect(rows.length).toBe(1);
+    expect(rows[0].textContent).toContain('x40');
+
+    (fixture.componentInstance as unknown as { removeImage(id: string): void }).removeImage('img-1');
+    host = await settle(fixture);
+    expect(removed).toEqual(['res-1/img-1']);
+    expect(host.querySelectorAll('[data-result-images] li').length).toBe(0);
+  });
+
+  it('an older API sends no `images`: the row’s copy stands, as before', async () => {
+    const backend: ResultEntryBackend = {
+      ...trial,
+      enter: () => EMPTY as Observable<never>,
+      previous: () => of([]),
+      images: { bytes: () => EMPTY, add: () => EMPTY, remove: () => EMPTY },
+    };
+    const host = await settle(render(backend, { ...amended, result: { ...amended.result, images: [picture] } }));
+    expect(host.querySelectorAll('[data-result-images] li').length).toBe(1);
   });
 });

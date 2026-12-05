@@ -107,6 +107,57 @@ function send(local, remotePath) {
   });
 }
 
+/** A command on the server, or null when it could not be run (the connection dropped). @param {string} command */
+function tryRemote(command) {
+  const run = spawnSync('ssh', [...SSH_OPTS, SERVER, command], { encoding: 'utf8' });
+  return run.status === 0 ? run.stdout.trim() : null;
+}
+
+/**
+ * Sends the installer, carrying on from what already arrived when the
+ * connection drops — the internet here is weak, and on 2026-12-05 it reset
+ * twice in the first minutes of a 130 MB upload. What is on the server under
+ * `remotePath` is taken as the start of this file; the sha256 check after it
+ * is what proves the whole (a `.part` left by ANOTHER build fails it, is
+ * removed, and the next run starts from nothing).
+ *
+ * @param {string} local @param {string} remotePath @param {number} size
+ */
+async function sendResuming(local, remotePath, size) {
+  const ATTEMPTS = 12;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const answer = tryRemote(`stat -c %s ${remotePath} 2>/dev/null || echo 0`);
+    const had = answer === null ? NaN : Number(answer);
+    if (had === size) return;
+    if (Number.isFinite(had)) {
+      if (had > size) tryRemote(`rm -f ${remotePath}`);
+      const from = had > 0 && had < size ? had : 0;
+      if (from) console.log(`  … carrying on from ${(from / 1024 ** 2).toFixed(1)} of ${(size / 1024 ** 2).toFixed(1)} MB`);
+      try {
+        await new Promise((resolve, reject) => {
+          const child = spawn('ssh', [...SSH_OPTS, SERVER, `cat >> ${remotePath}`], { stdio: ['pipe', 'inherit', 'inherit'] });
+          const source = fs.createReadStream(local, { start: from });
+          child.stdin.on('error', () => {}); // the exit code says what happened
+          source.pipe(child.stdin);
+          child.on('error', reject);
+          child.on('exit', (code) => {
+            source.destroy();
+            code === 0 ? resolve(undefined) : reject(new Error(`ssh exited with ${code}`));
+          });
+        });
+        continue; // read the size back before calling it done
+      } catch (error) {
+        console.log(`  ✗ ${/** @type {Error} */ (error).message} — trying again (${attempt}/${ATTEMPTS})`);
+      }
+    } else {
+      console.log(`  ✗ the server did not answer — trying again (${attempt}/${ATTEMPTS})`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15_000));
+  }
+  if (Number(tryRemote(`stat -c %s ${remotePath} 2>/dev/null || echo 0`)) === size) return;
+  fail(`The installer did not get through in ${ATTEMPTS} tries; run the same command again — it carries on from what arrived.`);
+}
+
 (async () => {
   const version = String(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')).version);
   const installer = path.resolve(args.get('installer') ?? path.join(__dirname, '..', 'release', `Space Lab Setup ${version}.exe`));
@@ -210,7 +261,7 @@ function send(local, remotePath) {
   const otherChannelFile = fileOf(channel === 'update' ? 'latest.json' : 'update.json');
 
   const started = Date.now();
-  await send(installer, `~/${REMOTE_DIR}/${file}.part`);
+  await sendResuming(installer, `~/${REMOTE_DIR}/${file}.part`, size);
   const there = remote(`sha256sum ~/${REMOTE_DIR}/${file}.part | cut -d' ' -f1`);
   if (there !== sha256) {
     remote(`rm -f ~/${REMOTE_DIR}/${file}.part`);

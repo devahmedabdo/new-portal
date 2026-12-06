@@ -24,6 +24,7 @@ import {
   REPORT_TABLE_HEADINGS,
   ReportCultureLayout,
 } from '../report-design.models';
+import { cleanReportHtml } from '../sheet/report-html';
 
 /**
  * The template half of a report design, as form sections: `body` (columns,
@@ -78,6 +79,14 @@ export class ReportSettings implements OnInit {
     '{{culture.organisms}}',
   ];
 
+  /**
+   * The written report's editor cleans with the PRINT's own rules, not the
+   * editor's default allowlist — which keeps text, lists and links only, so a
+   * form pasted into its source view came back as bare lines of text. What the
+   * editor keeps is then exactly what the page prints.
+   */
+  protected readonly cleanReportHtml = cleanReportHtml;
+
   /** How a culture's sensitivities print — see `ReportCultureLayout`. */
   protected readonly cultureLayouts: readonly ReportCultureLayout[] = ['panels', 'table', 'lists'];
 
@@ -96,6 +105,7 @@ export class ReportSettings implements OnInit {
       layout?: string;
       cultureLayout?: string;
       rowBorder?: boolean;
+      valueBorder?: boolean;
       patientRowBorder?: boolean;
       patientBarcode?: boolean;
       patientBorder?: boolean;

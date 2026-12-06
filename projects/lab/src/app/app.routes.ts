@@ -431,9 +431,25 @@ export const routes: Routes = withMenuCrumbs([
       {
         path: 'report-templates',
         canMatch: [permissionGuard(PERM.reportTemplatesView)],
-        data: pageHead({ crumbs: [REPORT_TEMPLATES_CRUMB] }),
+        data: pageHead({
+          crumbs: [REPORT_TEMPLATES_CRUMB],
+          // Offered to whoever can put one back; the list itself asks only for VIEW.
+          deleted: { link: '/report-templates/deleted', perm: PERM.reportTemplatesRestore },
+        }),
         loadComponent: () =>
           import('./modules/reports/templates/report-templates-page').then((m) => m.ReportTemplatesPage),
+      },
+      {
+        // Before `report-templates/:id`, or the literal is read as an id.
+        path: 'report-templates/deleted',
+        canMatch: [permissionGuard(PERM.reportTemplatesView)],
+        data: pageHead({
+          crumbs: [REPORT_TEMPLATES_CRUMB, { labelKey: 'common.deletedRecords' }],
+        }),
+        loadComponent: () =>
+          import('./modules/reports/templates/deleted-report-templates-page').then(
+            (m) => m.DeletedReportTemplatesPage,
+          ),
       },
       {
         // The lab's letterhead: the header and footer every template prints.

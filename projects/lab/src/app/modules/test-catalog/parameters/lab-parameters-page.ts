@@ -1,10 +1,20 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { TranslocoDirective } from '@jsverse/transloco';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { HasPermDirective } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
-import { injectModalHost, ModalService, provideModal } from '@space/ui-modal';
-import { Badge, Btn, Option, Select } from '@space/ui';
-import { DataTable, FilterColumn, FilterField, FilterMenu, provideDataTable, Toolbar, refreshOnClose } from '@space/ui-entity';
+import { ConfirmService, injectModalHost, ModalService, provideModal } from '@space/ui-modal';
+import { Badge, Btn, Option, Select, ToastService } from '@space/ui';
+import {
+  DataTable,
+  FilterColumn,
+  FilterField,
+  FilterMenu,
+  injectDataTable,
+  provideDataTable,
+  Toolbar,
+  refreshOnClose,
+} from '@space/ui-entity';
 
 import { VALUE_TYPES } from '../../../core/models/lis.enums';
 import { PERM } from '../../../core/permissions/perm-keys';
@@ -58,6 +68,79 @@ import { LabParameterFormModal } from './lab-parameter-form-modal';
       limiter: true,
       search: { placeholder: 'lis.parameters.searchPlaceholder' },
       filter: { active: true, columns: ['valueType', 'inputType', 'status'] },
+
+      // Soft delete, back from «deleted records» as the same record. The server
+      // refuses a parameter an analysis still measures (`parameterInUse`), so
+      // the ticked rows are checked first and only the free ones are deleted:
+      // twenty ticked with five in use delete fifteen, rather than the first
+      // refusal stopping the rest and a toast per row.
+      bulkActions: {
+        actions: [
+          {
+            id: 'delete',
+            labelKey: 'common.delete',
+            icon: 'delete',
+            danger: true,
+            perm: PERM.labParametersDelete,
+          },
+        ],
+        trackBy: (row) => row._id,
+        onAction: (_action, rows, host) => {
+          const confirm = inject(ConfirmService);
+          const api = inject(LabParametersApi);
+          const toaster = inject(ToastService);
+          const transloco = inject(TranslocoService);
+          const store = injectDataTable<LabParameterRow>();
+
+          forkJoin(
+            rows.map((row) =>
+              api.usage(row._id).pipe(
+                map((usage) => ({ row, used: usage.total > 0 })),
+                // Unknown: let the DELETE ask, and the dialog show its answer.
+                catchError(() => of({ row, used: false })),
+              ),
+            ),
+          ).subscribe((checked) => {
+            const free = checked.filter((one) => !one.used).map((one) => one.row);
+            const kept = checked.filter((one) => one.used).map((one) => one.row.code).join('، ');
+            if (!free.length) {
+              toaster.show({
+                icon: 'circle-warning',
+                message: transloco.translate('lis.parameters.allInUse', { codes: kept }),
+                type: 'warning',
+              });
+              return;
+            }
+
+            void confirm
+              .ask({
+                titleKey: 'lis.parameters.deleteTitle',
+                messageKey: kept ? 'lis.parameters.deleteMessageKeepsUsed' : 'lis.parameters.deleteMessage',
+                color: 'error',
+                confirmKey: 'common.delete',
+                action: () => forkJoin(free.map((row) => api.remove(row._id))),
+              })
+              .then((ok) => {
+                if (!ok) return;
+                host.selection.set([]);
+                toaster.show({
+                  icon: 'delete',
+                  message: transloco.translate('lis.parameters.deleted'),
+                  type: 'error',
+                  header: transloco.translate('common.deleted'),
+                });
+                if (kept) {
+                  toaster.show({
+                    icon: 'circle-warning',
+                    message: transloco.translate('lis.parameters.keptInUse', { codes: kept }),
+                    type: 'warning',
+                  });
+                }
+                store.revalidate();
+              });
+          });
+        },
+      },
 
       emptyState: {
         empty: {

@@ -22,12 +22,15 @@ import {
   ReportLab,
   ReportLanguage,
   ReportPreview,
+  ReportTemplateConfig,
+  completeLetterhead,
   inlineImagesAsPicked,
   labForPreview,
   letterheadGroup,
   letterheadPayload,
   sampleReport,
   setLetterhead,
+  signingElementsOf,
 } from '@lab-shared/reports';
 import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
 import { Alert, Btn, Card, Option, Select } from '@space/ui';
@@ -146,6 +149,19 @@ export class LetterheadPage {
     ...sampleReport(this.lab()),
     language: (this.language() as ReportLanguage) ?? 'en',
   }));
+
+  /**
+   * The preview signs with what the letterhead PLACES. Whether a report is signed is each
+   * template's switch (`showSignatures` / `showStamp`), and the sample report belongs to no
+   * template — so a stamp put in the footer here was never drawn (found 2026-12-06). Turned on
+   * for the placed elements only, the preview shows them where the letterhead puts them, and
+   * nothing is added after the last analysis.
+   */
+  protected readonly signing = computed<Partial<ReportTemplateConfig>>(() => {
+    const head = completeLetterhead(this.letterhead());
+    const placed = new Set([...signingElementsOf(head.header), ...signingElementsOf(head.footer)]);
+    return { body: { showSignatures: placed.has('signatures'), showStamp: placed.has('stamp') } } as Partial<ReportTemplateConfig>;
+  });
 
   /** The fields the lab added to its profile, for the designer to place — none until the profile is read. */
   protected readonly customFields = signal<LetterheadCustomFieldOption[]>([]);

@@ -156,6 +156,11 @@ describe('what can be saved, as the server validates it', () => {
     expect(entryProblem(picked, 'maybe')).toBe('not-an-option');
   });
 
+  it('a list changed to text takes free text, whatever options it still carries — as the server does', () => {
+    const changed = column({ valueType: 'text', inputType: 'text', options: ['Nil', 'Trace'] });
+    expect(entryProblem(changed, 'Pale straw')).toBeNull();
+  });
+
   it('text with suggestions takes an option or anything typed — as the server does', () => {
     const crystals = column({ valueType: 'text', inputType: 'combo', options: ['Not seen', 'Calcium oxalate'] });
     expect(entryProblem(crystals, 'calcium oxalate')).toBeNull();

@@ -120,6 +120,15 @@ export interface ReportBodyConfig {
   rowBorderStyle: ReportBorderStyle;
   rowBorderColor: string;
   /**
+   * A frame round every VALUE — the boxes of a printed form, which many
+   * laboratories' paper reports have always had. In the table and in the two
+   * other arranged layouts; a WRITTEN report (`custom`) draws its own boxes in
+   * its HTML, where it can put them exactly.
+   */
+  valueBorder: boolean;
+  valueBorderStyle: ReportBorderStyle;
+  valueBorderColor: string;
+  /**
    * The patient and visit block over the results. Every line is a label and a
    * value, sized and weighted apart: a lab that wants the patient name to carry
    * prints its values bold over quieter labels. Px; 0 prints at the results'
@@ -308,6 +317,10 @@ export function defaultTemplateConfig(): ReportTemplateConfig {
       rowBorder: false,
       rowBorderStyle: 'solid',
       rowBorderColor: '#d1d5db',
+      // No frame: how every value printed before it was offered.
+      valueBorder: false,
+      valueBorderStyle: 'solid',
+      valueBorderColor: '#9ca3af',
       // The patient block a new design starts from: 12px, the values bold over
       // plain labels, framed as a table, the barcode in the visit number's line
       // — the look the platform's own designs use. No line between its lines:

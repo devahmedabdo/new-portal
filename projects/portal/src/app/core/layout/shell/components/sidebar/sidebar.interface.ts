@@ -16,9 +16,9 @@ export interface SidebarLink {
   /**
    * A number shown beside it while above zero — `openErrors`: the errors waiting
    * to be looked at; `newLeads`: demo requests nobody called; `dueProspects`:
-   * the follow-ups due today.
+   * the follow-ups due today; `unreadWhatsapp`: WhatsApp chats with something unread.
    */
-  countKey?: 'openErrors' | 'newLeads' | 'dueProspects' | 'dueSites' | 'licenceAlerts' | 'newSuggestions';
+  countKey?: 'openErrors' | 'newLeads' | 'dueProspects' | 'dueSites' | 'licenceAlerts' | 'newSuggestions' | 'unreadWhatsapp';
 }
 
 export interface SidebarSection {

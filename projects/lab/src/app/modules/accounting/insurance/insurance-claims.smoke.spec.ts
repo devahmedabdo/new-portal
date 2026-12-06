@@ -1,3 +1,4 @@
+import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
@@ -6,10 +7,12 @@ import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
-import { of } from 'rxjs';
+import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it } from 'vitest';
 
 import { provideSpaceUiTesting } from '@space/ui/testing';
+import { CLAIM_NEXT_STATUSES } from '../../../core/models/lis.enums';
+import { ClaimStatusModal } from './claim-status-modal';
 import { InsuranceClaimsPage } from './insurance-claims-page';
 
 class EchoLoader implements TranslocoLoader {
@@ -18,7 +21,7 @@ class EchoLoader implements TranslocoLoader {
   }
 }
 
-function configure(): void {
+function configure(extra: unknown[] = []): void {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
@@ -33,6 +36,7 @@ function configure(): void {
       provideRouter([]),
       { provide: PermissionsService, useValue: { has: () => true, hasAny: () => true, hasAll: () => true } },
       { provide: EXPORT_API_CLIENT, useValue: { get: () => of({}), post: () => of({}) } },
+      ...extra,
     ] as never[],
   });
 }
@@ -75,5 +79,71 @@ describe('the insurance claims page', () => {
     expect(text).toContain('Misr Insurance');
     expect(text).toContain('Sara Ali');
     expect(text).toContain('6.35');
+  });
+
+  it('offers no status change on a paid claim, which has no step after it', async () => {
+    configure();
+    const fixture = TestBed.createComponent(InsuranceClaimsPage);
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    const row = (code: string, status: string) => ({ _id: code, code, amount: 1, status, createdAt: '2026-09-30T10:00:00.000Z' });
+    for (const request of http.match((req) => /insurance-claims(\?|$)/.test(req.url))) {
+      request.flush({ data: [row('CLM-1', 'pending'), row('CLM-2', 'paid')], pagination: { page: 1, per: 20, total: 2 } });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
+    const pending = rows.find((r) => r.textContent?.includes('CLM-1'));
+    const paid = rows.find((r) => r.textContent?.includes('CLM-2'));
+    expect(pending?.querySelector('sa-btn')).not.toBeNull();
+    expect(paid?.querySelector('sa-btn')).toBeNull();
+  });
+});
+
+/**
+ * The status dialog offers the steps the SERVER takes from where the claim is, and no
+ * other (`CLAIM_NEXT_STATUSES`, mirroring `validTransitions`). It used to offer all five,
+ * so «approved» on a pending claim was a pick the save refused.
+ */
+describe('the claim status dialog', () => {
+  function open(status: string) {
+    configure([
+      { provide: DIALOG_DATA, useValue: { claim: { _id: 'c1', code: 'CLM-1', amount: 1, status } } },
+      {
+        provide: DialogRef,
+        useValue: { disableClose: false, backdropClick: new Subject(), keydownEvents: new Subject(), close: () => undefined, closed: EMPTY },
+      },
+    ]);
+    const fixture = TestBed.createComponent(ClaimStatusModal);
+    fixture.detectChanges();
+    const modal = fixture.componentInstance as unknown as {
+      statuses: readonly string[];
+      form: { getRawValue(): { status: string } };
+    };
+    return { fixture, modal };
+  }
+
+  it('moves a pending claim to submitted only, picked already', () => {
+    const { fixture, modal } = open('pending');
+    expect(modal.statuses).toEqual(['submitted']);
+    expect(modal.form.getRawValue().status).toBe('submitted');
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-claim-current]')).not.toBeNull();
+  });
+
+  it('asks which way a submitted claim went', () => {
+    const { modal } = open('submitted');
+    expect(modal.statuses).toEqual(['approved', 'rejected']);
+    expect(modal.form.getRawValue().status).toBe('');
+  });
+
+  it('mirrors every step the server allows', () => {
+    expect(CLAIM_NEXT_STATUSES).toEqual({
+      pending: ['submitted'],
+      submitted: ['approved', 'rejected'],
+      approved: ['paid'],
+      rejected: ['submitted'],
+      paid: [],
+    });
   });
 });

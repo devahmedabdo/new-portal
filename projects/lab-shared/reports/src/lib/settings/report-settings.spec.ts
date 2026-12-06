@@ -37,8 +37,60 @@ function render() {
   return { fixture, group, host: fixture.nativeElement as HTMLElement };
 }
 
+/**
+ * The written report's editor keeps a laid-out form.
+ *
+ * It cleaned with the editor's default allowlist — text, lists and links — so
+ * a urine form pasted into its source view came back as bare lines of text,
+ * every table, box and style gone, before it ever reached the print.
+ */
+describe('the written report editor', () => {
+  const FORM =
+    '<div dir="ltr" style="font-size: 14px"><table style="width: 100%"><tbody><tr>' +
+    '<td style="font-weight: bold">Colour</td>' +
+    '<td><div style="border: 1px solid #777; text-align: center">{{U-COL}}</div></td>' +
+    '</tr></tbody></table></div>';
+
+  function written() {
+    const rendered = render();
+    rendered.group.get('body.layout')!.setValue('custom');
+    rendered.group.get('body.customContent')!.setValue(FORM);
+    rendered.fixture.detectChanges();
+    const surface = rendered.host.querySelector('[data-custom-content] .sa-editor-surface') as HTMLElement;
+    return { ...rendered, surface };
+  }
+
+  it('draws the form with its tables and styles', () => {
+    const { surface } = written();
+    expect(surface.innerHTML).toBe(FORM);
+  });
+
+  it('hands it back unchanged when the writer leaves the editor', () => {
+    const { group, surface } = written();
+    surface.dispatchEvent(new Event('blur'));
+    expect(group.get('body.customContent')!.value).toBe(FORM);
+  });
+
+  it('still takes out a script and an event handler', () => {
+    const { group, surface } = written();
+    surface.innerHTML = '<p onclick="x()">ok</p><script>alert(1)</script>';
+    surface.dispatchEvent(new Event('blur'));
+    expect(group.get('body.customContent')!.value).toBe('<p>ok</p>');
+  });
+});
+
 /** The body settings: the row line and the space under the header. */
 describe('the report body settings', () => {
+  it('offers the value box’s style and colour only once the box is on', () => {
+    const { fixture, group, host } = render();
+    expect(host.querySelector('[data-value-border]')).not.toBeNull();
+    expect(host.querySelector('[data-value-border-options]')).toBeNull();
+
+    group.get('body.valueBorder')!.setValue(true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-value-border-options]')).not.toBeNull();
+  });
+
   it('offers the line’s style and colour only once the line is on', () => {
     const { fixture, group, host } = render();
     expect(host.querySelector('[data-row-border]')).not.toBeNull();

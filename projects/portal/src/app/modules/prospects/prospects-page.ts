@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { DialogRef } from '@angular/cdk/dialog';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
-import { HasPermDirective } from '@space/core-permissions';
+import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
 import { ConfirmService, injectModalHost, ModalService, provideModal } from '@space/ui-modal';
 import { Badge, Btn, Icon, Option, Select, ToastService } from '@space/ui';
@@ -156,6 +156,9 @@ export class ProspectsPage {
   private readonly counts = inject(ProspectCountsService);
   private readonly memory = inject(ProspectEntryMemory);
   private readonly destroyRef = inject(DestroyRef);
+
+  /** The WhatsApp button opens the chat in the portal for an operator who may read them; wa.me otherwise. */
+  protected readonly canChat = inject(PermissionsService).has(PERM.whatsappView);
 
   /** Deep-linkable add/edit: `?prospect=new` or `?prospect=<id>`. */
   protected readonly prospectRoute = injectModalHost().bind({

@@ -11,6 +11,7 @@ import {
 
 import { ObjectId } from '../../../core/models/lis.models';
 import { PERM } from '../../../core/permissions/perm-keys';
+import { VisitSettingsService } from '../../../core/settings/visit-settings';
 import { MicrobiologyApi } from '../../microbiology/data-access/microbiology.api';
 import { ResultsApi } from './results.api';
 
@@ -29,6 +30,7 @@ export class LabResultEntryBackend implements ResultEntryBackend {
   private readonly microbiology = inject(MicrobiologyApi);
   private readonly router = inject(Router);
   private readonly permissions = inject(PermissionsService);
+  private readonly visitSettings = inject(VisitSettingsService);
 
   sheet(itemId: ObjectId) {
     return this.results.sheet(itemId);
@@ -40,6 +42,11 @@ export class LabResultEntryBackend implements ResultEntryBackend {
 
   previous(itemId: ObjectId) {
     return this.results.previous(itemId);
+  }
+
+  /** Not where the laboratory amends an approved result without a reason (its visit settings). */
+  asksAmendmentReason(): boolean {
+    return !this.visitSettings.settings().amendWithoutReason;
   }
 
   microbiologyLists() {

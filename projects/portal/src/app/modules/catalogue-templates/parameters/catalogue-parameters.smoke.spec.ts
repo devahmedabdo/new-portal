@@ -140,6 +140,45 @@ describe('the master parameter screens render', () => {
     expect(patch.request.body.defaultValue).toBe('');
   });
 
+  // The owner, 2026-12-06 (in a laboratory, the same form): a list emptied and then
+  // changed to text never saved — the hidden field kept its «required» — and a list
+  // changed to text sent its old values on, which every importing laboratory then
+  // demanded at entry.
+  it('a list emptied and then changed to text saves, and sends no list', async () => {
+    const fixture = render(TemplateMasterParameterFormModal, { value: '6a0000000000000000000003' });
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => /parameters\/6a0+3$/.test(req.url))) {
+      request.flush({
+        _id: '6a0000000000000000000003', name: 'Colour', code: 'U-COL', valueType: 'text', inputType: 'select',
+        options: ['Yellow', 'Amber'], references: [], interpretation: [],
+      });
+    }
+    for (const request of http.match((req) => req.url.includes('/usage'))) {
+      request.flush({ parameter: { _id: 'x', code: 'U-COL', name: '' }, tests: [], total: 0 });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const modal = fixture.componentInstance as unknown as {
+      form: { valid: boolean; get(path: string): { valid: boolean; setValue(value: unknown): void; markAsDirty(): void } | null };
+      store: { save(): void };
+    };
+    modal.form.get('options')?.setValue('');
+    fixture.detectChanges();
+    expect(modal.form.get('options')?.valid).toBe(false);
+
+    modal.form.get('inputType')?.setValue('text');
+    modal.form.get('inputType')?.markAsDirty();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(modal.form.valid).toBe(true);
+
+    modal.form.get('options')?.setValue('Yellow\nAmber');
+    modal.store.save();
+    const patch = http.expectOne((req) => req.method === 'PATCH');
+    expect(patch.request.body).toMatchObject({ inputType: 'text', options: [] });
+  });
+
   it('renders the per-test link modal', () => {
     expect(
       render(TemplateParametersModal, {

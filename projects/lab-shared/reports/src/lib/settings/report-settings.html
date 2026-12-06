@@ -183,7 +183,7 @@
         beside this shows it.
       -->
       <div class="mb-4" data-custom-content>
-        <sa-editor formControlName="customContent" min_height="8rem"
+        <sa-editor formControlName="customContent" min_height="8rem" [sanitize]="cleanReportHtml"
           [label]="t('reportDesign.body.customContent')"></sa-editor>
         <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.customContentHint') }}</p>
         <div class="mt-2 grid gap-1 rounded-lg bg-panel-secondary p-3 text-xs text-ink-secondary">
@@ -280,6 +280,20 @@
           }
         </sa-select>
         <sa-color-picker formControlName="rowBorderColor" [label]="t('reportDesign.body.rowBorderColor')"></sa-color-picker>
+      </div>
+      }
+
+      <!-- A box round each value, as on a printed form. -->
+      <sa-selection formControlName="valueBorder" type="switch" class="mt-4 block" data-value-border>{{ t('reportDesign.body.valueBorder') }}</sa-selection>
+      <p class="mt-1 text-xs text-ink-secondary">{{ t('reportDesign.body.valueBorderHint') }}</p>
+      @if (body().valueBorder) {
+      <div class="mt-3 grid gap-4 sm:grid-cols-2" data-value-border-options>
+        <sa-select formControlName="valueBorderStyle" [label]="t('reportDesign.body.rowBorderStyle')">
+          @for (style of borderStyles; track style) {
+          <sa-option [value]="style" [label]="t('reportDesign.body.borderStyles.' + style)"></sa-option>
+          }
+        </sa-select>
+        <sa-color-picker formControlName="valueBorderColor" [label]="t('reportDesign.body.rowBorderColor')"></sa-color-picker>
       </div>
       }
     </section>

@@ -31,7 +31,6 @@ export const LABELS: Record<ReportLanguage, Record<
   | 'flag'
   | 'performedBy'
   | 'verifiedBy'
-  | 'amended'
   | 'specimen'
   | 'method'
   | 'images'
@@ -59,11 +58,11 @@ export const LABELS: Record<ReportLanguage, Record<
     test: 'Test',
     result: 'Result',
     unit: 'Unit',
-    range: 'Reference range',
+    // Short: the column is narrow, and the full words pushed the header onto two lines.
+    range: 'Ref. range',
     flag: 'Flag',
     performedBy: 'Performed by',
     verifiedBy: 'Verified by',
-    amended: 'Amended',
     specimen: 'Specimen',
     method: 'Method',
     images: 'Images',
@@ -95,7 +94,6 @@ export const LABELS: Record<ReportLanguage, Record<
     flag: 'العلامة',
     performedBy: 'أجراه',
     verifiedBy: 'اعتمده',
-    amended: 'معدَّل',
     specimen: 'العينة',
     method: 'الطريقة',
     images: 'الصور',

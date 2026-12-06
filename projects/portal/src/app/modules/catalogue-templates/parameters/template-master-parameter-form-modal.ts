@@ -1,11 +1,13 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
   effect,
   inject,
   Injectable,
+  Injector,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -99,6 +101,11 @@ const lines = (text: string) =>
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
+/** Whether an input type reads the list — a fixed one, or suggestions. Mirrors the server's `takesOptions`. */
+export function takesOptions(inputType: InputType): boolean {
+  return inputType === 'select' || inputType === 'radio' || inputType === 'combo';
+}
+
 /**
  * The default as the form SHOWS it. A fixed list's picker shows "none" for a
  * value no longer on the list, so that is what is saved; a calculated
@@ -250,6 +257,9 @@ const csv = (text: string) =>
         const v = value as unknown as MasterFormValue;
         const api = inject(TemplateParametersApi);
         const formula = v.formula.trim();
+        // A list only where the input reads one: a list changed to text sends
+        // none, or every laboratory that imports it is held to the old values.
+        const options = takesOptions(v.inputType) ? lines(v.options) : [];
 
         const body: TemplateMasterParameterPayload = {
           name: v.name,
@@ -262,9 +272,9 @@ const csv = (text: string) =>
           ...(numberOrUndefined(v.decimals) !== undefined ? { decimals: numberOrUndefined(v.decimals) } : {}),
           ...(numberOrUndefined(v.entryMin) !== undefined ? { entryMin: numberOrUndefined(v.entryMin) } : {}),
           ...(numberOrUndefined(v.entryMax) !== undefined ? { entryMax: numberOrUndefined(v.entryMax) } : {}),
-          options: lines(v.options),
+          options,
           // Sent even when empty: `''` clears it.
-          defaultValue: defaultToSend(v.defaultValue, v.inputType, lines(v.options), formula),
+          defaultValue: defaultToSend(v.defaultValue, v.inputType, options, formula),
           ...(formula
             ? {
                 calculation: {
@@ -332,6 +342,7 @@ export class TemplateMasterParameterFormModal {
   private readonly dialogRef = inject(DialogRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly lang = inject(LangService);
+  private readonly injector = inject(Injector);
 
   /** Every template analysis an edit here reaches. */
   protected readonly usage = signal<TemplateParameterUsage | null>(null);
@@ -359,6 +370,18 @@ export class TemplateMasterParameterFormModal {
     this.store.saved$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((row) => this.dialogRef.close(row ?? true));
+
+    // The list field leaves the page with its «required», but Angular does not
+    // judge the control again: a list emptied and then changed to text kept the
+    // form invalid, and Save never pressed. Judged again once the page follows.
+    this.form
+      .get('inputType')!
+      .valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() =>
+        afterNextRender(() => this.form.get('options')?.updateValueAndValidity(), {
+          injector: this.injector,
+        }),
+      );
 
     // Seed the arrays once, from the row `load` carried out.
     effect(() => {
@@ -414,8 +437,7 @@ export class TemplateMasterParameterFormModal {
   }
 
   protected needsOptions(): boolean {
-    const type = this.inputType();
-    return type === 'select' || type === 'radio' || type === 'combo';
+    return takesOptions(this.inputType());
   }
 
   /**

@@ -127,9 +127,17 @@
             </a>
           }
           @if (digits(row.phone)) {
-            <a [href]="'https://wa.me/' + digits(row.phone)" target="_blank" rel="noopener" class="rounded p-1.5 text-success-600 hover:bg-panel-hover dark:text-success-400" [attr.aria-label]="t('portal.prospects.whatsapp')">
-              <sa-icon icon="whatsapp" [size]="18"></sa-icon>
-            </a>
+            @if (canChat) {
+              <!-- The conversation in the portal, on the platform's number: read, answered, and their state beside it. -->
+              <a [routerLink]="['/whatsapp']" [queryParams]="{ phone: digits(row.phone), name: row.name }" class="rounded p-1.5 text-success-600 hover:bg-panel-hover dark:text-success-400"
+                [attr.aria-label]="t('portal.prospects.whatsappChat')" data-open-chat>
+                <sa-icon icon="whatsapp" [size]="18"></sa-icon>
+              </a>
+            } @else {
+              <a [href]="'https://wa.me/' + digits(row.phone)" target="_blank" rel="noopener" class="rounded p-1.5 text-success-600 hover:bg-panel-hover dark:text-success-400" [attr.aria-label]="t('portal.prospects.whatsapp')">
+                <sa-icon icon="whatsapp" [size]="18"></sa-icon>
+              </a>
+            }
           }
           <sa-btn *appHasPerm="PERM.prospectsUpdate" variant="" icon="edit" [attr.aria-label]="t('common.edit')" (clicked)="prospectRoute.open(row._id)" data-prospect-edit></sa-btn>
           <sa-btn *appHasPerm="PERM.prospectsDelete" variant="" color="error" icon="delete" [attr.aria-label]="t('common.delete')" (clicked)="remove(row)"></sa-btn>

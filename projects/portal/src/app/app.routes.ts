@@ -414,6 +414,26 @@ export const routes: Routes = [
         loadComponent: () => import('./modules/prospects/prospects-page').then((m) => m.ProspectsPage),
       },
 
+      // ----- the platform's own WhatsApp: its link, and the conversations with prospects ---
+      {
+        path: 'whatsapp/settings',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.whatsapp.inbox.title', link: ['/whatsapp'] }, { labelKey: 'portal.whatsapp.settings.title' }],
+          descriptionKey: 'portal.whatsapp.settings.description',
+        }),
+        canMatch: [permissionGuard(PERM.whatsappView)],
+        loadComponent: () => import('./modules/whatsapp/settings/whatsapp-settings-page').then((m) => m.WhatsappSettingsPage),
+      },
+      {
+        path: 'whatsapp',
+        data: pageHead({
+          crumbs: [{ labelKey: 'portal.whatsapp.inbox.title' }],
+          descriptionKey: 'portal.whatsapp.inbox.description',
+        }),
+        canMatch: [permissionGuard(PERM.whatsappView)],
+        loadComponent: () => import('./modules/whatsapp/inbox/whatsapp-inbox-page').then((m) => m.WhatsappInboxPage),
+      },
+
       // ----- each laboratory's own page and its free year ------------------------------
       {
         path: 'lab-sites',

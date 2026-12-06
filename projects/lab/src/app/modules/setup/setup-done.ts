@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Card, SaControl, Selection } from '@space/ui';
 
@@ -43,6 +43,12 @@ export class SetupDone {
   protected readonly today = new Date().toLocaleDateString('en-CA');
 
   protected readonly password = new FormControl('', { nonNullable: true });
+  /**
+   * Bound with `[formGroup]`, which is what fires `(ngSubmit)` and stops the browser's own
+   * submit. A bare `<form>` reloaded the window instead — and with it went this sheet,
+   * which is shown only once.
+   */
+  protected readonly retryForm = new FormGroup({ password: this.password });
   protected readonly activatingNow = signal(false);
   protected readonly kept = new FormControl(false, { nonNullable: true });
   protected readonly keptNow = toSignal(this.kept.valueChanges, { initialValue: false });

@@ -29,7 +29,10 @@ export function entryProblem(column: TestParameter, raw: string): EntryProblem |
   // then as its value type, as the server does (`checkEntry`, InputType.COMBO).
   const isCombo = column.inputType === 'combo';
   if (isCombo && column.options?.some((o) => o.trim().toLowerCase() === text.toLowerCase())) return null;
-  if (column.options?.length && !isCombo) {
+  // A fixed list only where the input IS one (`takesOptions` on the server): a
+  // list changed to text may still carry its old options, and takes free text now.
+  const fixedList = !column.inputType || column.inputType === 'select' || column.inputType === 'radio';
+  if (column.options?.length && fixedList) {
     const known = column.options.some((o) => o.trim().toLowerCase() === text.toLowerCase());
     return known ? null : 'not-an-option';
   }

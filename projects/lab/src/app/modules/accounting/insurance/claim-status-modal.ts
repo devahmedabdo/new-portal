@@ -7,7 +7,8 @@ import { applyServerErrors } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
 import { Alert, Btn, Option, SaControl, Select, ToastService } from '@space/ui';
 
-import { INSURANCE_CLAIM_STATUSES, InsuranceClaimStatus } from '../../../core/models/lis.enums';
+import { CLAIM_NEXT_STATUSES, InsuranceClaimStatus } from '../../../core/models/lis.enums';
+import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { InsuranceClaimsApi } from '../data-access/accounting.api';
 import { InsuranceClaimRow } from '../data-access/accounting.models';
 
@@ -33,6 +34,7 @@ interface ClaimModalData {
     Option,
     Btn,
     Alert,
+    StatusBadge,
   ],
   template: `
     <ng-container *transloco="let t">
@@ -42,7 +44,12 @@ interface ClaimModalData {
         }
 
         <form [formGroup]="form" class="grid gap-4">
-          <sa-select formControlName="status" [required]="true" [label]="t('common.status')">
+          <div class="flex items-center gap-2 text-sm text-ink-secondary" data-claim-current>
+            {{ t('lis.claims.currentStatus') }}
+            <app-status-badge kind="claim" [value]="claim.status"></app-status-badge>
+          </div>
+
+          <sa-select formControlName="status" [required]="true" [label]="t('lis.claims.newStatus')">
             @for (status of statuses; track status) {
               <sa-option [value]="status" [label]="t('lis.claim.' + status)"></sa-option>
             }
@@ -72,20 +79,24 @@ export class ClaimStatusModal {
   private readonly toaster = inject(ToastService);
   private readonly transloco = inject(TranslocoService);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly claim = inject<ClaimModalData>(DIALOG_DATA).claim;
+  protected readonly claim = inject<ClaimModalData>(DIALOG_DATA).claim;
 
-  protected readonly statuses = INSURANCE_CLAIM_STATUSES;
+  /** Only the steps the server takes from here; one step is picked already. */
+  protected readonly statuses = CLAIM_NEXT_STATUSES[this.claim.status] ?? [];
   protected readonly saving = signal(false);
   protected readonly serverError = signal<string | null>(null);
 
   protected readonly form = this.fb.group({
-    status: this.fb.control<string>(this.claim.status, Validators.required),
+    status: this.fb.control<string>(
+      this.statuses.length === 1 ? this.statuses[0] : '',
+      Validators.required,
+    ),
     rejectionReason: this.fb.control<string>(this.claim.rejectionReason ?? ''),
     notes: this.fb.control<string>(this.claim.notes ?? ''),
   });
 
   /** Tracks the picked status so the reason field can appear for rejections. */
-  private readonly picked = signal<string>(this.claim.status);
+  private readonly picked = signal<string>(this.form.getRawValue().status);
   protected readonly isRejection = computed(() => this.picked() === 'rejected');
 
   constructor() {

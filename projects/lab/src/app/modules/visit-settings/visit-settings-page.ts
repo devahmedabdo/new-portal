@@ -72,7 +72,7 @@ export class VisitSettingsPage {
   protected readonly papers = INVOICE_PAPERS;
   protected readonly saving = signal<Key | null>(null);
   protected readonly sections: readonly Section[] = [
-    { key: 'steps', switches: ['hideCollect', 'resultsBeforeCollection', 'hideApprove'] },
+    { key: 'steps', switches: ['hideCollect', 'resultsBeforeCollection', 'hideApprove', 'amendWithoutReason'] },
     { key: 'tubes', switches: ['tubePerSection'] },
     { key: 'beforeApproval', switches: ['printBeforeApproval', 'whatsappBeforeApproval'] },
     { key: 'onSave', switches: ['printJobOrderOnSave', 'printInvoiceOnSave'] },

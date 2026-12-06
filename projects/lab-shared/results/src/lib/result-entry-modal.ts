@@ -190,6 +190,7 @@ interface PendingImage {
     CultureEntry,
     ReportHistogramView,
   ],
+  host: { '(keydown)': 'saveOnEnter($event)' },
 })
 export class ResultEntryModal {
   private readonly backend = inject(RESULT_ENTRY_BACKEND);
@@ -340,6 +341,13 @@ export class ResultEntryModal {
    * not save without it.
    */
   protected readonly amendsVerified = this.item.status === 'verified';
+  /**
+   * Whether that amendment asks for its reason — not where the laboratory
+   * chose to amend without one (`asksAmendmentReason`, its visit settings).
+   */
+  protected readonly asksReason = computed(
+    () => this.amendsVerified && (this.backend.asksAmendmentReason?.() ?? true),
+  );
   protected readonly reason = signal('');
   /** The server's limit on the reason. */
   protected readonly REASON_MAX = 500;
@@ -452,7 +460,7 @@ export class ResultEntryModal {
 
   protected readonly canSave = computed(() => {
     if (this.trial || this.saving()) return false;
-    if (this.amendsVerified && (!this.reason().trim() || this.reasonError())) return false;
+    if (this.asksReason() && (!this.reason().trim() || this.reasonError())) return false;
     const typed = this.values();
     const custom = this.custom();
     const editable = this.columns().filter((column) => !column.isCalculated);
@@ -805,6 +813,27 @@ export class ResultEntryModal {
     this.dialogRef.close(false);
   }
 
+  /**
+   * Enter saves — the owner, 2026-12-06: «لما اكون فاتح النتيجه وكله تمام وادوس انتر يحفظ».
+   *
+   * Exactly what pressing Save does, so only when Save would press (`submit`
+   * checks `canSave`). Left alone wherever Enter already means something: a
+   * new line in a textarea — the notes, a paragraph result, the reason for an
+   * amendment — from which Ctrl+Enter saves instead; a focused button or link,
+   * which Enter presses; a list a field has open, whose own handler picks the
+   * row and prevents the default first (`sa-select`, `sa-combobox`); and the
+   * pictures section, whose caption is typed BEFORE the picture is chosen.
+   */
+  protected saveOnEnter(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
+    if (event.shiftKey || event.altKey) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (target?.closest('button, a[href], [role="button"], [data-result-images]')) return;
+    if (target instanceof HTMLTextAreaElement && !event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    this.submit();
+  }
+
   protected submit(): void {
     const enter = this.backend.enter?.bind(this.backend);
     if (!enter || !this.canSave()) return;
@@ -828,7 +857,7 @@ export class ResultEntryModal {
     enter(this.item._id, {
       items,
       notes: this.notes().trim() || null,
-      ...(this.amendsVerified ? { amendmentReason: this.reason().trim() } : {}),
+      ...(this.asksReason() ? { amendmentReason: this.reason().trim() } : {}),
       ...(this.isCulture() ? { culture: culturePayload(this.culture()) ?? undefined } : {}),
     })
       .subscribe({

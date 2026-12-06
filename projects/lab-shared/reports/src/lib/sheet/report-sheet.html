@@ -271,12 +271,13 @@
                                 }
                                 <p data-report-reading>
                                   <span class="text-black/60">{{ labelOf(test, parameter, body) }}@if (parameter.absolute) {&ngsp;({{ labels().relative }})}:</span>&ngsp;
-                                  <span [class.font-bold]="isCritical(parameter.flag)">{{ parameter.value }}</span>&ngsp;
+                                  <span data-report-value-text [class]="body.valueBorder ? VALUE_BOX : ''" [class.font-bold]="isCritical(parameter.flag)"
+                                    [style.border]="valueBorderOf(body)"><bdi>{{ parameter.value }}</bdi></span>&ngsp;
                                   @if (parameter.unit) {
-                                    <span class="text-black/60">{{ parameter.unit }}</span>&ngsp;
+                                    <span class="text-black/60"><bdi>{{ parameter.unit }}</bdi></span>&ngsp;
                                   }
                                   @if (group.body.showReferenceRange && rangeInline(parameter); as range) {
-                                    <span class="text-xs text-black/60" [style.font-size.px]="body.referenceFontSize || null" data-report-range>({{ range }})</span>&ngsp;
+                                    <span class="text-xs text-black/60" [style.font-size.px]="body.referenceFontSize || null" data-report-range>(<bdi>{{ range }}</bdi>)</span>&ngsp;
                                   }
                                   @if (group.body.showFlag && flagText(parameter.flag); as flag) {
                                     <span class="text-xs font-semibold" [style.color]="flagColour(parameter.flag)">{{ flag }}</span>
@@ -284,9 +285,10 @@
                                   @if (parameter.absolute; as pair) {
                                     <span class="block ps-4" data-report-absolute>
                                       <span class="text-black/60" data-report-pair-kind="absolute">{{ labels().absolute }}:</span>&ngsp;
-                                      <span [class.font-bold]="isCritical(pair.flag)">{{ pair.value }}</span>&ngsp;
+                                      <span [class]="body.valueBorder ? VALUE_BOX : ''" [class.font-bold]="isCritical(pair.flag)"
+                                        [style.border]="valueBorderOf(body)"><bdi>{{ pair.value }}</bdi></span>&ngsp;
                                       @if (pair.unit) {
-                                        <span class="text-black/60">{{ pair.unit }}</span>
+                                        <span class="text-black/60"><bdi>{{ pair.unit }}</bdi></span>
                                       }
                                     </span>
                                   }
@@ -353,29 +355,30 @@
                               }
                             }
                           </td>
+                          <!-- The value in a span of its own, which takes the template's frame (`valueBorder`). -->
                           <td class="px-3 py-1" [class.font-bold]="isCritical(parameter.flag)">
-                            {{ parameter.value }}
+                            <span data-report-value-text [class]="body.valueBorder ? VALUE_BOX : ''" [style.border]="valueBorderOf(body)"><bdi>{{ parameter.value }}</bdi></span>
                             @if (parameter.absolute; as pair) {
                               <span class="block" data-report-absolute
-                                [class.font-bold]="isCritical(pair.flag)">{{ pair.value }}</span>
+                                [class.font-bold]="isCritical(pair.flag)"><span [class]="body.valueBorder ? VALUE_BOX : ''" [style.border]="valueBorderOf(body)"><bdi>{{ pair.value }}</bdi></span></span>
                             }
                           </td>
                           <td class="px-3 py-1">
-                            {{ parameter.unit || '—' }}
+                            <bdi>{{ parameter.unit || '—' }}</bdi>
                             @if (parameter.absolute; as pair) {
-                              <span class="block" data-report-absolute>{{ pair.unit || '—' }}</span>
+                              <span class="block" data-report-absolute><bdi>{{ pair.unit || '—' }}</bdi></span>
                             }
                           </td>
                           @if (group.body.showReferenceRange) {
                             <!-- Its own size, and one line per band: see `referenceFontSize`. -->
                             <td class="px-3 py-1" [style.font-size.px]="body.referenceFontSize || null" data-report-range>
                               @for (line of rangeLines(parameter); track $index) {
-                                <span class="block" data-report-range-line>{{ line }}</span>
+                                <span class="block" data-report-range-line><bdi>{{ line }}</bdi></span>
                               } @empty {
                                 —
                               }
                               @if (parameter.absolute; as pair) {
-                                <span class="block" data-report-absolute>{{ rangeInline(pair) || '—' }}</span>
+                                <span class="block" data-report-absolute><bdi>{{ rangeInline(pair) || '—' }}</bdi></span>
                               }
                             </td>
                           }
@@ -566,14 +569,14 @@
                           <td class="pt-0 pe-3 ps-10 text-xs italic text-black/80" [class.pb-2]="lastEarlier"
                             [class.pb-0]="!lastEarlier" [attr.colspan]="rowCols" data-report-previous-line>
                             <span class="font-bold">{{ labels().previous }}
-                              {{ earlier.date | date: dates().date : undefined : 'en-US' }}:</span>&ngsp;
+                              <bdi>{{ earlier.date | date: dates().date : undefined : 'en-US' }}</bdi>:</span>&ngsp;
                             @for (reading of printedReadings(earlier); track $index; let last = $last) {
                               <span class="whitespace-nowrap" data-report-previous-reading>
                                 @if (printedReadings(earlier).length > 1) {
                                   <span class="text-black/60">{{ reading.label }}</span>&ngsp;
                                 }
-                                <span class="font-extrabold text-black" data-report-previous-value>{{ reading.value }}</span>
-                                @if (reading.unit) {&ngsp;<span class="text-black/60">{{ reading.unit }}</span>}
+                                <span class="font-extrabold text-black" data-report-previous-value><bdi>{{ reading.value }}</bdi></span>
+                                @if (reading.unit) {&ngsp;<span class="text-black/60"><bdi>{{ reading.unit }}</bdi></span>}
                                 @if (flagText(reading.flag); as flag) {&ngsp;<span class="font-semibold" [style.color]="flagColour(reading.flag)">{{ flag }}</span>}
                               </span>
                               @if (!last) {<span class="text-black/40"> · </span>}
@@ -753,13 +756,14 @@
   </td>
 </ng-template>
 
-<!-- A test's badges — amended, specimen, method — on its name row, or under its name on a one-row test. -->
+<!--
+  A test's badges — specimen, method — on its name row, or under its name on a
+  one-row test. NOT «Amended» (the owner, 2026-12-06: «الكلمة متطبعش في التقرير
+  خالص»): any second save marked a result amended, even before approval, and the
+  report read as corrected when nothing handed out had changed. Who changed what
+  stays in the visit's history and on the verification screens.
+-->
 <ng-template #badges let-test let-body="body">
-  @if (test.isAmended) {
-    <span class="rounded px-2 py-0.5 text-xs" [style.background-color]="body.criticalColor" data-report-amended>
-      {{ labels().amended }}
-    </span>
-  }
   @if (body.showSampleType && test.sampleType) {
     <span class="text-xs text-black/60">{{ labels().specimen }}: {{ sampleType(test.sampleType) }}</span>
   }

@@ -55,6 +55,11 @@ export const PERM = {
   prospectsCreate: 'prospects:create',
   prospectsUpdate: 'prospects:update',
   prospectsDelete: 'prospects:delete',
+  // The PLATFORM's WhatsApp number (`/whatsapp`) — not a laboratory's. create = send (also mark a chat
+  // read, save its person as a prospect, set them aside); command = link / unlink the number.
+  whatsappView: 'whatsapp:view',
+  whatsappCreate: 'whatsapp:create',
+  whatsappCommand: 'whatsapp:command',
 
   // ----- platform operators ---------------------------------------------------
   adminsView: 'admins:view',

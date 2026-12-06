@@ -838,6 +838,24 @@ describe('amending a verified result', () => {
     expect(post.request.body.amendmentReason).toBe('typed 31 for 13');
   });
 
+  // The owner, 2026-12-06: «تعديل النتيجة يكون ليه إعداد يخفي سبب التعديل».
+  it('where the laboratory amends without a reason, asks none and sends none', async () => {
+    const { fixture, host, modal, http } = await ready(VERIFIED);
+    for (const request of http.match((req) => req.url.endsWith('/visit-settings') && req.method === 'GET')) {
+      request.flush({ amendWithoutReason: true });
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-amend-reason]')).toBeNull();
+    expect(host.querySelector('[data-amend-verified]')).toBeNull();
+    modal.setValue(SHEET.parameters[0], '13.5');
+    expect(modal.canSave()).toBe(true);
+    modal.submit();
+    const post = http.expectOne((req) => req.method === 'POST' && req.url.includes('/results/visit-items/'));
+    expect(post.request.body).not.toHaveProperty('amendmentReason');
+  });
+
   it('an unsigned result is amended as before — no reason asked, none sent', async () => {
     const { host, modal, http } = await ready({ ...VERIFIED, status: 'resulted', result: { ...VERIFIED.result, status: 'resulted' } });
     expect(host.querySelector('[data-amend-reason]')).toBeNull();

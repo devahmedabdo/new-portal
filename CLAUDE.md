@@ -171,10 +171,12 @@ portal's `internalNote` never reaches the laboratory. An offline laboratory's li
 server (`/activation/suggestions…`), which polls for answers and rings its own bell (server 1.1.12).
 
 **A laboratory chooses how its visits run** (2026-12-02; lab API `modules/labs/visit-settings`, contract in its
-`FRONTEND.md`; lab app *Settings → Visit settings* at `/visit-settings`). Eight switches, all OFF by default (how
+`FRONTEND.md`; lab app *Settings → Visit settings* at `/visit-settings`). Nine switches, all OFF by default (how
 every laboratory worked before): results before collection, hide «collect», hide «approve», print / send on WhatsApp
-before approval, print the job order / the client's invoice after a NEW visit is saved, and one tube per main section
-(`tubePerSection`, 2026-12-03 — a CBC and an HbA1c never share an EDTA tube; a section is a category's parent, else itself). A switch that SKIPS a step
+before approval, print the job order / the client's invoice after a NEW visit is saved, one tube per main section
+(`tubePerSection`, 2026-12-03 — a CBC and an HbA1c never share an EDTA tube; a section is a category's parent, else itself),
+and amend an approved result without a reason (`amendWithoutReason`, 2026-12-06 — the SERVER takes a person's
+amendment with none; the entry form asks through `ResultEntryBackend.asksAmendmentReason`). A switch that SKIPS a step
 makes the SERVER do it — `hideCollect` collects on save, `hideApprove` approves a person's whole save in their name
 (never an analyser's partial one) — so worklists, statuses and the patient's page keep working; never fake a skipped
 step in the UI alone. A test whose sample is NOT drawn now (a lipid profile, the patient has eaten) is HELD on the
@@ -308,6 +310,18 @@ laboratories' use, what needs an operator and the team — each block only for t
 summarises, ABSENT otherwise, so the page draws what arrived and never a zero for a missing block. Its attention
 counts are the modules' own `summary()` services (exported for it), the same numbers the sidebar shows: add a new
 count there, not a second request on the page. Money is per currency, never added across them.
+
+**The platform has its OWN WhatsApp number, for selling** (2026-12-06; admin API `modules/whatsapp`, contract in its
+`FRONTEND.md`; portal `modules/whatsapp` — *WhatsApp conversations* `/whatsapp` and *WhatsApp link* `/whatsapp/settings`
+under Sales). It is a session of the same gateway the laboratories use (`platform`), reached with a key PINNED to it —
+`PLATFORM_WA_*` in the admin API's `.env` (never `WA_GATEWAY_*`: one dev `.env` serves every API), written once by
+`scripts/wire-platform-whatsapp.js`, which `deploy-lab.sh` runs (`--portal`, `--whatsapp`). The admin API never shows
+another session's chat (404). A number nobody knows that writes first BECOMES a prospect (`channel: 'whatsapp'`), and the
+gateway's webhook moves a prospect's state FORWARD only — messaged → seen → replied, never past a state a person set; the
+judgement (interested, trial, won, lost + reason, follow-up) is the card beside the chat, a PATCH of its own fields.
+*Not a prospect* keeps the number out (`whatsapp_ignored`). Built to be driven by the sales agent (instinct) signed in
+as an operator: every action a labelled button, `whatsapp:view|create|command`. The prospects list's WhatsApp button and a
+demo request's phone open the chat here (`?phone=&name=`) for whoever holds `whatsapp:view`, `wa.me` otherwise.
 
 A tenant token is invalid on the admin API and vice versa. The API-backed apps keep separate
 auth contexts, separate permission catalogues, and separate i18n bundles.
@@ -475,6 +489,11 @@ use; `lab-shared` keeps what is a laboratory's, and goes with the lab apps when 
 - **Tailwind**: `@source "../../lab-shared"` in the lab's and the portal's `styles.scss`. Without
   it the designer and the report sheet render without their classes, and nothing errors.
 - **Tests**: `ng test lab-shared` (every entry's specs).
+- **A written report (`layout: 'custom'`) is cleaned by `report-html.ts` and bound TRUSTED**
+  (2026-12-06): Angular's sanitizer keeps no `style` attribute, so a pasted form printed as bare
+  text and `{{image}}` lost its height. That allow-list is the only guard — inline styles kept;
+  scripts, handlers, `position`/`transform`, `url(` and classes refused — so change it with a
+  case in `report-html.spec.ts`.
 - A new entry: a folder with `src/public-api.ts`, and a line in `tsconfig.json`'s `paths`.
 - Its translation keys live in the lab's and the portal's own bundles, like the apps' own.
 
@@ -640,6 +659,14 @@ anyway; do not work around it client-side.
   The merge screens shipped that way in server 1.1.16 (2026-12-01): «المكرر المحتمل» showed nothing on
   a laboratory with thousands of duplicates. A smoke test must assert something INSIDE the active tab,
   not only the component around the tabs.
+
+- **A `<form (ngSubmit)>` must bind `[formGroup]`.** `(ngSubmit)` belongs to `FormGroupDirective`;
+  with only ReactiveFormsModule a bare `<form>` has no directive, so its submit button makes the
+  BROWSER submit it — the page reloads and nothing is sent. Wrap the field's `FormControl` in a
+  `FormGroup` for the form. Shipped five times (the patient sign-in; the portal's WhatsApp test,
+  pairing code and Send; the desktop setup's activation retry, which lost the once-only recovery
+  sheet) because their smoke tests called the handler directly. `portal/…/modules/form-submit.spec.ts`
+  scans every app; a smoke test submits the real form and asserts `defaultPrevented`.
 
 - **`FormStore` exposes the form, not the record behind it.** There is no
   `data` signal. A screen that needs the loaded row — to know it is immutable, to

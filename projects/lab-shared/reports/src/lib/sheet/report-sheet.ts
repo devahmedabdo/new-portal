@@ -3,11 +3,13 @@ import { ReportTrend, reportTrends } from './report-trend';
 import { ReportHistogramView } from './histogram/report-histogram';
 import { ReportTrendChart } from './trend-chart/report-trend-chart';
 import { ChangeDetectionStrategy, Component, Type, computed, inject, input } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 import { LetterheadBlockView } from '../letterhead/letterhead-block';
 import { ageOnVisit } from './patient-age';
 import { ReportPatientBlock } from './patient-block/report-patient-block';
 import { fillReportContent } from './report-content';
+import { cleanReportHtml } from './report-html';
 import {
   CULTURE_WORDS,
   PRELIMINARY_WORDS,
@@ -137,6 +139,8 @@ export class ReportSheet {
   readonly paper = input(false);
 
   protected readonly isCritical = isCritical;
+  /** A framed value's box: wide enough for a short answer, as tall as an empty one's line. */
+  protected readonly VALUE_BOX = 'inline-block min-h-[1.5em] min-w-[4.5rem] px-2 text-center';
 
   protected readonly lang = computed<ReportLanguage>(
     () => this.language() ?? this.report().language ?? 'en',
@@ -453,11 +457,29 @@ export class ReportSheet {
    *
    * The reference interval and the flag are composed by the SAME helpers the
    * table columns use, so `{{MCV.range}}` and the range column cannot disagree.
-   * Bound through `[innerHTML]`, so Angular's sanitizer always runs over it —
-   * the content is typed by a laboratory, and a template is not a licence to
-   * put a script on a patient's report.
+   * Cleaned by `cleanReportHtml` — the content is typed by a laboratory, and a
+   * template is not a licence to put a script on a patient's report — and NOT
+   * by Angular's sanitizer, which drops every `style` attribute: a pasted form
+   * printed as bare text, and the picture height `{{image}}` writes was lost.
+   *
+   * Kept per filled text: a trusted value is a new object each time, and a new
+   * object rebuilds the cell on every change detection.
    */
-  protected writtenContent(test: ReportTest, body: ReportBodyConfig): string {
+  protected writtenContent(test: ReportTest, body: ReportBodyConfig): SafeHtml {
+    const html = this.filledContent(test, body);
+    let safe = this.written.get(html);
+    if (!safe) {
+      if (this.written.size > 100) this.written.clear();
+      safe = this.domSanitizer.bypassSecurityTrustHtml(cleanReportHtml(html));
+      this.written.set(html, safe);
+    }
+    return safe;
+  }
+
+  private readonly domSanitizer = inject(DomSanitizer);
+  private readonly written = new Map<string, SafeHtml>();
+
+  private filledContent(test: ReportTest, body: ReportBodyConfig): string {
     return fillReportContent(body.customContent, {
       test,
       imageMaxHeight: body.imageMaxHeight,
@@ -631,6 +653,14 @@ export class ReportSheet {
   /** The line under a value row, when the test's template draws one. */
   protected rowBorderOf(body: ReportBodyConfig): string | null {
     return body.rowBorder ? `1px ${body.rowBorderStyle} ${body.rowBorderColor}` : null;
+  }
+
+  /**
+   * The frame round a VALUE (`valueBorder`) — the boxes of a printed form, so
+   * the eye finds the answer rather than the label. Null draws none.
+   */
+  protected valueBorderOf(body: ReportBodyConfig): string | null {
+    return body.valueBorder ? `1px ${body.valueBorderStyle} ${body.valueBorderColor}` : null;
   }
 
   /**

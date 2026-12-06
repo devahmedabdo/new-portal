@@ -101,11 +101,12 @@ describe('the portal sidebar', () => {
     expect(host.textContent).not.toContain('المكتبة');
   });
 
-  it('keeps the sales work together: prospects, their analysis, the demo requests and the suggestions', () => {
+  it('keeps the sales work together: prospects, their WhatsApp, their analysis, the demo requests and the suggestions', () => {
     const { service } = render(true);
     const sales = service.sections().find((section) => section.id === 'sidebar.sections.sales');
-    expect(sales?.items.map((item) => item.link)).toEqual(['/prospects', '/prospects/analysis', '/leads', '/suggestions']);
+    expect(sales?.items.map((item) => item.link)).toEqual(['/prospects', '/whatsapp', '/whatsapp/settings', '/prospects/analysis', '/leads', '/suggestions']);
     expect(sales?.items[0].countKey).toBe('dueProspects');
+    expect(sales?.items[1].countKey).toBe('unreadWhatsapp');
   });
 
   it('draws each entry as a popup when the rail is collapsed', () => {

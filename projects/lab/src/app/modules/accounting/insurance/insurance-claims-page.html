@@ -33,10 +33,12 @@
       </td>
       <td class="text-ink-secondary">{{ row.createdAt | date:'short' }}</td>
       <td>
-        <sa-btn *appHasPerm="PERM.insuranceUpdate" icon="edit" variant="edge"
-          (clicked)="changeStatus(row, $event)">
-          {{ t('lis.claims.changeStatus') }}
-        </sa-btn>
+        @if (canMove(row)) {
+          <sa-btn *appHasPerm="PERM.insuranceUpdate" icon="edit" variant="edge"
+            (clicked)="changeStatus(row, $event)">
+            {{ t('lis.claims.changeStatus') }}
+          </sa-btn>
+        }
       </td>
     </ng-template>
   </app-data-table>

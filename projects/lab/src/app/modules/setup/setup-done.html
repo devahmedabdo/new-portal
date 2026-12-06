@@ -7,7 +7,7 @@
         <sa-alert color="success" data-activated>{{ t('lis.setup.done.activated') }}</sa-alert>
       } @else {
         <sa-alert color="warning" data-not-activated>{{ t('lis.setup.done.notActivated', { why: activationWhy() }) }}</sa-alert>
-        <form class="flex flex-wrap items-end gap-3" (ngSubmit)="activate()" data-retry>
+        <form [formGroup]="retryForm" class="flex flex-wrap items-end gap-3" (ngSubmit)="activate()" data-retry>
           <sa-control type="password" [formControl]="password" [label]="t('lis.setup.done.password', { username: sheet().username })"></sa-control>
           <sa-btn type="submit" variant="primary" icon="check-mark" [loading]="activatingNow()" data-activate>{{ t('lis.setup.install.activate') }}</sa-btn>
         </form>

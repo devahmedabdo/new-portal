@@ -131,6 +131,21 @@ describe('a written report on the page', () => {
     expect(block.textContent).toContain('11.2');
   });
 
+  it('keeps the inline styles the laboratory wrote', () => {
+    // Angular's own sanitizer drops every `style` attribute, so a pasted form
+    // used to print as bare text.
+    const host = render({
+      body: {
+        layout: 'custom',
+        customContent: '<div style="border:1px solid #888;text-align:center;position:fixed">{{HGB}}</div>',
+      },
+    });
+    const box = host.querySelector('[data-report-written] td div')!;
+
+    expect(box.getAttribute('style')).toBe('border: 1px solid #888; text-align: center');
+    expect(box.textContent).toBe('11.2');
+  });
+
   it('keeps the analysis’s name, note and interpretation around it', () => {
     const host = render({ body: { layout: 'custom', customContent: CONTENT } });
 
@@ -154,6 +169,40 @@ describe('a written report on the page', () => {
   it('prints nothing of its own when the template holds no content yet', () => {
     const host = render({ body: { layout: 'custom', customContent: '' } });
     expect(host.querySelector('[data-report-written] td')?.textContent?.trim()).toBe('');
+  });
+});
+
+/** `valueBorder`: a box round each value, as on a printed form. */
+describe('a frame round every value', () => {
+  it('draws none unless the template asks', () => {
+    const host = render({});
+    const value = host.querySelector('[data-report-value] [data-report-value-text]') as HTMLElement;
+
+    expect(value.textContent).toBe('11.2');
+    expect(value.style.border).toBe('');
+    expect(value.className).toBe('');
+  });
+
+  it('frames the value, and the absolute half of a pair, in the table', () => {
+    const host = render({ body: { valueBorder: true, valueBorderStyle: 'dashed' } });
+    const rows = host.querySelectorAll('[data-report-value]');
+    const first = rows[0].querySelector('[data-report-value-text]') as HTMLElement;
+    // The value cell — the label cell carries an "(Absolute)" line of its own.
+    const valueCell = rows[1].querySelector('[data-report-value-text]')!.parentElement!;
+    const pair = valueCell.querySelector('[data-report-absolute] span') as HTMLElement;
+
+    expect(first.style.borderStyle).toBe('dashed');
+    expect(first.className).toContain('inline-block');
+    expect(pair.textContent).toBe('4.3');
+    expect(pair.style.borderStyle).toBe('dashed');
+  });
+
+  it('frames the value when the readings print in two columns', () => {
+    const host = render({ body: { layout: 'twoColumns', valueBorder: true } });
+    const value = host.querySelector('[data-report-reading] [data-report-value-text]') as HTMLElement;
+
+    expect(value.textContent).toBe('11.2');
+    expect(value.style.borderStyle).toBe('solid');
   });
 });
 
@@ -253,6 +302,9 @@ describe('a placed picture is not printed twice', () => {
     // Once, inside the written report — and no column opened beside it.
     expect(host.querySelectorAll('img')).toHaveLength(1);
     expect(host.querySelector('[data-report-images]')).toBeNull();
+    // At the template's height ON THE PAGE, not only in the filled text: the
+    // sanitizer the sheet used before dropped the style that carries it.
+    expect(host.querySelector('[data-report-written] img')!.getAttribute('style')).toContain('max-height: 90mm');
   });
 
   it('keeps the column for a written report that names no picture', () => {

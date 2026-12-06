@@ -1,0 +1,235 @@
+<ng-container *transloco="let t">
+  @if (!available()) {
+    <sa-alert color="warning" data-whatsapp-unavailable>
+      <p class="font-medium">{{ t('portal.whatsapp.settings.unconfiguredTitle') }}</p>
+      <p class="mt-1 text-sm">{{ t('portal.whatsapp.inbox.unavailableHint') }}</p>
+      <a routerLink="/whatsapp/settings" class="mt-2 inline-block text-sm font-medium underline">{{ t('portal.whatsapp.settings.title') }}</a>
+    </sa-alert>
+  } @else {
+    <div class="grid h-[calc(100dvh-10rem)] min-h-[32rem] gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_19rem]" data-whatsapp-inbox>
+      <!-- ── The chats ─────────────────────────────────────────────────── -->
+      <aside class="min-h-0 flex-col rounded-2xl border border-edge bg-panel lg:flex" [class.hidden]="selectedId() || newTo()" [class.flex]="!(selectedId() || newTo())"
+        [attr.aria-label]="t('portal.whatsapp.inbox.chats')" data-chat-list>
+        <div class="grid gap-2 border-b border-edge p-3">
+          <sa-control [formControl]="search" icon="search" [placeholder]="t('portal.whatsapp.inbox.searchPlaceholder')" data-chat-search></sa-control>
+          <sa-selection type="checkbox" [formControl]="unreadCtrl" data-unread-only>
+            {{ t('portal.whatsapp.inbox.unreadOnly') }}
+          </sa-selection>
+        </div>
+        <ul class="min-h-0 flex-1 overflow-y-auto">
+          @for (chat of chats(); track chat._id) {
+            <li>
+              <button type="button" class="flex w-full items-start gap-3 border-b border-edge px-3 py-3 text-start hover:bg-panel-secondary"
+                [class.bg-panel-secondary]="chat._id === selectedId()" (click)="select(chat)" [attr.aria-current]="chat._id === selectedId() || null"
+                data-chat-row [attr.data-unread]="chat.unreadCount || null">
+                <span class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-success-50 text-success-600 dark:bg-success-900/30">
+                  <sa-icon icon="user" [size]="18"></sa-icon>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <span class="flex items-center gap-2">
+                    <span class="truncate font-medium text-ink" [class.font-semibold]="chat.unreadCount">{{ chatTitle(chat) }}</span>
+                    @if (chat.lastMessageAt) {
+                      <span class="ms-auto shrink-0 text-xs text-ink-muted">{{ chat.lastMessageAt | date: 'MM-dd HH:mm' }}</span>
+                    }
+                  </span>
+                  <span class="mt-0.5 flex items-center gap-2">
+                    <span class="truncate text-xs text-ink-secondary">
+                      @if (chat.lastMessageDirection === 'outbound') {
+                        {{ t('portal.whatsapp.inbox.you') }}:
+                      }
+                      {{ chat.lastMessageText || '…' }}
+                    </span>
+                    @if (chat.unreadCount) {
+                      <span class="ms-auto rounded-full bg-success-500 px-1.5 text-xs font-semibold text-white">{{ chat.unreadCount }}</span>
+                    }
+                  </span>
+                  @if (chat.prospect) {
+                    <span class="mt-1 block">
+                      <sa-badge [color]="tone(chat.prospect.prospectState)" [full_rounded]="true">{{ t('portal.prospects.states.' + chat.prospect.prospectState) }}</sa-badge>
+                    </span>
+                  } @else if (chat.ignored) {
+                    <span class="mt-1 block text-xs text-ink-muted">{{ t('portal.whatsapp.inbox.setAside') }}</span>
+                  }
+                </span>
+              </button>
+            </li>
+          } @empty {
+            <li class="p-6 text-center text-sm text-ink-secondary" data-chat-empty>
+              {{ listLoaded() ? (search.value || unreadOnly() ? t('portal.whatsapp.inbox.noMatch') : t('portal.whatsapp.inbox.empty')) : t('common.loading') }}
+            </li>
+          }
+          @if (moreChats()) {
+            <li class="p-3 text-center"><sa-btn (clicked)="moreOfList()">{{ t('portal.whatsapp.inbox.more') }}</sa-btn></li>
+          }
+        </ul>
+      </aside>
+
+      <!-- ── The conversation ──────────────────────────────────────────── -->
+      <section class="min-h-0 flex-col rounded-2xl border border-edge bg-panel lg:flex" [class.hidden]="!selectedId() && !newTo()" [class.flex]="!!(selectedId() || newTo())"
+        data-conversation>
+        @if (selectedId() || newTo()) {
+          <header class="flex items-center gap-3 border-b border-edge px-4 py-3">
+            <sa-btn class="lg:hidden" icon="arrow-right" [attr.aria-label]="t('common.back')" (clicked)="back()"></sa-btn>
+            <div class="min-w-0 flex-1">
+              <p class="truncate font-semibold text-ink" data-conversation-title>{{ title() }}</p>
+              <p class="text-xs text-ink-secondary" dir="ltr">
+                @if (selected()?.phone) {
+                  +{{ selected()!.phone }}
+                } @else if (newTo()) {
+                  +{{ newTo()!.phone }}
+                }
+              </p>
+            </div>
+          </header>
+
+          <div #scroller class="min-h-0 flex-1 space-y-2 overflow-y-auto bg-panel-secondary/60 px-4 py-4" data-messages>
+            @if (olderExists()) {
+              <div class="text-center"><sa-btn (clicked)="older()" data-older>{{ t('portal.whatsapp.inbox.older') }}</sa-btn></div>
+            }
+            @if (newTo() && !selectedId()) {
+              <p class="py-10 text-center text-sm text-ink-secondary" data-first-message>{{ t('portal.whatsapp.inbox.firstMessageHint') }}</p>
+            }
+            @for (message of messages(); track message._id) {
+              <div class="flex" [class.justify-end]="message.direction === 'outbound'" data-message [attr.data-direction]="message.direction">
+                <div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm shadow-sm"
+                  [class]="message.direction === 'outbound' ? 'bg-success-100 text-ink dark:bg-success-900/40' : 'bg-panel text-ink'">
+                  @if (message.sentBy?.kind === 'operator') {
+                    <p class="mb-0.5 text-xs font-medium text-success-700 dark:text-success-300" data-sent-by>{{ $any(message.sentBy).name }}</p>
+                  } @else if (message.sentBy?.kind === 'phone') {
+                    <p class="mb-0.5 text-xs font-medium text-ink-muted">{{ t('portal.whatsapp.inbox.fromPhone') }}</p>
+                  }
+
+                  @if (message.media) {
+                    @if (media()[message._id]; as url) {
+                      @if (isImage(message)) {
+                        <a [href]="url" target="_blank" rel="noopener"><img [src]="url" [alt]="message.text || t('portal.whatsapp.inbox.picture')" class="mb-1 max-h-64 rounded-lg" /></a>
+                      } @else if (isAudio(message)) {
+                        <audio [src]="url" controls class="mb-1 max-w-full"></audio>
+                      } @else if (isVideo(message)) {
+                        <video [src]="url" controls class="mb-1 max-h-64 max-w-full rounded-lg"></video>
+                      } @else {
+                        <a [href]="url" [attr.download]="message.media.fileName || 'file'" class="mb-1 inline-flex items-center gap-1 underline">
+                          <sa-icon icon="file" [size]="16"></sa-icon>{{ message.media.fileName || t('portal.whatsapp.inbox.file') }}
+                        </a>
+                      }
+                    } @else {
+                      <button type="button" class="mb-1 inline-flex items-center gap-1.5 rounded-lg border border-edge px-2 py-1 text-xs hover:bg-panel-secondary"
+                        (click)="showMedia(message)" data-show-media>
+                        <sa-icon [icon]="isImage(message) ? 'image' : isAudio(message) ? 'play' : 'file'" [size]="16"></sa-icon>
+                        {{ t('portal.whatsapp.inbox.media.' + (isImage(message) ? 'image' : isAudio(message) ? (message.media.voice ? 'voice' : 'audio') : isVideo(message) ? 'video' : 'file')) }}
+                      </button>
+                    }
+                  }
+                  @if (message.location) {
+                    <a [href]="mapLink(message)" target="_blank" rel="noopener" class="underline">📍 {{ message.location.name || t('portal.whatsapp.inbox.location') }}</a>
+                  }
+                  @if (message.status === 'revoked') {
+                    <p class="italic text-ink-muted">{{ t('portal.whatsapp.inbox.revoked') }}</p>
+                  } @else if (message.text) {
+                    <p class="whitespace-pre-wrap break-words" data-message-text>{{ message.text }}</p>
+                  }
+
+                  <p class="mt-1 flex items-center justify-end gap-1 text-[11px] text-ink-muted">
+                    {{ message.at | date: 'MM-dd HH:mm' }}
+                    @if (message.direction === 'outbound') {
+                      @if (pending(message)) {
+                        <sa-icon icon="clock" [size]="13" [attr.aria-label]="t('portal.whatsapp.status.queued')"></sa-icon>
+                      } @else if (message.status === 'failed') {
+                        <sa-icon icon="circle-warning" [size]="13" class="text-error-600"></sa-icon>
+                      } @else if (message.status === 'sent') {
+                        <sa-icon icon="check-mark" [size]="13" [attr.aria-label]="t('portal.whatsapp.status.sent')"></sa-icon>
+                      } @else if (message.status === 'delivered') {
+                        <sa-icon icon="double-check" [size]="13" [attr.aria-label]="t('portal.whatsapp.status.delivered')"></sa-icon>
+                      } @else if (message.status === 'read' || message.status === 'played') {
+                        <sa-icon icon="double-check" [size]="13" class="text-primary-500" [attr.aria-label]="t('portal.whatsapp.status.read')"></sa-icon>
+                      }
+                    }
+                  </p>
+                  @if (message.status === 'failed') {
+                    <p class="text-xs text-error-600" data-message-error>{{ t('portal.whatsapp.inbox.failed') }} {{ errorText(message.error) }}</p>
+                  }
+                </div>
+              </div>
+            } @empty {
+              @if (selectedId()) {
+                <p class="py-10 text-center text-sm text-ink-secondary">{{ messagesLoaded() ? t('portal.whatsapp.inbox.noMessages') : t('common.loading') }}</p>
+              }
+            }
+          </div>
+
+          <form *appHasPerm="PERM.whatsappCreate" [formGroup]="composerForm" class="flex items-end gap-2 border-t border-edge p-3" (ngSubmit)="send()" data-composer>
+            <sa-control class="flex-1" type="textarea" [rows]="2" [formControl]="composer" [placeholder]="t('portal.whatsapp.inbox.composerPlaceholder')"
+              (keydown)="onComposerKey($event)" data-composer-text></sa-control>
+            <sa-btn type="submit" variant="primary" color="success" [loading]="sending()" [disabled]="!composer.value.trim()" data-send>
+              {{ t('portal.whatsapp.inbox.send') }}
+            </sa-btn>
+          </form>
+        } @else {
+          <div class="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center text-ink-secondary" data-no-chat>
+            <sa-icon icon="whatsapp" [size]="40"></sa-icon>
+            <p class="text-sm">{{ t('portal.whatsapp.inbox.pick') }}</p>
+          </div>
+        }
+      </section>
+
+      <!-- ── Who they are to us ────────────────────────────────────────── -->
+      @if (selected(); as chat) {
+        <aside class="min-h-0 overflow-y-auto rounded-2xl border border-edge bg-panel p-4 lg:col-span-2 xl:col-span-1" data-prospect-card>
+          @if (prospect(); as row) {
+            <form class="grid gap-3" [formGroup]="card" (ngSubmit)="saveCard()">
+              <div class="flex items-center gap-2">
+                <p class="flex-1 font-semibold text-ink">{{ t('portal.whatsapp.card.title') }}</p>
+                <a [routerLink]="['/prospects']" [queryParams]="{ prospect: row._id }" class="text-xs text-primary-600 underline" data-open-prospect>
+                  {{ t('portal.whatsapp.card.openProspect') }}
+                </a>
+              </div>
+              <sa-control formControlName="name" [label]="t('portal.prospects.fields.name')"></sa-control>
+              <sa-control formControlName="labName" [label]="t('portal.prospects.fields.labName')"></sa-control>
+              <app-choice-chips formControlName="prospectState" [options]="states" labelPrefix="portal.prospects.states." [label]="t('portal.prospects.fields.state')"
+                data-card-state />
+              @if (cardState() === 'lost') {
+                <app-choice-chips formControlName="lostReason" [options]="reasons" labelPrefix="portal.prospects.reasons." [required]="true"
+                  [label]="t('portal.prospects.fields.lostReason')" data-card-reason />
+                <sa-control formControlName="lostDetail" [label]="t('portal.prospects.fields.lostDetail')"></sa-control>
+              }
+              @if (cardState() !== 'won' && cardState() !== 'lost' && cardState() !== 'no_reply') {
+                <sa-datepicker formControlName="nextFollowUpOn" [range]="false" format="yyyy-MM-dd" [can_clear]="true"
+                  [label]="t('portal.prospects.fields.nextFollowUpOn')" data-card-follow-up></sa-datepicker>
+              }
+              <sa-control type="textarea" [rows]="3" formControlName="note" [label]="t('portal.prospects.fields.note')"></sa-control>
+              @if (cardError(); as error) {
+                <p class="text-sm text-error-600" data-card-error>{{ error }}</p>
+              }
+              <sa-btn *appHasPerm="PERM.prospectsUpdate" type="submit" variant="primary" color="success" [loading]="savingCard()" data-card-save>
+                {{ t('common.save') }}
+              </sa-btn>
+              @if (row.channel === 'whatsapp') {
+                <sa-btn *appHasPerm="PERM.whatsappCreate" color="error" icon="delete" (clicked)="notAProspect()" data-not-prospect>
+                  {{ t('portal.whatsapp.card.notProspect') }}
+                </sa-btn>
+              }
+            </form>
+          } @else if (chat.prospect) {
+            <p class="text-sm text-ink-secondary">{{ t('common.loading') }}</p>
+          } @else {
+            <div class="grid gap-3" data-no-prospect>
+              <p class="font-semibold text-ink">{{ t('portal.whatsapp.card.title') }}</p>
+              <p class="text-sm text-ink-secondary">{{ chat.ignored ? t('portal.whatsapp.card.setAsideHint') : t('portal.whatsapp.card.noProspectHint') }}</p>
+              @if (cardError(); as error) {
+                <p class="text-sm text-error-600" data-card-error>{{ error }}</p>
+              }
+              @if (canSaveProspect()) {
+                <sa-btn variant="primary" color="success" icon="user-add" (clicked)="saveAsProspect()" data-save-prospect>
+                  {{ t('portal.whatsapp.card.saveAsProspect') }}
+                </sa-btn>
+              }
+              @if (!chat.ignored) {
+                <sa-btn *appHasPerm="PERM.whatsappCreate" (clicked)="notAProspect()" data-not-prospect>{{ t('portal.whatsapp.card.notProspect') }}</sa-btn>
+              }
+            </div>
+          }
+        </aside>
+      }
+    </div>
+  }
+</ng-container>

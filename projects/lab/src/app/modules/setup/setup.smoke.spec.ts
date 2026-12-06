@@ -444,7 +444,11 @@ describe('Setting up this PC — done', () => {
     // The test loader echoes keys without their values: the reason is read where it is worded.
     expect(done.activationWhy()).toBe('lis.setup.install.activationReasons.unreachable');
     done.password.setValue('OwnerPass!1');
-    await done.activate();
+    // The form itself, as the button submits it. A submit nobody prevents is the browser's:
+    // the window reloaded and this sheet — shown once — was gone.
+    const submit = new Event('submit', { bubbles: true, cancelable: true });
+    fixture.nativeElement.querySelector('[data-retry]')!.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
     await settle(fixture);
     expect(calls.find((c) => c.name === 'activate')?.args).toEqual([{ key: ACTIVATION_KEY, code: 'alnoor', username: 'owner', password: 'OwnerPass!1' }]);
     expect(done.password.value).toBe('');

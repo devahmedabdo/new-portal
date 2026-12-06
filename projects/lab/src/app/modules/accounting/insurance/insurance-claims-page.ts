@@ -15,7 +15,7 @@ import {
   Toolbar,
 } from '@space/ui-entity';
 
-import { INSURANCE_CLAIM_STATUSES } from '../../../core/models/lis.enums';
+import { CLAIM_NEXT_STATUSES, INSURANCE_CLAIM_STATUSES } from '../../../core/models/lis.enums';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { MoneyPipe } from '../../../shared/money/money.pipe';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
@@ -106,6 +106,11 @@ export class InsuranceClaimsPage {
   protected nameOf(value: unknown): string | null {
     if (!value || typeof value === 'string') return null;
     return (value as { name?: string }).name ?? null;
+  }
+
+  /** A paid claim is done: the server takes no step after it, so there is nothing to change. */
+  protected canMove(claim: InsuranceClaimRow): boolean {
+    return (CLAIM_NEXT_STATUSES[claim.status] ?? []).length > 0;
   }
 
   protected changeStatus(claim: InsuranceClaimRow, event: Event): void {

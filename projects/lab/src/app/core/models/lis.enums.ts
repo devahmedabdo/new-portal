@@ -107,6 +107,19 @@ export const INSURANCE_CLAIM_STATUSES = [
 ] as const;
 export type InsuranceClaimStatus = (typeof INSURANCE_CLAIM_STATUSES)[number];
 
+/**
+ * The steps a claim may take from each status — MIRRORS `validTransitions` in the lab API's
+ * `InsuranceClaimsService.updateStatus`, which refuses any other. Offering all five let a
+ * person pick «approved» on a pending claim and be told no (found 2026-12-06).
+ */
+export const CLAIM_NEXT_STATUSES: Record<InsuranceClaimStatus, readonly InsuranceClaimStatus[]> = {
+  pending: ['submitted'],
+  submitted: ['approved', 'rejected'],
+  approved: ['paid'],
+  rejected: ['submitted'],
+  paid: [],
+};
+
 export const PRICE_LIST_TYPES = ['standard', 'corporate', 'insurance'] as const;
 export type PriceListType = (typeof PRICE_LIST_TYPES)[number];
 

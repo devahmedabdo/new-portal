@@ -133,7 +133,7 @@
         <!-- ----- derived values ----- -->
         <tab [label]="t('portal.catalogue.parameters.sections.calculation')">
           <div class="grid gap-4 pt-4 sm:grid-cols-3">
-            <sa-control formControlName="formula" class="sm:col-span-2" autocomplete="off"
+            <sa-control formControlName="formula" class="sm:col-span-2" autocomplete="off" input_classes="[direction:ltr] text-left"
               [label]="t('portal.catalogue.parameters.fields.formula')"
               [hint]="t('portal.catalogue.parameters.fields.formulaHint')"></sa-control>
             <sa-control type="number" formControlName="precision" [min]="0" [max]="6"

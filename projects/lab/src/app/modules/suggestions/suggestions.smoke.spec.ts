@@ -88,6 +88,22 @@ describe('Suggestions — smoke', () => {
     expect(el.textContent).toContain('Tests per doctor, each month');
   });
 
+  it('clicked on this page, the bell shows the step it rang for — the list is asked again', async () => {
+    let answered = false;
+    const query = new BehaviorSubject(convertToParamMap({}));
+    configure({ list: () => of([answered ? row({ suggestionState: 'planned', reply: 'In the plan' }) : row()]) });
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { queryParamMap: query, snapshot: { queryParamMap: convertToParamMap({}) } } });
+    const { fixture, el } = await render();
+    expect(el.querySelector('[data-state="new"]')).toBeTruthy();
+
+    answered = true;
+    query.next(convertToParamMap({ open: 's1' }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-state="planned"]')).toBeTruthy();
+    expect(el.querySelector('[data-suggestion-reply]')?.textContent).toContain('In the plan');
+  });
+
   it('says so when there is none yet', async () => {
     configure({});
     const { el } = await render();

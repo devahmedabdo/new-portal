@@ -142,9 +142,14 @@ export class SuggestionsPage {
   private readonly me = computed(() => String(this.auth.user()?._id ?? ''));
 
   constructor() {
+    let first = true;
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const open = params.get('open');
       if (open) this.open(open);
+      // The bell opens a suggestion BECAUSE the platform changed it: clicked on this page, the list
+      // it holds is from before, and the new step and reply never showed (found 2026-12-06).
+      if (open && !first) this.load();
+      first = false;
     });
     this.load();
     this.destroyRef.onDestroy(() => this.dropImage());

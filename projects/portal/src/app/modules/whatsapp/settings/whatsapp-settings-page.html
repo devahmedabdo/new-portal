@@ -1,0 +1,115 @@
+<ng-container *transloco="let t">
+  <div class="mx-auto grid max-w-3xl gap-6" data-whatsapp-settings [attr.data-view]="view()">
+    @switch (view()) {
+      @case ('loading') {
+        <section class="rounded-2xl border border-edge bg-panel p-6 text-sm text-ink-secondary">{{ t('common.loading') }}</section>
+      }
+
+      @case ('unconfigured') {
+        <sa-alert color="warning" data-whatsapp-unconfigured>
+          <p class="font-medium">{{ t('portal.whatsapp.settings.unconfiguredTitle') }}</p>
+          <p class="mt-1 text-sm">{{ t('portal.whatsapp.settings.unconfiguredHint') }}</p>
+        </sa-alert>
+      }
+
+      @case ('open') {
+        <section class="rounded-2xl border border-edge bg-panel p-6" data-whatsapp-open>
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="flex size-12 items-center justify-center rounded-full bg-success-500 text-white">
+              <sa-icon icon="whatsapp" [size]="26"></sa-icon>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-lg font-semibold text-ink">{{ t('portal.whatsapp.settings.connected') }}</p>
+              <p class="text-sm text-ink-secondary" dir="ltr" data-whatsapp-me>
+                @if (me()?.phone) {
+                  +{{ me()!.phone }}
+                }
+                @if (me()?.name) {
+                  · {{ me()!.name }}
+                }
+              </p>
+            </div>
+            <sa-btn routerLink="/whatsapp" icon="whatsapp" variant="primary" color="success">{{ t('portal.whatsapp.inbox.title') }}</sa-btn>
+            <sa-btn *appHasPerm="PERM.whatsappCommand" icon="unlink" color="error" (clicked)="unlink()" data-whatsapp-unlink>
+              {{ t('portal.whatsapp.settings.unlink') }}
+            </sa-btn>
+          </div>
+
+          <form *appHasPerm="PERM.whatsappCreate" [formGroup]="testForm" class="mt-6 flex flex-wrap items-end gap-3 border-t border-edge pt-5" (ngSubmit)="sendTest()" data-whatsapp-test>
+            <sa-control class="min-w-56 flex-1" [formControl]="testPhone" [label]="t('portal.whatsapp.settings.testPhone')"
+              [placeholder]="t('portal.whatsapp.settings.phonePlaceholder')"></sa-control>
+            <sa-btn type="submit" icon="whatsapp" [loading]="busy()">{{ t('portal.whatsapp.settings.sendTest') }}</sa-btn>
+          </form>
+        </section>
+      }
+
+      @default {
+        <!-- unlinked · connecting · qr -->
+        <section class="rounded-2xl border border-edge bg-panel p-6" data-whatsapp-link>
+          <div class="flex items-start gap-4">
+            <span class="flex size-12 shrink-0 items-center justify-center rounded-full bg-panel-secondary text-success-600">
+              <sa-icon icon="whatsapp" [size]="26"></sa-icon>
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="text-lg font-semibold text-ink">{{ t('portal.whatsapp.settings.linkTitle') }}</p>
+              <p class="mt-1 text-sm text-ink-secondary">{{ t('portal.whatsapp.settings.linkHint') }}</p>
+            </div>
+          </div>
+
+          @if (view() === 'unlinked') {
+            <div class="mt-5" *appHasPerm="PERM.whatsappCommand">
+              <sa-btn variant="primary" color="success" icon="qr-code" [loading]="busy()" (clicked)="connect()" data-whatsapp-connect>
+                {{ t('portal.whatsapp.settings.link') }}
+              </sa-btn>
+            </div>
+          } @else {
+            <div class="mt-5 flex gap-2 border-b border-edge" role="tablist">
+              <button type="button" role="tab" class="-mb-px border-b-2 px-3 py-2 text-sm" [attr.aria-selected]="mode() === 'qr'"
+                [class]="mode() === 'qr' ? 'border-success-500 font-medium text-ink' : 'border-transparent text-ink-secondary'" (click)="mode.set('qr')">
+                {{ t('portal.whatsapp.settings.byQr') }}
+              </button>
+              <button type="button" role="tab" class="-mb-px border-b-2 px-3 py-2 text-sm" [attr.aria-selected]="mode() === 'code'"
+                [class]="mode() === 'code' ? 'border-success-500 font-medium text-ink' : 'border-transparent text-ink-secondary'" (click)="mode.set('code')"
+                data-whatsapp-by-code>
+                {{ t('portal.whatsapp.settings.byCode') }}
+              </button>
+            </div>
+
+            @if (mode() === 'qr') {
+              <div class="mt-5 flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+                <div class="flex size-64 shrink-0 items-center justify-center rounded-xl border border-edge bg-white p-2">
+                  @if (status()?.connection?.qr; as qr) {
+                    <img [src]="qr" [alt]="t('portal.whatsapp.settings.qrAlt')" class="size-full" data-whatsapp-qr />
+                  } @else {
+                    <span class="text-sm text-ink-secondary" data-whatsapp-connecting>{{ t('portal.whatsapp.settings.connecting') }}</span>
+                  }
+                </div>
+                <ol class="list-decimal space-y-2 ps-5 text-sm text-ink-secondary">
+                  <li>{{ t('portal.whatsapp.settings.qrStep1') }}</li>
+                  <li>{{ t('portal.whatsapp.settings.qrStep2') }}</li>
+                  <li>{{ t('portal.whatsapp.settings.qrStep3') }}</li>
+                </ol>
+              </div>
+            } @else {
+              <div class="mt-5 grid gap-4" *appHasPerm="PERM.whatsappCommand">
+                @if (pairing(); as code) {
+                  <div class="rounded-xl bg-panel-secondary p-5 text-center" data-whatsapp-pairing-code>
+                    <p class="text-sm text-ink-secondary">{{ t('portal.whatsapp.settings.codeFor', { phone: code.phone }) }}</p>
+                    <p class="mt-2 font-mono text-3xl font-semibold tracking-widest text-ink" dir="ltr">{{ code.code }}</p>
+                  </div>
+                  <p class="text-sm text-ink-secondary">{{ t('portal.whatsapp.settings.codeSteps') }}</p>
+                } @else {
+                  <form [formGroup]="pairingForm" class="flex flex-wrap items-end gap-3" (ngSubmit)="requestCode()" data-whatsapp-pairing>
+                    <sa-control class="min-w-56 flex-1" [formControl]="pairingPhone" [label]="t('portal.whatsapp.settings.numberToLink')"
+                      [placeholder]="t('portal.whatsapp.settings.phonePlaceholder')"></sa-control>
+                    <sa-btn type="submit" [loading]="busy()">{{ t('portal.whatsapp.settings.getCode') }}</sa-btn>
+                  </form>
+                }
+              </div>
+            }
+          }
+        </section>
+      }
+    }
+  </div>
+</ng-container>

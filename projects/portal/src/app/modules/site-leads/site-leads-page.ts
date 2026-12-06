@@ -2,7 +2,8 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { ConfirmService, ModalService, provideModal } from '@space/ui-modal';
-import { HasPermDirective } from '@space/core-permissions';
+import { RouterLink } from '@angular/router';
+import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { Badge, Btn, Option, Select, ToastService, TooltipDirective } from '@space/ui';
 import { TranslocoService } from '@jsverse/transloco';
 import { PERM } from '../../core/permissions/perm-keys';
@@ -29,7 +30,7 @@ const TONE: Record<LeadState, 'warning' | 'primary' | 'success' | 'neutral' | 'e
 @Component({
   selector: 'app-site-leads-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, Toolbar, DataTable, FilterMenu, FilterField, FilterColumn, Select, Option, Badge, Btn, DatePipe, HasPermDirective, TooltipDirective],
+  imports: [TranslocoDirective, Toolbar, DataTable, FilterMenu, FilterField, FilterColumn, Select, Option, Badge, Btn, DatePipe, HasPermDirective, TooltipDirective, RouterLink],
   providers: [
     ...provideModal(),
     provideDataTable<SiteLeadRow>({
@@ -82,7 +83,13 @@ const TONE: Record<LeadState, 'warning' | 'primary' | 'success' | 'neutral' | 'e
             <span class="block text-xs text-ink-secondary">{{ row.name }}</span>
           </td>
           <td class="px-4 py-3">
-            <a class="text-success-600 hover:underline dark:text-success-400" dir="ltr" [href]="'https://wa.me/' + digits(row.phone)" target="_blank" rel="noopener">{{ row.phone }}</a>
+            @if (canChat) {
+              <!-- The conversation in the portal, on the platform's number. -->
+              <a class="text-success-600 hover:underline dark:text-success-400" dir="ltr" [routerLink]="['/whatsapp']"
+                [queryParams]="{ phone: digits(row.phone), name: row.name || row.lab }" data-lead-chat>{{ row.phone }}</a>
+            } @else {
+              <a class="text-success-600 hover:underline dark:text-success-400" dir="ltr" [href]="'https://wa.me/' + digits(row.phone)" target="_blank" rel="noopener">{{ row.phone }}</a>
+            }
           </td>
           <td class="px-4 py-3 text-xs text-ink-secondary">{{ row.city || '—' }}</td>
           <td class="px-4 py-3 text-xs">{{ t('portal.leads.editions.' + row.edition) }}</td>
@@ -115,6 +122,8 @@ export class SiteLeadsPage {
   private readonly transloco = inject(TranslocoService);
   private readonly api = inject(SiteLeadsApi);
   protected readonly PERM = PERM;
+  /** The phone opens the chat in the portal for an operator who may read them; wa.me otherwise. */
+  protected readonly canChat = inject(PermissionsService).has(PERM.whatsappView);
 
   protected tone(state: LeadState) {
     return TONE[state] ?? 'neutral';

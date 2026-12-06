@@ -30,7 +30,7 @@ describe('the report sheet', () => {
     const page = host.firstElementChild as HTMLElement;
     expect(page.getAttribute('lang')).toBe('en');
     expect(page.getAttribute('dir')).toBe('ltr');
-    expect(host.textContent).toContain('Reference range');
+    expect(host.textContent).toContain('Ref. range');
     expect(partText(host, 'header')).toContain('Sample Medical Laboratory');
     expect(partText(host, 'header')).toContain('License No. 0000');
     expect(partText(host, 'footer')).toContain('Results relate only to the sample received.');
@@ -45,7 +45,7 @@ describe('the report sheet', () => {
     expect(page.getAttribute('dir')).toBe('rtl');
     expect(host.textContent).toContain('المدى المرجعي');
     expect(host.textContent).toContain('أنثى');
-    expect(host.textContent).not.toContain('Reference range');
+    expect(host.textContent).not.toContain('Ref. range');
     expect(host.textContent).toContain('Sample Patient');
   });
 
@@ -402,7 +402,7 @@ describe('the report sheet', () => {
       expect(labels(host)).toEqual(['HBsAg', 'HCV Antibody']);
     });
 
-    it('carries what a name row would have — amended, specimen — under its name', () => {
+    it('carries what a name row would have — the specimen — under its name, and never «Amended»', () => {
       const report = sampleReport();
       const tests = report.tests.map((test) => (test.name === 'HBs Antigen' ? { ...test, isAmended: true } : test));
       const host = render({
@@ -412,9 +412,9 @@ describe('the report sheet', () => {
 
       const [hbs] = labels(host);
       expect(hbs).toContain('HBs Antigen');
-      expect(hbs).toContain('Amended');
       expect(hbs).toContain('Specimen: Blood');
-      expect(host.querySelector('[data-report-one-row] [data-report-amended]')).not.toBeNull();
+      // The owner, 2026-12-06: the word never prints, whatever the result says.
+      expect(host.textContent).not.toContain('Amended');
     });
 
     it('prints under its name like any other when the template turns the setting off', () => {

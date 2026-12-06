@@ -13,6 +13,7 @@ import { SiteCountsService } from '../../../../errors/site-counts.service';
 import { LicenceAlertCountsService } from '../../../../errors/licence-alert-counts.service';
 import { SuggestionCountsService } from '../../../../errors/suggestion-counts.service';
 import { ProspectCountsService } from '../../../../errors/prospect-counts.service';
+import { WhatsappCountsService } from '../../../../errors/whatsapp-counts.service';
 import { ResolvedSidebarLink } from './sidebar.interface';
 
 /**
@@ -60,6 +61,7 @@ export class Sidebar {
   private readonly siteCounts = inject(SiteCountsService);
   private readonly licenceAlertCounts = inject(LicenceAlertCountsService);
   private readonly suggestionCounts = inject(SuggestionCountsService);
+  private readonly whatsappCounts = inject(WhatsappCountsService);
   protected readonly sections = this.sidebar.sections;
 
   constructor() {
@@ -71,6 +73,7 @@ export class Sidebar {
     this.siteCounts.watch(destroyRef);
     this.licenceAlertCounts.watch(destroyRef);
     this.suggestionCounts.watch(destroyRef);
+    this.whatsappCounts.watch(destroyRef);
   }
 
   /** The number beside an entry, or 0 for none. */
@@ -81,6 +84,7 @@ export class Sidebar {
     if (item.countKey === 'dueSites') return this.siteCounts.due();
     if (item.countKey === 'licenceAlerts') return this.licenceAlertCounts.count();
     if (item.countKey === 'newSuggestions') return this.suggestionCounts.fresh();
+    if (item.countKey === 'unreadWhatsapp') return this.whatsappCounts.unread();
     return 0;
   }
   protected readonly pinned = this.sidebar.pinned;

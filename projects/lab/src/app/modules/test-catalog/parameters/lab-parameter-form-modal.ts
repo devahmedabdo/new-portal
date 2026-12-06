@@ -1,5 +1,13 @@
 import { DIALOG_DATA, DialogRef } from '@angular/cdk/dialog';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+  Injector,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormArray,
@@ -34,6 +42,11 @@ import {
 
 interface ParameterModalData {
   value: string;
+}
+
+/** Whether an input type reads the list — a fixed one, or suggestions. Mirrors the server's `takesOptions`. */
+export function takesOptions(inputType: InputType): boolean {
+  return inputType === 'select' || inputType === 'radio' || inputType === 'combo';
 }
 
 /** Options are edited as one line per value; the API takes an array. */
@@ -172,6 +185,9 @@ export function defaultToSend(
         };
         const api = inject(LabParametersApi);
         const formula = v.calculation.formula.trim();
+        // A list only where the input reads one: a list changed to text sends
+        // none, or its old values go on as the rule at entry.
+        const options = takesOptions(v.inputType) ? linesOf(v.options) : [];
         const body: LabParameterPayload = {
           name: v.name.trim(),
           code: v.code.trim().toUpperCase(),
@@ -183,8 +199,8 @@ export function defaultToSend(
           decimals: blank(v.decimals),
           entryMin: blank(v.entryMin),
           entryMax: blank(v.entryMax),
-          options: linesOf(v.options),
-          defaultValue: defaultToSend(v.defaultValue, v.inputType, linesOf(v.options), formula),
+          options,
+          defaultValue: defaultToSend(v.defaultValue, v.inputType, options, formula),
           // No formula → no calculation, rather than an empty one the server
           // would have to interpret.
           calculation: formula
@@ -216,6 +232,7 @@ export class LabParameterFormModal {
   private readonly destroyRef = inject(DestroyRef);
   private readonly modals = inject(ModalService);
   private readonly lang = inject(LangService);
+  private readonly injector = inject(Injector);
 
   /** Every analysis this parameter's edits will reach. */
   protected readonly usage = signal<LabParameterUsage | null>(null);
@@ -230,6 +247,19 @@ export class LabParameterFormModal {
     this.store.saved$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((row) => this.dialogRef.close(row));
+
+    // The list field leaves the page with its «required», but Angular does not
+    // judge the control again: a list emptied and then changed to text kept the
+    // form invalid, and Save never pressed, with nothing on screen to fix. Judged
+    // again once the page has followed the new type.
+    this.form
+      .get('inputType')!
+      .valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() =>
+        afterNextRender(() => this.form.get('options')?.updateValueAndValidity(), {
+          injector: this.injector,
+        }),
+      );
 
     const { value } = inject<ParameterModalData>(DIALOG_DATA);
     if (value === 'new') return;
@@ -297,8 +327,7 @@ export class LabParameterFormModal {
 
   /** Whether the pick-list matters for the chosen input type. */
   protected needsOptions(): boolean {
-    const type = this.form.get('inputType')?.value as InputType;
-    return type === 'select' || type === 'radio' || type === 'combo';
+    return takesOptions(this.form.get('inputType')?.value as InputType);
   }
 
   protected testName(test: unknown): string {

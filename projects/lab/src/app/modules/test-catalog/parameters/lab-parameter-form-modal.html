@@ -117,7 +117,7 @@
         <!-- ----- derived values ----- -->
         <tab [label]="t('lis.parameters.sections.calculation')">
           <div formGroupName="calculation" class="grid gap-4 pt-4 sm:grid-cols-3">
-            <sa-control formControlName="formula" class="sm:col-span-2"
+            <sa-control formControlName="formula" class="sm:col-span-2" input_classes="[direction:ltr] text-left"
               [label]="t('lis.parameters.fields.formula')"
               [hint]="t('lis.parameters.fields.formulaHint')"></sa-control>
             <sa-control type="number" formControlName="precision"

@@ -60,7 +60,22 @@ describe('Demo requests — smoke', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelectorAll('[data-lead-row]').length).toBe(1);
     expect(el.textContent).toContain('معمل الشفاء');
+    // The phone opens the conversation in the portal, on the platform's number.
+    expect(el.querySelector('[data-lead-chat]')?.getAttribute('href')).toContain('/whatsapp?phone=201000000000');
+  });
+
+  it('opens WhatsApp itself for an operator who may not read the platform chats', async () => {
+    configure({ list: () => of({ items: [lead], pagination: null }) as never });
+    TestBed.overrideProvider(PermissionsService, {
+      useValue: { has: (code: string) => code !== 'whatsapp:view', hasAny: () => true, hasAll: () => true },
+    });
+    const fixture = TestBed.createComponent(SiteLeadsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('a[href="https://wa.me/201000000000"]')).toBeTruthy();
+    expect(el.querySelector('[data-lead-chat]')).toBeNull();
   });
 
   it('deletes one — after asking — and counts again', async () => {

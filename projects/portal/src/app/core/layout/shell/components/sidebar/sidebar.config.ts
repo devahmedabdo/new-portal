@@ -145,6 +145,24 @@ export const PORTAL_SIDEBAR: SidebarSection[] = [
         countKey: 'dueProspects',
       },
       {
+        // The platform's own WhatsApp: the conversations with prospects, answered here.
+        // The number is the chats with something unread.
+        id: '/whatsapp',
+        name: { ar: 'محادثات واتساب', en: 'WhatsApp conversations' },
+        link: '/whatsapp',
+        icon: 'whatsapp',
+        permission: PERM.whatsappView,
+        countKey: 'unreadWhatsapp',
+      },
+      {
+        // Linking the platform's number (a QR on the phone), a test message, unlinking.
+        id: '/whatsapp/settings',
+        name: { ar: 'ربط واتساب', en: 'WhatsApp link' },
+        link: '/whatsapp/settings',
+        icon: 'qr-code',
+        permission: PERM.whatsappView,
+      },
+      {
         id: '/prospects/analysis',
         name: { ar: 'تحليل المبيعات', en: 'Sales analysis' },
         link: '/prospects/analysis',

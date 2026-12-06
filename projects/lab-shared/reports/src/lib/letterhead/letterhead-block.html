@@ -84,7 +84,7 @@
             <span>
               @if (element.label) {
                 <span class="opacity-75">{{ element.label }} </span>
-              }{{ text }}
+              }<bdi>{{ text }}</bdi>
             </span>
             @if (icon && element.iconPlacement === 'after') {
               <ng-container *ngTemplateOutlet="contactChip; context: { $implicit: element, icon: icon }" />

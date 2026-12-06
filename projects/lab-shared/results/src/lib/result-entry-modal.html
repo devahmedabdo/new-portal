@@ -10,11 +10,12 @@
         <!-- A trial: the form is the laboratory's, and nothing typed here is kept. -->
         <sa-alert color="primary" class="mb-4" data-entry-trial>{{ t('lis.results.trial.hint') }}</sa-alert>
       }
-      @if (amendsVerified) {
+      @if (asksReason()) {
         <!--
           A signed result: saving reopens it for sign-off, and the reason is
           what the next verifier reads. Asked first, above the values, so it is
           not the thing discovered at the bottom when Save will not press.
+          Not asked where the laboratory amends without a reason.
         -->
         <sa-alert color="warning" class="mb-3" data-amend-verified>{{ t('lis.results.amendVerified.hint') }}</sa-alert>
         <sa-control type="textarea" [rows]="2" class="mb-4 block" [ngModel]="reason()"

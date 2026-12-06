@@ -28,7 +28,7 @@
               <ng-container *ngTemplateOutlet="inlineBars; context: { $implicit: symbol }" />
             </span>
           } @else {
-            {{ entry.value }}
+            <bdi>{{ entry.value }}</bdi>
           }
         </td>
         }
@@ -55,14 +55,14 @@
         <bdi class="whitespace-nowrap" data-report-visit-code-value>{{ report().visit.code }}</bdi>
       }
     </p>
-    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patientCode' }" /> {{ report().patient.code }}</p>
-    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'date' }" /> {{ report().visit.createdAt | date: dates().dateTime : undefined : 'en-US' }}</p>
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patientCode' }" /> <bdi>{{ report().patient.code }}</bdi></p>
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'date' }" /> <bdi>{{ report().visit.createdAt | date: dates().dateTime : undefined : 'en-US' }}</bdi></p>
     <!-- Sex and age on ONE line — together they are what a reference range is chosen by. -->
     <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " data-report-age data-report-sex-age [style]="patientRowStyle()"><span class="text-black/60" [style]="patientLabelStyle()">{{ labels().sex }} / {{ labels().age }}:@if (secondLabels(); as other) {<span class="block text-[0.8em]" data-report-label-second>{{ other.sex }} / {{ other.age }}</span>}</span> {{ sex(report().patient.gender) }} / {{ age() || '—' }}</p>
     <!-- Always: no referring doctor prints OP, never an absent line. -->
     <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()" data-report-referred-by><ng-container *ngTemplateOutlet="label; context: { $implicit: 'referringDoctor' }" /> {{ referredBy() }}</p>
     @if (report().patient.insuranceCard) {
-      <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'insuranceCard' }" /> {{ report().patient.insuranceCard }}</p>
+      <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'insuranceCard' }" /> <bdi>{{ report().patient.insuranceCard }}</bdi></p>
     }
   </div>
   }

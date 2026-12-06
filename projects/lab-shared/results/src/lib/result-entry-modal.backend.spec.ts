@@ -233,3 +233,73 @@ describe('the pictures on a result that already exists', () => {
     expect(host.querySelectorAll('[data-result-images] li').length).toBe(1);
   });
 });
+
+// The owner, 2026-12-06: «لما اكون فاتح النتيجه وكله تمام وادوس انتر يحفظ».
+describe('Enter saves, as Save does', () => {
+  function withSave() {
+    const sent: unknown[] = [];
+    const backend: ResultEntryBackend = {
+      ...trial,
+      enter: (_id, payload) => {
+        sent.push(payload);
+        return EMPTY as Observable<never>;
+      },
+    };
+    return { backend, sent };
+  }
+
+  function press(target: Element, init: KeyboardEventInit = {}): KeyboardEvent {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    return event;
+  }
+
+  async function opened(backend: ResultEntryBackend) {
+    const fixture = render(backend);
+    const host = await settle(fixture);
+    const form = fixture.componentInstance as unknown as { setValue(column: unknown, value: string): void };
+    return { fixture, host, form };
+  }
+
+  it('in a value field, once something is typed', async () => {
+    const { backend, sent } = withSave();
+    const { host, form } = await opened(backend);
+    form.setValue(SHEET.parameters[0], '42');
+
+    const event = press(host.querySelector('[data-result-field] input')!);
+    expect(event.defaultPrevented).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ items: [{ parameterId: 'hct', value: '42' }] });
+  });
+
+  it('does nothing while Save would not press — nothing typed yet', async () => {
+    const { backend, sent } = withSave();
+    const { host } = await opened(backend);
+    press(host.querySelector('[data-result-field] input')!);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('keeps Enter a new line in the notes, where Ctrl+Enter saves', async () => {
+    const { backend, sent } = withSave();
+    const { host, form } = await opened(backend);
+    form.setValue(SHEET.parameters[0], '42');
+    const notes = [...host.querySelectorAll('textarea')].at(-1)!;
+
+    expect(press(notes).defaultPrevented).toBe(false);
+    expect(sent).toHaveLength(0);
+    press(notes, { ctrlKey: true });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('leaves a focused button, and a key a field already took, alone', async () => {
+    const { backend, sent } = withSave();
+    const { host, form } = await opened(backend);
+    form.setValue(SHEET.parameters[0], '42');
+
+    press(host.querySelector('button')!);
+    const field = host.querySelector('[data-result-field] input')!;
+    field.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    press(field);
+    expect(sent).toHaveLength(0);
+  });
+});

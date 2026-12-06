@@ -28,6 +28,11 @@ export interface VisitSettings {
    * they take the same one — a CBC and an HbA1c each get their own EDTA tube.
    */
   tubePerSection: boolean;
+  /**
+   * Amend an approved result without writing why: the entry form does not ask,
+   * and the server takes a person's amendment with no reason.
+   */
+  amendWithoutReason: boolean;
 }
 
 export const NO_VISIT_SETTINGS: VisitSettings = {
@@ -39,6 +44,7 @@ export const NO_VISIT_SETTINGS: VisitSettings = {
   printJobOrderOnSave: false,
   printInvoiceOnSave: false,
   tubePerSection: false,
+  amendWithoutReason: false,
 };
 
 /**

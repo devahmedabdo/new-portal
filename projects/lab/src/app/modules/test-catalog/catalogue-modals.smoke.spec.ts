@@ -209,6 +209,49 @@ describe('the catalogue modals render', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('[formcontrolname="options"]')).not.toBeNull();
   });
 
+  /*
+   * The owner, 2026-12-06: a pick-list emptied, then changed to text, would not
+   * save — the hidden list field kept the «required» it had, so the form stayed
+   * invalid with nothing on screen to fix. And a list changed to text sent its
+   * old values on, which result entry then demanded.
+   */
+  it('a list emptied and then changed to text saves, and sends no list', async () => {
+    const fixture = render(LabParameterFormModal, 'new');
+    const modal = fixture.componentInstance as unknown as {
+      form: { valid: boolean; get(path: string): { setValue(value: unknown): void; valid: boolean } | null };
+      store: { save(): void };
+    };
+    const { form } = modal;
+    form.get('name')?.setValue('Colour');
+    form.get('code')?.setValue('COL');
+    form.get('valueType')?.setValue('text');
+    form.get('inputType')?.setValue('select');
+    form.get('options')?.setValue('Yellow\nAmber');
+    fixture.detectChanges();
+    form.get('options')?.setValue('');
+    fixture.detectChanges();
+    expect(form.get('options')?.valid).toBe(false);
+
+    form.get('inputType')?.setValue('text');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(form.get('options')?.valid).toBe(true);
+    expect(form.valid).toBe(true);
+
+    // Changed back to a list and then to text again, its values typed in between.
+    form.get('inputType')?.setValue('select');
+    fixture.detectChanges();
+    form.get('options')?.setValue('Yellow\nAmber');
+    form.get('inputType')?.setValue('text');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    modal.store.save();
+    const request = TestBed.inject(HttpTestingController).expectOne(
+      (req) => req.method === 'POST' && req.url.endsWith('/lab-parameters'),
+    );
+    expect(request.request.body).toMatchObject({ inputType: 'text', options: [] });
+  });
+
   it('offers the default the way the result is entered — from the list, with suggestions, or none when calculated', () => {
     const fixture = render(LabParameterFormModal, 'new');
     const form = (fixture.componentInstance as unknown as { form: { get(path: string): { setValue(value: unknown): void } | null } }).form;

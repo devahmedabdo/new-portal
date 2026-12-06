@@ -68,6 +68,7 @@ describe('the visit settings page', () => {
       'hideCollect',
       'resultsBeforeCollection',
       'hideApprove',
+      'amendWithoutReason',
       'tubePerSection',
       'printBeforeApproval',
       'whatsappBeforeApproval',
@@ -80,7 +81,14 @@ describe('the visit settings page', () => {
   it('leaves out a switch another one makes meaningless', async () => {
     const { host } = await settingsPage({ hideCollect: true, hideApprove: true });
     // Every sample is collected on save; every result is approved as it is saved.
-    expect(shownSwitches(host)).toEqual(['hideCollect', 'hideApprove', 'tubePerSection', 'printJobOrderOnSave', 'printInvoiceOnSave']);
+    expect(shownSwitches(host)).toEqual([
+      'hideCollect',
+      'hideApprove',
+      'amendWithoutReason',
+      'tubePerSection',
+      'printJobOrderOnSave',
+      'printInvoiceOnSave',
+    ]);
   });
 
   it('saves one switch as it is flipped, and only that one', async () => {

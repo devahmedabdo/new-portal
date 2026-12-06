@@ -137,8 +137,24 @@ describe('Prospects — smoke', () => {
     expect(el.querySelectorAll('[data-prospect-row]').length).toBe(1);
     expect(el.textContent).toContain('معمل الشفاء');
     expect(el.querySelector('a[href="https://www.facebook.com/profile.php?id=42"]')).toBeTruthy();
-    expect(el.querySelector('a[href="https://wa.me/201114345007"]')).toBeTruthy();
+    // With the platform's WhatsApp to read, the button opens the conversation in the portal.
+    expect(el.querySelector('[data-open-chat]')?.getAttribute('href')).toContain('/whatsapp?phone=201114345007');
+    expect(el.querySelector('a[href="https://wa.me/201114345007"]')).toBeNull();
     expect(el.querySelector('[data-due]')).toBeTruthy();
+  });
+
+  it('opens WhatsApp itself for an operator who may not read the platform chats', async () => {
+    configure({ list: () => of({ items: [row], pagination: null }) as never });
+    TestBed.overrideProvider(PermissionsService, {
+      useValue: { has: (code: string) => code !== 'whatsapp:view', hasAny: () => true, hasAll: () => true },
+    });
+    const fixture = TestBed.createComponent(ProspectsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('a[href="https://wa.me/201114345007"]')).toBeTruthy();
+    expect(el.querySelector('[data-open-chat]')).toBeNull();
   });
 
   it('searches a pasted Facebook link cut to what names the person', async () => {

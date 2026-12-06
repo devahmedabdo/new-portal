@@ -43,6 +43,13 @@ export interface ResultEntryBackend {
   /** Pictures on a result — a urine sediment, an analyser's histogram. */
   images?: ResultImagesBackend;
 
+  /**
+   * Whether amending an APPROVED result asks why. Absent → it asks, as it always
+   * did. The lab app answers its visit setting `amendWithoutReason` (the server
+   * takes a person's amendment without a reason only while it is on).
+   */
+  asksAmendmentReason?(): boolean;
+
   /** "Print with the earlier results": the visit's report, opened once the form closes. */
   printWithPrevious?: {
     /** Whether this user may (a signal read, so the button follows a change). */

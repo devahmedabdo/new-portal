@@ -319,6 +319,32 @@ describe('the lab letterhead page', () => {
     expect(host.querySelector('[data-custom-field-key]')).not.toBeNull();
     expect(part(host, 'header')?.textContent).toContain('C.R. 123456');
   });
+
+  it('previews the stamp where the letterhead places it — the sample belongs to no template to switch it on', async () => {
+    configure(routes);
+    const harness = await RouterTestingHarness.create('/report-letterhead');
+    const http = TestBed.inject(HttpTestingController);
+    const minimal = letterheadPreset('minimal');
+    http.expectOne((req) => req.url.endsWith('/report-templates/letterhead')).flush({
+      ...minimal,
+      footer: {
+        ...minimal.footer,
+        rows: [{ start: [], center: [], end: [{ type: 'stamp' }], centerAlign: 'center', divider: false }],
+      },
+      saved: true,
+    });
+    http.expectOne((req) => req.url.endsWith('/lab-profile')).flush({
+      _id: 't1',
+      name: { ar: 'معمل تجريبي', en: 'Sample Lab' },
+      code: 'sample',
+      signatures: [],
+      stamp: 'data:image/png;base64,iVBORw0KGgo=',
+    });
+    await settle(harness);
+
+    const host = harness.routeNativeElement as HTMLElement;
+    expect(part(host, 'footer')?.querySelector('[data-letterhead-stamp]')).not.toBeNull();
+  });
 });
 
 /** The platform's ready designs. */

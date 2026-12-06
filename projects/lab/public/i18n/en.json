@@ -2105,6 +2105,8 @@
       "headerGapHint": "Between the column header and the first row, on every sheet the header repeats on. 0 to 40.",
       "rowBorder": "Line after every value",
       "rowBorderHint": "A line under each value row, so the values of different tests don't run together.",
+      "valueBorder": "A box round every value",
+      "valueBorderHint": "Frames each value like the boxes on a printed form, so the eye lands on the answer. In the table, two columns and sentences; a written report draws its own boxes in its HTML.",
       "rowBorderStyle": "Line style",
       "rowBorderColor": "Line colour",
       "borderStyles": {
@@ -2162,7 +2164,7 @@
         "customHint": "Write the report yourself and name each reading by its code — the print fills them in."
       },
       "customContent": "The report",
-      "customContentHint": "Write it as it should print, naming a reading by its code in double braces. An unknown code prints as written, so you can see it and fix it. A picture goes in with {{image}}, or all of them with {{images}} — one you place yourself is not repeated in the pictures column.",
+      "customContentHint": "Write it as it should print, naming a reading by its code in double braces. An unknown code prints as written, so you can see it and fix it. A picture goes in with {{image}}, or all of them with {{images}} — one you place yourself is not repeated in the pictures column. The </> button opens the code, where HTML can be pasted with its inline styles (position and url() are dropped).",
       "showColumnHeader": "Show the column header row",
       "showColumnHeaderHint": "Turn it off for a written report or for lines: a row naming columns that are not there reads as a mistake, not a heading.",
       "groups": {
@@ -3093,7 +3095,10 @@
       "purgeMessage": "It cannot be restored afterwards. The record leaves the database and its code is freed for another analysis.",
       "purged": "Deleted for ever",
       "showInEntry": "Shown at entry",
-      "showTrend": "Trend chart"
+      "showTrend": "Trend chart",
+      "deleteTitle": "Delete tests?",
+      "deleteMessage": "The selected tests leave the catalogue and the visit test picker; their parameters and prices are kept. Visits that have them stay as they are, and they can be restored from «Deleted records».",
+      "deleted": "Selected tests deleted"
     },
     "priceLists": {
       "title": "Price lists",
@@ -3291,7 +3296,16 @@
         "makeDefault": "Make it the default template",
         "import": "Import",
         "done": "Design imported as a new template"
-      }
+      },
+      "deleteTitle": "Delete report designs?",
+      "deleteMessage": "Tests printed with these designs print with the default design, and they can be restored from «Deleted records».",
+      "deleteMessageKeepsDefault": "The default design is not deleted; the others are. Tests printed with them print with the default design, and they can be restored from «Deleted records».",
+      "deleted": "Selected designs deleted",
+      "defaultNotDeleted": "The default design cannot be deleted: make another one the default first.",
+      "restoreTitle": "Restore designs?",
+      "restoreMessage": "The design returns to the list as it was, with the tests it printed.",
+      "restored": "Designs restored",
+      "noDeletedHint": "Designs you delete from the report designs list appear here to be restored."
     },
     "letterhead": {
       "title": "Report letterhead",
@@ -3414,6 +3428,8 @@
       "title": "Insurance claims",
       "changeStatus": "Change status",
       "statusChanged": "Claim status updated",
+      "currentStatus": "Current status",
+      "newStatus": "New status",
       "searchPlaceholder": "Search claims…",
       "emptyTitle": "No claims yet",
       "emptyHint": "Claims are raised with insured patients visits.",
@@ -3804,7 +3820,13 @@
         "age": "The patient's age in years, from their file",
         "sex": "The patient's sex: FEMALE is 1 for a woman and 0 for a man; MALE the other way round",
         "egfr": "eGFR by CKD-EPI 2021, from creatinine (mg/dL) and the patient's age and sex — adults only. Put your creatinine code in the brackets."
-      }
+      },
+      "deleteTitle": "Delete parameters?",
+      "deleteMessage": "The selected parameters move to «Deleted records», and come back from there as the same record.",
+      "deleteMessageKeepsUsed": "Some of the selected parameters are still measured by an analysis and are kept; the rest move to «Deleted records».",
+      "deleted": "Selected parameters deleted",
+      "keptInUse": "Not deleted, an analysis still measures them: {{codes}}. Remove them from the analysis first.",
+      "allInUse": "None deleted: an analysis still measures {{codes}}. Remove them from the analysis first."
     },
     "catalogueImport": {
       "title": "Import from the platform catalogue",
@@ -6776,7 +6798,9 @@
       },
       "report": {
         "unapproved": "{{count}} of the tests on this report are not approved yet."
-      }
+      },
+      "amendWithoutReason": "Hide the reason for amending a result",
+      "amendWithoutReasonHint": "Amending an approved result does not ask for a reason. The amendment is still recorded in the visit history, still needs permission to edit results, and the result goes back to awaiting approval (or is approved on save when the approve button is hidden)."
     },
     "visitPrint": {
       "phone": "Phone",

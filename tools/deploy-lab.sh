@@ -470,6 +470,39 @@ REMOTE_NODE
   ok "lab API restarted with the gateway configured (${waited}s)"
 }
 
+# ── the platform's own WhatsApp number (portal) ──────────────────────────────
+#
+# Once: makes the gateway's `platform` number, a key PINNED to it and a webhook
+# to the admin API, and writes PLATFORM_WA_* into ~/admin/.env — the portal's
+# *WhatsApp* screens (`apps/admin/src/modules/whatsapp/FRONTEND.md` §6). The
+# script is the space-sass one, piped to `node -`; the operator's password is
+# read from ~/whatsapp/.env on the server, never passed on a command line.
+#
+# Skipped when ~/admin/.env already names a PLATFORM_WA_API_KEY, or when the
+# gateway is not installed. The number is linked afterwards, in the portal.
+
+wire_platform_whatsapp() {
+  step "Wiring the admin API to the platform's WhatsApp number"
+  if ! remote "test -f ~/whatsapp/.env"; then
+    ok "no gateway on this server — skipped"
+    return
+  fi
+  if remote "grep -qE '^PLATFORM_WA_API_KEY=.+' ~/admin/.env"; then
+    ok "already wired — ~/admin/.env names a platform key (left untouched)"
+    return
+  fi
+  remote "WA_GATEWAY='http://127.0.0.1:${WA_PORT}' WA_ENV_FILE=\"\$HOME/whatsapp/.env\" ADMIN_URL='http://127.0.0.1:${ADMIN_PORT}' ENV_FILE=\"\$HOME/admin/.env\" node -" \
+    < "$API_REPO/scripts/wire-platform-whatsapp.js" || die "platform WhatsApp wiring failed — nothing was written to ~/admin/.env"
+  remote "sudo systemctl restart space-admin"
+  local waited=0
+  until remote "curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:${ADMIN_PORT}/whatsapp/status | grep -qE '401|403|200'" 2>/dev/null; do
+    waited=$((waited + 2))
+    [ "$waited" -ge 60 ] && { remote "sudo journalctl -u space-admin -n 40 --no-pager" || true; die "admin API did not come back within 60s — logs above"; }
+    sleep 2
+  done
+  ok "admin API restarted with the platform's number configured (${waited}s) — link it in the portal: WhatsApp settings"
+}
+
 # ── the shared libraries ─────────────────────────────────────────────────────
 
 build_libs() {
@@ -781,12 +814,14 @@ fi
 if $DO_WA; then
   deploy_one_api whatsapp whatsapp "$WA_PORT" space-whatsapp
   wire_whatsapp
+  wire_platform_whatsapp
 fi
 
 # The platform operators' side alone: a portal screen and the admin API it
 # reads, without rebuilding or restarting anything a laboratory is using.
 if $DO_PORTAL; then
   deploy_one_api admin admin "$ADMIN_PORT" space-admin
+  wire_platform_whatsapp
   build_libs
   deploy_one_web portal portal /var/www/portal
 fi

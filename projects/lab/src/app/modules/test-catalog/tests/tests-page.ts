@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { TranslocoDirective } from '@jsverse/transloco';
+import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { forkJoin } from 'rxjs';
 import { HasPermDirective } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
-import { injectModalHost, ModalService, provideModal } from '@space/ui-modal';
-import { Badge, Btn, Option, Select } from '@space/ui';
+import { ConfirmService, injectModalHost, ModalService, provideModal } from '@space/ui-modal';
+import { Badge, Btn, Option, Select, ToastService } from '@space/ui';
 import {
   DataTable,
   FilterColumn,
@@ -76,6 +77,51 @@ import { TestFormModal } from './test-form-modal';
       limiter: true,
       search: { placeholder: 'lis.tests.searchPlaceholder' },
       filter: { active: true, columns: ['category', 'sampleType', 'status'] },
+
+      // Soft delete: the analysis leaves the catalogue with its parameters,
+      // prices and intervals kept, and comes back from «deleted records».
+      // Visits that already carry it keep it.
+      bulkActions: {
+        actions: [
+          {
+            id: 'delete',
+            labelKey: 'common.delete',
+            icon: 'delete',
+            danger: true,
+            perm: PERM.testDefinitionsDelete,
+          },
+        ],
+        trackBy: (row) => row._id,
+        onAction: (_action, rows, host) => {
+          const confirm = inject(ConfirmService);
+          const api = inject(TestDefinitionsApi);
+          const toaster = inject(ToastService);
+          const transloco = inject(TranslocoService);
+          const store = injectDataTable<TestDefinitionRow>();
+
+          void confirm
+            .ask({
+              titleKey: 'lis.tests.deleteTitle',
+              messageKey: 'lis.tests.deleteMessage',
+              color: 'error',
+              confirmKey: 'common.delete',
+              // No bulk endpoint — one DELETE per row, held together so the
+              // dialog waits on all of them and stays open on one refused.
+              action: () => forkJoin(rows.map((row) => api.remove(row._id))),
+            })
+            .then((ok) => {
+              if (!ok) return;
+              host.selection.set([]);
+              toaster.show({
+                icon: 'delete',
+                message: transloco.translate('lis.tests.deleted'),
+                type: 'error',
+                header: transloco.translate('common.deleted'),
+              });
+              store.revalidate();
+            });
+        },
+      },
 
       emptyState: {
         empty: {

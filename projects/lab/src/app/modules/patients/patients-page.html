@@ -40,7 +40,18 @@
 
     <ng-template #rowTpl let-row>
       <td class="font-mono text-xs text-ink-secondary">{{ row.code }}</td>
-      <td class="text-ink">{{ row.name }}</td>
+      <td>
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="truncate text-ink">{{ row.name }}</span>
+          <!-- The visits list filtered to this patient, of every day (a filter in the link skips its "today"). -->
+          <span class="ms-auto shrink-0" *appHasPerm="PERM.visitsView" (click)="$event.stopPropagation()">
+            <sa-btn icon="clock" variant="edge" [icon_size]="16" classes="!h-7 !px-2 !text-xs"
+              [routerLink]="['/visits']" [queryParams]="{ 'f.patient': row._id }" data-row-visits>
+              {{ t('lis.patients.showVisits') }}
+            </sa-btn>
+          </span>
+        </div>
+      </td>
       <td>{{ t('lis.gender.' + row.gender) }}</td>
       <td>{{ age(row.dateOfBirth) ?? '—' }}</td>
       <td dir="ltr">{{ row.phone }}</td>

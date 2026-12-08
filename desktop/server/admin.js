@@ -10,6 +10,7 @@ const { readableFingerprint, spkiFingerprint } = require('./cert');
 const { PairingStore } = require('./pairing');
 const { BACKUP_COMMANDS, backupAdmin } = require('./backup-admin');
 const { serverQr } = require('./qr-path');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * The LAN host's administration: pairing codes and paired PCs — and making a
@@ -175,7 +176,7 @@ async function serveNetwork({ dataDir, values, waitMs = LAN_WAIT_MS }) {
 async function admin(argv, hooks = {}) {
   const [command, ...rest] = argv;
   const values = flags(rest);
-  const dataDir = values.get('data-dir') || path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
+  const dataDir = values.get('data-dir') || defaultDataDir();
   if (command === 'lan') return serveNetwork({ dataDir, values });
   // The backups' settings (D34): any server, LAN host or not.
   if (BACKUP_COMMANDS.includes(command)) return backupAdmin(command, { dataDir, values });
@@ -237,7 +238,7 @@ async function auditRevocation(dataDir, deviceId) {
 if (require.main === module) {
   const argv = process.argv.slice(2);
   const out = flags(argv).get('out');
-  const dataDir = flags(argv).get('data-dir') || path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
+  const dataDir = flags(argv).get('data-dir') || defaultDataDir();
   const write = (result) => {
     const text = JSON.stringify(result);
     console.log(text);

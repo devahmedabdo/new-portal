@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 
 /**
  * Where a laboratory's backups go BESIDES this PC's own folder (D34). The
- * server's nightly backup lives in `%ProgramData%\SpaceLab\server\backups` —
+ * server's nightly backup lives in the data folder's `backups` (data-location.js) —
  * on the same disk as the data, so a dead disk, a stolen PC or ransomware
  * takes both. A destination is a second place:
  *

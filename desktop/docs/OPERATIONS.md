@@ -7,6 +7,11 @@ restored and moved online — step by step, with who does what. The *why* behind
 
 Commands are for `cmd.exe`, run **as administrator** where it says so.
 
+**The server's data folder** is `D:\SpaceLab\server` (or another drive's) on a PC that has a
+second drive, else `C:\ProgramData\SpaceLab\server` — the setup chooses it at installation (D39),
+and `C:\ProgramData\SpaceLab\data-location.json` says which. Where this runbook writes
+`C:\ProgramData\SpaceLab\server`, read that folder.
+
 ## The four editions
 
 | A laboratory that… | Its PCs run | Where its records live |
@@ -62,6 +67,10 @@ work offline for ever after). One download, one key, no USB stick and no licence
 
 1. Run `Space Lab Setup x.y.z.exe`. It installs with no questions and opens on **Activate this
    laboratory**.
+   **Where the laboratory's data is kept** is first on that card: the PC's drives, with another
+   one than Windows' already chosen when it has room (`D:` → `D:\SpaceLab\server`). Leave it
+   there unless the drive is wrong — on Windows' drive the data is lost the day Windows is
+   reinstalled over a format. A USB disk is never offered.
 2. Paste the **activation key**. The laboratory's name appears under it (looked up online); a key
    that is wrong, cancelled or already used says so. Then the owner's **username and password**.
 3. **Activate** → Windows asks for administrator rights → a few minutes. The server is installed
@@ -91,6 +100,26 @@ end date (an offline server cannot be reached to take it back).
 **The licence is bound to the PC** (D36, server 1.1.12): the same server copied to another PC —
 data folder, key and licence file whole — is read-only there, and the portal's *Licence alerts*
 shows the copy. A new motherboard or a reinstalled Windows makes another PC: Reset the key.
+
+**Windows reinstalled on the server PC** (it broke, it was formatted) — with the data on another
+drive (D39), the laboratory is still there:
+
+1. **On the PC:** install Space Lab. The setup finds the drive that holds the laboratory
+   (*This drive holds the laboratory alnoor's data*, with the day it last ran) and offers
+   **Continue with this laboratory** — no key and no password: Windows asks, the program is
+   installed over the folder as it is. Patients, users and passwords, backups, paired PCs,
+   WhatsApp: all as they were. **No new recovery sheet** — the one printed at the first
+   installation still opens the backups.
+2. The setup then reads the licence. A new Windows is a new PC to it (D36): *Its licence belongs
+   to the previous Windows* — the laboratory opens read-only until:
+3. **Portal → Licence alerts:** the PC is listed there (a sighting) → **Reset the key**.
+4. **Back on the PC:** type the key, the owner's username and password → **Activate**.
+   Without internet: the Licence page's activation request, then a licence file.
+5. What was Windows' and not the laboratory's is set again on that PC: the analyser connector's
+   key (*This PC → Connector*), the printers, an analyser's network (*This PC*).
+
+With the data on `C:` (a PC with one drive, or installed before D39), the folder went with
+Windows: install afresh and restore the last backup (*Backups and restoring one*).
 
 **Moving a laboratory to another PC:**
 

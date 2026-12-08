@@ -17,7 +17,12 @@
 #>
 param(
   [switch]$Wipe,
-  [string]$DataDir = (Join-Path $env:ProgramData 'SpaceLab\server')
+  # The data folder install.js recorded (D39: another drive than Windows', when the PC has one), else the classic one.
+  [string]$DataDir = $(
+    $recorded = Join-Path $env:ProgramData 'SpaceLab\data-location.json'
+    $dir = if (Test-Path $recorded) { try { [string](Get-Content -Raw -Encoding UTF8 $recorded | ConvertFrom-Json).dataDir } catch { '' } } else { '' }
+    if ($dir) { $dir } else { Join-Path $env:ProgramData 'SpaceLab\server' }
+  )
 )
 $ErrorActionPreference = 'Stop'
 

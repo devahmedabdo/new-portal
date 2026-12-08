@@ -7,6 +7,7 @@ const { spawnSync } = require('node:child_process');
 
 const { MANIFEST } = require('./bundle');
 const { loadServerConfig, paths } = require('./config');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * The MongoDB a server bundle carries — `mongodb\bin\mongod.exe`, its version
@@ -27,7 +28,6 @@ const { loadServerConfig, paths } = require('./config');
  * refuses to go back to it.
  */
 
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 
 /** "8.0.4" → "8.0"; null when it is not a version. */
 function series(/** @type {unknown} */ version) {
@@ -196,7 +196,7 @@ async function raiseFcv(/** @type {string} */ dataDir) {
 /** @param {string[]} argv */
 async function mongodbCommand(argv) {
   const [command, ...rest] = argv;
-  const dataDir = path.resolve(rest.find((arg) => arg.startsWith('--data-dir='))?.slice(11) || DEFAULT_DATA);
+  const dataDir = path.resolve(rest.find((arg) => arg.startsWith('--data-dir='))?.slice(11) || defaultDataDir());
   const config = loadServerConfig(dataDir);
   switch (command) {
     case 'status': {

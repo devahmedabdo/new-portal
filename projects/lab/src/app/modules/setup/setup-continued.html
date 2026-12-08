@@ -1,0 +1,46 @@
+<ng-container *transloco="let t">
+  <sa-card [title]="t('lis.setup.continued.title', { code: code() ?? '—' })" data-continued>
+    <div class="grid gap-4">
+      <p class="text-sm">{{ t('lis.setup.continued.intro') }}</p>
+
+      @switch (licence()) {
+        @case (null) {
+          <sa-alert color="neutral" data-licence-reading>{{ t('lis.setup.continued.reading') }}</sa-alert>
+        }
+        @default {
+          @if (working()) {
+            <sa-alert color="success" data-licence-working>{{ t('lis.setup.continued.working') }}</sa-alert>
+          } @else {
+            <sa-alert color="warning" data-licence-other>
+              <!-- One block: an alert lays its children out side by side. -->
+              <div>
+                <strong class="block">{{ t(licence() === 'other-machine' ? 'lis.setup.continued.otherMachine' : 'lis.setup.continued.notWorking', { state: licence() }) }}</strong>
+                <span class="mt-1 block text-sm">{{ t('lis.setup.continued.howTo') }}</span>
+              </div>
+            </sa-alert>
+            @if (code()) {
+              <form [formGroup]="form" class="grid gap-4" (ngSubmit)="activate()" data-continued-activate>
+                <sa-control formControlName="key" [label]="t('lis.setup.install.key')" placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></sa-control>
+                <div class="grid gap-4 md:grid-cols-2">
+                  <sa-control formControlName="username" [label]="t('lis.setup.install.ownerUsername')"></sa-control>
+                  <sa-control type="password" formControlName="password" [label]="t('lis.setup.continued.password')"></sa-control>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                  <sa-btn type="submit" variant="primary" icon="check-mark" [loading]="activating()" data-activate>{{ t('lis.setup.install.activate') }}</sa-btn>
+                  @if (outcomeWords()) {
+                    <span class="text-sm" [class.text-error-600]="!outcome()?.ok" data-activation-outcome>{{ outcomeWords() }}</span>
+                  }
+                </div>
+              </form>
+            }
+          }
+        }
+      }
+
+      <div>
+        <!-- The main button once the licence works; beside Activate it would be a second one. -->
+        <sa-btn [variant]="working() ? 'primary' : 'edge'" icon="home" (clicked)="openLab()" data-open-lab>{{ t('lis.setup.openLab') }}</sa-btn>
+      </div>
+    </div>
+  </sa-card>
+</ng-container>

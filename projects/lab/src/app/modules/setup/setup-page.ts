@@ -7,6 +7,7 @@ import { Alert, Badge, Btn, Card, Kpi, SaControl, Selection } from '@space/ui';
 
 import { ConnectorState, DesktopProfile, LAB_CLOUD_URL } from '../../core/desktop/desktop';
 import { InstallPanel } from './install-panel';
+import { SetupContinued } from './setup-continued';
 import { SetupDone } from './setup-done';
 import { SetupState } from './setup.state';
 
@@ -27,7 +28,8 @@ const PAIR_REFUSALS = new Set(['wrong-code', 'no-code', 'host-not-proved', 'devi
  * key and the owner's account, with the two other answers (a PC on the
  * laboratory's network, a laboratory online) offered beneath — choosing one
  * leads to the settings. Once the server is in, DONE: the result and the
- * recovery sheet, alone. Otherwise the SETTINGS, as before.
+ * recovery sheet, alone — or, when a laboratory found on a drive was carried on
+ * with (D39), CONTINUED: it and its licence. Otherwise the SETTINGS, as before.
  *
  * The shell shows this app's OWN bundled build here, from its own scheme, and
  * answers this window's bridge for that page alone: the screen exists only
@@ -35,7 +37,7 @@ const PAIR_REFUSALS = new Set(['wrong-code', 'no-code', 'host-not-proved', 'devi
  */
 @Component({
   selector: 'app-setup-page',
-  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Badge, Btn, Card, Kpi, SaControl, Selection, InstallPanel, SetupDone],
+  imports: [TranslocoDirective, ReactiveFormsModule, Alert, Badge, Btn, Card, Kpi, SaControl, Selection, InstallPanel, SetupContinued, SetupDone],
   templateUrl: './setup-page.html',
   providers: [SetupState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,8 +61,9 @@ export class SetupPage {
   /** The first run's other answers were chosen: the settings, not the activation. */
   private readonly otherWay = signal(false);
 
-  protected readonly mode = computed<'loading' | 'activate' | 'done' | 'settings'>(() => {
+  protected readonly mode = computed<'loading' | 'activate' | 'done' | 'continued' | 'settings'>(() => {
     if (this.state.finished()) return 'done';
+    if (this.state.continued()) return 'continued';
     const info = this.state.installInfo();
     if (!this.state.settings() || !info) return 'loading';
     return this.state.firstRun() && !info.installed && !this.otherWay() ? 'activate' : 'settings';

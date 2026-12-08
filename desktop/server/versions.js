@@ -29,7 +29,7 @@ const ASSEMBLES = 1;
  * The service only ever names `current\…`, and so does server.json (the API's
  * folder, the lab build, the Node runtime), so switching versions — forward on
  * an update, back on a rollback — is repointing one junction while the
- * service is stopped. The data folder is elsewhere (%ProgramData%) and no
+ * service is stopped. The data folder is elsewhere (data-location.js) and no
  * version touches another's files.
  *
  * Junctions, not symbolic links: they need no special privilege on Windows,

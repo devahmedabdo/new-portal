@@ -4,11 +4,14 @@
       @if (media()?.light) {
         <!-- An UPDATE installer: it updates a laboratory server and can never install one. -->
         <sa-alert color="warning" data-install-light>
-          <strong class="block">{{ t('lis.setup.install.lightMedia') }}</strong>
-          <span class="text-sm">{{ t('lis.setup.install.lightMediaHint') }}</span>
-          @if (media()!.fullDownload) {
-            <a class="mt-1 block text-sm font-medium underline" dir="ltr" [href]="media()!.fullDownload" target="_blank" rel="noopener" data-full-download>{{ media()!.fullDownload }}</a>
-          }
+          <!-- One block: an alert lays its children out side by side. -->
+          <div>
+            <strong class="block">{{ t('lis.setup.install.lightMedia') }}</strong>
+            <span class="block text-sm">{{ t('lis.setup.install.lightMediaHint') }}</span>
+            @if (media()!.fullDownload) {
+              <a class="mt-1 block text-sm font-medium underline" dir="ltr" [href]="media()!.fullDownload" target="_blank" rel="noopener" data-full-download>{{ media()!.fullDownload }}</a>
+            }
+          </div>
         </sa-alert>
       }
       @if (!media()?.bundled) {
@@ -21,38 +24,81 @@
         </div>
       }
 
-      <div class="grid gap-1">
-        <sa-control formControlName="setupKey" [label]="t('lis.setup.install.key')" [hint]="t('lis.setup.install.keyHint')"
-          placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" data-key></sa-control>
-        @if (identifying()) {
-          <span class="text-ink-secondary text-sm" data-identifying>{{ t('lis.setup.install.identifying') }}</span>
-        } @else if (keyLine()) {
-          <span class="text-sm" [class.font-medium]="identified()?.ok" [class.text-error-600]="!identified()?.ok" data-setup-key-lab>{{ keyLine() }}</span>
-        }
-      </div>
-
-      <!-- The rest only once the key names a laboratory: one field at a time. -->
-      @if (identified()?.ok) {
-        <div class="grid gap-2" data-owner>
-          <p class="text-ink-secondary text-sm">{{ t('lis.setup.install.ownerHint') }}</p>
-          <div class="grid gap-4 md:grid-cols-3">
-            <sa-control formControlName="username" [label]="t('lis.setup.install.ownerUsername')"></sa-control>
-            <sa-control type="password" formControlName="ownerPassword" [label]="t('lis.setup.install.ownerPassword')"></sa-control>
-            <sa-control type="password" formControlName="ownerPasswordAgain" [label]="t('lis.setup.install.ownerPasswordAgain')"></sa-control>
-          </div>
+      @if (places().length) {
+        <!-- WHERE the data goes (D39): a drive a Windows reinstall does not format, picked when the PC has one. -->
+        <div class="grid gap-2" data-where>
+          <span class="text-sm font-medium">{{ t('lis.setup.install.where.title') }}</span>
+          @for (option of places(); track option.letter; let last = $last) {
+            <sa-selection type="radio" formControlName="drive" [radio]="option.letter" [show_error]="last" [attr.data-drive]="option.letter">
+              <bdi class="font-medium">{{ option.letter }}</bdi>
+              @if (option.label) {
+                <!-- The margin on a span in the page's direction: inside the bdi it would fall on the label's far side. -->
+                <span class="ms-1"><bdi>{{ option.label }}</bdi></span>
+              }
+              @if (roomLine(option)) {
+                <span class="text-ink-secondary"> — {{ roomLine(option) }}</span>
+              }
+              @if (option.system) {
+                <span class="text-ink-secondary"> · {{ t('lis.setup.install.where.windows') }}</span>
+              }
+              @if (option.found) {
+                <span class="font-medium" data-found-on-drive> · {{ t('lis.setup.install.where.found', { code: option.found.code ?? '—' }) }}</span>
+              }
+            </sa-selection>
+          }
+          <span class="text-ink-secondary text-xs" data-where-hint>
+            {{ t(onWindowsDrive() ? 'lis.setup.install.where.windowsHint' : place()?.system ? 'lis.setup.install.where.onlyWindows' : 'lis.setup.install.where.otherHint') }}
+          </span>
         </div>
+      }
 
-        @if (!activating()) {
-          <!-- A setup key does not say its edition; an activation key's licence does. -->
-          <sa-selection type="checkbox" formControlName="lan" data-lan>{{ t('lis.setup.install.lan') }}</sa-selection>
+      @if (found(); as lab) {
+        <!-- The drive holds a laboratory already: it is continued, with nothing of it made again. -->
+        <sa-alert color="primary" data-continue-found>
+          <div>
+            <strong class="block">{{ t('lis.setup.install.continue.title', { code: lab.code ?? '—' }) }}</strong>
+            @if (lab.lastSeen) {
+              <span class="block text-sm">{{ t('lis.setup.install.continue.lastSeen', { date: lastSeen(lab.lastSeen) }) }}</span>
+            }
+            <span class="mt-1 block text-sm">{{ t('lis.setup.install.continue.hint') }}</span>
+          </div>
+        </sa-alert>
+      } @else {
+        <div class="grid gap-1">
+          <sa-control formControlName="setupKey" [label]="t('lis.setup.install.key')" [hint]="t('lis.setup.install.keyHint')"
+            placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX" data-key></sa-control>
+          @if (identifying()) {
+            <span class="text-ink-secondary text-sm" data-identifying>{{ t('lis.setup.install.identifying') }}</span>
+          } @else if (keyLine()) {
+            <span class="text-sm" [class.font-medium]="identified()?.ok" [class.text-error-600]="!identified()?.ok" data-setup-key-lab>{{ keyLine() }}</span>
+          }
+        </div>
+      }
+
+      <!-- The rest only once there is a laboratory: the key names one, or the drive holds one. -->
+      @if (found() || identified()?.ok) {
+        @if (!found()) {
+          <div class="grid gap-2" data-owner>
+            <p class="text-ink-secondary text-sm">{{ t('lis.setup.install.ownerHint') }}</p>
+            <div class="grid gap-4 md:grid-cols-3">
+              <sa-control formControlName="username" [label]="t('lis.setup.install.ownerUsername')"></sa-control>
+              <sa-control type="password" formControlName="ownerPassword" [label]="t('lis.setup.install.ownerPassword')"></sa-control>
+              <sa-control type="password" formControlName="ownerPasswordAgain" [label]="t('lis.setup.install.ownerPasswordAgain')"></sa-control>
+            </div>
+          </div>
+
+          @if (!activating()) {
+            <!-- A setup key does not say its edition; an activation key's licence does. -->
+            <sa-selection type="checkbox" formControlName="lan" data-lan>{{ t('lis.setup.install.lan') }}</sa-selection>
+          }
         }
 
         @if (askMongod()) {
           <div class="grid gap-2" data-mongod>
             <span class="text-sm font-medium">{{ t('lis.setup.install.mongod') }}</span>
-            @for (found of mongods(); track found.binary; let last = $last) {
-              <sa-selection type="radio" formControlName="mongod" [radio]="found.binary" [show_error]="last">
-                MongoDB {{ found.version }} — <bdi dir="ltr">{{ found.binary }}</bdi>
+            @for (option of mongods(); track option.binary; let last = $last) {
+              <sa-selection type="radio" formControlName="mongod" [radio]="option.binary" [show_error]="last">
+                MongoDB {{ option.version }} — <bdi dir="ltr">{{ option.binary }}</bdi>
               </sa-selection>
             } @empty {
               <sa-alert color="warning">{{ t('lis.setup.install.mongodNone') }}</sa-alert>
@@ -62,14 +108,20 @@
         }
 
         <div class="flex flex-wrap items-center gap-3">
-          <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" [disabled]="!!media()?.light" data-install>
-            {{ t(activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
-          </sa-btn>
+          @if (found()) {
+            <sa-btn variant="primary" icon="storage" [loading]="continuing()" [disabled]="!!media()?.light" (clicked)="continueFound()" data-continue>
+              {{ t('lis.setup.install.continue.button') }}
+            </sa-btn>
+          } @else {
+            <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" [disabled]="!!media()?.light" data-install>
+              {{ t(activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
+            </sa-btn>
+          }
           @if (message()) {
             <span class="text-sm" data-install-message>{{ message() }}</span>
           }
         </div>
-        @if (installing() && lastLine()) {
+        @if ((installing() || continuing()) && lastLine()) {
           <!-- The installer's own words, as it goes: the latest line only. -->
           <p class="text-ink-secondary font-mono text-xs" dir="ltr" data-install-log>{{ lastLine() }}</p>
         }

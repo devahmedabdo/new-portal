@@ -25,6 +25,9 @@
       @case ('done') {
         <app-setup-done />
       }
+      @case ('continued') {
+        <app-setup-continued />
+      }
       @case ('activate') {
         <!-- The first run: the activation key, and nothing else unless this PC is not the laboratory's server (D24). -->
         <app-setup-install />

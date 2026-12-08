@@ -91,6 +91,14 @@ OAuth client comes from the platform (`GET /desktop/google-drive`, env `GOOGLE_D
 `_SECRET` on the admin API) — never in the app; its refresh token lives in the server's secrets,
 never in the page. A new main-process `require` of a server file goes into `build.files`.
 
+**An offline server's DATA folder is chosen at installation, on another drive than Windows' when the
+PC has one** (D39, 2026-12-07; `desktop/server/data-location.js`, `src/main/data-drives.js`): the setup
+offers the PC's local NTFS drives (never USB) and picks `<X>:\SpaceLab\server`, so a reinstalled Windows
+finds the laboratory there and CONTINUES with it (`install.js --existing` — nothing of the laboratory made
+again, no new recovery sheet; the licence reads `other-machine` until the key is reset, D36). Never write
+`%ProgramData%\SpaceLab\server` into code: a script takes `--data-dir`, else `defaultDataDir()` (the folder
+recorded in `%ProgramData%\SpaceLab\data-location.json`); the shell uses `serverDataDir()`.
+
 **An offline server bundle runs its own code as V8 bytecode, and only as released** (D26).
 `tools/bytecode.js` compiles the lab API's `dist`, `server/` and `src/shared` with the BUNDLE'S
 node.exe; `server/bytecode-runtime.js` runs each `.jsc` as the module it replaced; and

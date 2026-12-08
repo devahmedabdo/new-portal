@@ -3,8 +3,10 @@
 
   The installer (server/install.js) copies WinSW's executable beside this file as
   SpaceLabServer.exe and runs `SpaceLabServer.exe install`. %BASE% is the folder
-  holding them — the server's program folder, whose versions\ sit side by side; the DATA lives in %ProgramData%\SpaceLab\server
-  and is never touched by an update or an uninstall.
+  holding them — the server's program folder, whose versions\ sit side by side. The DATA folder
+  is the classic one below, which install.js replaces, everywhere in this file, with the folder
+  this PC uses (server/data-location.js: another drive when the PC has one, D39). No update or
+  uninstall touches it.
 
   NOT YET EXERCISED: registering a service needs administrator rights and the
   WinSW binary; it is verified with the installer (ARCHITECTURE.md, Phase 7).

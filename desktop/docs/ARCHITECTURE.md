@@ -75,6 +75,8 @@ which does all the interpreting.
 | D38 | **Space Link: an offline laboratory reached from phones, branches and home through the platform's relay, with no fixed IP and nothing set on its router** (the owner, 2026-11-26: «هنطور تقنيه شبه كلاروس لينك»; 2026-12-02: «ابنيه طريقه وفي المستقبل لما المشتركين يكترو نحطه علي سيرفر لوحده» — build it the simple way now, on its own server once there are more subscribers). The laboratory's server DIALS OUT to `link.spacea.dev` (backend `apps/link`) and keeps that connection; each laboratory is `https://<code>.link.spacea.dev`. A device gets in only once LINKED with a one-time code from *This PC → Space Link* (60 bits, ten minutes, five tries, ten attempts a minute), then signs in as anyone. Off until the laboratory switches it on (elevated), and runs only while its licence has `integrations.link` — since 2026-12-04 a YEARLY SUBSCRIPTION OF ITS OWN (the owner: «مش عايزه يستخدمها، عايزها اشتراك سنوي»; never in a package; WhatsApp is never a subscription — «انا عايز الواتس شغال مش باشتراك» — every licence has it): the licence carries its last day (`featureEnds`), the portal's licence form has its own box and day and starts it OFF, and the relay refuses and closes the tunnel after that day on every server, old ones too. Simple first: TLS ends at the platform's nginx, so the platform's server is where phone and laboratory meet (as a cloud laboratory's data lives there); the relay keeps and logs nothing. | Built 2026-12-02; not deployed (see *Space Link* below) |
 | D37 | **An online laboratory keeps working when its internet is cut: one PC of each branch holds a copy, the branch works on it while the cloud cannot be reached, and the copy sends what was done when it can** (the owner, 2026-12-01: "offline support for those subscribed online, on the desktop — the program works completely normally and saves the data locally until the internet returns, then it is synced; what the program needs, like the report designs, is saved the first time, and any change to the prices and so on updates it — so that a branch whose internet is cut does not stop entirely"). The cloud stays the truth: while it answers, every PC works on it exactly as today and the copy follows it; only when it does not does the branch move to the copy, and back once the copy's work is sent. The copy runs the same lab app and API build (D1) as an offline server, so every rule the cloud applies is applied offline too. See *Working without internet* below. | Steps 1–3 built 2026-12-02 (`test/branch-copy.e2e.js` in the backend, the branch's other PCs through the real gateway included); 2026-12-03 the analysers to the copy, the week's lease and one copy per branch; not released; step 4's WhatsApp and portal view open |
 
+| D39 | **The laboratory's data on another drive than Windows', and found again after Windows is reinstalled** (the owner, 2026-12-07: «انا عايز البرنامج يختار مكان التثبيت مثلا علي D» — after asking what happens when a customer's Windows breaks). Only the DATA folder moves — database, uploads, backups, licence, installation key, paired PCs, WhatsApp all live under it — the program stays in `C:\Program Files`, since a reinstall replaces it anyway. The setup offers the PC's local NTFS drives (never a USB disk) and picks the other one with the most room (≥ 20 GB) → `<X>:\SpaceLab\server`; Windows' drive keeps the classic folder. `install.js` records the choice (`%ProgramData%\SpaceLab\data-location.json`, read by every script), writes it into the service definition, and cuts what the folder would inherit from the drive's root. A drive that already HOLDS a laboratory is CONTINUED (`install.js --existing` → `setup.js --existing`): the program set up over the folder as it is, nothing of the laboratory made again, no recovery sheet — the first one still opens its backups. On a reinstalled Windows the licence reads `other-machine` (D36, on purpose: a folder carried to another PC looks the same): the supplier resets the key and the setup activates it. | Built 2026-12-07 (see *The data on another drive* below); not released |
+
 ### Why not Windows 7 or 32-bit (D2)
 
 Each layer rules them out on its own:
@@ -652,6 +654,41 @@ hold nothing anyone opens without the recovery passphrase.
 `bring-back` on an installed server (the live `server.test.js` proves restore and `use`
 separately, not the one step); LocalService writing to an NTFS external disk after the grant.
 
+## The data on another drive (D39)
+
+Before D39 the data folder was always `%ProgramData%\SpaceLab\server`: a Windows reinstalled over a
+format of C: took the laboratory with it, and only a backup kept off the PC brought it back.
+
+| Part | What it does |
+|---|---|
+| `server/data-location.js` | The one place that knows the folder: `defaultDataDir()` (the recorded one, else the classic one) for every script not handed `--data-dir`, and the shell's `serverDataDir()`; `dataDirOnDrive`; `laboratoryIn(dir)` — the laboratory a folder holds, from its `status.json` (never a branch copy, D37: that is installed again from the cloud); `serviceDefinition` (the WinSW XML with the folder in place of the classic one, escaped) |
+| `src/main/data-drives.js` | The PC's local disks through CIM, unelevated, with the bus of the disk each sits on: USB and non-NTFS left out, Windows' drive always in. The drive picked: one holding a laboratory (the latest seen), else the other drive with the most room past 20 GB, else Windows' |
+| `server:install-info` / `server:install` / `server:continue` | The page sees the places and sends a DRIVE letter; the folder is the main process's, read again at every call. Offered only when the media's server has `data-location.js`: an older `install.js` takes `--data-dir` but registers the service on the classic folder |
+| `install.js` | Off %ProgramData%, the folder's permissions first (`<X>:\SpaceLab`, inheritance cut, by well-known SID: Administrators and SYSTEM full, LocalService modify, Users read — what %ProgramData% gives by inheritance, and the same on any Windows); `--existing` refused before anything is installed when the folder holds no laboratory; the record written once the service is registered (never with `--no-service`, which tests use) |
+| `setup.js --existing` | Points what named the old program — API, Node, MongoDB, `programDir`, a LAN host's lab build — at this installation; keeps ports, database, backups and the rest; puts back the firewall rule of a LAN host; starts MongoDB once to prove the folder opens with its own keys. Refuses a folder that lost `secrets\` (a backup restored into a fresh installation is the way then) |
+| Lab app `modules/setup` | The drive choice first on the install card; a drive holding a laboratory turns it into *Continue with this laboratory* (no key, no owner); `SetupContinued` then reads the licence from a status written AFTER the installation began, and on `other-machine` activates with the reset key and the owner's own account (`server:activate`) |
+
+What survives a reinstalled Windows with the data on D:: everything the laboratory is, its paired
+PCs and its WhatsApp included. What does not, being Windows' or the app's: the program, the
+service, the firewall rule (put back), and the app's own settings on that PC — the connector's
+key, the printers chosen, an analyser's network (D33).
+
+### Proved (D39)
+
+| What | Result |
+|---|---|
+| `test/data-location.test.js`: the record and its fallback; the folder per drive; a found laboratory, never a copy; the service definition; where the permissions go; `install.js --existing` and `setup.js --existing` refusing what cannot be continued before anything is done; the drives as CIM reports them; USB and FAT left out; the drive picked | 11/11 |
+| Live `server.test.js`: a laboratory set up through one program folder, that folder deleted, `setup.js --existing` through another with NO password or passphrase in the environment — nothing set up twice, the configuration naming the new program, the backup key unchanged — then started: health 200, the owner signs in with the password they had | 1/1 (214 s, MongoDB 8.0 bundled, the backend built) |
+| The exact `icacls` line on a scratch `SpaceLab\server\db\file`: the file made BEFORE ends with the four inherited entries alone | by hand |
+| `readDrives()` on the developer's PC: four NTFS drives, G: (98 GB free) picked over D: (2 GB) | by hand |
+| Lab `setup.smoke.spec.ts`: drives offered with the pick chosen, the DRIVE sent and never a folder; the hints; a drive holding a laboratory → continue, no key or owner; a refused continue reads the drives again; the continued view — no sheet, a stale status is "reading", valid, `other-machine` → activation through the real form | 42/42 (13 new) |
+| The whole desktop suite | 357: 350 pass, 0 fail, 7 skipped (live) |
+
+**Not proved:** the elevated path end to end — `install.js` registering the service on `D:` and the
+service starting there, and a real Windows reinstalled over it (needs a spare PC or a VM); the
+platform re-licensing the same installation on a new PC after a Reset is the existing
+`activate` path (a reset key is claimed afresh and signed for the request's PC), not run for this.
+
 ## Space Link: the laboratory from anywhere (D38)
 
 **Why.** An offline laboratory's server has no address on the internet: a branch, the owner at
@@ -1003,3 +1040,4 @@ is not pinned: it need not be, for the same reason.
 | D31 | A printer per kind of job on each PC (*This PC → Printing*); reports and labels print there with no dialog, anything else through it | Built 2026-11-22; `test/printing.test.js` 12/12, `print.service.spec.ts` (space-libs) 5/5, lab `desktop-printing.spec.ts` + *This PC* smoke. Not yet driven on a real printer |
 | D38 | Space Link: the relay (`apps/link`), the server dialling out and linking devices with a code, *This PC → Space Link*, `tools/deploy-link.sh` | Built 2026-12-02; not deployed; ships with server 1.1.19 / app 1.0.22 |
 | D37 | An online laboratory keeps working without internet: a copy on one PC per branch, the feed, moving between the two, the push, number blocks, offline sign-in, the lease — in four steps (*Working without internet*) | Steps 1–3 built 2026-12-02: backend `test/branch-copy.e2e.js` 56/56 (with the desktop's gateway), `copy-format.spec.ts` + `copy.controller.spec.ts` 12/12; desktop suite 330/330; lab `working-offline.smoke.spec.ts` 17/17. Not released; Q8–Q12 built provisionally (see each); the analysers to the copy and step 4 open |
+| D39 | The data on another drive than Windows', chosen at installation, and a laboratory found on a drive continued after a reinstall (*The data on another drive*) | Built 2026-12-07; not released. Existing laboratories stay where they are (moving one is not built) |

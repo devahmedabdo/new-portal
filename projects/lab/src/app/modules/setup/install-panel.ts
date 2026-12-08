@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Card, SaControl, Selection } from '@space/ui';
 import { debounceTime, distinctUntilChanged, from, map, of, switchMap } from 'rxjs';
 
-import { Identified, InstallInput } from '../../core/desktop/desktop';
+import { DataPlace, Identified, InstallInput } from '../../core/desktop/desktop';
 import { SetupState } from './setup.state';
 
 const LOG_POLL_MS = 1500;
@@ -15,7 +15,16 @@ const IDENTIFY_AFTER_MS = 600;
 /** The fields the installer refuses by name, as `lis.setup.install.problems.*` words them. */
 const PROBLEM_FIELDS = ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'mongod'] as const;
 /** Why an installation did not happen, as `lis.setup.install.failed.*` words them; anything else is "failed: why". */
-const FAILURES = new Set(['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'light-media']);
+const FAILURES = new Set(['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'light-media', 'drive', 'data-found', 'no-data']);
+
+/** A size as the setup shows it: `98 GB`, `2.3 GB`, `512 MB`. */
+export function diskSize(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) return '';
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 10) return `${Math.round(gb)} GB`;
+  if (gb >= 1) return `${Math.round(gb * 10) / 10} GB`;
+  return `${Math.round(bytes / 1024 ** 2)} MB`;
+}
 /** Why a key names no laboratory, as `lis.setup.install.keyFailed.*` words them. */
 const KEY_REFUSALS =new Set(['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']);
 
@@ -36,6 +45,12 @@ const KEY_REFUSALS =new Set(['unknown', 'revoked', 'used', 'moved', 'unreachable
  *
  * The owner's password leaves the form only for the installer (and, for online
  * activation, this PC's own server), and is cleared after.
+ *
+ * WHERE the data goes is offered first (D39): this PC's drives, another one
+ * than Windows' picked when it has room, so a reinstalled Windows finds the
+ * laboratory there. A drive that already holds a laboratory's data turns the
+ * card into CONTINUING with it — no key, no owner, no recovery sheet: the
+ * program is installed over the folder as it is (`SetupContinued` after).
  */
 @Component({
   selector: 'app-setup-install',
@@ -57,7 +72,18 @@ export class InstallPanel {
     ownerPasswordAgain: new FormControl('', { nonNullable: true }),
     mongod: new FormControl('', { nonNullable: true }),
     lan: new FormControl(false, { nonNullable: true }),
+    drive: new FormControl('', { nonNullable: true }),
   });
+  private readonly driveChosen = toSignal(this.form.controls.drive.valueChanges, { initialValue: '' });
+
+  /** This PC's drives the data may go on — none from a shell before D39, which installs where it always did. */
+  protected readonly places = computed<DataPlace[]>(() => this.state.installInfo()?.data?.places ?? []);
+  protected readonly place = computed(() => this.places().find((place) => place.letter === this.driveChosen()) ?? null);
+  /** The chosen drive holds a laboratory already: it is continued, not made again. */
+  protected readonly found = computed(() => this.place()?.found ?? null);
+  /** Another drive could keep the data through a Windows reinstall, and Windows' own is chosen. */
+  protected readonly onWindowsDrive = computed(() => !!this.place()?.system && this.places().some((place) => !place.system));
+  protected readonly continuing = signal(false);
 
   protected readonly mediaMessage = signal('');
   protected readonly installing = signal(false);
@@ -92,6 +118,12 @@ export class InstallPanel {
 
   constructor() {
     effect(() => this.form.controls.lan.setValue(this.forNetwork()));
+    // The drive the shell picked, once it answers — the person may choose another.
+    effect(() => {
+      const data = this.state.installInfo()?.data;
+      const current = this.form.controls.drive.value;
+      if (data && (!current || !data.places.some((place) => place.letter === current))) this.form.controls.drive.setValue(data.suggested ?? data.places[0]?.letter ?? '');
+    });
     // The first MongoDB found is offered, as the old window's list did.
     effect(() => {
       const first = this.mongods()[0]?.binary;
@@ -133,6 +165,55 @@ export class InstallPanel {
     await this.state.refreshInstallInfo();
   }
 
+  /** `98 GB free of 210 GB`, beside a drive offered — empty when its room is not known. */
+  protected roomLine(place: DataPlace): string {
+    const free = diskSize(place.freeBytes);
+    const size = diskSize(place.sizeBytes);
+    return free ? this.transloco.translate(size ? 'lis.setup.install.where.room' : 'lis.setup.install.where.free', { free, size }) : '';
+  }
+
+  /** The day a found laboratory last ran, as a date. */
+  protected lastSeen(at: string | null): string {
+    return at && !Number.isNaN(Date.parse(at)) ? new Date(at).toLocaleDateString(this.transloco.getActiveLang() === 'en' ? 'en-GB' : 'ar-EG') : '';
+  }
+
+  /**
+   * Continues with the laboratory found on the chosen drive (D39): the program installed over its
+   * folder as it is, Windows asking for administrator rights. Its licence comes next (`SetupContinued`).
+   */
+  protected async continueFound(): Promise<void> {
+    const found = this.found();
+    const drive = this.form.controls.drive.value;
+    if (!found || !drive) return;
+    this.form.controls.mongod.setErrors(null);
+    this.continuing.set(true);
+    this.log.set([]);
+    this.message.set(this.transloco.translate('lis.setup.install.installing'));
+    const timer = setInterval(() => void this.state.bridge.installLog().then((lines) => this.log.set(lines)), LOG_POLL_MS);
+    try {
+      const result = (await this.state.bridge.continueServer?.({ drive, mongod: this.form.controls.mongod.value })) ?? { ok: false as const, reason: 'failed', message: 'continueServer' };
+      if (result.ok) {
+        this.message.set('');
+        this.state.adopt(result.settings);
+        this.state.continued.set({ version: result.version, laboratory: result.laboratory, at: result.at });
+        await this.state.refreshInstallInfo();
+        await this.state.pollServer();
+        return;
+      }
+      if (result.problems?.['mongod']) {
+        this.form.controls.mongod.setErrors({ server: this.transloco.translate('lis.setup.install.problems.mongod') });
+        this.form.controls.mongod.markAsTouched();
+      }
+      const reason = FAILURES.has(result.reason) ? result.reason : 'failed';
+      this.message.set(this.transloco.translate(`lis.setup.install.failed.${reason}`, { why: result.message ?? result.reason }));
+      // What is on the drives may have changed under the window (a disk plugged in, a folder moved).
+      if (reason === 'drive' || reason === 'no-data') await this.state.refreshInstallInfo();
+    } finally {
+      clearInterval(timer);
+      this.continuing.set(false);
+    }
+  }
+
   /** Installs, and activates online for an activation key; Windows asks for administrator rights. */
   protected async install(): Promise<void> {
     for (const name of PROBLEM_FIELDS) this.form.controls[name].setErrors(null);
@@ -142,7 +223,10 @@ export class InstallPanel {
     this.message.set(this.transloco.translate('lis.setup.install.installing'));
     const timer = setInterval(() => void this.state.bridge.installLog().then((lines) => this.log.set(lines)), LOG_POLL_MS);
     try {
-      const result = await this.state.bridge.installServer(this.form.getRawValue() satisfies InstallInput);
+      // The drive only when the shell offered drives; without one it installs where it always did.
+      const { drive, ...fields } = this.form.getRawValue();
+      const input: InstallInput = { ...fields, ...(drive ? { drive } : {}) };
+      const result = await this.state.bridge.installServer(input);
       if (result.ok) {
         // The installer has it; nothing here keeps it.
         this.form.patchValue({ ownerPassword: '', ownerPasswordAgain: '' });
@@ -173,6 +257,8 @@ export class InstallPanel {
       const reason = FAILURES.has(result.reason) ? result.reason : 'failed';
       const why = this.transloco.translate(`lis.setup.install.failed.${reason}`, { why: result.message ?? result.reason });
       this.message.set([why, ...words].filter(Boolean).join(' · '));
+      // A laboratory turned up on the drive, or the drive went: the card shows what is there now.
+      if (reason === 'drive' || reason === 'data-found') await this.state.refreshInstallInfo();
     } finally {
       clearInterval(timer);
       this.installing.set(false);

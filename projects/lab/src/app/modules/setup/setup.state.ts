@@ -6,6 +6,7 @@ import {
   ConnectorStatus,
   DesktopProblem,
   DesktopSettings,
+  FoundLaboratory,
   InstallInfo,
   LabConnection,
   RecoverySheet,
@@ -21,6 +22,14 @@ export interface Finished {
   /** The activation key it was installed with — null for a setup key (licensed by hand). */
   key: string | null;
   activation: ActivationOutcome | null;
+}
+
+/** The laboratory CONTINUED from the data found on a drive (D39), in this window's lifetime. */
+export interface Continued {
+  version: string;
+  laboratory: FoundLaboratory;
+  /** When its installation began: a server status older than this is the previous Windows'. */
+  at: string;
 }
 
 const SERVER_POLL_MS = 10_000;
@@ -55,6 +64,8 @@ export class SetupState {
   readonly unreachable = signal(false);
   /** Set by the install panel when the server is in: the page then shows the result and the recovery sheet alone. */
   readonly finished = signal<Finished | null>(null);
+  /** Set by the install panel when a laboratory found on a drive was continued: the page then shows it and its licence alone. */
+  readonly continued = signal<Continued | null>(null);
 
   readonly profile = computed(() => this.settings()?.profile ?? null);
   /** A fresh install: nothing chosen yet, so the screen asks first. */

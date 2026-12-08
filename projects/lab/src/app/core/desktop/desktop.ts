@@ -90,6 +90,8 @@ export interface LabConnection {
 /** The laboratory server's own report on itself (its `status.json`), on the server PC. */
 export interface ServerStatus {
   state: 'running' | 'degraded' | 'starting' | 'stopping' | 'damaged' | string;
+  /** When the server wrote this: a status from before a reinstall is older than the installation. */
+  at?: string;
   /** `damaged`: its program files no longer match their release, so it will not run them — which, and why. */
   damaged?: { reason: string; file: string | null; at: string } | null;
   api?: { restarts?: number };
@@ -569,9 +571,36 @@ export function canUpdate(bridge: SpaceDesktop | null | undefined): bridge is Up
   );
 }
 
+/**
+ * A laboratory whose data folder is already on a drive of this PC (D39) — as its server last saw
+ * it: Windows reinstalled over a PC whose data sat on D:, or the server removed and installed again.
+ */
+export interface FoundLaboratory {
+  folder: string;
+  id: string | null;
+  code: string | null;
+  /** When its server last checked itself: the last day it ran. */
+  lastSeen: string | null;
+}
+
+/** A drive the laboratory's data may go on (D39), and the folder it would be on it. */
+export interface DataPlace {
+  /** `D:` */
+  letter: string;
+  label: string;
+  freeBytes: number | null;
+  sizeBytes: number | null;
+  /** Windows' own drive: its data would go with a Windows reinstalled over a format. */
+  system: boolean;
+  folder: string;
+  found: FoundLaboratory | null;
+}
+
 /** What `serverInstallInfo` says: the server here or not, the media chosen, the MongoDB servers found. */
 export interface InstallInfo {
   installed: boolean;
+  /** Where the data would go (D39): this PC's usable drives and the one picked — null once installed; absent from a shell before. */
+  data?: { places: DataPlace[]; suggested: string | null } | null;
   /**
    * `bundled`: the server the installer carries — nothing to choose. `light`: it is an UPDATE
    * installer's (only the files that changed): it cannot install a laboratory — `fullDownload` can.
@@ -609,7 +638,14 @@ export interface InstallInput {
   ownerPasswordAgain: string;
   mongod: string;
   lan: boolean;
+  /** The drive the data goes on (D39), `D:` — the folder on it is the shell's to decide. */
+  drive?: string;
 }
+
+/** What continuing with a laboratory found on a drive answers (D39): no recovery sheet — the first one still holds. */
+export type ContinueResult =
+  | { ok: true; version: string; settings: DesktopSettings; laboratory: FoundLaboratory; at: string }
+  | { ok: false; reason: string; message?: string; problems?: Record<string, string> };
 
 /**
  * What the installation made itself (D24) and shows ONCE, to print or save
@@ -649,7 +685,9 @@ export interface SetupBridge {
     | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome; recovery: RecoverySheet }
     | { ok: false; reason: string; keyReason?: string; message?: string; problems?: Record<string, string> }
   >;
-  /** Online activation again, when it did not finish at installation. */
+  /** The laboratory whose data is on that drive already (D39): the program installed over it. Absent from a shell before. */
+  continueServer?(input: { drive: string; mongod?: string }): Promise<ContinueResult>;
+  /** Online activation again, when it did not finish at installation — or on a reinstalled Windows (D39). */
   activate(input: { key: string; code: string; username: string; password: string }): Promise<ActivationOutcome>;
   identify(key: string): Promise<Identified>;
   /** The installer's last lines, while it runs. */

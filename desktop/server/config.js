@@ -10,7 +10,8 @@ const { NO_COPY, copyProblems } = require('./copy');
 
 /**
  * The offline laboratory server's configuration: `server.json` in its data
- * folder (`%ProgramData%\SpaceLab\server` when installed).
+ * folder (`D:\SpaceLab\server` on a PC with another drive than Windows', else
+ * `%ProgramData%\SpaceLab\server` — data-location.js).
  *
  * Nothing secret is in it — the secrets are generated beside it, in
  * `secrets\` (see secrets.js) — so the desktop app and support staff may read

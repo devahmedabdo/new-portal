@@ -9,6 +9,7 @@ const { spawnSync } = require('node:child_process');
 const { backupEntry, loadServerConfig, paths, writeServerConfig } = require('./config');
 const { accessToken, downloadBackup, readLink } = require('./gdrive');
 const { startService, stopService } = require('./service-control');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * Putting a backup back into service on the laboratory's server — elevated:
@@ -37,7 +38,6 @@ const { startService, stopService } = require('./service-control');
  * previous database is left as it is: nothing here deletes a laboratory.
  */
 
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */
@@ -124,7 +124,7 @@ function restoreInto({ config, dataDir, restoredRoot, file, from }) {
 async function restoreCommand(argv) {
   const [command, ...rest] = argv;
   const values = flags(rest);
-  const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
+  const dataDir = path.resolve(values.get('data-dir') ?? defaultDataDir());
   const config = loadServerConfig(dataDir);
   const where = paths(dataDir);
   const restoredRoot = path.join(dataDir, 'restored');

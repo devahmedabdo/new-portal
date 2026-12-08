@@ -9,19 +9,22 @@ const { runningFromBundle } = require('./bundle');
 const { bundledMongod, bundledRuntime, ensureMongodRuns } = require('./mongodb');
 const { allowInteractiveStart } = require('./service-control');
 const { installVersion, layout, readState, switchTo } = require('./versions');
+const { defaultDataDir, isClassic, laboratoryIn, rememberDataDir, serviceDefinition } = require('./data-location');
 
 /**
  * Installs the laboratory server on this PC for the first time, from a server
  * bundle (offline media or a download) — run elevated:
  *
  *   node <bundle>\server\install.js --bundle=<bundle folder>
- *        [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=C:\ProgramData\SpaceLab\server]
+ *        [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=D:\SpaceLab\server]
  *        [--winsw=<WinSW-x64.exe>] [--no-service]
  *        [--mongod=<mongod.exe>] --tenant-id=… --code=… --name-ar=… --name-en=… --username=…
  *        [--backup-username=…]
  *        [--lan] [--no-catalogue] [--mongo-port=…] [--api-port=…] [--gateway-port=…] [--no-firewall]
  *
- *   OFFLINE_OWNER_PASSWORD, OFFLINE_BACKUP_ADMIN_PASSWORD, OFFLINE_BACKUP_PASSPHRASE   as for setup.js
+ *   node <bundle>\server\install.js --existing --bundle=… --data-dir=<a laboratory's data folder> [--winsw=…] [--mongod=…]
+ *
+ *   OFFLINE_OWNER_PASSWORD, OFFLINE_BACKUP_ADMIN_PASSWORD, OFFLINE_BACKUP_PASSPHRASE   as for setup.js (not with --existing)
  *
  * 1. the bundle is verified and installed as the first version, `current`
  *    pointing at it (server/versions.js);
@@ -31,6 +34,12 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
  * 3. the service (WinSW) is registered beside the versions, runs as
  *    LocalService, and is given the data folder; then started.
  *
+ * The data folder (D39, data-location.js) is the desktop app's choice — on
+ * another drive than Windows' when the PC has one, so a reinstalled Windows
+ * finds the laboratory there — and is recorded for every script after. With
+ * --existing the folder already holds a laboratory and setup CONTINUES with it
+ * (setup.js): nothing of the laboratory is made again.
+ *
  * Every other setting and every later version goes through update.js.
  * MongoDB: the bundle's own (`current\mongodb\bin\mongod.exe`, through the
  * junction, so an update brings the next release with it — server/mongodb.js
@@ -39,7 +48,6 @@ const { installVersion, layout, readState, switchTo } = require('./versions');
  */
 
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 /** What setup.js takes and install.js passes on as it is. */
 const SETUP_FLAGS = ['copy-of', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
 
@@ -92,9 +100,12 @@ async function install({ argv, log = console.log, trust }) {
   const bundle = values.get('bundle');
   if (!bundle) throw new Error('Missing --bundle=<folder>.');
   const root = path.resolve(values.get('install-root') ?? DEFAULT_ROOT);
-  const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
+  const dataDir = path.resolve(values.get('data-dir') ?? defaultDataDir());
   const where = layout(root);
   if (readState(root).current) throw new Error(`The server is already installed in ${root}; later versions go through update.js.`);
+  const existing = values.has('existing');
+  // Refused before anything is installed: there is nothing there to continue with.
+  if (existing && !laboratoryIn(dataDir)) throw new Error(`${dataDir} holds no laboratory server to continue with.`);
 
   // Unsigned bundles only for a developer running this from a repository — never from a bundle.
   const allowUnsigned = values.has('allow-unsigned') && !runningFromBundle();
@@ -107,6 +118,7 @@ async function install({ argv, log = console.log, trust }) {
   if (!mongod || mongod === 'true') throw new Error('This bundle carries no MongoDB: pass --mongod=<mongod.exe> (an installed MongoDB 8.0).');
   // The bundle's own MongoDB must start on this PC before setup relies on it (the Visual C++ runtime).
   if (!values.has('mongod')) ensureMongodRuns({ mongod, redist: bundledRuntime(where.current), log });
+  if (!isClassic(dataDir)) log(`data folder: ${protectDataFolder(dataDir)}`);
   const setupArgs = [
     path.join(where.current, 'server', 'setup.js'),
     `--data-dir=${dataDir}`,
@@ -114,20 +126,26 @@ async function install({ argv, log = console.log, trust }) {
     `--node=${node}`,
     `--program-dir=${path.join(where.current, 'server')}`,
     `--mongod=${mongod}`,
-    ...(values.has('lan') ? [`--lab-root=${path.join(where.current, 'lab')}`] : []),
-    ...SETUP_FLAGS.filter((name) => values.has(name)).map((name) => (values.get(name) === 'true' ? `--${name}` : `--${name}=${values.get(name)}`)),
+    // Continuing: whether the laboratory serves its network is the folder's to say, so the lab build is always named.
+    ...(values.has('lan') || existing ? [`--lab-root=${path.join(where.current, 'lab')}`] : []),
+    ...(existing ? ['--existing'] : []),
+    ...SETUP_FLAGS.filter((name) => values.has(name) && (!existing || name === 'no-firewall')).map((name) => (values.get(name) === 'true' ? `--${name}` : `--${name}=${values.get(name)}`)),
   ];
   await run(fs.existsSync(node) ? node : process.execPath, setupArgs, log);
 
   if (values.has('no-service')) {
     log('service: not registered (--no-service)');
-    return { version, root, dataDir, service: false };
+    return { version, root, dataDir, service: false, existing };
   }
+  // Every script after this one finds the folder here, unless it is handed --data-dir.
+  rememberDataDir(dataDir);
   const winsw = values.get('winsw');
   if (!winsw || !fs.existsSync(winsw)) throw new Error('Missing --winsw=<WinSW-x64.exe> (the service wrapper, github.com/winsw/winsw).');
   const exe = path.join(root, 'SpaceLabServer.exe');
   fs.copyFileSync(winsw, exe);
-  fs.copyFileSync(path.join(where.current, 'server', 'winsw', 'SpaceLabServer.xml'), path.join(root, 'SpaceLabServer.xml'));
+  // The service is told THIS PC's data folder, for its argument and its own logs (no update rewrites it).
+  const definition = fs.readFileSync(path.join(where.current, 'server', 'winsw', 'SpaceLabServer.xml'), 'utf8');
+  fs.writeFileSync(path.join(root, 'SpaceLabServer.xml'), serviceDefinition(definition, dataDir));
   // LocalService (S-1-5-19) runs the server: it needs the data folder, and only that.
   const granted = spawnSync('icacls', [dataDir, '/grant', '*S-1-5-19:(OI)(CI)M'], { encoding: 'utf8', windowsHide: true });
   if (granted.status !== 0) throw new Error(`Could not give the service its data folder: ${(granted.stdout || granted.stderr).trim()}`);
@@ -139,7 +157,48 @@ async function install({ argv, log = console.log, trust }) {
     // PC's users may START it — nothing more — without an administrator.
     if (verb === 'install') log(allowInteractiveStart() ? 'service: this PC’s users may start it' : 'service: could not let this PC’s users start it (the app will ask for administrator rights)');
   }
-  return { version, root, dataDir, service: true };
+  return { version, root, dataDir, service: true, existing };
+}
+
+/**
+ * The SIDs a data folder off %ProgramData% is given, by well-known SID so they
+ * mean the same on any Windows — the one that made the folder, and the one
+ * reinstalled over it later: administrators and SYSTEM in full, the service
+ * (LocalService) to change it, the PC's users to READ it (the desktop app reads
+ * `server.json` and `status.json`, unelevated). What %ProgramData% gives the
+ * classic folder by inheritance; a drive's root would give every signed-in user
+ * the right to change the database instead.
+ */
+const DATA_FOLDER_ACL = ['*S-1-5-32-544:(OI)(CI)F', '*S-1-5-18:(OI)(CI)F', '*S-1-5-19:(OI)(CI)M', '*S-1-5-32-545:(OI)(CI)RX'];
+
+/**
+ * The folder whose permissions are set: `<X>:\SpaceLab` when the data folder
+ * is `<X>:\SpaceLab\server` (so the folder above it cannot be renamed away by a
+ * user either), else the data folder itself.
+ *
+ * @param {string} dataDir
+ */
+function protectedFolder(dataDir) {
+  const parent = path.dirname(path.resolve(dataDir));
+  return path.basename(parent).toLowerCase() === 'spacelab' && path.dirname(parent) === path.parse(parent).root ? parent : path.resolve(dataDir);
+}
+
+/**
+ * Makes the data folder, and cuts what it would inherit from a drive's root
+ * for `DATA_FOLDER_ACL`. Before setup writes anything, so every file in it is
+ * made under these; `secrets\` cuts its own again (secrets.js). Never on the
+ * classic folder, which keeps what %ProgramData% gives it.
+ *
+ * @param {string} dataDir
+ * @returns {string} what happened, for the log
+ */
+function protectDataFolder(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  if (process.platform !== 'win32') return `${dataDir} (not Windows: permissions left as they are)`;
+  const folder = protectedFolder(dataDir);
+  const result = spawnSync('icacls', [folder, '/inheritance:r', '/grant:r', ...DATA_FOLDER_ACL], { encoding: 'utf8', windowsHide: true });
+  if (result.status !== 0) throw new Error(`Could not protect the data folder ${folder}: ${(result.stdout || result.stderr).trim()}`);
+  return `${dataDir} (administrators, the service, and this PC's users to read)`;
 }
 
 if (require.main === module) {
@@ -164,4 +223,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { install };
+module.exports = { install, protectedFolder, DATA_FOLDER_ACL };

@@ -10,6 +10,7 @@ const { getHealth } = require('./local-http');
 const { MANIFEST, hashFile, runningFromBundle, verifyBundle } = require('./bundle');
 const { bundledMongod, bundledRuntime, ensureMongodRuns, mongoChangeProblem, runsBundledMongo } = require('./mongodb');
 const { installVersion, layout, pruneVersions, readState, record, relayVersion, switchTo } = require('./versions');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * Updating — and if need be rolling back — the laboratory server:
@@ -47,7 +48,6 @@ const { installVersion, layout, pruneVersions, readState, record, relayVersion, 
 
 const SERVICE = 'SpaceLabServer';
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 
 /**
  * @typedef {{ start(): Promise<void>, stop(): Promise<void> }} Controller
@@ -178,8 +178,28 @@ function backupBeforeUpdate({ root, dataDir, label, folder = 'before-update' }) 
     encoding: 'utf8',
     windowsHide: true,
   });
-  if (result.status !== 0) throw new Error(`The backup before the update failed: ${(result.stderr || result.stdout).trim().split('\n').pop()}`);
+  if (result.status !== 0) throw new Error(`The backup before the update failed: ${scriptFailure(result)}`);
   return JSON.parse(result.stdout.trim().split('\n').pop() ?? '{}').file ?? out;
+}
+
+/**
+ * Why a script failed, in its own words. The backup tool ends on `{"error":"…"}`;
+ * put into a message whole, the platform's error log took it for a quoted value and
+ * kept `{"…":"…"}` — an update that failed on 2026-11-30 never said why. A line that
+ * is not that JSON (a crash's stack) is kept as it is.
+ *
+ * @param {{ status: number | null, stdout?: string | null, stderr?: string | null, error?: Error }} result
+ */
+function scriptFailure(result) {
+  if (result.error) return result.error.message;
+  const last = (String(result.stderr || result.stdout || '').trim().split(/\r?\n/).pop() ?? '').trim();
+  try {
+    const parsed = JSON.parse(last);
+    if (parsed && typeof parsed.error === 'string') return parsed.error;
+  } catch {
+    // Not JSON: the line itself says what happened.
+  }
+  return last || `exit code ${result.status}`;
 }
 
 /**
@@ -319,7 +339,7 @@ async function main(argv, log) {
   const [command, ...rest] = argv;
   const values = flags(rest);
   const root = path.resolve(values.get('install-root') ?? DEFAULT_ROOT);
-  const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
+  const dataDir = path.resolve(values.get('data-dir') ?? defaultDataDir());
   const controller = values.has('no-service') ? childController(root, dataDir) : serviceController(values.get('service') ?? SERVICE);
   const timeout = Number(values.get('health-timeout') ?? 180) * 1000;
   switch (command) {
@@ -370,4 +390,4 @@ if (require.main === module) {
   );
 }
 
-module.exports = { applyUpdate, rollback, repair, waitHealthy, serviceController, childController, backupBeforeUpdate };
+module.exports = { applyUpdate, rollback, repair, waitHealthy, serviceController, childController, backupBeforeUpdate, scriptFailure };

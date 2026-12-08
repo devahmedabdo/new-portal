@@ -2480,6 +2480,7 @@
         "notes": "Notes"
       },
       "view": "View patient",
+      "showVisits": "Show visits",
       "detail": {
         "standing": {
           "inactive": "This patient is inactive.",
@@ -5977,7 +5978,10 @@
           "cancelled": "Not installed: administrator rights were refused.",
           "refused": "Nothing was installed: the server’s files on the media do not match what was signed ({{why}}) — the media may be damaged or altered.",
           "failed": "The installation failed: {{why}}",
-          "light-media": "This is an update installer: it cannot install a laboratory. Download the full program and install it."
+          "light-media": "This is an update installer: it cannot install a laboratory. Download the full program and install it.",
+          "drive": "That drive is no longer on this PC: choose another.",
+          "data-found": "A laboratory's data is on that drive: the setup carries on with it instead of installing a new one.",
+          "no-data": "That drive no longer holds a laboratory's data."
         },
         "problems": {
           "setupKey": "The setup key is not right",
@@ -5991,7 +5995,23 @@
         "activate": "Activate",
         "lan": "Serve the laboratory’s other PCs on the network",
         "lightMedia": "This is an update installer: it cannot install a laboratory",
-        "lightMediaHint": "An update installer carries only what changed, so it updates a laboratory server that is already installed. To install a laboratory on this PC, download the full program from this link and install it:"
+        "lightMediaHint": "An update installer carries only what changed, so it updates a laboratory server that is already installed. To install a laboratory on this PC, download the full program from this link and install it:",
+        "where": {
+          "title": "Where the laboratory's data is kept",
+          "room": "{{free}} free of {{size}}",
+          "free": "{{free}} free",
+          "windows": "Windows' drive",
+          "found": "holds the laboratory {{code}}",
+          "windowsHint": "On Windows' drive, the data is lost when Windows is reinstalled over a format. Choose another drive and the laboratory stays as it is.",
+          "onlyWindows": "This PC has no other drive: the data is on Windows' drive. Keep its backups on a USB stick or Google Drive too.",
+          "otherHint": "Not on Windows' drive: the data stays when Windows is reinstalled, and this setup finds it there and carries on with it."
+        },
+        "continue": {
+          "title": "This drive holds the laboratory {{code}}'s data",
+          "lastSeen": "Last run: {{date}}",
+          "hint": "The program is installed and carries on with it as it is — patients, visits, users, passwords and backups. Nothing is made again, and the recovery sheet printed the first time still holds.",
+          "button": "Continue with this laboratory"
+        }
       },
       "done": {
         "title": "The laboratory server is installed — {{name}}",
@@ -6012,6 +6032,17 @@
           "passphraseNote": "Without the recovery passphrase no backup can ever be restored, and nobody — not even your supplier — can recover it.",
           "date": "Made on {{date}}"
         }
+      },
+      "continued": {
+        "title": "The laboratory {{code}} is back on this PC",
+        "intro": "Its data, users and passwords are as they were. The recovery sheet printed when it was first installed is the one that opens its backups.",
+        "reading": "Reading the laboratory's licence on this PC…",
+        "working": "Its licence is valid on this PC: the laboratory is ready.",
+        "otherMachine": "Its licence belongs to the previous Windows: the laboratory opens read-only until it is activated on this PC.",
+        "notWorking": "Its licence does not work here ({{state}}): the laboratory opens read-only until it is activated.",
+        "howTo": "Ask your supplier to reset the laboratory's activation key, then type it here with the owner's account. Without internet: in the laboratory, Licence — the activation request, then a licence file.",
+        "password": "The owner's password",
+        "activated": "Activated: the server is reading its new licence…"
       }
     },
     "buildVersion": {

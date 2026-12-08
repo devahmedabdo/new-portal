@@ -8,6 +8,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const { accountsEntry, loadServerConfig, paths } = require('./config');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * The laboratory's administrator accounts, from the server PC — elevated:
@@ -32,7 +33,6 @@ const { accountsEntry, loadServerConfig, paths } = require('./config');
  * JSON object.
  */
 
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 /** No 0/o, 1/l/i: read off a screen and typed on another PC. */
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 
@@ -130,7 +130,7 @@ async function accounts(argv) {
     throw new Error('Usage: accounts.js list-admins | reset-password --username=<name> | add-admin --username=<name> [--name=<full name>]');
   }
   const username = command === 'list-admins' ? '' : checkUsername(values.get('username'));
-  const dataDir = path.resolve(values.get('data-dir') || DEFAULT_DATA);
+  const dataDir = path.resolve(values.get('data-dir') || defaultDataDir());
   const config = loadServerConfig(dataDir);
   if (!(await portOpen(config.mongod.port))) throw new Error('The laboratory server is not running: start the service ("Space Lab Server") first.');
 

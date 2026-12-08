@@ -10,12 +10,13 @@ import { describe, expect, it } from 'vitest';
 import arBundle from '../../../../public/i18n/ar.json';
 import enBundle from '../../../../public/i18n/en.json';
 import { routes } from '../../app.routes';
-import { ConnectorStatus, DesktopSettings, InstallInfo, RecoverySheet, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
+import { ConnectorStatus, DataPlace, DesktopSettings, FoundLaboratory, InstallInfo, RecoverySheet, ServerStatus, SetupBridge, SetupService, setupBridge, setupGuard } from '../../core/desktop/desktop';
 import { PrintService } from '../../core/print/print.service';
-import { InstallPanel } from './install-panel';
+import { InstallPanel, diskSize } from './install-panel';
+import { SetupContinued } from './setup-continued';
 import { SetupDone } from './setup-done';
 import { SetupPage } from './setup-page';
-import { Finished, SetupState } from './setup.state';
+import { Continued, Finished, SetupState } from './setup.state';
 
 class EchoLoader implements TranslocoLoader {
   getTranslation(): ReturnType<TranslocoLoader['getTranslation']> {
@@ -58,6 +59,14 @@ const SHEET: RecoverySheet = {
   passphrase: 'A1B2-C3D4-E5F6-G7H8-J9K0-MNPQ',
 };
 const ACTIVATION_KEY = 'SLK-7KQ2M-X9D4F-B3HTV-0RWYN-5CJ81';
+/** A laboratory's data found on D: (D39) — Windows reinstalled over a PC whose data sat there. */
+const FOUND: FoundLaboratory = { folder: 'D:\\SpaceLab\\server', id: '6a3a23fb5248934a9c821ef8', code: 'alnoor', lastSeen: '2026-12-05T08:30:00.000Z' };
+const WINDOWS_DRIVE: DataPlace = { letter: 'C:', label: '', freeBytes: 40 * 1024 ** 3, sizeBytes: 240 * 1024 ** 3, system: true, folder: 'C:\\ProgramData\\SpaceLab\\server', found: null };
+const DATA_DRIVE: DataPlace = { letter: 'D:', label: 'Data', freeBytes: 98 * 1024 ** 3, sizeBytes: 210 * 1024 ** 3, system: false, folder: 'D:\\SpaceLab\\server', found: null };
+/** Two drives, the shell picking D: — nothing on either yet. */
+const TWO_DRIVES: InstallInfo = { ...NOT_INSTALLED, data: { places: [WINDOWS_DRIVE, DATA_DRIVE], suggested: 'D:' } };
+/** The laboratory found on D:, which the shell picks. */
+const FOUND_ON_D: InstallInfo = { ...NOT_INSTALLED, data: { places: [WINDOWS_DRIVE, { ...DATA_DRIVE, found: FOUND }], suggested: 'D:' } };
 
 /** A stand-in for the settings window's bridge, recording what the page asks it. */
 function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSettings = SETTINGS, install: InstallInfo = NOT_INSTALLED) {
@@ -77,6 +86,7 @@ function fakeBridge(overrides: Partial<SetupBridge> = {}, settings: DesktopSetti
     serverInstallInfo: record('serverInstallInfo', install),
     chooseMedia: record('chooseMedia', { ok: true as const, version: '1.4.0', signed: true, winsw: true, mongodb: '8.0.4' }),
     installServer: record('installServer', { ok: true as const, version: '1.4.0', settings: { ...settings, profile: 'standalone' as const }, recovery: SHEET }),
+    continueServer: record('continueServer', { ok: true as const, version: '1.4.0', settings: { ...settings, profile: 'standalone' as const }, laboratory: FOUND, at: '2026-12-07T10:00:00.000Z' }),
     activate: record('activate', { ok: true as const }),
     installLog: record('installLog', ['checking the bundle']),
     connection: record('connection', { state: 'not-set-up', label: { ar: 'لم يُضبط بعد', en: 'Not set up' } }),
@@ -261,7 +271,7 @@ describe('Setting up this PC — installing the server', () => {
     await settle(fixture);
     return fixture;
   }
-  type Panel = { form: { patchValue(v: object): void; controls: Record<string, { value: unknown; errors: unknown }> }; install(): Promise<void>; chooseMedia(): Promise<void> };
+  type Panel = { form: { patchValue(v: object): void; controls: Record<string, { value: unknown; errors: unknown }> }; install(): Promise<void>; chooseMedia(): Promise<void>; continueFound(): Promise<void> };
   /** Past the pause after which a typed key is looked up. */
   const afterTyping = async (fixture: { detectChanges(): void }) => {
     await new Promise((resolve) => setTimeout(resolve, 700));
@@ -388,6 +398,155 @@ describe('Setting up this PC — installing the server', () => {
     for (const name of ['ownerPassword', 'ownerPasswordAgain']) {
       expect(panel.form.controls[name].value, name).toBe('');
     }
+  });
+
+  it('offers this PC\'s drives with the shell\'s pick chosen, and sends the DRIVE with the installation — never a folder', async () => {
+    const { bridge, calls } = fakeBridge({}, SETTINGS, TWO_DRIVES);
+    const fixture = await renderPanel(bridge);
+    const panel = fixture.componentInstance as unknown as Panel;
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-where]')).toBeTruthy();
+    expect(el.querySelectorAll('[data-drive]').length).toBe(2);
+    expect(panel.form.controls['drive'].value).toBe('D:');
+    expect(el.querySelector('[data-where-hint]')?.textContent).toContain('lis.setup.install.where.otherHint');
+    expect(text(fixture)).toContain('lis.setup.install.where.windows');
+    panel.form.patchValue({ setupKey: 'k', ownerPassword: 'OwnerPass!1', ownerPasswordAgain: 'OwnerPass!1' });
+    await panel.install();
+    const sent = calls.find((c) => c.name === 'installServer')?.args[0] as Record<string, unknown>;
+    expect(sent['drive']).toBe('D:');
+    expect(Object.values(sent)).not.toContain(DATA_DRIVE.folder);
+  });
+
+  it('Windows\' own drive chosen while another exists: says the data would go with a reinstalled Windows', async () => {
+    const fixture = await renderPanel(fakeBridge({}, SETTINGS, TWO_DRIVES).bridge);
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ drive: 'C:' });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-where-hint]')?.textContent).toContain('lis.setup.install.where.windowsHint');
+  });
+
+  it('a PC with Windows\' drive alone: says so, and asks for backups elsewhere', async () => {
+    const fixture = await renderPanel(fakeBridge({}, SETTINGS, { ...NOT_INSTALLED, data: { places: [WINDOWS_DRIVE], suggested: 'C:' } }).bridge);
+    expect(fixture.nativeElement.querySelector('[data-where-hint]')?.textContent).toContain('lis.setup.install.where.onlyWindows');
+  });
+
+  it('a drive holding a laboratory: CONTINUES with it — no key, no owner, no new sheet — and the page shows it continued', async () => {
+    const { bridge, calls } = fakeBridge({}, SETTINGS, FOUND_ON_D);
+    const fixture = await renderPanel(bridge);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-found-on-drive]')).toBeTruthy();
+    expect(el.querySelector('[data-continue-found]')?.textContent).toContain('lis.setup.install.continue.title');
+    expect(el.querySelector('[data-key]')).toBeNull();
+    expect(el.querySelector('[data-owner]')).toBeNull();
+    expect(el.querySelector('[data-install]')).toBeNull();
+    expect(el.querySelector('[data-continue]')).toBeTruthy();
+    await (fixture.componentInstance as unknown as Panel).continueFound();
+    expect(calls.find((c) => c.name === 'continueServer')?.args).toEqual([{ drive: 'D:', mongod: 'C:\\MongoDB\\bin\\mongod.exe' }]);
+    expect(calls.some((c) => c.name === 'installServer')).toBe(false);
+    const state = TestBed.inject(SetupState);
+    expect(state.continued()).toEqual({ version: '1.4.0', laboratory: FOUND, at: '2026-12-07T10:00:00.000Z' });
+    expect(state.finished()).toBeNull();
+  });
+
+  it('another drive than the one holding the laboratory: the usual installation, key and all', async () => {
+    const fixture = await renderPanel(fakeBridge({}, SETTINGS, FOUND_ON_D).bridge);
+    (fixture.componentInstance as unknown as Panel).form.patchValue({ drive: 'C:' });
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-continue-found]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-key]')).toBeTruthy();
+  });
+
+  it('a continuation refused because the data went: says so, and reads the drives again', async () => {
+    const { bridge, calls } = fakeBridge({ continueServer: () => Promise.resolve({ ok: false as const, reason: 'no-data' }) }, SETTINGS, FOUND_ON_D);
+    const fixture = await renderPanel(bridge);
+    const before = calls.filter((c) => c.name === 'serverInstallInfo').length;
+    await (fixture.componentInstance as unknown as Panel).continueFound();
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('lis.setup.install.failed.no-data');
+    expect(calls.filter((c) => c.name === 'serverInstallInfo').length).toBe(before + 1);
+    expect(TestBed.inject(SetupState).continued()).toBeNull();
+  });
+
+  it('sizes as a drive is offered', () => {
+    expect(diskSize(98 * 1024 ** 3)).toBe('98 GB');
+    expect(diskSize(2.27 * 1024 ** 3)).toBe('2.3 GB');
+    expect(diskSize(512 * 1024 ** 2)).toBe('512 MB');
+    expect(diskSize(null)).toBe('');
+  });
+});
+
+describe('Setting up this PC — a laboratory continued (D39)', () => {
+  const CONTINUED: Continued = { version: '1.4.0', laboratory: FOUND, at: '2026-12-07T10:00:00.000Z' };
+  const status = (at: string, state: string): ServerStatus => ({ state: 'running', at, license: { state } });
+  async function renderContinued(serverStatus: ServerStatus | null, overrides: Partial<SetupBridge> = {}) {
+    const { bridge, calls } = fakeBridge({ serverStatus: () => Promise.resolve(serverStatus), ...overrides }, { ...SETTINGS, profile: 'standalone' });
+    configure(bridge, [SetupState]);
+    const state = TestBed.inject(SetupState);
+    await state.load();
+    state.continued.set(CONTINUED);
+    const fixture = TestBed.createComponent(SetupContinued);
+    fixture.detectChanges();
+    await settle(fixture);
+    return { fixture, calls, state };
+  }
+  type View = { form: { patchValue(v: object): void; controls: Record<string, { value: string }> } };
+
+  it('no recovery sheet to print, and the laboratory opens at once', async () => {
+    const { fixture, calls } = await renderContinued(status('2026-12-07T10:00:20.000Z', 'valid'));
+    expect(text(fixture)).toContain('lis.setup.continued.title');
+    expect(fixture.nativeElement.querySelector('[data-recovery-sheet]')).toBeNull();
+    (fixture.nativeElement.querySelector('[data-open-lab] button') as HTMLButtonElement).click();
+    expect(calls.some((c) => c.name === 'openLab')).toBe(true);
+  });
+
+  it('a status from before the installation is the previous Windows\': the licence is still being read', async () => {
+    const { fixture } = await renderContinued(status('2026-12-05T08:30:00.000Z', 'valid'));
+    expect(fixture.nativeElement.querySelector('[data-licence-reading]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-licence-working]')).toBeNull();
+  });
+
+  it('valid on this PC (the server installed again on the same Windows): says so, and asks nothing', async () => {
+    const { fixture } = await renderContinued(status('2026-12-07T10:00:20.000Z', 'valid'));
+    expect(fixture.nativeElement.querySelector('[data-licence-working]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-continued-activate]')).toBeNull();
+  });
+
+  it('bound to the previous Windows: says what to do, and activates with the key the supplier reset — the form submits, the password is not kept', async () => {
+    const { fixture, calls } = await renderContinued(status('2026-12-07T10:00:20.000Z', 'other-machine'));
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-licence-other]')?.textContent).toContain('lis.setup.continued.otherMachine');
+    const view = fixture.componentInstance as unknown as View;
+    view.form.patchValue({ key: ` ${ACTIVATION_KEY} `, username: 'Owner', password: 'OwnerPass!1' });
+    const submit = new Event('submit', { bubbles: true, cancelable: true });
+    el.querySelector('[data-continued-activate]')!.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    await settle(fixture);
+    expect(calls.find((c) => c.name === 'activate')?.args).toEqual([{ key: ACTIVATION_KEY, code: 'alnoor', username: 'owner', password: 'OwnerPass!1' }]);
+    expect(view.form.controls['password'].value).toBe('');
+    expect(el.querySelector('[data-activation-outcome]')?.textContent).toContain('lis.setup.continued.activated');
+  });
+
+  it('activation refused (the key not reset yet): in words', async () => {
+    const { fixture } = await renderContinued(status('2026-12-07T10:00:20.000Z', 'other-machine'), {
+      activate: () => Promise.resolve({ ok: false as const, step: 'activate' as const, reason: 'used' }),
+    });
+    const view = fixture.componentInstance as unknown as View;
+    view.form.patchValue({ key: ACTIVATION_KEY, password: 'x' });
+    fixture.nativeElement.querySelector('[data-continued-activate]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-activation-outcome]')?.textContent).toContain('lis.setup.install.activationReasons.used');
+  });
+
+  it('the page shows it alone once continued', async () => {
+    const { bridge } = fakeBridge({}, FRESH, FOUND_ON_D);
+    configure(bridge);
+    const fixture = TestBed.createComponent(SetupPage);
+    fixture.detectChanges();
+    await settle(fixture);
+    fixture.debugElement.injector.get(SetupState).continued.set(CONTINUED);
+    await settle(fixture);
+    expect(fixture.nativeElement.querySelector('[data-continued]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-install-panel]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-welcome]')).toBeNull();
   });
 });
 
@@ -516,7 +675,7 @@ describe('Setting up this PC — its words', () => {
     ...family('problems', ['required', 'invalid-url', 'unsupported-scheme', 'https-required', 'credentials-in-url', 'profile-unavailable', 'unknown-profile', 'invalid']),
     ...family('install', ['mediaReady', 'mediaUnsigned', 'mediaMongo', 'mediaNoWinsw']),
     ...family('install.mediaFailed', ['no-bundle', 'refused']),
-    ...family('install.failed', ['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'failed']),
+    ...family('install.failed', ['installed', 'no-media', 'no-winsw', 'invalid', 'cancelled', 'refused', 'failed', 'light-media', 'drive', 'data-found', 'no-data']),
     ...family('install.problems', ['setupKey', 'username', 'ownerPassword', 'ownerPasswordAgain', 'mongod', 'other']),
     ...family('install.editions', ['offline-standalone', 'offline-host']),
     ...family('install.keyFailed', ['unknown', 'revoked', 'used', 'moved', 'unreachable', 'invalid']),

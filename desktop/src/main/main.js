@@ -37,6 +37,8 @@ const { ErrorReporter, watchProcess } = require('./error-reporter');
 const analyserNetwork = require('./analyser-network');
 const { backupsIn, locateFolder } = require('../../server/backup-targets');
 const { LinkError, driveClient, linkGoogleDrive } = require('./google-drive-link');
+const { defaultDataDir } = require('../../server/data-location');
+const { dataPlaces, readDrives, suggestedDrive } = require('./data-drives');
 
 /**
  * The laboratory's desktop app.
@@ -1562,8 +1564,11 @@ const fullDownloadUrl = () => `${platformApi({ packaged: PACKAGED })}/desktop/do
 
 answer('server:install-info', async () => {
   await useBundledMedia();
+  const installed = serverInstalled();
   return {
-    installed: serverInstalled(),
+    installed,
+    // Where the data would go (D39) — only while there is something to install, with a server that can.
+    data: installed || !mediaKnowsPlaces() ? null : await serverDataPlaces(),
     media: chosenMedia
       ? {
           version: chosenMedia.version,
@@ -1670,6 +1675,11 @@ answer('server:install', async (_event, given) => {
   });
   const problems = installProblems(input, { bundledMongo: !!chosenMedia.mongodb });
   if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
+  // The drive the page chose (D39); none from a page before it: the classic folder, as then.
+  const place = input.drive === undefined ? null : await chosenDataPlace(input.drive);
+  if (input.drive !== undefined && !place) return { ok: false, reason: 'drive' };
+  // A laboratory is there already: it is CONTINUED (`server:continue`), never set up over.
+  if (place?.found) return { ok: false, reason: 'data-found' };
   const lab = /** @type {NonNullable<ReturnType<typeof decodeSetupKey>>} */ (decodeSetupKey(input.setupKey));
   const lan = !!input.lan;
   const before = structuredClone(store.config.deployment);
@@ -1695,6 +1705,7 @@ answer('server:install', async (_event, given) => {
     `--secrets-file=${secretsFile}`,
     `--out=${out}`,
     `--log=${installLog}`,
+    ...(place ? [`--data-dir=${place.folder}`] : []),
     ...(chosenMedia.mongodb ? [] : [`--mongod=${input.mongod}`]),
     `--tenant-id=${lab.id}`,
     `--code=${lab.code}`,
@@ -1753,6 +1764,81 @@ answer('server:install', async (_event, given) => {
 });
 
 /**
+ * CONTINUES with a laboratory whose data is already on this PC (D39): a
+ * Windows reinstalled while its data sat on another drive, or the server
+ * removed and installed again. The program is installed (elevated) and set up
+ * over the folder as it is — `install.js --existing` — with nothing of the
+ * laboratory made again: no owner, no recovery sheet (the one printed at its
+ * first installation still opens its backups), its paired PCs, licence file and
+ * WhatsApp all as they were. Whether it serves the network is the folder's.
+ *
+ * The licence is bound to the PC (D36): on a reinstalled Windows it reads
+ * `other-machine` until the supplier resets the key and it is activated again
+ * — the setup's next step (`server:activate`), shown with the server's state.
+ */
+answer('server:continue', async (_event, given) => {
+  if (serverInstalled()) return { ok: false, reason: 'installed' };
+  await useBundledMedia();
+  if (!chosenMedia) return { ok: false, reason: 'no-media' };
+  if (chosenMedia.light) return { ok: false, reason: 'light-media', fullDownload: fullDownloadUrl() };
+  if (!chosenMedia.winsw) return { ok: false, reason: 'no-winsw' };
+  const mongod = String(given?.mongod ?? '');
+  if (!chosenMedia.mongodb && !(/mongod\.exe$/i.test(mongod) && fs.existsSync(mongod))) return { ok: false, reason: 'invalid', problems: { mongod: 'missing' } };
+  const place = await chosenDataPlace(given?.drive);
+  if (!place) return { ok: false, reason: 'drive' };
+  if (!place.found) return { ok: false, reason: 'no-data' };
+  /** @type {boolean} */
+  let lan = false;
+  try {
+    lan = JSON.parse(fs.readFileSync(path.join(place.folder, 'server.json'), 'utf8')).gateway?.enabled === true;
+  } catch {
+    return { ok: false, reason: 'no-data' };
+  }
+  const before = structuredClone(store.config.deployment);
+  const target = { ...before, profile: /** @type {'host' | 'standalone'} */ (lan ? 'host' : 'standalone') };
+  if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
+
+  // Every file: the bundle's node.exe and install.js are about to run with administrator rights.
+  const checked = await verifyBundle(chosenMedia.bundle, { allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
+  if (!checked.ok) return { ok: false, reason: 'refused', message: checked.detail ? `${checked.reason}: ${checked.detail}` : checked.reason };
+
+  const temp = app.getPath('temp');
+  const id = randomUUID();
+  const out = path.join(temp, `space-lab-install-${id}.out.json`);
+  installLog = path.join(temp, `space-lab-install-${id}.log`);
+  // What the server writes after this is its state on THIS Windows; what is in the folder is the old one's.
+  const startedAt = new Date().toISOString();
+  const code = await runElevated(path.join(chosenMedia.bundle, 'node', 'node.exe'), [
+    path.join(chosenMedia.bundle, 'server', 'install.js'),
+    '--existing',
+    `--bundle=${chosenMedia.bundle}`,
+    `--winsw=${chosenMedia.winsw}`,
+    `--data-dir=${place.folder}`,
+    `--out=${out}`,
+    `--log=${installLog}`,
+    ...(chosenMedia.mongodb ? [] : [`--mongod=${mongod}`]),
+  ]);
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(out, 'utf8'));
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+  if (result.error) return { ok: false, reason: 'failed', message: result.error };
+  try {
+    store.changeDeployment({ profile: target.profile });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  startConnector();
+  return { ok: true, version: result.version, settings: publicSettings(), laboratory: place.found, at: startedAt };
+});
+
+/**
  * Online activation again, for a server installed while the platform could
  * not be reached. The owner's password, typed again, signs in to THIS PC's
  * server only, as at installation. The key is not looked up first: one that
@@ -1807,9 +1893,36 @@ answer('deployment:follow-move', async (event) => {
   return { ok: true, settings: publicSettings() };
 }, { lab: true });
 
-/** Where the laboratory server on this PC keeps its data (`SPACE_LAB_SERVER_DATA` in tests). */
+/**
+ * Where the laboratory server on this PC keeps its data (`SPACE_LAB_SERVER_DATA` in tests): the
+ * folder its installation recorded — another drive than Windows' since D39 — else the classic one.
+ */
 function serverDataDir() {
-  return process.env.SPACE_LAB_SERVER_DATA || path.join(process.env.ProgramData || 'C:\\ProgramData', 'SpaceLab', 'server');
+  return process.env.SPACE_LAB_SERVER_DATA || defaultDataDir();
+}
+
+/**
+ * Where the laboratory's data can go on this PC (D39, data-drives.js): its usable drives, what
+ * each already holds, and the one picked. Read again for every installation, never taken from the
+ * page — the page names a DRIVE, and the folder on it is the main process's to decide.
+ */
+async function serverDataPlaces() {
+  const places = dataPlaces(await readDrives());
+  return { places, suggested: suggestedDrive(places) };
+}
+
+/**
+ * Whether the media's server puts its data where it is told (D39): an older install.js takes
+ * `--data-dir` but registers the service on the classic folder, which would then start empty.
+ * The installer always carries its own, newer one; media chosen by hand may be older.
+ */
+const mediaKnowsPlaces = () => !!chosenMedia && fs.existsSync(path.join(chosenMedia.bundle, 'server', 'data-location.js'));
+
+/** The place on the drive the page chose: null when that is not one of this PC's usable drives. */
+async function chosenDataPlace(/** @type {unknown} */ drive) {
+  if (!mediaKnowsPlaces()) return null;
+  const letter = `${String(drive ?? '').trim().charAt(0).toUpperCase()}:`;
+  return (await serverDataPlaces()).places.find((place) => place.letter === letter) ?? null;
 }
 
 /**

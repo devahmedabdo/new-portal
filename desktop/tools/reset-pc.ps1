@@ -9,6 +9,7 @@
       start-with-Windows entry and its "Apps & features" entry;
     - the laboratory server: the SpaceLabServer service, its processes (the bundled node.exe and
       mongod.exe, the WhatsApp gateway), C:\Program Files\SpaceLab and C:\ProgramData\SpaceLab -
+      and the data folder on another drive, <X>:\SpaceLab, when the server kept it there (D39) -
       THE LABORATORY'S DATABASE, PICTURES, BACKUPS, LICENCE AND SECRETS;
     - the firewall rules Space Lab made ("Space Lab Server (LAN)", "Space Lab Analyser (TCP n)");
     - the installer's temporary files.
@@ -93,6 +94,27 @@ $programFiles = $env:ProgramFiles
 $programData = $env:ProgramData
 $serverRoot = Join-Path $programFiles 'SpaceLab'
 $dataRoot = Join-Path $programData 'SpaceLab'
+# D39: the server keeps its data on ANOTHER drive when the PC has one - `<X>:\SpaceLab\server`, the
+# folder install.js records in data-location.json. It goes too (this script leaves the PC as if
+# nothing was installed): the recorded one, and any `<X>:\SpaceLab` holding a server's folder - a
+# Windows reinstalled since has no record of it.
+$script:dataElsewhere = @()
+$recorded = Join-Path $dataRoot 'data-location.json'
+if (Test-Path $recorded) {
+  try {
+    $dir = [string](Get-Content -Raw -Encoding UTF8 $recorded | ConvertFrom-Json).dataDir
+    if ($dir -and -not $dir.ToLowerInvariant().StartsWith($dataRoot.ToLowerInvariant() + '\')) {
+      $parent = Split-Path $dir -Parent
+      $atRoot = (Split-Path $parent -Parent) -eq [IO.Path]::GetPathRoot($parent)
+      $script:dataElsewhere += $(if ((Split-Path $parent -Leaf) -ieq 'SpaceLab' -and $atRoot) { $parent } else { $dir })
+    }
+  } catch {}
+}
+foreach ($drive in @(Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+  $candidate = Join-Path $drive.Root 'SpaceLab'
+  if (Test-Path (Join-Path $candidate 'server\server.json')) { $script:dataElsewhere += $candidate }
+}
+$script:dataElsewhere = @($script:dataElsewhere | Where-Object { $_ } | Sort-Object -Unique)
 # The app's folder: electron-builder names it after the package (space-lab-desktop); the uninstall
 # entry's own path is added below, so a folder of another name is found too.
 $appDirs = @((Join-Path $UserLocalAppData 'Programs\space-lab-desktop'), (Join-Path $UserLocalAppData 'Programs\Space Lab'))
@@ -138,7 +160,7 @@ function Get-FirewallRules {
 }
 
 function Get-OurProcesses {
-  $roots = @($serverRoot, $dataRoot) + $script:appDirs | ForEach-Object { $_.ToLowerInvariant() + '\' }
+  $roots = @($serverRoot, $dataRoot) + $script:dataElsewhere + $script:appDirs | ForEach-Object { $_.ToLowerInvariant() + '\' }
   Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {
     $path = [string]$_.ExecutablePath
     $path -and ($roots | Where-Object { $path.ToLowerInvariant().StartsWith($_) })
@@ -169,7 +191,7 @@ foreach ($entry in @(Get-UninstallEntries 'Space Lab*')) {
 $script:appDirs = @($script:appDirs | Sort-Object -Unique)
 
 function Get-Inventory {
-  $folders = @($serverRoot, $dataRoot, $userData) + $script:appDirs + @(
+  $folders = @($serverRoot, $dataRoot, $userData) + $script:dataElsewhere + $script:appDirs + @(
     Get-ChildItem $UserLocalAppData -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'space-lab*' } | ForEach-Object { $_.FullName }
   )
   $shortcuts = @(
@@ -297,6 +319,13 @@ function Save-Logs {
     @{ From = (Join-Path $userData 'errors'); To = 'app-errors' },
     @{ From = (Join-Path $userData 'logs'); To = 'app-logs' }
   )
+  # A data folder on another drive (D39) keeps its server's logs there.
+  $n = 0
+  foreach ($elsewhere in $script:dataElsewhere) {
+    $n++
+    $sources += @{ From = (Join-Path $elsewhere 'server\logs'); To = "server-logs-$n" }
+    $sources += @{ From = (Join-Path $elsewhere 'server\status.json'); To = "server-status-$n.json" }
+  }
   $found = 0
   New-Item -ItemType Directory -Path $out -Force | Out-Null
   foreach ($s in $sources) {
@@ -328,7 +357,8 @@ if ($DryRun) { Write-Host ''; Write-Host 'Dry run: nothing was changed.' -Foregr
 
 Write-Host ''
 Write-Host 'This deletes the laboratory on this PC - its database, pictures, backups and licence - for good.' -ForegroundColor Red
-Write-Host 'Copy C:\ProgramData\SpaceLab\server\backups somewhere else first if the data matters.' -ForegroundColor Red
+$backupFolders = @((Join-Path $dataRoot 'server\backups')) + @($script:dataElsewhere | ForEach-Object { Join-Path $_ 'server\backups' })
+Write-Host "Copy the backups ($($backupFolders -join ', ')) somewhere else first if the data matters." -ForegroundColor Red
 if (-not $Yes) {
   $typed = Read-Host 'Type YES to remove everything listed above'
   if ($typed -ne 'YES') { Write-Host 'Nothing was changed.'; exit 1 }

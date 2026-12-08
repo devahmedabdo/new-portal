@@ -219,6 +219,84 @@ test('the server: set up, supervised, recovered, backed up, stopped and started 
   assert.doesNotMatch(log, /initiated|administrator created/, 'the service never re-initialises what setup made');
 });
 
+// ── a Windows reinstalled over a laboratory's data on another drive (D39) ──────
+
+test('a laboratory continued from its folder: the program is new, the laboratory is not — nothing set up twice, the owner\'s own password', { skip: !live && 'set SPACE_TEST_MONGOD and SPACE_TEST_SERVER_ROOT', timeout: 600_000 }, async (t) => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'space-lab-continued-'));
+  const dataDir = path.join(work, 'data');
+  /** @type {{ child: import('child_process').ChildProcess, stop: () => Promise<unknown> } | null} */
+  let server = null;
+  t.after(async () => {
+    if (server && server.child.exitCode === null) await Promise.race([server.stop(), new Promise((r) => setTimeout(r, 30_000))]);
+  });
+  const API = 5297;
+  // The program as one Windows had it, and as the next one has it: two folders, the same server.
+  const program = (/** @type {string} */ name) => {
+    const dir = path.join(work, name);
+    fs.mkdirSync(dir);
+    fs.symlinkSync(SERVER_ROOT, path.join(dir, 'api'), 'junction');
+    return path.join(dir, 'api');
+  };
+  const runSetup = (/** @type {string[]} */ args, /** @type {NodeJS.ProcessEnv} */ env) =>
+    new Promise((resolve) => {
+      const child = fork(path.join(__dirname, '..', 'server', 'setup.js'), args, { env, silent: true });
+      let out = '';
+      child.stdout.on('data', (c) => (out += c));
+      child.stderr.on('data', (c) => (out += c));
+      child.on('exit', (code) => resolve({ code, out }));
+    });
+
+  const before = program('old-windows');
+  const first = /** @type {{ code: number, out: string }} */ (
+    await runSetup(
+      [
+        `--data-dir=${dataDir}`, `--server-root=${before}`, `--mongod=${MONGOD}`, '--mongo-port=27218', `--api-port=${API}`,
+        '--tenant-id=6a3a23fb5248934a9c821efc', '--code=Continued', '--name-ar=مستمر', '--name-en=Continued', '--username=owner', '--no-catalogue',
+      ],
+      { ...process.env, OFFLINE_OWNER_PASSWORD: 'OwnerPass!2026', OFFLINE_BACKUP_PASSPHRASE: 'a recovery passphrase for tests' },
+    )
+  );
+  assert.equal(first.code, 0, first.out);
+  const keysBefore = fs.readFileSync(path.join(dataDir, 'secrets', 'backup-keys.json'), 'utf8');
+
+  // Windows goes, and its program with it; the folder stays.
+  fs.rmSync(path.dirname(before), { recursive: true, force: true });
+  const after = program('new-windows');
+  const refused = /** @type {{ code: number, out: string }} */ (await runSetup(['--existing', `--data-dir=${path.join(work, 'nothing-here')}`, `--server-root=${after}`, `--mongod=${MONGOD}`], process.env));
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.out, /holds no laboratory server/);
+
+  // No password, no passphrase: nothing of the laboratory is asked for, because nothing is made.
+  const { OFFLINE_OWNER_PASSWORD: _o, OFFLINE_BACKUP_PASSPHRASE: _p, OFFLINE_BACKUP_ADMIN_PASSWORD: _b, ...bare } = process.env;
+  const continued = /** @type {{ code: number, out: string }} */ (await runSetup(['--existing', `--data-dir=${dataDir}`, `--server-root=${after}`, `--mongod=${MONGOD}`], bare));
+  assert.equal(continued.code, 0, continued.out);
+  assert.doesNotMatch(continued.out, /initiated|created|key created/, 'nothing is set up twice');
+  assert.match(continued.out, /continued from/);
+  const config = JSON.parse(fs.readFileSync(path.join(dataDir, 'server.json'), 'utf8'));
+  assert.equal(config.serverRoot, after, 'the configuration names the new program');
+  assert.equal(config.api.port, API, 'and keeps everything else');
+  assert.equal(config.mongod.port, 27218);
+  assert.equal(fs.readFileSync(path.join(dataDir, 'secrets', 'backup-keys.json'), 'utf8'), keysBefore, 'the backup key — the first recovery sheet opens every backup');
+
+  const child = fork(path.join(__dirname, '..', 'server', 'main.js'), [`--data-dir=${dataDir}`], { silent: true });
+  let out = '';
+  child.stdout.on('data', (c) => (out += c));
+  child.stderr.on('data', (c) => (out += c));
+  server = { child, stop: () => new Promise((resolve) => { child.once('exit', resolve); child.send('shutdown'); }) };
+  await new Promise((resolve, reject) => {
+    child.on('message', (m) => m?.started && resolve(undefined));
+    child.on('exit', (code) => reject(new Error(`exited ${code}: ${out}`)));
+  });
+  const health = await until(async () => {
+    const h = await getHealth(API);
+    return h?.status === 200 ? h : null;
+  });
+  assert.equal(health.body.laboratory.code, 'continued');
+  const signIn = await fetch(`http://127.0.0.1:${API}/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ serviceCode: 'continued', username: 'owner', password: 'OwnerPass!2026' }) });
+  assert.equal(signIn.status, 200, 'the owner signs in with the password they had');
+  assert.equal(await server.stop(), 0);
+});
+
 // ── a LAN host: the gateway, a client paired with it, and the real API behind ──
 
 const LAB_ROOT = process.env.SPACE_TEST_LAB_ROOT;

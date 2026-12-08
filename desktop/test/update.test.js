@@ -294,3 +294,12 @@ test('pruning removes a copy a repair set aside, and never counts it as a versio
   assert.deepEqual(await pruneVersions(root), ['1.1.0.damaged-1730000000000']);
   assert.deepEqual(fs.readdirSync(layout(root).versions).sort(), ['1.0.0', '1.1.0']);
 });
+
+test('a failed backup before an update says why in words, not as the tool\'s JSON line', () => {
+  const { scriptFailure } = require('../server/update');
+  // Whole, `{"error":"…"}` reached the error log as `{"…":"…"}`: quoted values are scrubbed.
+  assert.equal(scriptFailure({ status: 1, stdout: '', stderr: 'progress\n{"error":"No space left on device"}\n' }), 'No space left on device');
+  assert.equal(scriptFailure({ status: 1, stdout: '', stderr: 'Error: Cannot find module x\r\n    at load (main.js:1:2)' }), 'at load (main.js:1:2)');
+  assert.equal(scriptFailure({ status: null, stdout: null, stderr: null, error: new Error('spawn node ENOENT') }), 'spawn node ENOENT');
+  assert.equal(scriptFailure({ status: 3, stdout: '', stderr: '' }), 'exit code 3');
+});

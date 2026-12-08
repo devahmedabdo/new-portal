@@ -5,12 +5,13 @@ const path = require('node:path');
 
 const { loadServerConfig, validateServerConfig } = require('./config');
 const { Supervisor } = require('./supervisor');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * The offline laboratory server's entry point — what the Windows service
  * (`winsw/SpaceLabServer.xml`) runs:
  *
- *   node main.js --data-dir=<C:\ProgramData\SpaceLab\server>
+ *   node main.js --data-dir=<the data folder: D:\SpaceLab\server, or C:\ProgramData\SpaceLab\server>
  *
  * Stops cleanly on Ctrl+C (how the service manager asks), on SIGTERM, or on a
  * `shutdown` message when started by another Node process (the tests).
@@ -18,7 +19,7 @@ const { Supervisor } = require('./supervisor');
 
 function dataDirFromArgs(argv) {
   const flag = argv.find((arg) => arg.startsWith('--data-dir='));
-  return flag ? flag.slice('--data-dir='.length) : path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
+  return flag ? flag.slice('--data-dir='.length) : defaultDataDir();
 }
 
 async function main() {

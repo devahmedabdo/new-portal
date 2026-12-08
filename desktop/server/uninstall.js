@@ -8,12 +8,13 @@ const { spawn, spawnSync } = require('node:child_process');
 const { paths, writeAtomic } = require('./config');
 const { backupBeforeUpdate, serviceController } = require('./update');
 const { layout, readState } = require('./versions');
+const { defaultDataDir } = require('./data-location');
 
 /**
  * Removes the laboratory server's PROGRAM from this PC and keeps its DATA —
  * run elevated:
  *
- *   node uninstall.js [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=C:\ProgramData\SpaceLab\server]
+ *   node uninstall.js [--install-root=C:\Program Files\SpaceLab\Server] [--data-dir=<the data folder; the recorded one by default>]
  *                     [--no-backup] [--no-service] [--out=<file>] [--log=<file>]
  *
  *   1. a last backup, while the server still runs (backups\before-uninstall;
@@ -33,7 +34,6 @@ const { layout, readState } = require('./versions');
  */
 
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
-const DEFAULT_DATA = path.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SpaceLab', 'server');
 const FIREWALL_RULE = 'Space Lab Server (LAN)';
 
 function flags(/** @type {string[]} */ argv) {
@@ -71,7 +71,7 @@ const inside = (/** @type {string} */ inner, /** @type {string} */ outer) => pat
 async function uninstall({ argv, log = console.log, exec = (file, args) => spawnSync(file, args, { encoding: 'utf8', windowsHide: true }), controller }) {
   const values = flags(argv);
   const root = path.resolve(values.get('install-root') ?? DEFAULT_ROOT);
-  const dataDir = path.resolve(values.get('data-dir') ?? DEFAULT_DATA);
+  const dataDir = path.resolve(values.get('data-dir') ?? defaultDataDir());
   const where = layout(root);
   if (!fs.existsSync(where.state) && !fs.existsSync(where.current)) throw new Error(`No laboratory server is installed in ${root}.`);
   const version = readState(root).current;

@@ -22,6 +22,16 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  *   node setup.js --copy-of=<the cloud lab API> --data-dir=… --server-root=… --mongod=… [--node=…]
  *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…>
  *
+ *   node setup.js --existing --data-dir=… --server-root=… --mongod=… [--node=…] [--lab-root=…] [--no-firewall]
+ *
+ * --existing CONTINUES with a laboratory whose data folder is already there
+ * (D39): a Windows reinstalled while the data sat on another drive, or the
+ * server installed again after an uninstall. Nothing of the laboratory is made
+ * — no owner, no passwords, no backup key: its own are in the folder, and the
+ * recovery sheet printed at its first installation still opens its backups.
+ * Only what names the PROGRAM is rewritten to this installation's, and Windows'
+ * side of it (the firewall rule of a LAN host) is put back.
+ *
  * --copy-of makes this PC a BRANCH COPY of an online laboratory (D37, copy.js):
  * no owner, no passwords, no backups and no laboratory set up here — the API
  * takes all of it from the cloud once the laboratory registers the copy (This
@@ -176,6 +186,64 @@ async function setupCopy(values, need, cloud, log) {
   return { dataDir, config: where.config, copy: true };
 }
 
+/**
+ * --existing (D39): the program is new — another Windows, or installed again
+ * — and the laboratory is the folder's. What named the old program (the API,
+ * Node, MongoDB, this script's folder, the lab build a LAN host serves) is
+ * pointed at this installation's; ports, database, backups and everything else
+ * are kept as they are. MongoDB is started once to prove the folder opens with
+ * its own keys before the service is registered on it.
+ *
+ * @param {Map<string, string>} values
+ * @param {(name: string) => string} need
+ * @param {(line: string) => void} log
+ */
+async function setupExisting(values, need, log) {
+  const dataDir = path.resolve(need('data-dir'));
+  const where = paths(dataDir);
+  if (!fs.existsSync(where.config)) throw new Error(`${dataDir} holds no laboratory server to continue with.`);
+  const config = loadServerConfig(dataDir);
+  if (config.copy?.cloud) throw new Error(`${dataDir} holds a branch copy of ${config.copy.code}: a copy is installed again from the cloud, not continued.`);
+  if (!fs.existsSync(where.secretsFile) || !fs.existsSync(where.keyFile)) {
+    throw new Error(`${dataDir} has lost its secrets (secrets\\): its database cannot be opened. Install the laboratory afresh and restore a backup.`);
+  }
+  const program = newConfig(values, need);
+  config.serverRoot = program.serverRoot;
+  config.node = program.node;
+  config.mongod = { ...config.mongod, binary: program.mongod.binary };
+  config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;
+  if (config.gateway.enabled) config.gateway = { ...config.gateway, labRoot: path.resolve(need('lab-root')) };
+  const problems = validateServerConfig(config);
+  if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
+  writeServerConfig(dataDir, config);
+  log(`configuration: ${where.config} (continued — the laboratory's data as it was)`);
+  if (config.gateway.enabled && !values.has('no-firewall')) log(`firewall: ${allowThroughFirewall(config)}`);
+
+  const secrets = ensureSecrets(where.secretsFile, log);
+  const driver = require(path.join(config.serverRoot, 'node_modules', 'mongodb'));
+  const mongo = new ManagedMongo({
+    binary: config.mongod.binary,
+    dbPath: where.db,
+    port: config.mongod.port,
+    replSet: config.mongod.replSet,
+    keyFile: where.keyFile,
+    logFile: path.join(where.logs, 'mongod.log'),
+    driver,
+    secrets,
+    database: config.database,
+    log,
+  });
+  await mongo.start();
+  try {
+    // The users and the replica set are there already: this is the check that they answer.
+    await mongo.initialize();
+  } finally {
+    await mongo.stop();
+  }
+  log(`laboratory: continued from ${dataDir}${fs.existsSync(where.backupKeys) ? ' — its backups open with the recovery passphrase printed when it was first installed' : ''}`);
+  return { dataDir, config: where.config, existing: true };
+}
+
 async function setup(argv, log = console.log) {
   const values = flags(argv);
   const need = (name) => {
@@ -186,6 +254,10 @@ async function setup(argv, log = console.log) {
   const copyOf = values.has('copy-of') ? cloudAddress(values.get('copy-of')) : null;
   if (values.has('copy-of') && !copyOf) throw new Error('--copy-of must be the cloud lab API’s HTTPS address.');
   if (copyOf && values.has('lan')) throw new Error('A branch copy does not serve the network yet: leave --lan out.');
+  if (values.has('existing')) {
+    if (copyOf) throw new Error('--existing continues a laboratory server; a branch copy is installed with --copy-of alone.');
+    return setupExisting(values, need, log);
+  }
   const owner = process.env.OFFLINE_OWNER_PASSWORD ?? '';
   const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
   if (copyOf) return setupCopy(values, need, copyOf, log);

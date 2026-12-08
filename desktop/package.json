@@ -1,7 +1,7 @@
 {
   "name": "space-lab-desktop",
   "productName": "Space Lab",
-  "version": "1.0.29",
+  "version": "1.0.30",
   "description": "The laboratory's desktop app: the lab dashboard, and the connector that links its analysers.",
   "private": true,
   "main": "src/main/main.js",

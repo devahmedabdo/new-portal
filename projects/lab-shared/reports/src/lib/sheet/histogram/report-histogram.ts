@@ -35,7 +35,53 @@ export function histogramGeometry(points: readonly number[] | null | undefined, 
 }
 
 /** WBC, RBC, PLT — the names every laboratory reads them by, in either language. */
-const TITLES: Record<ReportHistogram['kind'], string> = { wbc: 'WBC', rbc: 'RBC', plt: 'PLT', other: '' };
+export const HISTOGRAM_TITLES: Record<ReportHistogram['kind'], string> = { wbc: 'WBC', rbc: 'RBC', plt: 'PLT', other: '' };
+
+/** A histogram's heading: its kind's name, else the name the analyser gave it. */
+export function histogramTitle(histogram: ReportHistogram): string {
+  return HISTOGRAM_TITLES[histogram.kind] || histogram.name || '';
+}
+
+/** Text going into markup. */
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * One histogram as plain HTML, for a WRITTEN report's `{{histogram.wbc}}`
+ * (`report-content.ts`): the same frame and drawing as `ReportHistogramView`,
+ * in markup the report's HTML cleaner keeps — so the curve drawn from numbers
+ * is an SVG as an `<img>` (an SVG shown as a picture runs nothing), and the
+ * analyser's own picture is that picture. Empty when there is nothing to draw.
+ */
+export function histogramMarkup(histogram: ReportHistogram, heightMm = 22): string {
+  const g = histogramGeometry(histogram.points, histogram.lines);
+  let src = '';
+  if (g) {
+    const h = HISTOGRAM_BOX.height;
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${g.width} ${h}" preserveAspectRatio="none">` +
+      `<path d="${g.area}" fill="#000" fill-opacity="0.1"/>` +
+      g.dividers
+        .map((at) => `<line x1="${at}" x2="${at}" y1="0" y2="${h}" stroke="#000" stroke-opacity="0.55" stroke-width="0.8" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`)
+        .join('') +
+      `<path d="${g.line}" fill="none" stroke="#000" stroke-width="1.3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>` +
+      '</svg>';
+    src = `data:image/svg+xml;base64,${btoa(svg)}`;
+  } else if (histogram.src) {
+    src = histogram.src;
+  }
+  if (!src) return '';
+  const title = histogramTitle(histogram);
+  return (
+    '<figure style="margin:0 0 6px">' +
+    (title ? `<figcaption style="margin-bottom:2px;font-size:10px;font-weight:600;line-height:1.2">${escapeHtml(title)}</figcaption>` : '') +
+    // Channels run left to right in either language, as on the sheet.
+    `<div dir="ltr" style="height:${heightMm}mm;border:1px solid rgba(0,0,0,0.3)">` +
+    `<img src="${escapeHtml(src)}" alt="" style="display:block;width:100%;height:100%;object-fit:contain">` +
+    '</div></figure>'
+  );
+}
 
 /**
  * One histogram, drawn into the `<figure>` it sits on — the sheet's last
@@ -77,5 +123,5 @@ export class ReportHistogramView {
 
   protected readonly box = HISTOGRAM_BOX;
   protected readonly geometry = computed(() => histogramGeometry(this.histogram().points, this.histogram().lines));
-  protected readonly title = computed(() => TITLES[this.histogram().kind] || this.histogram().name || '');
+  protected readonly title = computed(() => histogramTitle(this.histogram()));
 }

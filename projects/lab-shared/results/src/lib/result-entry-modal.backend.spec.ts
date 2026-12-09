@@ -234,6 +234,38 @@ describe('the pictures on a result that already exists', () => {
   });
 });
 
+// The owner, 2026-12-08: realLab's ready-made comments, offered per test beside the note.
+describe('the test’s ready-made comments', () => {
+  const notesOf = (fixture: ReturnType<typeof render>) =>
+    (fixture.componentInstance as unknown as { notes(): string }).notes();
+
+  it('are offered under the note box, and a tap adds one on a line of its own — once', async () => {
+    const sheet = { ...SHEET, reportComment: 'Fasting 12 h', presetComments: ['Repeat after a week', '  ', 'Hemolysed sample'] };
+    const fixture = render({ ...trial, sheet: () => of(sheet as unknown as ResultSheet) });
+    const host = await settle(fixture);
+    const offered = [...host.querySelectorAll<HTMLButtonElement>('[data-preset-comment]')];
+    // A blank phrase offers nothing to add.
+    expect(offered.map((button) => button.textContent!.trim())).toEqual(['Repeat after a week', 'Hemolysed sample']);
+
+    offered[1].click();
+    expect(notesOf(fixture)).toBe('Fasting 12 h\nHemolysed sample');
+    offered[1].click();
+    expect(notesOf(fixture)).toBe('Fasting 12 h\nHemolysed sample');
+    offered[0].click();
+    expect(notesOf(fixture)).toBe('Fasting 12 h\nHemolysed sample\nRepeat after a week');
+  });
+
+  it('an empty note takes the phrase alone; a test with none (or an older API) offers nothing', async () => {
+    const fixture = render({ ...trial, sheet: () => of({ ...SHEET, presetComments: ['Repeat after a week'] } as unknown as ResultSheet) });
+    const host = await settle(fixture);
+    host.querySelector<HTMLButtonElement>('[data-preset-comment]')!.click();
+    expect(notesOf(fixture)).toBe('Repeat after a week');
+
+    const none = await settle(render(trial));
+    expect(none.querySelector('[data-preset-comments]')).toBeNull();
+  });
+});
+
 // The owner, 2026-12-06: «لما اكون فاتح النتيجه وكله تمام وادوس انتر يحفظ».
 describe('Enter saves, as Save does', () => {
   function withSave() {

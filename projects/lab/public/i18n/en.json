@@ -2787,6 +2787,7 @@
         "closed": "This analysis no longer takes new pictures. Those already here are kept, and can still be removed."
       },
       "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
+      "presetComments": "Ready-made comments:",
       "histograms": "Histograms from the analyser",
       "noParameters": "This test has no parameters defined.",
       "verify": "Verify",
@@ -3050,6 +3051,11 @@
         "clinicalQuestionsHint": "Asked at reception when this test is ordered — each question once per visit, however many of its tests ask it.",
         "reportComment": "Default note on the report",
         "reportCommentHint": "Result entry starts this test’s note from here; the technician edits it per patient, and the report prints what was saved.",
+        "presetComments": "Ready-made comments",
+        "presetCommentsHint": "Phrases written again and again under this test. Result entry offers them under the note box, and a tap adds one to the note.",
+        "presetComment": "Comment {{n}}",
+        "presetCommentRemove": "Remove the comment",
+        "presetCommentAdd": "Add a ready-made comment",
         "acceptsImages": "Pictures with the result",
         "acceptsImagesHint": "For an analysis read under a microscope or on a gel — a urine sediment. Its result entry then offers pictures, which print under it on the report. Leave it off for a number such as a fasting sugar.",
         "isCulture": "Culture and sensitivity",
@@ -6059,7 +6065,7 @@
         "hint": "The old system's database file — copy it while the old program is closed.",
         "hints": {
           "lab2k": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
-          "reallab": "realLab keeps everything in one .mdb file beside the program. Copy it while realLab is closed. It keeps no list of patients: visits are joined into one patient by name, sex and age.",
+          "reallab": "realLab keeps everything in one file beside the program: Patients.mdb, or patients.mdf where it runs on SQL Server. Copy it while realLab is closed — an .mdf while SQL Server is stopped or the database is detached; SQL Server need not be installed to restore it. It keeps no list of patients: visits are joined into one patient by national ID, else by name, sex and age.",
           "andalus": "Al-Andalus keeps everything in one data.mdb file in its program folder. Copy it while the program is closed. It recorded no payments, so every visit is restored as paid in full."
         },
         "reading": "Reading the file — a large one takes a minute…"
@@ -6078,7 +6084,8 @@
         "already": "Already restored from this system: {{patients}} patients and {{visits}} visits. They are kept as they are; only what is missing is written.",
         "problemsTitle": "Brought over with a note",
         "problemsWholeFile": "Brought over with a note — counted over the whole file",
-        "expenses": "Paid out: {{count}} expenses under {{categories}} names, {{total}} in all — each name becomes an expense category"
+        "expenses": "Paid out: {{count}} expenses under {{categories}} names, {{total}} in all — each name becomes an expense category",
+        "normals": "Its own normals: {{ranges}} readings with the old system’s ranges · {{comments}} with a note for a low or high result · {{preset}} ready-made comments"
       },
       "from": {
         "label": "Restore from",
@@ -6109,6 +6116,9 @@
         "payment-not-recorded": "{{count}} visits with no payment recorded in the old system — restored as paid in full",
         "result-without-order": "{{count}} results of a test missing from the visit’s order — added to the visit at no charge",
         "reading-without-label": "{{count}} readings on an unnamed line of a test’s form — not carried, as what they measure is unknown",
+        "reading-not-carried": "{{count}} readings in a form column whose meaning the old system does not say — not carried",
+        "report-not-carried": "{{count}} results that only say “See Report” — the report was a separate document, so there is no value to carry",
+        "visit-renumbered": "{{count}} visits whose old number was missing or used twice — given the next free number",
         "expense-not-positive": "{{count}} expenses with no amount (zero or less) — not carried",
         "expense-without-date": "{{count}} expenses with no date — not carried",
         "expense-without-name": "{{count}} expenses with no name — filed under “مصروفات أخرى”"
@@ -6151,6 +6161,8 @@
       "run": {
         "title": "Restore",
         "applyPrices": "Use the old cash prices in the default price list",
+        "applyRanges": "Use the old system’s normal ranges, and its notes for a low or high result",
+        "applyRangesHint": "Written on the matching parameters only, in this laboratory only, by sex and age. A parameter in another unit, or whose old ranges cover no adult, is left as it is.",
         "hint": "Runs in the background — you can leave this page and come back. Records keep their old dates and numbers.",
         "start": "Restore",
         "again": "Run again — it carries on where it stopped",
@@ -6175,7 +6187,10 @@
         "catalogue": "{{created}} tests created, {{parameters}} parameters added, {{prices}} prices set",
         "existing": "Already there and left as they were: {{visits}} visits, {{patients}} patients",
         "expenses": "{{expenses}} expenses written, {{categories}} expense categories created",
-        "expensesClosed": "{{count}} expenses left out: their day is closed"
+        "expensesClosed": "{{count}} expenses left out: their day is closed",
+        "ranges": "The old normal ranges on {{parameters}} parameters, {{profiles}} new reference profiles",
+        "rangesLeft": "{{count}} parameters kept their own ranges: {{otherUnit}} in another unit, {{incomplete}} with old ranges that cover no adult",
+        "comments": "{{comments}} comments by result and {{preset}} ready-made comments added to tests"
       },
       "status": {
         "ready": "Ready",
@@ -6208,11 +6223,10 @@
         "keptAll": "Kept, as the laboratory uses them: {{visits}} visits, {{patients}} patients, {{doctors}} doctors, {{catalogue}} catalogue entries",
         "expenses": "· {{count}} expenses",
         "deletedExpenses": "{{expenses}} expenses and {{categories}} expense categories it created",
-        "keptExpenses": "{{count}} expenses kept: their day is closed, and the closing counted them"
-      },
-      "merge": {
-        "title": "Duplicates after the restore",
-        "hint": "An old system that opened a new file on every visit leaves one person in many files, and one doctor typed many ways. Work through them here: nothing is merged until you tick the records that are the same."
+        "keptExpenses": "{{count}} expenses kept: their day is closed, and the closing counted them",
+        "deletedRanges": "{{ranges}} parameters given back the ranges they had, {{profiles}} reference profiles it made deleted",
+        "deletedComments": "{{comments}} comments by result and {{preset}} ready-made comments it added taken off",
+        "keptRanges": "Kept: the ranges of {{ranges}} parameters changed by hand since, and {{profiles}} reference profiles the laboratory uses"
       }
     },
     "menus": {
@@ -6801,6 +6815,7 @@
         "steps": "The visit’s steps",
         "beforeApproval": "Before approval",
         "onSave": "When a new visit is saved",
+        "invoice": "The client’s invoice",
         "tubes": "Tubes"
       },
       "hideCollect": "Hide the «collect samples» button",
@@ -6831,7 +6846,9 @@
         "unapproved": "{{count}} of the tests on this report are not approved yet."
       },
       "amendWithoutReason": "Hide the reason for amending a result",
-      "amendWithoutReasonHint": "Amending an approved result does not ask for a reason. The amendment is still recorded in the visit history, still needs permission to edit results, and the result goes back to awaiting approval (or is approved on save when the approve button is hidden)."
+      "amendWithoutReasonHint": "Amending an approved result does not ask for a reason. The amendment is still recorded in the visit history, still needs permission to edit results, and the result goes back to awaiting approval (or is approved on save when the approve button is hidden).",
+      "invoiceHidePrices": "Hide each test’s price on the client’s invoice",
+      "invoiceHidePricesHint": "The tests are listed without the price of each. The total, discount, paid and remaining still print."
     },
     "visitPrint": {
       "phone": "Phone",

@@ -266,6 +266,21 @@ export class ResultEntryModal {
   protected readonly serverError = signal<string | null>(null);
   protected readonly notes = signal<string>('');
 
+  /** The test's ready-made comments, offered under the note box. */
+  protected readonly presetComments = computed(() =>
+    (this.sheet()?.presetComments ?? []).map((text) => text.trim()).filter(Boolean),
+  );
+
+  /**
+   * Add a ready-made comment to the note — on a line of its own after what is
+   * there, and only once: a second tap on the same phrase changes nothing.
+   */
+  protected addPresetComment(text: string): void {
+    const current = this.notes().trimEnd();
+    if (current.split('\n').some((line) => line.trim() === text)) return;
+    this.notes.set(current ? `${current}\n${text}` : text);
+  }
+
   /** What was typed, by column (link) id. Calculated columns never appear here. */
   protected readonly values = signal<Record<ObjectId, string>>({});
 

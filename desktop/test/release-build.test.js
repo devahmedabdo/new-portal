@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { nextPatch, compareVersions, builtReleases, isNgServe, isLibsWatch, readFlags, planRelease } = require('../tools/release-build');
+const { nextPatch, compareVersions, builtReleases, isNgServe, isTestRun, isLibsWatch, readFlags, planRelease } = require('../tools/release-build');
 
 /** A release root with the given folders; a full server gets its manifest, an installer its .exe. */
 function releaseRoot(/** @type {Record<string, string[]>} */ days) {
@@ -81,4 +81,15 @@ test('ng serve and the libraries\' watch are told from other node processes', ()
   assert.equal(isNgServe('node tools/release-build.js'), false);
   assert.equal(isLibsWatch('node tools/build.mjs --watch'), true);
   assert.equal(isLibsWatch('node tools/build.mjs'), false);
+});
+
+test('a test run is told from a build', () => {
+  // What ran beside the 1.0.31 release on 2026-12-09, holding 3.7 GB.
+  assert.equal(isTestRun('"C:\\Program Files\\nodejs\\node.exe" D:\\Back-End\\space-sass\\node_modules\\jest-worker\\build\\processChild.js'), true);
+  assert.equal(isTestRun('"node" "D:\\Back-End\\space-sass\\node_modules\\.bin\\\\..\\jest\\bin\\jest.js" libs/common apps/lab'), true);
+  assert.equal(isTestRun('node node_modules/vitest/vitest.mjs run'), true);
+  assert.equal(isTestRun('node node_modules/@angular/cli/bin/ng.js test lab --watch=false'), true);
+  assert.equal(isTestRun('node node_modules/@angular/cli/bin/ng.js build lab'), false);
+  assert.equal(isTestRun('node node_modules/@angular/cli/bin/ng.js serve lab'), false);
+  assert.equal(isTestRun('node tools/release-build.js --from=installer'), false);
 });

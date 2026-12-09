@@ -539,7 +539,7 @@ export class ReportSheet {
 
   /** Whether an analysis in the table brings histograms — the column is headed by them when it brings no pictures. */
   protected hasHistograms(group: ReportGroup): boolean {
-    return group.tests.some((test) => Boolean(test.histograms?.length));
+    return group.tests.some((test) => Boolean(test.histograms?.length) && !this.placesOwnHistograms(test));
   }
 
   /**
@@ -548,7 +548,7 @@ export class ReportSheet {
    * history, then its pictures. Null when it has none, so the cell is empty.
    */
   protected sideOf(test: ReportTest): { histograms: ReportHistogram[]; images: ReportImage[]; trends: ReportTrend[] } | null {
-    const histograms = test.histograms ?? [];
+    const histograms = test.histograms?.length && !this.placesOwnHistograms(test) ? test.histograms : [];
     const images = test.images?.length && !this.placesOwnImages(test) ? test.images : [];
     const trends = this.rendererOf(test) ? [] : reportTrends(test);
     return histograms.length || images.length || trends.length ? { histograms, images, trends } : null;
@@ -574,6 +574,16 @@ export class ReportSheet {
   protected placesOwnImages(test: ReportTest): boolean {
     const body = this.bodyOf(test);
     return body.layout === 'custom' && /\{\{\s*images?\b/i.test(body.customContent ?? '');
+  }
+
+  /**
+   * Whether a WRITTEN report puts the analyser's histograms on the page itself
+   * (`{{histogram.wbc}}`, `{{histograms}}`) — then none goes to the column, by
+   * the rule its pictures follow.
+   */
+  protected placesOwnHistograms(test: ReportTest): boolean {
+    const body = this.bodyOf(test);
+    return body.layout === 'custom' && /\{\{\s*histograms?\b/i.test(body.customContent ?? '');
   }
 
   /**

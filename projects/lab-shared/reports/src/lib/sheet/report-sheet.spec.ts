@@ -7,6 +7,19 @@ import { Letterhead, completeTemplate } from '../report-design.models';
 import { SAMPLE_LAB, sampleReport } from '../sample/report-sample';
 import { ReportSheet } from './report-sheet';
 
+/**
+ * The line under a reading row. The row's CELLS draw it, from the row's
+ * `--row-line` (2026-12-09: on the row, the PDF drew it across the pictures
+ * column) — read here as the border it makes.
+ */
+function rowLine(row: HTMLElement): CSSStyleDeclaration {
+  const probe = document.createElement('div');
+  const line = row.style.getPropertyValue('--row-line');
+  if (line && line !== 'none') probe.style.borderBottom = line;
+  return probe.style;
+}
+
+
 function render(inputs: Record<string, unknown>) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
@@ -195,7 +208,7 @@ describe('the report sheet', () => {
     it('draws no line by default, and keeps 8px under every column header', () => {
       const host = render({ report: sampleReport() }).nativeElement as HTMLElement;
 
-      expect(values(host).every((row) => row.style.borderBottomStyle === '')).toBe(true);
+      expect(values(host).every((row) => rowLine(row).borderBottomStyle === '')).toBe(true);
       const gaps = [...host.querySelectorAll<HTMLElement>('[data-report-header-gap] td')];
       expect(gaps).toHaveLength(host.querySelectorAll('[data-report-columns]').length);
       expect(gaps[0].style.height).toBe('8px');
@@ -219,12 +232,14 @@ describe('the report sheet', () => {
         const tableRows = row.closest('table')!.querySelectorAll('[data-report-value]');
         const endsTable = tableRows[tableRows.length - 1] === row;
         if (endsTable || next?.matches('[data-report-comment], [data-report-previous]')) {
-          expect(row.style.borderBottomStyle).toBe('');
+          expect(rowLine(row).borderBottomStyle).toBe('');
           continue;
         }
-        expect(row.style.borderBottomWidth).toBe('1px');
-        expect(row.style.borderBottomStyle).toBe('dashed');
-        expect(row.style.borderBottomColor).toBe('rgb(255, 0, 0)');
+        expect(rowLine(row).borderBottomWidth).toBe('1px');
+        expect(rowLine(row).borderBottomStyle).toBe('dashed');
+        expect(rowLine(row).borderBottomColor).toBe('rgb(255, 0, 0)');
+        // Drawn by the cells, never the row: a row's line would cross the pictures column.
+        expect(row.style.borderBottomStyle).toBe('');
       }
       // The name and section rows are not values: no line of this kind on them.
       expect(host.querySelector<HTMLElement>('[data-report-test-name]')!.style.borderBottomStyle).toBe('');
@@ -250,7 +265,7 @@ describe('the report sheet', () => {
       );
       const host = render({ report: { ...report, tests } }).nativeElement as HTMLElement;
       const lined = [...host.querySelectorAll('[data-report-test]')].map((test) =>
-        [...test.querySelectorAll<HTMLElement>('[data-report-value]')].every((row) => row.style.borderBottomStyle === 'solid'),
+        [...test.querySelectorAll<HTMLElement>('[data-report-value]')].every((row) => rowLine(row).borderBottomStyle === 'solid'),
       );
 
       // CBC, HBs Antigen, HCV Antibody, urine — and the two virology tests still share one table.

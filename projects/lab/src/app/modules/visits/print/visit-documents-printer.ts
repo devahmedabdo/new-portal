@@ -110,15 +110,17 @@ export class VisitDocumentsPrinter {
               catchError(() => of([])),
             ),
             lab: this.lab(),
+            // Whether the lines print their prices (`invoiceHidePrices`) — read, not assumed.
+            settings: this.settings.whenLoaded(),
           });
         }),
       )
       .subscribe({
-        next: ({ visit, items, invoice, payments, lab }) => {
+        next: ({ visit, items, invoice, payments, lab, settings }) => {
           const paper = this.paper.paper();
           const lines = items ?? [];
           this.printer.printComponent(InvoiceSheet, {
-            inputs: { visit, items: lines, invoice, payments, lab, paper },
+            inputs: { visit, items: lines, invoice, payments, lab, paper, hidePrices: settings.invoiceHidePrices },
             title: `invoice-${invoice?.code || visit.code}`,
             page: invoicePage(paper, lines.length, payments.length),
             kind: 'invoice',

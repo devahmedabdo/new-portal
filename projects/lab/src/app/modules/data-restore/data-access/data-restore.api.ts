@@ -33,6 +33,12 @@ export interface RestoreSummary {
     tests: number; doctors: number; patients: number; visits: number; results: number; readings: number; laterPayments: number;
     /** What the laboratory paid out, and the categories (one per name) it is filed under. */
     expenses: number; expenseCategories: number;
+    /**
+     * The old system's own normals and notes (absent from a read before
+     * 2026-12-09): readings carrying intervals of their own, readings with a
+     * note for a low or high result, and the tests' ready-made comments.
+     */
+    ranges?: number; resultComments?: number; presetComments?: number;
   };
   /** The first and last visit of what is KEPT — the whole file's when no `fromDay` is set. */
   period: { from: string; to: string } | null;
@@ -87,6 +93,17 @@ export interface RestoreReport {
    * run before expenses were restored.
    */
   expenses?: { created: number; existing: number; closedDays: number; categories: { created: number; reused: number } };
+  /**
+   * The old system's normals taken as the laboratory's own (`applyRanges`):
+   * parameters given them, profiles made for their bands, and parameters left
+   * as they were — their unit differs, or the old ranges hold no adult.
+   * Absent on a report from before 2026-12-09.
+   */
+  ranges?: { parameters: number; profiles: number; otherUnit: number; incomplete: number };
+  /** Comments by result added to tests from the old system's low and high notes. */
+  resultComments?: number;
+  /** Ready-made comments added to tests. */
+  presetComments?: number;
   seconds: number;
 }
 
@@ -98,6 +115,12 @@ export interface RestoreJob {
   summary: RestoreSummary;
   matches?: TestMatch[];
   applyPrices: boolean;
+  /**
+   * Take the old system's normal ranges (and its notes for a low or high
+   * result) as the laboratory's own, on the parameters they match. Absent from
+   * an older API: read as on, its default.
+   */
+  applyRanges?: boolean;
   /**
    * Restore from this day on (`yyyy-MM-dd`, on the laboratory's clock); null:
    * the whole file. The summary and the matches are of what it keeps.
@@ -137,11 +160,15 @@ export interface UndoReport {
     patients: number; visits: number; items: number; results: number; invoices: number; payments: number;
     doctors: number; tests: number; links: number; parameters: number; categories: number; prices: number;
     expenses: number; expenseCategories: number;
+    /** Parameters given back the intervals they had, profiles made for the old bands, comments taken off tests. */
+    ranges?: number; profiles?: number; resultComments?: number; presetComments?: number;
   };
   kept: {
     patients: number; visits: number; doctors: number; tests: number; links: number; parameters: number; categories: number;
     /** On a day closed since: the closing counted them. */
     expenses: number; expenseCategories: number;
+    /** Parameters whose intervals were changed by hand since, and profiles an interval of theirs names. */
+    ranges?: number; profiles?: number;
   };
   seconds: number;
 }
@@ -177,7 +204,7 @@ export class DataRestoreApi {
   }
 
   /** A new `fromDay` has the server read the kept file again: seconds, for a large one. */
-  setOptions(id: string, options: { applyPrices?: boolean; fromDay?: string | null }): Observable<RestoreJob> {
+  setOptions(id: string, options: { applyPrices?: boolean; applyRanges?: boolean; fromDay?: string | null }): Observable<RestoreJob> {
     return this.api.patch<RestoreJob>(`${this.path}/jobs/${id}`, options);
   }
 

@@ -56,14 +56,18 @@ import { PrintLab } from './print-lab';
           <thead>
             <tr>
               <th>{{ t('lis.visits.fields.test') }}</th>
-              <th class="inv__num">{{ t('lis.visits.fields.price') }}</th>
+              @if (!hidePrices()) {
+                <th class="inv__num">{{ t('lis.visits.fields.price') }}</th>
+              }
             </tr>
           </thead>
           <tbody>
             @for (item of items(); track item._id) {
               <tr data-invoice-line>
                 <td>{{ item.test.name | localized }}</td>
-                <td class="inv__num">{{ item.price | money }}</td>
+                @if (!hidePrices()) {
+                  <td class="inv__num" data-invoice-line-price>{{ item.price | money }}</td>
+                }
               </tr>
             }
           </tbody>
@@ -147,6 +151,11 @@ export class InvoiceSheet {
   readonly payments = input<readonly PaymentRow[]>([]);
   readonly lab = input.required<PrintLab>();
   readonly paper = input<InvoicePaper>('receipt80');
+  /**
+   * The tests without the price of each — the laboratory's visit settings
+   * (`invoiceHidePrices`). The totals below still print.
+   */
+  readonly hidePrices = input(false);
 
   protected readonly printedAt = new Date();
   protected readonly patient = computed(() => visitPatient(this.visit()));

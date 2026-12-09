@@ -208,10 +208,9 @@ With `tubePerSection` both group within a section (`{ bySection }` / `{ sectionO
 
 **Duplicate patients and doctors are MERGED by a person, never by a name** (2026-12-01; lab API
 `modules/labs/merge`, contract in its `FRONTEND.md`; lab app `modules/merge` at `/merge/patients` and
-`/merge/doctors`, cards on Settings → Data, a *Duplicates* button and a *Merge* bulk action on both lists,
-and the same screen — `MergePanel` — as the Restore page's last card, where a restore's duplicates come from;
-that card shows one kind at a time and clears the list's `q`/`page`/`f.*` keys on a switch, because a data
-table keeps its query in the address and the patients' filters would otherwise filter the doctors').
+`/merge/doctors`, cards on Settings → Data, a *Duplicates* button and a *Merge* bulk action on both lists.
+NOT on the Restore page any more (the owner, 2026-12-09: "the sidebar is enough") — `MergePanel` keeps its
+`syncTabs` input from that card).
 The list groups names that FOLD alike (`name-fold.ts`: hamza forms, ة/ه, ى/ي, harakat, «عبد ال…»; for
 doctors a title too). A review of one name ticks NOTHING by itself and goes through a confirm step listing what
 moves. **«دمج الكل» on the list's toolbar merges the WHOLE list** as filtered (the owner, 2026-12-01: 5,000+

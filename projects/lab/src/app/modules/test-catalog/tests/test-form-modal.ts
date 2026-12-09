@@ -94,6 +94,12 @@ const TEST_INTERPRETATIONS = new InjectionToken<WritableSignal<TestInterpretatio
   'TEST_INTERPRETATIONS',
 );
 
+/**
+ * The ready-made notes result entry offers beside the note — held outside the
+ * store as the rules are, and sent only once someone edited them.
+ */
+const TEST_PRESET_COMMENTS = new InjectionToken<WritableSignal<string[] | null>>('TEST_PRESET_COMMENTS');
+
 /** One lookup row from `GET /lab-parameters/lookup`, meta fields spread in. */
 interface ParameterOption {
   _id: ObjectId;
@@ -189,6 +195,7 @@ interface RowValue {
     // Null until the editor has something to say, so a save that never opened
     // the tab leaves the rules exactly as they were.
     { provide: TEST_INTERPRETATIONS, useFactory: () => signal<TestInterpretationRule[] | null>(null) },
+    { provide: TEST_PRESET_COMMENTS, useFactory: () => signal<string[] | null>(null) },
     provideFormStore<TestDefinitionRow | null, TestDefinitionRow>({
       form: () => {
         const fb = inject(NonNullableFormBuilder);
@@ -241,6 +248,7 @@ interface RowValue {
         const { value } = inject<TestModalData>(DIALOG_DATA);
         const sections = inject(TEST_SECTIONS);
         const rules = inject(TEST_INTERPRETATIONS);
+        const notes = inject(TEST_PRESET_COMMENTS);
         return value === 'new'
           ? of(null)
           : inject(TestDefinitionsApi)
@@ -249,6 +257,7 @@ interface RowValue {
                 tap((row) => {
                   sections.set(row?.sections ?? []);
                   rules.set(row?.interpretations ?? []);
+                  notes.set(row?.presetComments ?? []);
                 }),
               );
       },
@@ -348,6 +357,8 @@ interface RowValue {
         // another tab would clear the ones the analysis already has.
         const rules = inject(TEST_INTERPRETATIONS)();
         if (rules) body.interpretations = rules;
+        const notes = inject(TEST_PRESET_COMMENTS)();
+        if (notes) body.presetComments = notes.map((text) => text.trim()).filter(Boolean);
         // On create the sections and rows ride along, in the order shown: linked
         // rows by id, ones made from the test by code, each under its section.
         // On edit they were saved as they changed.
@@ -406,6 +417,9 @@ export class TestFormModal {
    */
   protected readonly interpretations = interpretationRulesArray(inject(NonNullableFormBuilder));
 
+  /** The ready-made notes, one box each, as edited — written back into the holder on every change. */
+  protected readonly presetComments = new FormArray<FormControl<string>>([]);
+
   /**
    * Bumped whenever the rows change. The parameters arrive on a request of
    * their own and fill a FormArray, which is not a signal and notifies nobody.
@@ -431,6 +445,17 @@ export class TestFormModal {
       .map((row) => ({ code: row.code ?? '', name: row.name ?? '' }))
       .filter((option) => option.code);
   });
+
+  /** A new, empty ready-made note to type. */
+  protected addPresetComment(): void {
+    this.presetComments.markAsDirty();
+    this.presetComments.push(new FormControl('', { nonNullable: true }));
+  }
+
+  protected removePresetComment(index: number): void {
+    this.presetComments.markAsDirty();
+    this.presetComments.removeAt(index);
+  }
 
   /** The parameter picked in the "link" picker, before it is linked. */
   protected readonly pick = new FormControl<ObjectId | null>(null);
@@ -471,6 +496,19 @@ export class TestFormModal {
     this.interpretations.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => loaded.set(interpretationRulesPayload(this.interpretations)));
+
+    // The ready-made notes the same way: rebuilt from the load, written back as typed.
+    const notes = inject(TEST_PRESET_COMMENTS);
+    effect(() => {
+      const loadedNotes = notes();
+      if (!loadedNotes || this.presetComments.dirty) return;
+      this.presetComments.clear({ emitEvent: false });
+      for (const text of loadedNotes) this.presetComments.push(new FormControl(text, { nonNullable: true }), { emitEvent: false });
+    });
+    this.presetComments.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      notes.set(this.presetComments.getRawValue());
+      this.form.markAsDirty();
+    });
 
     this.store.saved$
       .pipe(takeUntilDestroyed(this.destroyRef))

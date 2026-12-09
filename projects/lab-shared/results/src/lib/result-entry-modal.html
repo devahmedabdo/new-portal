@@ -344,6 +344,21 @@
         [ngModelOptions]="{ standalone: true }" (ngModelChange)="notes.set($event)"
         [label]="t('lis.results.fields.notes')"></sa-control>
 
+      @if (presetComments().length) {
+        <!--
+          The test's ready-made comments: a tap adds the phrase to the note,
+          which stays free text — edited, shortened or cleared like any other.
+        -->
+        <div class="mt-2 flex flex-wrap items-center gap-2" data-preset-comments>
+          <span class="text-xs text-ink-secondary">{{ t('lis.results.presetComments') }}</span>
+          @for (text of presetComments(); track $index) {
+            <button type="button" [title]="text" (click)="addPresetComment(text)"
+              class="max-w-full truncate rounded-full border border-edge px-3 py-1 text-xs hover:bg-panel-secondary sm:max-w-xs"
+              data-preset-comment>{{ text }}</button>
+          }
+        </div>
+      }
+
       <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.results.flagHint') }}</p>
 
       @if (sheet()?.histograms; as histograms) {

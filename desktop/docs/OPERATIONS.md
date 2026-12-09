@@ -379,8 +379,10 @@ Releasing one — **developer**, with the release key's media plugged in:
    the installer and both lab copies. One line per step; each step's output goes to
    `<day>\logs-<app>\`, and `<day>\release-<app>.txt` records versions, sizes, the three repos'
    commits and the publish commands. Before the two heavy steps it refuses to start with less
-   than 6 GB of commit memory free (naming any `ng serve` to close). A failed step prints the end
-   of its log and the `--from=<step>` that resumes there. It publishes nothing.
+   than 6 GB of commit memory free (naming any `ng serve` or test run to close), and it runs at
+   below-normal priority, every program it starts with it, so the PC stays usable while it builds.
+   A failed step prints the end of its log and the `--from=<step>` that resumes there (with
+   `--date=` once the day has changed). It publishes nothing.
 2. `npm run release:publish -- --installer="release\Space Lab Setup x.y.z.exe" --key=E:\space-lab-update-2026-1.pem --kid=2026-1 --notes-ar="…" --notes-en="…" --upload`
    — signs it, uploads it to the platform host (`~/desktop-releases`), and reads it back as an
    installed app would. From now on every PC that looks finds it.

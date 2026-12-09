@@ -2,6 +2,7 @@
 // @ts-check
 'use strict';
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
@@ -117,6 +118,16 @@ function newest(versions) {
 /** A process running `ng serve` — the reason a build ran out of memory twice. @param {string} commandLine */
 function isNgServe(commandLine) {
   return /(@angular[\\/]cli[\\/]bin[\\/]ng(\.js)?|\bng(\.js|\.cmd)?)"?\s+serve\b/i.test(commandLine ?? '');
+}
+
+/**
+ * A test run — Jest and its workers, Vitest, `ng test`: on 2026-12-09 three Jest workers held
+ * 3.7 GB beside a release, and its installer step was refused for memory.
+ *
+ * @param {string} commandLine
+ */
+function isTestRun(commandLine) {
+  return /jest-worker[\\/]|[\\/]jest[\\/]bin[\\/]jest(\.js)?\b|\bvitest\b|(@angular[\\/]cli[\\/]bin[\\/]ng(\.js)?|\bng(\.js|\.cmd)?)"?\s+test\b/i.test(commandLine ?? '');
 }
 
 /** The libraries' `npm run watch`: it keeps their dist current, and a build beside it would fight it. @param {string} commandLine */
@@ -330,8 +341,32 @@ function fail(plan, step, log, reason) {
       say('  Windows ran out of memory: close `ng serve` (and other heavy programs), then resume.');
     }
   }
-  say(`  resume: npm run release:build -- --from=${step} --server=${plan.server} --app=${plan.app}${plan.day.endsWith(localDay(new Date())) ? '' : ` --date=${path.basename(plan.day)}`}`);
+  say(`  resume: ${resumeCommand(plan, step)}`);
   process.exit(1);
+}
+
+/**
+ * The command that resumes at `step` — with the day's folder when it is no longer today:
+ * a release started before midnight and resumed after it looked for its bundle in the new day.
+ *
+ * @param {ReturnType<typeof planRelease>} plan
+ * @param {Step} step
+ */
+function resumeCommand(plan, step) {
+  const day = plan.day.endsWith(localDay(new Date())) ? '' : ` --date=${path.basename(plan.day)}`;
+  return `npm run release:build -- --from=${step} --server=${plan.server} --app=${plan.app}${day}`;
+}
+
+/**
+ * The heavy programs beside the release, named so they can be closed.
+ *
+ * @param {{ pid: number, commandLine: string }[]} processes
+ */
+function heavyNeighbours(processes) {
+  return [
+    ...processes.filter((p) => isNgServe(p.commandLine)).map((p) => ({ ...p, what: 'ng serve' })),
+    ...processes.filter((p) => isTestRun(p.commandLine)).map((p) => ({ ...p, what: 'a test run' })),
+  ];
 }
 
 /**
@@ -362,14 +397,20 @@ function runStep(plan, step, logName, commands) {
 function enoughMemory(plan, step) {
   const { freeGb, processes } = machine();
   if (freeGb === null || freeGb >= plan.minFreeGb) return;
-  const serving = processes.filter((p) => isNgServe(p.commandLine));
   say(`✗ ${step} — only ${freeGb.toFixed(1)} GB of commit memory free (${plan.minFreeGb} GB needed): builds died of this before.`);
-  for (const p of serving) say(`  ng serve is running: PID ${p.pid}  ${p.commandLine.slice(0, 120)}`);
-  say(`  close it (or lower --min-free-gb), then: npm run release:build -- --from=${step} --server=${plan.server} --app=${plan.app}`);
+  for (const p of heavyNeighbours(processes)) say(`  ${p.what} is running: PID ${p.pid}  ${p.commandLine.slice(0, 120)}`);
+  say(`  close it (or lower --min-free-gb), then: ${resumeCommand(plan, step)}`);
   process.exit(1);
 }
 
 async function main() {
+  // Below normal, so the PC stays usable while it builds (4 cores, every one busy for minutes);
+  // on Windows every program it starts — ng, esbuild, electron-builder, 7-Zip — inherits it.
+  try {
+    os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
+  } catch {
+    /* not allowed here: build at normal priority */
+  }
   const started = Date.now();
   const packageVersion = JSON.parse(fs.readFileSync(path.join(DESKTOP, 'package.json'), 'utf8')).version;
   const plan = planRelease(readFlags(process.argv.slice(2)), { packageVersion, today: localDay(new Date()) });
@@ -389,9 +430,11 @@ async function main() {
   if (plan.runs('backend') && !fs.existsSync(BACKEND)) problems.push(`No backend at ${BACKEND}.`);
 
   const { freeGb, processes } = machine();
-  const serving = processes.filter((p) => isNgServe(p.commandLine));
   const watching = processes.some((p) => isLibsWatch(p.commandLine));
-  if (serving.length) notes.push(`ng serve is running (PID ${serving.map((p) => p.pid).join(', ')}): close it if memory runs short.`);
+  for (const what of ['ng serve', 'a test run']) {
+    const pids = heavyNeighbours(processes).filter((p) => p.what === what).map((p) => p.pid);
+    if (pids.length) notes.push(`${what} is running (PID ${pids.join(', ')}): close it if memory runs short.`);
+  }
   if (freeGb !== null) notes.push(`commit memory free: ${freeGb.toFixed(1)} GB (needed before the heavy steps: ${plan.minFreeGb} GB)`);
   const releaseDisk = freeDiskGb(path.parse(plan.root).root);
   const workDisk = freeDiskGb(path.parse(DESKTOP).root);
@@ -556,4 +599,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { STEPS, parseVersion, compareVersions, nextPatch, builtReleases, newest, isNgServe, isLibsWatch, readFlags, planRelease, duration, localDay };
+module.exports = { STEPS, parseVersion, compareVersions, nextPatch, builtReleases, newest, isNgServe, isTestRun, isLibsWatch, readFlags, planRelease, duration, localDay };

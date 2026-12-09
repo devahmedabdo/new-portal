@@ -322,8 +322,17 @@
                              those belong to the analysis and print straight under it. Nor under
                              the last analysis of a table or of a sub-category: what follows is the
                              end of the table or the next heading, and a line there separates nothing. -->
-                        <tr data-report-value [style.background-color]="rowBackground(body, parameter, i)"
-                          [style.border-bottom]="$last && (endsSection || hasTrailer(test, body)) ? null : rowBorderOf(body)">
+                        <!--
+                          The stripe (or the critical wash) and the line under the row are the
+                          CELLS', not the row's:
+                          a row's box crosses the whole table, and the PDF's html2canvas paints
+                          it over the pictures column that runs down beside these rows from the
+                          row above — the histograms came out under the rows (2026-12-09). On a
+                          cell it looks the same on screen, and stops at that column.
+                        -->
+                        <tr data-report-value [style.--row-bg]="rowBackground(body, parameter, i)"
+                          [style.--row-line]="($last && (endsSection || hasTrailer(test, body)) ? null : rowBorderOf(body)) ?? 'none'"
+                          class="*:bg-[var(--row-bg)] *:[border-bottom:var(--row-line)]">
                           <td class="py-1 pe-3 ps-6" [class.font-semibold]="single" data-report-label>
                             {{ labelOf(test, parameter, body) }}
                             @if (parameter.absolute) {
@@ -722,7 +731,8 @@
   be a second copy of this template's own shape, and the two would drift.
 -->
 <ng-template #picturesCell let-side let-body="body">
-  <td class="px-3 py-1 align-top" data-report-images [attr.rowspan]="PICTURE_ROWSPAN">
+  <!-- Its own background and line, always none: it opens on a reading row, whose stripe and line are that row's cells'. -->
+  <td class="px-3 py-1 align-top" style="background-color: transparent; border-bottom: none" data-report-images [attr.rowspan]="PICTURE_ROWSPAN">
     @for (histogram of side?.histograms ?? []; track $index) {
       <!--
         The analyser's histograms, at the top: WBC, RBC, PLT, each in the same

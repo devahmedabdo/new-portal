@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter } from '@angular/router';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { provideSpaceUiTesting } from '@space/ui/testing';
@@ -272,6 +272,42 @@ describe('the restore page', () => {
     expect(at(fixture, '[data-restore-report-expenses]')?.textContent).toContain('lis.dataRestore.report.expenses');
     expect(at(fixture, '[data-restore-report-closed]')?.textContent).toContain('lis.dataRestore.report.expensesClosed');
   });
+
+  it('offers the old system’s normal ranges only when the file brought some, and saves the choice', async () => {
+    const { fixture, calls } = render(null);
+    const page = fixture.componentInstance as unknown as Page & { setApplyRanges(v: boolean): void };
+    page.show(READY);
+    fixture.detectChanges();
+    // A lab2k file brings no normals of its own: nothing to offer.
+    expect(at(fixture, '[data-restore-ranges]')).toBeNull();
+    expect(at(fixture, '[data-restore-normals]')).toBeNull();
+
+    page.show({ ...READY, system: 'reallab', summary: { ...READY.summary, counts: { ...READY.summary.counts, ranges: 270, resultComments: 9, presetComments: 40 } } });
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-normals]')?.textContent).toContain('lis.dataRestore.summary.normals');
+    expect(at(fixture, '[data-restore-ranges]')?.textContent).toContain('lis.dataRestore.run.applyRanges');
+
+    page.setApplyRanges(false);
+    expect(calls.filter((c) => c.name === 'setOptions').map((c) => c.args)).toEqual([['job-1', { applyRanges: false }]]);
+  });
+
+  it('reports the normal ranges and comments a restore took — and the parameters it left as they were', () => {
+    const { fixture } = render(null);
+    const page = fixture.componentInstance as unknown as Page;
+    page.show({
+      ...READY,
+      status: 'done',
+      report: {
+        tests: { matched: 40, created: 2, skipped: 0 }, parameters: { created: 5, added: 3 }, doctors: { created: 30, reused: 0 },
+        patients: { created: 900, existing: 0 }, visits: { created: 1200, existing: 0 }, results: 3000, payments: 800, prices: 40,
+        ranges: { parameters: 61, profiles: 14, otherUnit: 3, incomplete: 1 }, resultComments: 9, presetComments: 40, seconds: 12,
+      },
+    });
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-report-ranges]')?.textContent).toContain('lis.dataRestore.report.ranges');
+    expect(at(fixture, '[data-restore-report-ranges-left]')?.textContent).toContain('lis.dataRestore.report.rangesLeft');
+    expect(at(fixture, '[data-restore-report-comments]')?.textContent).toContain('lis.dataRestore.report.comments');
+  });
 });
 
 describe('the restore page — deleting', () => {
@@ -307,6 +343,24 @@ describe('the restore page — deleting', () => {
     expect(at(fixture, '[data-restore-undo-report]')).toBeTruthy();
     expect(at(fixture, '[data-restore-undo-expenses]')?.textContent).toContain('lis.dataRestore.restored.deletedExpenses');
     expect(at(fixture, '[data-restore-undo-kept-expenses]')?.textContent).toContain('lis.dataRestore.restored.keptExpenses');
+    // Nothing of the old system's normals was taken: no line about them.
+    expect(at(fixture, '[data-restore-undo-ranges]')).toBeNull();
+  });
+
+  it('says which normal ranges a delete gave back, and which it kept because they were changed since', async () => {
+    const report: UndoReport = {
+      ...UNDONE,
+      deleted: { ...UNDONE.deleted, ranges: 58, profiles: 12, resultComments: 9, presetComments: 40 },
+      kept: { ...UNDONE.kept, ranges: 3, profiles: 2 },
+    };
+    const { fixture } = render(null, { restored: () => of([RESTORED]), deleteRestored: () => of(report) });
+    approve(fixture);
+    (fixture.componentInstance as unknown as { deleteRestored(d: RestoredData): void }).deleteRestored(RESTORED);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    fixture.detectChanges();
+    expect(at(fixture, '[data-restore-undo-ranges]')?.textContent).toContain('lis.dataRestore.restored.deletedRanges');
+    expect(at(fixture, '[data-restore-undo-comments]')?.textContent).toContain('lis.dataRestore.restored.deletedComments');
+    expect(at(fixture, '[data-restore-undo-kept-ranges]')?.textContent).toContain('lis.dataRestore.restored.keptRanges');
   });
 
   it('deletes a read from the list — and says, for one that ran, that what it brought in stays', async () => {
@@ -338,39 +392,10 @@ describe('the restore page — deleting', () => {
 });
 
 describe('the restore page — the duplicates it leaves', () => {
-  it('shows the merge screen, patients first, and the doctors’ on a switch — each list with its own filters', async () => {
+  it('leaves them to their own screens: no merge card here', () => {
     const { fixture } = render(null);
-    expect(at(fixture, '[data-restore-merge] [data-merge-page="patients"]')).toBeTruthy();
-    expect(at(fixture, '[data-restore-merge] [data-duplicate-groups]')).toBeTruthy();
-    expect(all(fixture, '[data-restore-merge-kind]').length).toBe(2);
-
-    // The patients' list left a sex and a search in the address; the doctors' must not read them.
-    const router = TestBed.inject(Router);
-    await router.navigate([], { queryParams: { q: 'نضال', 'f.gender': 'male', keep: 'me' } });
-    (fixture.componentInstance as unknown as { showMerge(kind: string): void }).showMerge('doctors');
-    await fixture.whenStable();
-    fixture.detectChanges();
-    expect(at(fixture, '[data-restore-merge] [data-merge-page="doctors"]')).toBeTruthy();
-    expect(at(fixture, '[data-restore-merge] [data-merge-page="patients"]')).toBeNull();
-    const params = router.parseUrl(router.url).queryParams;
-    expect(params).toEqual({ keep: 'me' });
-  });
-
-  it('offers only the kind this user may merge, and nothing to one who may merge neither', () => {
-    const doctorsOnly = render(null, {}, (key) => key !== 'patients:merge').fixture;
-    expect(at(doctorsOnly, '[data-restore-merge] [data-merge-page="doctors"]')).toBeTruthy();
-    expect(at(doctorsOnly, '[data-restore-merge-kinds]')).toBeNull();
-
-    const neither = render(null, {}, (key) => !key.endsWith(':merge')).fixture;
-    expect(at(neither, '[data-restore-merge]')).toBeNull();
-  });
-
-  it('names each kind in both bundles', () => {
-    for (const kind of ['patients', 'doctors']) {
-      for (const bundle of [enBundle, arBundle] as Record<string, any>[]) {
-        expect(typeof bundle['lis']['merge'][kind]['title']).toBe('string');
-      }
-    }
+    expect(at(fixture, '[data-restore-merge]')).toBeNull();
+    expect(at(fixture, 'app-merge-panel')).toBeNull();
   });
 });
 
@@ -385,7 +410,7 @@ describe('the restore page — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.dataRestore.${prefix}.${name}`);
   const built = [
-    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests', 'payment-not-recorded', 'result-without-order', 'reading-without-label']),
+    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests', 'payment-not-recorded', 'result-without-order', 'reading-without-label', 'reading-not-carried', 'report-not-carried', 'visit-renumbered']),
     ...family('file.hints', ['lab2k', 'reallab', 'andalus']),
     ...family('basis', ['code', 'template', 'name', 'chosen']),
     ...family('fieldAction', ['match', 'link', 'create']),

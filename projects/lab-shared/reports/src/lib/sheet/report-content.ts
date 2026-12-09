@@ -1,5 +1,7 @@
 import { ReportCultureLayout, ReportLanguage, ReportParameter, ReportTest, VisitReport } from '../report-design.models';
 import { CULTURE_WORDS, cultureHtml, cultureOrganisms } from './report-culture';
+import { FLAG_COLOUR } from './report-dictionary';
+import { histogramMarkup } from './histogram/report-histogram';
 
 /**
  * An analysis's report WRITTEN by the laboratory, with the readings filled in.
@@ -19,6 +21,7 @@ import { CULTURE_WORDS, cultureHtml, cultureOrganisms } from './report-culture';
  *   {{MCV.range}}    the interval it was flagged against
  *   {{MCV.flag}}     its reading — H, L, Positive…
  *   {{MCV.name}}     what the analysis calls it
+ *   {{MCV.colored}}  the value in its flag's colour: high red, low blue, critical purple
  *   {{test.name}}    the analysis
  *   {{patient.name}} {{patient.code}} {{patient.sex}} {{patient.age}}
  *   {{visit.code}}   {{visit.date}}
@@ -28,11 +31,24 @@ import { CULTURE_WORDS, cultureHtml, cultureOrganisms } from './report-culture';
  *   {{culture}}            a culture's result and sensitivities, in the template's layout
  *   {{culture.growth}}     what grew — "No growth", "Growth"
  *   {{culture.organisms}}  the organisms grown — "Escherichia coli · Enterococcus faecalis"
+ *   {{histogram.wbc}}  the analyser's WBC histogram, in the sheet's frame — and .rbc, .plt
+ *   {{histograms}}     all of them, one under the other
+ *   {{#PDW}} … {{/PDW}}  what is between, only when the analysis HAS that reading with a value
  * ```
+ *
+ * The block (2026-12-09) is what lets one design serve every laboratory: a row
+ * for PDW wrapped in it prints where the blood count measures PDW, and simply is
+ * not there where it does not — a count imported before the library had PDW, or
+ * a 3-part analyser that leaves basophils empty — instead of `{{PDW}}` printed.
  *
  * A picture the writer PLACES is not also printed in the pictures column: the
  * same photograph twice on one report is worse than either choice on its own.
- * Name no image and the column prints exactly as it did.
+ * Name no image and the column prints exactly as it did. Histograms the same
+ * (2026-12-09): name one, and none goes to the column.
+ *
+ * A histogram the result has NOT got prints nothing — unlike every other
+ * placeholder (below). A blood count typed by hand, or off an analyser that
+ * sends none, has no histogram, and the same template must read right on it.
  *
  * A code is matched case-insensitively, so `{{mcv}}` and `{{MCV}}` are the same
  * reading — a laboratory writing a template should not have to remember which
@@ -64,9 +80,11 @@ export interface ReportContentContext {
   culture?: { layout?: ReportCultureLayout; mic?: boolean; language?: ReportLanguage };
 }
 
-const FIELD = /^([A-Za-z0-9%_.\-]+?)(?:\.(unit|range|flag|name))?$/;
+const FIELD = /^([A-Za-z0-9%_.\-]+?)(?:\.(unit|range|flag|name|colored))?$/;
 /** `image`, `image.3`, `images` — the pictures attached to the result. */
 const IMAGE = /^images?(?:\.(\d+))?$/i;
+/** `histograms`, `histogram.wbc` / `.rbc` / `.plt` — the analyser's curves. */
+const HISTOGRAM = /^histograms?(?:\.(wbc|rbc|plt))?$/i;
 
 /** A value going into markup: the src is ours, the caption is a laboratory's. */
 function escapeHtml(text: string): string {
@@ -133,9 +151,32 @@ export function fillReportContent(content: string, context: ReportContentContext
       : '') +
     '</figure>';
 
+  const histograms = context.test.histograms ?? [];
+
+  // `{{#CODE}} … {{/CODE}}` first: kept only for a reading with a value, then
+  // filled like the rest. Not nested — a row is the unit a design hides.
+  const present = (code: string) => {
+    const reading = values.get(code.trim().toUpperCase());
+    return reading != null && String(reading.value ?? '').trim() !== '';
+  };
+  content = content.replace(
+    /\{\{\s*#\s*([^{}\s]+?)\s*\}\}([\s\S]*?)\{\{\s*\/\s*\1\s*\}\}/gi,
+    (_whole, code: string, inner: string) => (present(code) ? inner : ''),
+  );
+
   return content.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (whole, token: string) => {
     const key = token.trim().toUpperCase();
     if (key in fixed) return fixed[key] ?? '';
+
+    const asHistogram = HISTOGRAM.exec(token.trim());
+    if (asHistogram) {
+      const kind = asHistogram[1]?.toLowerCase();
+      // `histograms` — every one; `histogram` alone names none, so it is left as typed.
+      if (!kind) return /^histograms$/i.test(token.trim()) ? histograms.map((h) => histogramMarkup(h)).join('') : whole;
+      const histogram = histograms.find((h) => h.kind === kind);
+      // None on this result (typed by hand, an analyser that sends none): nothing, not the placeholder.
+      return histogram ? histogramMarkup(histogram) : '';
+    }
 
     const asImage = IMAGE.exec(token.trim());
     if (asImage) {
@@ -165,6 +206,15 @@ export function fillReportContent(content: string, context: ReportContentContext
         return context.flagOf(reading.flag);
       case 'name':
         return reading.reportKey || reading.name;
+      case 'colored': {
+        // The value in its flag's colour — the table's flag column's: high red,
+        // low blue, critical purple and bold. A normal one prints as it is.
+        const value = reading.value ?? '';
+        const colour = reading.flag ? FLAG_COLOUR[reading.flag] : undefined;
+        if (!colour || !value) return value;
+        const bold = reading.flag?.startsWith('critical') ? ';font-weight:bold' : '';
+        return `<span style="color:${colour}${bold}">${value}</span>`;
+      }
       default:
         return reading.value ?? '';
     }

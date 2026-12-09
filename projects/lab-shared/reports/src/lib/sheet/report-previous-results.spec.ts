@@ -7,6 +7,19 @@ import { sampleReport } from '../sample/report-sample';
 import { ReportSheet } from './report-sheet';
 
 /**
+ * The line under a reading row. The row's CELLS draw it, from the row's
+ * `--row-line` (2026-12-09: on the row, the PDF drew it across the pictures
+ * column) — read here as the border it makes.
+ */
+function rowLine(row: HTMLElement): CSSStyleDeclaration {
+  const probe = document.createElement('div');
+  const line = row.style.getPropertyValue('--row-line');
+  if (line && line !== 'none') probe.style.borderBottom = line;
+  return probe.style;
+}
+
+
+/**
  * The patient's earlier results print straight under the analysis they belong
  * to — no line and no gap between them, and none before the comment either — so
  * the analysis, its history and its note read as one block.
@@ -85,15 +98,15 @@ describe('earlier results under an analysis', () => {
   it('draws no line under the last row when earlier results follow', () => {
     const host = render({ previous: earlier });
 
-    expect(lastValueRow(host).style.borderBottom).toBe('');
+    expect(rowLine(lastValueRow(host)).borderBottom).toBe('');
     // …while the rows above it keep the template's line.
-    expect(host.querySelector<HTMLElement>('tr[data-report-value]')!.style.borderBottom).not.toBe('');
+    expect(rowLine(host.querySelector<HTMLElement>('tr[data-report-value]')!).borderBottom).not.toBe('');
   });
 
   it('draws no line under the last row when a comment follows', () => {
     const host = render({ comment: 'Repeat in two weeks.' });
 
-    expect(lastValueRow(host).style.borderBottom).toBe('');
+    expect(rowLine(lastValueRow(host)).borderBottom).toBe('');
     expect(host.querySelector('tr[data-report-comment] td')!.classList.contains('pt-0')).toBe(true);
     // Indented past the analysis's own parameter names (`ps-6`), so it reads as under it.
     expect(host.querySelector('tr[data-report-comment] td')!.classList.contains('ps-10')).toBe(true);
@@ -112,7 +125,7 @@ describe('earlier results under an analysis', () => {
   it('keeps the line on the last row when nothing follows', () => {
     const host = render({});
 
-    expect(lastValueRow(host).style.borderBottom).not.toBe('');
+    expect(rowLine(lastValueRow(host)).borderBottom).not.toBe('');
     expect(host.querySelectorAll('tr[data-report-previous]')).toHaveLength(0);
   });
 
@@ -122,7 +135,7 @@ describe('earlier results under an analysis', () => {
     const last = blocks[blocks.length - 1];
     expect(last.style.borderBottom).toBe('');
     const rows = last.querySelectorAll<HTMLElement>('tr[data-report-value]');
-    expect(rows[rows.length - 1].style.borderBottom).toBe('');
+    expect(rowLine(rows[rows.length - 1]).borderBottom).toBe('');
   });
 });
 

@@ -63,7 +63,7 @@ const shownSwitches = (host: HTMLElement) =>
 describe('the visit settings page', () => {
   it('renders every switch in its section, and this computer’s invoice paper', async () => {
     const { host } = await settingsPage({});
-    expect(host.querySelectorAll('[data-visit-settings-section]').length).toBe(4);
+    expect(host.querySelectorAll('[data-visit-settings-section]').length).toBe(5);
     expect(shownSwitches(host)).toEqual([
       'hideCollect',
       'resultsBeforeCollection',
@@ -74,6 +74,7 @@ describe('the visit settings page', () => {
       'whatsappBeforeApproval',
       'printJobOrderOnSave',
       'printInvoiceOnSave',
+      'invoiceHidePrices',
     ]);
     expect(host.querySelector('[data-invoice-paper]')).not.toBeNull();
   });
@@ -88,6 +89,7 @@ describe('the visit settings page', () => {
       'tubePerSection',
       'printJobOrderOnSave',
       'printInvoiceOnSave',
+      'invoiceHidePrices',
     ]);
   });
 
@@ -258,6 +260,14 @@ describe('the printed job order and invoice', () => {
     expect(host.querySelectorAll('[data-invoice-line]').length).toBe(ITEMS.length);
     expect(host.querySelector('[data-invoice-remaining]')?.textContent).toContain('60');
     expect(host.querySelectorAll('[data-invoice-payments] tbody tr').length).toBe(1);
+    expect(host.querySelectorAll('[data-invoice-line-price]').length).toBe(ITEMS.length);
+
+    // The laboratory hides each test’s price (`invoiceHidePrices`): the tests and the totals stay.
+    fixture.componentRef.setInput('hidePrices', true);
+    fixture.detectChanges();
+    expect(host.querySelectorAll('[data-invoice-line]').length).toBe(ITEMS.length);
+    expect(host.querySelector('[data-invoice-line-price]')).toBeNull();
+    expect(host.querySelector('[data-invoice-remaining]')?.textContent).toContain('60');
   });
 
   it('a receipt roll gets a page as long as the receipt; a sheet keeps its name', () => {

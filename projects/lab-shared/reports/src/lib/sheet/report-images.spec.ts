@@ -275,3 +275,30 @@ describe('a page break around an analysis with pictures', () => {
     expect(edges.some((edge) => edge.tagName === 'TR' && edge.closest('tbody')!.textContent!.includes('Urine Culture'))).toBe(true);
   });
 });
+
+/**
+ * The PDF is drawn by html2canvas, which paints a ROW's background and line
+ * across the whole table — over the pictures column that runs down beside the
+ * rows from the row above. The histograms came out under the rows
+ * (2026-12-09). So a reading row's stripe and line are its cells'.
+ */
+describe('the rows beside a pictures column', () => {
+  it('give their stripe and line to their cells, never to the row; the pictures cell takes neither', () => {
+    const host = render(
+      [test([{ src: PIXEL }], { parameters: ['Colour', 'pH', 'Protein', 'Glucose'].map((name) => ({ name, value: '1', unit: '', flag: 'normal' })) } as Partial<ReportTest>)],
+      { body: { rowBorder: true, rowBorderColor: '#ff0000' } },
+    );
+    const rows = Array.from(host.querySelectorAll<HTMLElement>('tr[data-report-value]'));
+    expect(rows.length).toBe(4);
+    for (const row of rows) {
+      expect(row.style.backgroundColor).toBe('');
+      expect(row.style.borderBottomStyle).toBe('');
+      expect(row.classList.contains('*:bg-[var(--row-bg)]')).toBe(true);
+    }
+    // The second row is striped — through its cells.
+    expect(rows[1].style.getPropertyValue('--row-bg')).not.toBe('transparent');
+    expect(rows[0].style.getPropertyValue('--row-line')).toContain('solid');
+    expect(cell(host).style.backgroundColor).toBe('transparent');
+    expect(cell(host).style.borderBottomStyle).toBe('none');
+  });
+});

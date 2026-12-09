@@ -7,6 +7,19 @@ import { sampleReport } from '../sample/report-sample';
 import { ReportSheet } from './report-sheet';
 
 /**
+ * The line under a reading row. The row's CELLS draw it, from the row's
+ * `--row-line` (2026-12-09: on the row, the PDF drew it across the pictures
+ * column) — read here as the border it makes.
+ */
+function rowLine(row: HTMLElement): CSSStyleDeclaration {
+  const probe = document.createElement('div');
+  const line = row.style.getPropertyValue('--row-line');
+  if (line && line !== 'none') probe.style.borderBottom = line;
+  return probe.style;
+}
+
+
+/**
  * A category may hold groups — Chemistry over Liver function and Kidney
  * function — and the report prints ONE table for Chemistry with a heading
  * inside it for each group. Two tables would put the same department in two
@@ -111,7 +124,7 @@ describe('the line after the last analysis of each sub-category', () => {
   const lastLines = (host: HTMLElement) =>
     Array.from(host.querySelectorAll<HTMLElement>('tbody[data-report-test]')).map((block) => {
       const rows = block.querySelectorAll<HTMLElement>('tr[data-report-value]');
-      return rows[rows.length - 1].style.borderBottomStyle || 'none';
+      return rowLine(rows[rows.length - 1]).borderBottomStyle || 'none';
     });
 
   it('is left off wherever the next heading follows, and at the end of the table', () => {

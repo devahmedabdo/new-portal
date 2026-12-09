@@ -2235,6 +2235,7 @@
         "notes": "Notes"
       },
       "flagHint": "The reading beside each value is a preview. On save the server re-checks the interval for this patient and sets the flag.",
+      "presetComments": "Ready-made comments:",
       "histograms": "Histograms from the analyser",
       "images": {
         "add": "Add a picture",

@@ -69,6 +69,13 @@ export interface ResultSheet {
    */
   reportComment?: string;
   /**
+   * The test's READY-MADE comments, in its own order — phrases the laboratory
+   * writes again and again under this analysis ("Repeat after fasting 12 h").
+   * Offered beside the note box; a tap adds one to the note. Absent from an
+   * older API, which the form reads as none.
+   */
+  presetComments?: string[];
+  /**
    * The analysis takes pictures with its result (a urine sediment, not a
    * fasting sugar) — the form offers the picker only then, and the server
    * refuses an upload otherwise.

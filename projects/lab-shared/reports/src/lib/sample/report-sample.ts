@@ -1,4 +1,4 @@
-import { Letterhead, ReportCulture, ReportLab, ReportParameter, ReportTest, VisitReport } from '../report-design.models';
+import { Letterhead, ReportCulture, ReportHistogram, ReportLab, ReportParameter, ReportTest, VisitReport } from '../report-design.models';
 import { SAMPLE_LAB_LOGO } from './sample-logo';
 
 /**
@@ -299,6 +299,8 @@ export interface PreviewTestReference {
 /** The parts of an analysis's column a preview draws. */
 export interface PreviewTestParameter {
   name: string;
+  /** Its code — what a written report's `{{HGB}}` names it by. */
+  code?: string | null;
   /** This row's own master id, which a pairing names. */
   parameter?: string | null;
   /** The master id of the row this one is the absolute count of. */
@@ -482,6 +484,32 @@ export const SAMPLE_CULTURE: ReportCulture = {
   ],
 };
 
+/** A curve over 256 channels: humps at `peaks`, each `[centre, width, height]` — as `desktop/tools/simulate.js` draws one. */
+function sampleCurve(peaks: [number, number, number][]): number[] {
+  return Array.from({ length: 256 }, (_, x) =>
+    Math.min(255, Math.round(peaks.reduce((sum, [c, w, h]) => sum + h * Math.exp(-((x - c) ** 2) / (2 * w * w)), 0))),
+  );
+}
+
+/** A cell counter's three histograms, for a preview — a blood count's design is judged with them in place. */
+export const SAMPLE_HISTOGRAMS: ReportHistogram[] = [
+  { kind: 'wbc', points: sampleCurve([[28, 9, 150], [70, 10, 40], [118, 22, 200]]), lines: [10, 40, 58, 162] },
+  { kind: 'rbc', points: sampleCurve([[88, 16, 230]]), lines: [33, 152] },
+  { kind: 'plt', points: sampleCurve([[22, 12, 210], [60, 30, 30]]), lines: [6, 192] },
+];
+
+/** Whether an analysis is a cell count: two of WBC, RBC and PLT among its readings, by code, report key or name. */
+function isCellCount(parameters: PreviewTestParameter[]): boolean {
+  const kinds: [string, RegExp][] = [
+    ['WBC', /white (blood )?cells?|leu[ck]ocytes?/i],
+    ['RBC', /red (blood )?cells?|erythrocytes?/i],
+    ['PLT', /platelets?|thrombocytes?/i],
+  ];
+  const named = (parameter: PreviewTestParameter, code: string, name: RegExp) =>
+    (parameter.code ?? '').toUpperCase() === code || (parameter.reportKey ?? '').toUpperCase() === code || name.test(parameter.name);
+  return kinds.filter(([code, name]) => parameters.some((parameter) => named(parameter, code, name))).length >= 2;
+}
+
 export function previewTest(definition: PreviewTestDefinition): ReportTest {
   const verifiedAt = new Date().toISOString();
   const sections = new Map((definition.sections ?? []).map((section) => [section._id, section.name]));
@@ -500,9 +528,11 @@ export function previewTest(definition: PreviewTestDefinition): ReportTest {
     comment: definition.reportComment?.trim() || null,
     ...(definition.isCulture ? { culture: SAMPLE_CULTURE } : {}),
     ...(definition.fullPage ? { fullPage: true } : {}),
+    ...(isCellCount(parameters) ? { histograms: SAMPLE_HISTOGRAMS } : {}),
     parameters: pairUp(
       parameters.map((parameter, index) => ({
         name: parameter.name,
+        code: parameter.code ?? null,
         reportKey: parameter.reportKey ?? null,
         unit: parameter.unit ?? null,
         section: (parameter.section && sections.get(parameter.section)) || null,

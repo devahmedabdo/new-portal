@@ -8,17 +8,11 @@ import { ApiError } from '@space/core-http';
 import { ConfirmService, provideModal } from '@space/ui-modal';
 import { Alert, Badge, Btn, Card, Datepicker, Kpi, Option, Select, Selection } from '@space/ui';
 
-import { Router } from '@angular/router';
-import { HasPermDirective, PermissionsService } from '@space/core-permissions';
+import { HasPermDirective } from '@space/core-permissions';
 import { PERM } from '../../core/permissions/perm-keys';
-import { MergeKind } from '../merge/data-access/merge.models';
-import { MergePanel } from '../merge/merge-panel';
 import { DataRestoreApi, RestoredData, RestoreJob, RestoreSystem, TestDecision, TestMatch, UndoReport } from './data-access/data-restore.api';
 
 const POLL_MS = 2000;
-
-/** What the duplicates list keeps in the address — cleared when the card switches between patients and doctors. */
-const MERGE_LIST_PARAMS = ['q', 'page', 'limit', 'f.gender', 'f.birth', 'f.min'];
 
 /** The matches worth a look before running: a name that disagrees, a test to be created, one left out. */
 const needsLook = (match: TestMatch) => match.review || match.decision !== 'match';
@@ -36,14 +30,13 @@ const HINTED_SYSTEMS = ['lab2k', 'reallab', 'andalus'];
  * live, ending in its report. Earlier restores are listed beneath and can be
  * opened again — a run that stopped carries on where it stopped.
  *
- * Last, the duplicates a restore leaves (the owner, 2026-12-01: an old system
- * that opened a file per visit leaves one person in many files): the merge
- * screen itself (`MergePanel`, also at `/merge/*`), patients or doctors, for
- * whoever may merge them.
+ * The duplicates a restore leaves are merged on their own screens
+ * (`/merge/patients`, `/merge/doctors`, in the sidebar) — not here: the owner,
+ * 2026-12-09, "the sidebar is enough".
  */
 @Component({
   selector: 'app-data-restore-page',
-  imports: [TranslocoDirective, FormsModule, DatePipe, DecimalPipe, Alert, Badge, Btn, Card, Datepicker, Kpi, Option, Select, Selection, HasPermDirective, MergePanel],
+  imports: [TranslocoDirective, FormsModule, DatePipe, DecimalPipe, Alert, Badge, Btn, Card, Datepicker, Kpi, Option, Select, Selection, HasPermDirective],
   templateUrl: './data-restore-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [...provideModal()],
@@ -53,17 +46,10 @@ export class DataRestorePage {
   private readonly confirm = inject(ConfirmService);
   private readonly transloco = inject(TranslocoService);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly router = inject(Router);
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly PERM = PERM;
 
-  /** The duplicates this user may merge — each kind behind its own grant. */
-  private readonly permissions = inject(PermissionsService);
-  protected readonly mergeKinds: MergeKind[] = (['patients', 'doctors'] as const).filter((kind) =>
-    this.permissions.has(kind === 'patients' ? PERM.patientsMerge : PERM.doctorsMerge),
-  );
-  protected readonly mergeKind = signal<MergeKind>(this.mergeKinds[0] ?? 'patients');
   protected readonly systems = signal<RestoreSystem[]>([]);
   protected readonly system = signal<string>('');
   protected readonly file = signal<File | null>(null);
@@ -212,10 +198,29 @@ export class DataRestorePage {
   }
 
   protected setApplyPrices(value: boolean): void {
+    this.setOption({ applyPrices: value });
+  }
+
+  /**
+   * Take the old system's normal ranges, and its notes for a low or high
+   * result, as the laboratory's own — on the parameters they match, where the
+   * unit is the same and the old ranges cover an adult.
+   */
+  protected setApplyRanges(value: boolean): void {
+    this.setOption({ applyRanges: value });
+  }
+
+  /** Offered only when the file brought normals or notes of its own. */
+  protected readonly hasRanges = computed(() => {
+    const counts = this.job()?.summary.counts;
+    return !!(counts?.ranges || counts?.resultComments);
+  });
+
+  private setOption(options: { applyPrices?: boolean; applyRanges?: boolean }): void {
     const job = this.job();
     if (!job) return;
     this.api
-      .setOptions(job._id, { applyPrices: value })
+      .setOptions(job._id, options)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({ next: (updated) => this.job.set({ ...updated, matches: this.job()?.matches }) });
   }
@@ -316,21 +321,6 @@ export class DataRestorePage {
         const open = this.job();
         if (open?.system === data.system) this.open(open._id);
       });
-  }
-
-  /**
-   * Patients' duplicates or doctors'. The list keeps its search, page and
-   * filters in the address; one kind's (a sex, a date of birth) must not filter
-   * the other's, so they go before the other list reads them.
-   */
-  protected showMerge(kind: MergeKind): void {
-    if (kind === this.mergeKind()) return;
-    void this.router.navigate([], {
-      queryParams: Object.fromEntries(MERGE_LIST_PARAMS.map((key) => [key, null])),
-      queryParamsHandling: 'merge',
-      replaceUrl: true,
-    });
-    this.mergeKind.set(kind);
   }
 
   /** An earlier restore, opened again. */

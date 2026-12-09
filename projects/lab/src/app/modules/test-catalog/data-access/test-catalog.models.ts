@@ -215,6 +215,11 @@ export interface TestDefinitionRow extends SoftDeletable {
    */
   reportComment?: string;
   /**
+   * READY-MADE notes result entry offers beside the note, each put in with a
+   * click ("No sperms could be detected."). Nothing prints from here.
+   */
+  presetComments?: string[];
+  /**
    * Its results take PICTURES — a urine sediment, a gel — printed under it on
    * the report. Off (a fasting sugar), result entry offers no picker and the
    * server refuses an upload.
@@ -271,6 +276,8 @@ export interface TestDefinitionPayload {
   sections?: TestSection[];
   /** Where result entry starts this analysis's note; '' clears it. */
   reportComment?: string;
+  /** The ready-made notes, in order. Sent whole: an empty array clears them. */
+  presetComments?: string[];
   /** Its results take pictures; stored false when left out. */
   acceptsImages?: boolean;
   /** A culture and sensitivity; stored false when left out. */

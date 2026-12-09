@@ -130,6 +130,8 @@ export const PERM = {
   reportTemplatesRestore: 'report-templates:restore',
 
   labReportsView: 'lab-reports:view',
+  /** Print, save or send the report of a visit still owing money — without it the server refuses (2026-12-09). */
+  labReportsReleaseUnpaid: 'lab-reports:release_unpaid',
 
   // ----- accounting -----------------------------------------------------------
   invoicesView: 'invoices:view',

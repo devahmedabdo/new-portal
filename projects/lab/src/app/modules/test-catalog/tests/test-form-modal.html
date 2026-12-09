@@ -115,6 +115,23 @@
             <sa-control type="textarea" [rows]="3" class="sm:col-span-2" formControlName="reportComment"
               [label]="t('lis.tests.fields.reportComment')"
               [hint]="t('lis.tests.fields.reportCommentHint')"></sa-control>
+
+            <!-- Ready-made notes: result entry offers them beside the note, each put in with a click. -->
+            <div class="grid gap-2 sm:col-span-2" data-test-preset-comments>
+              <div class="text-sm font-medium">{{ t('lis.tests.fields.presetComments') }}</div>
+              <p class="text-ink-secondary text-xs">{{ t('lis.tests.fields.presetCommentsHint') }}</p>
+              @for (control of presetComments.controls; track control; let i = $index) {
+                <div class="flex items-start gap-2" data-test-preset-comment>
+                  <sa-control type="textarea" [rows]="2" class="flex-1" [formControl]="control"
+                    [label]="t('lis.tests.fields.presetComment', { n: i + 1 })"></sa-control>
+                  <sa-btn icon="delete" color="error" class="mt-6" (clicked)="removePresetComment(i)"
+                    [attr.aria-label]="t('lis.tests.fields.presetCommentRemove')" data-test-preset-remove></sa-btn>
+                </div>
+              }
+              <sa-btn class="block w-fit" icon="plus" (clicked)="addPresetComment()" data-test-preset-add>
+                {{ t('lis.tests.fields.presetCommentAdd') }}
+              </sa-btn>
+            </div>
           </div>
         </tab>
 

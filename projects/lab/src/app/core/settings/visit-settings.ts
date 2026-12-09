@@ -33,6 +33,8 @@ export interface VisitSettings {
    * and the server takes a person's amendment with no reason.
    */
   amendWithoutReason: boolean;
+  /** The client's invoice lists the tests without each one's price; the totals still print. */
+  invoiceHidePrices: boolean;
 }
 
 export const NO_VISIT_SETTINGS: VisitSettings = {
@@ -45,6 +47,7 @@ export const NO_VISIT_SETTINGS: VisitSettings = {
   printInvoiceOnSave: false,
   tubePerSection: false,
   amendWithoutReason: false,
+  invoiceHidePrices: false,
 };
 
 /**

@@ -45,7 +45,7 @@ interface Section {
                 </sa-selection>
               }
             }
-            @if (section.key === 'onSave') {
+            @if (section.key === 'invoice') {
               <!-- Per computer, like the tube labels' size: a receipt printer sits at one desk. -->
               <div class="max-w-sm" data-invoice-paper>
                 <sa-select [label]="t('lis.visitSettings.invoicePaper')" [hint]="t('lis.visitSettings.invoicePaperHint')"
@@ -76,6 +76,7 @@ export class VisitSettingsPage {
     { key: 'tubes', switches: ['tubePerSection'] },
     { key: 'beforeApproval', switches: ['printBeforeApproval', 'whatsappBeforeApproval'] },
     { key: 'onSave', switches: ['printJobOrderOnSave', 'printInvoiceOnSave'] },
+    { key: 'invoice', switches: ['invoiceHidePrices'] },
   ];
 
   constructor() {

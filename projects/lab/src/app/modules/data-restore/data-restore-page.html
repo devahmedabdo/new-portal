@@ -84,6 +84,15 @@
               }) }}
             </p>
           }
+          @if (current.summary.counts.ranges || current.summary.counts.resultComments || current.summary.counts.presetComments) {
+            <p class="text-sm" data-restore-normals>
+              {{ t('lis.dataRestore.summary.normals', {
+                ranges: (current.summary.counts.ranges ?? 0 | number),
+                comments: (current.summary.counts.resultComments ?? 0 | number),
+                preset: (current.summary.counts.presetComments ?? 0 | number)
+              }) }}
+            </p>
+          }
           @if (current.summary.samplePatients.length) {
             <p class="text-ink-secondary text-sm" data-restore-sample>
               {{ t('lis.dataRestore.summary.sample') }}: {{ current.summary.samplePatients.join('، ') }}
@@ -254,6 +263,16 @@
                         <li data-restore-report-closed>{{ t('lis.dataRestore.report.expensesClosed', { count: expenses.closedDays }) }}</li>
                       }
                     }
+                    <!-- A report from before 2026-12-09 has none of these. -->
+                    @if (report.ranges?.parameters) {
+                      <li data-restore-report-ranges>{{ t('lis.dataRestore.report.ranges', { parameters: report.ranges!.parameters, profiles: report.ranges!.profiles }) }}</li>
+                    }
+                    @if ((report.ranges?.otherUnit ?? 0) + (report.ranges?.incomplete ?? 0); as left) {
+                      <li data-restore-report-ranges-left>{{ t('lis.dataRestore.report.rangesLeft', { count: left, otherUnit: report.ranges!.otherUnit, incomplete: report.ranges!.incomplete }) }}</li>
+                    }
+                    @if (report.resultComments || report.presetComments) {
+                      <li data-restore-report-comments>{{ t('lis.dataRestore.report.comments', { comments: report.resultComments ?? 0, preset: report.presetComments ?? 0 }) }}</li>
+                    }
                     @if (report.visits.existing || report.patients.existing) {
                       <li>{{ t('lis.dataRestore.report.existing', { visits: report.visits.existing, patients: report.patients.existing }) }}</li>
                     }
@@ -274,6 +293,13 @@
                 [ngModelOptions]="{ standalone: true }" data-restore-prices>
                 {{ t('lis.dataRestore.run.applyPrices') }}
               </sa-selection>
+              @if (hasRanges()) {
+                <sa-selection type="checkbox" [ngModel]="current.applyRanges !== false" (ngModelChange)="setApplyRanges(!!$event)"
+                  [ngModelOptions]="{ standalone: true }" data-restore-ranges>
+                  {{ t('lis.dataRestore.run.applyRanges') }}
+                </sa-selection>
+                <p class="text-ink-secondary -mt-2 text-xs">{{ t('lis.dataRestore.run.applyRangesHint') }}</p>
+              }
               <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.run.hint') }}</p>
               <div>
                 <sa-btn variant="primary" icon="cloud-download" [disabled]="!canRun()" (clicked)="run()" *appHasPerm="PERM.dataRestoreImport" data-restore-start>
@@ -296,6 +322,15 @@
           <li>{{ t('lis.dataRestore.restored.deletedCatalogue', { tests: last.report.deleted.tests, parameters: last.report.deleted.parameters + last.report.deleted.links, prices: last.report.deleted.prices }) }}</li>
           @if (last.report.deleted.expenses) {
             <li data-restore-undo-expenses>{{ t('lis.dataRestore.restored.deletedExpenses', { expenses: last.report.deleted.expenses, categories: last.report.deleted.expenseCategories }) }}</li>
+          }
+          @if (last.report.deleted.ranges || last.report.deleted.profiles) {
+            <li data-restore-undo-ranges>{{ t('lis.dataRestore.restored.deletedRanges', { ranges: last.report.deleted.ranges ?? 0, profiles: last.report.deleted.profiles ?? 0 }) }}</li>
+          }
+          @if (last.report.deleted.resultComments || last.report.deleted.presetComments) {
+            <li data-restore-undo-comments>{{ t('lis.dataRestore.restored.deletedComments', { comments: last.report.deleted.resultComments ?? 0, preset: last.report.deleted.presetComments ?? 0 }) }}</li>
+          }
+          @if (last.report.kept.ranges || last.report.kept.profiles) {
+            <li data-restore-undo-kept-ranges>{{ t('lis.dataRestore.restored.keptRanges', { ranges: last.report.kept.ranges ?? 0, profiles: last.report.kept.profiles ?? 0 }) }}</li>
           }
           @if (last.report.kept.expenses) {
             <li data-restore-undo-kept-expenses>{{ t('lis.dataRestore.restored.keptExpenses', { count: last.report.kept.expenses }) }}</li>
@@ -339,29 +374,6 @@
                 </sa-btn>
               </div>
             </div>
-          }
-        </div>
-      </sa-card>
-    }
-
-    <!-- The duplicates a restore leaves: one person in many files, one doctor typed many ways. -->
-    @if (mergeKinds.length) {
-      <sa-card [title]="t('lis.dataRestore.merge.title')" data-restore-merge>
-        <div class="grid gap-4">
-          <p class="text-ink-secondary text-sm">{{ t('lis.dataRestore.merge.hint') }}</p>
-          @if (mergeKinds.length > 1) {
-            <div class="flex flex-wrap gap-2" role="group" data-restore-merge-kinds>
-              @for (kind of mergeKinds; track kind) {
-                <sa-btn icon="merge" [variant]="kind === mergeKind() ? 'primary' : 'edge'" [color]="kind === mergeKind() ? 'warning' : ''"
-                  [attr.aria-pressed]="kind === mergeKind()" (clicked)="showMerge(kind)" [attr.data-restore-merge-kind]="kind">
-                  {{ t('lis.merge.' + kind + '.title') }}
-                </sa-btn>
-              }
-            </div>
-          }
-          <!-- A new panel per kind: its lists read the kind once. -->
-          @for (kind of [mergeKind()]; track kind) {
-            <app-merge-panel [kind]="kind" [syncTabs]="false"></app-merge-panel>
           }
         </div>
       </sa-card>

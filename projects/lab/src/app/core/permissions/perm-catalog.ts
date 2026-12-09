@@ -28,7 +28,13 @@ export type PermAction =
    * linking and unlinking its WhatsApp number. Separate from `update`, which is
    * the wording and the switches (backend `PermissionCode.COMMAND`).
    */
-  | 'command';
+  | 'command'
+  /**
+   * Printing, saving or sending the results of a visit still owing money
+   * (backend `PermissionCode.RELEASE_UNPAID`, 2026-12-09). Without it the
+   * server refuses the report of a visit with a balance due.
+   */
+  | 'release_unpaid';
 
 /** One permission checkbox in the role editor. */
 export interface PermissionEntry {
@@ -64,6 +70,7 @@ const ACTION_NAMES: Record<PermAction, LocalizedText> = {
   // The backend's `PermissionNames.COMMAND`. A module whose command is one
   // specific act names it instead — see `labels` on WhatsApp below.
   command: { ar: 'إرسال أوامر', en: 'Send commands' },
+  release_unpaid: { ar: 'طباعة وإرسال نتيجة غير مدفوعة', en: 'Print & send unpaid results' },
 };
 
 /** Full CRUD + soft-delete + export, as `patients`, `users` and `roles` have. */
@@ -195,7 +202,7 @@ const SPEC: GroupSpec[] = [
       {
         key: 'lab-reports',
         name: { ar: 'تقارير النتائج', en: 'Lab reports' },
-        actions: ['view'],
+        actions: ['view', 'release_unpaid'],
       },
     ],
   },

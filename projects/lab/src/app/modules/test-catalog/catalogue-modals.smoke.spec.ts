@@ -441,3 +441,72 @@ describe('the codes an interpretation rule can name', () => {
     expect(modal.interpretationCodes().map((option) => option.code)).toEqual(['HGB', 'WBC']);
   });
 });
+
+/**
+ * The test's ready-made comments (2026-12-09): result entry offers them beside
+ * the note. Held outside the form, like the rules — so a save from a test that
+ * never loaded them must not clear them, and loading them is not an edit.
+ */
+describe('the ready-made comments on a test', () => {
+  const TEST = {
+    _id: '6a0000000000000000000002',
+    name: { ar: 'سرعة الترسيب', en: 'ESR' },
+    code: 'ESR',
+    category: '6a0000000000000000000009',
+    sampleType: 'blood',
+    presetComments: ['Repeat after a week', 'Hemolysed sample'],
+  };
+  type Modal = {
+    form: { dirty: boolean; get(path: string): { setValue(value: unknown, options?: object): void } | null };
+    store: { save(): void };
+    presetComments: { length: number; at(index: number): { setValue(value: string): void; value: string } };
+    addPresetComment(): void;
+    removePresetComment(index: number): void;
+  };
+
+  async function open() {
+    const fixture = render(TestFormModal, TEST._id);
+    const http = TestBed.inject(HttpTestingController);
+    for (const request of http.match((req) => req.url.endsWith(`/test-definitions/${TEST._id}`))) request.flush(TEST);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    for (const request of http.match((req) => req.url.includes('/parameters'))) request.flush({ parameters: [] });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return { fixture, modal: fixture.componentInstance as unknown as Modal, http };
+  }
+
+  it('shows the saved ones, one box each, without making the form an unsaved change', async () => {
+    const { fixture, modal } = await open();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelectorAll('[data-test-preset-comment]').length).toBe(2);
+    expect(modal.presetComments.at(1).value).toBe('Hemolysed sample');
+    expect(modal.form.dirty).toBe(false);
+  });
+
+  it('sends them as edited — a blank box dropped, the rest trimmed and in order', async () => {
+    const { fixture, modal, http } = await open();
+    modal.removePresetComment(0);
+    modal.addPresetComment();
+    modal.addPresetComment();
+    modal.presetComments.at(1).setValue('  Fasting 12 h ');
+    fixture.detectChanges();
+    expect(modal.form.dirty).toBe(true);
+
+    modal.store.save();
+    const put = http.expectOne((req) => req.method !== 'GET' && req.url.endsWith(`/test-definitions/${TEST._id}`));
+    expect(put.request.body.presetComments).toEqual(['Hemolysed sample', 'Fasting 12 h']);
+  });
+
+  it('a new test with none typed sends none', () => {
+    const fixture = render(TestFormModal, 'new');
+    const modal = fixture.componentInstance as unknown as Modal;
+    expect((fixture.nativeElement as HTMLElement).querySelector('[data-test-preset-comments]')).not.toBeNull();
+    modal.form.get('category')?.setValue('6a0000000000000000000009', { emitModelToViewChange: false });
+    modal.form.get('name')?.setValue('ESR');
+    modal.form.get('code')?.setValue('ESR');
+    modal.store.save();
+    const post = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'POST' && req.url.endsWith('/test-definitions'));
+    expect(post.request.body.presetComments ?? []).toEqual([]);
+  });
+});

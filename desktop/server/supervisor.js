@@ -10,7 +10,8 @@ const { backupDue, nextRun, scheduleProblems } = require('./backup-schedule');
 const { backupsIn, copyInto, destinationProblems, locateFolder, pruneFolder } = require('./backup-targets');
 const { DriveError, readLink, syncDrive } = require('./gdrive');
 const { getHealth, getLocal } = require('./local-http');
-const { copyApiEnv, enablePreImages, isCopy } = require('./copy');
+const { BRANCH_PUSHED, branchApiEnv, isBranch, preImageNames } = require('./branch');
+const { COPY_PUSHED, copyApiEnv, enablePreImages, isCopy } = require('./copy');
 const { ManagedMongo, waitForPort } = require('./mongo');
 const { ensureInstallationKey, ensureKeyFile, ensureSecrets, restrict } = require('./secrets');
 const { ensureGatewayIdentity, readableFingerprint } = require('./cert');
@@ -188,6 +189,9 @@ class Supervisor {
     /** A backup being made, and copies being sent (D34): neither starts twice. */
     this.backingUp = false;
     this.copying = false;
+    /** A branch server's pre-images being turned on (D40), and what last failed — said once, not at every check. */
+    this.preImaging = false;
+    this.preImageFailure = '';
     /** server.json as last read: the backup settings are taken again when it changes, with no restart. */
     this.configMtime = fileMtime(this.paths.config);
     /** @type {NodeJS.Timeout[]} */
@@ -282,7 +286,9 @@ class Supervisor {
       this.writeState({ mongoInitialized: true });
     }
     await this.mongo.ensureAppAccess();
-    if (isCopy(this.config)) await this.preparePreImages();
+    if (isCopy(this.config)) await this.preparePreImages(COPY_PUSHED, 'copy');
+    // A branch server (D40): the day's work now; what its snapshot makes, from what /health lists (branchPreImages).
+    else if (isBranch(this.config)) await this.preparePreImages(BRANCH_PUSHED, 'branch');
     await this.startApi();
     // Before the gateway opens: the licence sets how many PCs may pair.
     await this.readLicense();
@@ -347,7 +353,8 @@ class Supervisor {
       // Where it asks for a newer licence (POST /license/refresh, and by itself twice a
       // day): the platform. A released bundle cannot be pointed elsewhere. Not on a
       // branch copy (D37): it has no licence — the laboratory's plan comes from the cloud it copies.
-      ...(isCopy(this.config) ? copyApiEnv(this.config) : { LICENSE_PLATFORM_URL: platformApi({ packaged: !fromRepository }) }),
+      // A branch server (D40) has one of its own, and is told which laboratory, whose main is where.
+      ...(isCopy(this.config) ? copyApiEnv(this.config) : { LICENSE_PLATFORM_URL: platformApi({ packaged: !fromRepository }), ...branchApiEnv(this.config) }),
       INSTALLATION_KEY_FILE: this.paths.installationKey,
       // Moving the laboratory online starts from a backup the API makes itself,
       // into backups\before-move-online (never pruned: not a nightly backup).
@@ -358,20 +365,51 @@ class Supervisor {
 
   /**
    * A branch copy's day's work is sent with the version each row had before the
-   * branch changed it: MongoDB's pre-images, which only the database's
-   * administrator may turn on (copy.js). At every start, before the API.
+   * branch changed it, and so is a branch server's (D40): MongoDB's pre-images,
+   * which only the database's administrator may turn on (copy.js). At every
+   * start, before the API — and, on a branch server, for what its API lists as
+   * still without them (`branchPreImages`).
+   *
+   * @param {readonly string[]} names
+   * @param {'copy' | 'branch'} what
+   * @param {{ quiet?: boolean }} [options] said only when what failed changed
    */
-  async preparePreImages() {
+  async preparePreImages(names, what, { quiet = false } = {}) {
     const driver = this.mongo.options.driver;
     let client;
+    let said = '';
+    let failure = '';
     try {
       client = await driver.MongoClient.connect(this.mongo.rootUri());
-      const failed = await enablePreImages(client, this.config.database);
-      this.log.line(failed.length ? `copy: pre-images not set on ${failed.join('; ')}` : 'copy: pre-images on for the day’s work');
+      const failed = await enablePreImages(client, this.config.database, names);
+      said = failed.length ? `${what}: pre-images not set on ${failed.join('; ')}` : `${what}: pre-images on for ${what === 'copy' ? 'the day’s work' : names.join(', ')}`;
+      failure = failed.length ? said : '';
     } catch (error) {
-      this.log.line(`copy: could not set pre-images (${/** @type {Error} */ (error).message})`);
+      said = failure = `${what}: could not set pre-images (${/** @type {Error} */ (error).message})`;
     } finally {
       await client?.close().catch(() => undefined);
+    }
+    // At a health check, the same failure again is not news.
+    if (!(quiet && failure && failure === this.preImageFailure)) this.log.line(said);
+    this.preImageFailure = failure;
+  }
+
+  /**
+   * A branch server's collections still without pre-images, as its API lists
+   * them at `/health` (`branch.preImagesWanted`): the snapshot makes most of
+   * the laboratory's collections after the start. Turned on as the database's
+   * administrator; the API lists none once they are on.
+   *
+   * @param {{ status: number, body: any } | null} health
+   */
+  async branchPreImages(health) {
+    const wanted = preImageNames(health?.body?.branch?.preImagesWanted);
+    if (!wanted.length || this.preImaging || this.stopping) return;
+    this.preImaging = true;
+    try {
+      await this.preparePreImages(wanted, 'branch', { quiet: true });
+    } finally {
+      this.preImaging = false;
     }
   }
 
@@ -559,6 +597,9 @@ class Supervisor {
 
   /** Why Space Link is not running, or null when it should. */
   linkOffReason() {
+    // A branch server (D40) reaches its main THROUGH the main's Space Link, linked like a phone: its own
+    // licence names the main's code, and a tunnel of its own would take the main's place (the relay refuses it too).
+    if (isBranch(this.config) || this.license?.license?.edition === 'offline-branch') return 'branch';
     if (this.config.link?.enabled !== true) return 'switched-off';
     if (!linkAllowed(this.license)) return 'not-included';
     if (this.damaged) return 'damaged';
@@ -629,6 +670,7 @@ class Supervisor {
     this.reloadBackupSettings();
     void this.syncLink();
     this.lastHealth = healthRecord(this.now().toISOString(), health);
+    if (isBranch(this.config)) void this.branchPreImages(health);
     if (health) {
       this.healthFailures = 0;
     } else if (++this.healthFailures >= HEALTH_FAILURES_BEFORE_RESTART) {

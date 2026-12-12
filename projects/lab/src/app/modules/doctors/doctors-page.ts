@@ -8,6 +8,7 @@ import { Router, RouterLink } from '@angular/router';
 import { DataTable, injectDataTable, provideDataTable, Toolbar } from '@space/ui-entity';
 
 import { PERM } from '../../core/permissions/perm-keys';
+import { DoctorTitlePipe } from '../../shared/doctor-title/doctor-title.pipe';
 import { DoctorsApi } from './data-access/doctors.api';
 import { DoctorRow } from './data-access/doctors.models';
 import { DoctorFormModal } from './doctor-form-modal';
@@ -26,7 +27,7 @@ import { injectOpenMerge } from '../merge/merge-kind';
   selector: 'app-doctors-page',
   templateUrl: './doctors-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [TranslocoDirective, Toolbar, DataTable, Btn, Badge, HasPermDirective, RouterLink],
+  imports: [TranslocoDirective, Toolbar, DataTable, Btn, Badge, HasPermDirective, RouterLink, DoctorTitlePipe],
   providers: [
     ...provideModal(),
     provideDataTable<DoctorRow>({

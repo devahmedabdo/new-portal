@@ -1,3 +1,4 @@
+import { doctorTitle } from '@lab-shared/models';
 import { LocalizedText } from '@space/core-translate';
 
 import { formatMoney, formatWhole } from '../home/dashboard-charts';
@@ -124,6 +125,7 @@ export function cellText(column: ReportColumn, row: AnalyticsRow, ctx: CellConte
   switch (column.kind) {
     case 'label':
       if (row.key === 'none') return ctx.noneLabel;
+      if (column.doctor) return doctorTitle(localizedText(row.label, ctx.lang)) || DASH;
       return localizedText(row.label, ctx.lang) || DASH;
     case 'bucket':
       return bucketLabel(String(value), ctx.bucket, ctx.lang, true);
@@ -132,6 +134,7 @@ export function cellText(column: ReportColumn, row: AnalyticsRow, ctx: CellConte
       if (value === 'none') return ctx.noneLabel;
       return ctx.t(`${column.enumPrefix ?? ''}${value}`);
     case 'text':
+      if (column.doctor) return doctorTitle(localizedText(value, ctx.lang)) || DASH;
       return localizedText(value, ctx.lang) || DASH;
     case 'date':
       return dateText(value, false);

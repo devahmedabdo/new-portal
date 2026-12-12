@@ -24,6 +24,10 @@ const { defaultDataDir, isClassic, laboratoryIn, rememberDataDir, serviceDefinit
  *
  *   node <bundle>\server\install.js --existing --bundle=… --data-dir=<a laboratory's data folder> [--winsw=…] [--mongod=…]
  *
+ *   node <bundle>\server\install.js --bundle=… [--data-dir=…] [--winsw=…] [--mongod=…]
+ *        --branch-of=<the main server's lab API> --tenant-id=… --code=… --name-ar=… --name-en=… [--lan]
+ *        (a BRANCH SERVER, D40: no owner — the passphrase alone)
+ *
  *   OFFLINE_OWNER_PASSWORD, OFFLINE_BACKUP_ADMIN_PASSWORD, OFFLINE_BACKUP_PASSPHRASE   as for setup.js (not with --existing)
  *
  * 1. the bundle is verified and installed as the first version, `current`
@@ -49,7 +53,7 @@ const { defaultDataDir, isClassic, laboratoryIn, rememberDataDir, serviceDefinit
 
 const DEFAULT_ROOT = path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'SpaceLab', 'Server');
 /** What setup.js takes and install.js passes on as it is. */
-const SETUP_FLAGS = ['copy-of', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
+const SETUP_FLAGS = ['copy-of', 'branch-of', 'tenant-id', 'code', 'name-ar', 'name-en', 'username', 'backup-username', 'lan', 'no-catalogue', 'mongo-port', 'api-port', 'gateway-port', 'no-firewall'];
 
 function flags(/** @type {string[]} */ argv) {
   /** @type {Map<string, string>} */

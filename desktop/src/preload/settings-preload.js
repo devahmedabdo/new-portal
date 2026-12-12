@@ -27,6 +27,16 @@ contextBridge.exposeInMainWorld('desktop', {
   /** Which laboratory a key is for: an activation key asks the platform (online), a setup key names it itself. */
   identify: (/** @type {string} */ key) => ipcRenderer.invoke('server:identify', { key }),
   installLog: () => ipcRenderer.invoke('server:install-log'),
+  // A BRANCH SERVER of an offline laboratory on this PC (D40): how it syncs with its main server, and its
+  // first steps — its licence from the branch's key, linked with the main's Space Link (a code from the
+  // main's This PC), registered there with the main's owner account, used once and never kept.
+  branchStatus: () => ipcRenderer.invoke('branch:status'),
+  activateBranch: (/** @type {string} */ key) => ipcRenderer.invoke('branch:activate', { key }),
+  linkBranch: (/** @type {string} */ code) => ipcRenderer.invoke('branch:link', { code }),
+  mainBranches: (/** @type {{ username: string, password: string }} */ account) => ipcRenderer.invoke('branch:main-branches', account),
+  registerBranch: (/** @type {{ username: string, password: string, branch: string }} */ input) => ipcRenderer.invoke('branch:register', input),
+  syncBranch: () => ipcRenderer.invoke('branch:sync'),
+
   /** The laboratory as this PC reaches it: connected, unreachable, read-only… */
   connection: () => ipcRenderer.invoke('lab:connection'),
   onConnection: (/** @type {(connection: unknown) => void} */ listener) => {

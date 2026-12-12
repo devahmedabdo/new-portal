@@ -4,6 +4,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { doctorTitle } from '@lab-shared/models';
 import { ApiError } from '@space/core-http';
 import { HasPermDirective } from '@space/core-permissions';
 import { LangService, LocalizedPipe, localize } from '@space/core-translate';
@@ -124,6 +125,26 @@ export class DoctorDetailPage {
   );
 
   protected readonly money = computed(() => this.stats()?.money ?? false);
+
+  /**
+   * His assistant's money is drawn while their commission is on, or while the
+   * period holds something they earned (switched off since) — money only.
+   */
+  protected readonly showAssistant = computed(() => {
+    const stats = this.stats();
+    if (!stats?.money) return false;
+    return !!stats.doctor.assistantCommissionEnabled || (stats.totals.assistantCommission ?? 0) > 0;
+  });
+
+  /** «2%» or «10 ج.م / visit» — how his assistant is paid now. */
+  protected readonly assistantTerms = computed(() => {
+    const doctor = this.stats()?.doctor;
+    if (!doctor?.assistantCommissionEnabled) return '';
+    const value = doctor.assistantCommissionValue ?? 0;
+    return doctor.assistantCommissionType === 'fixed'
+      ? this.transloco.translate('lis.doctors.assistant.perVisit', { amount: formatMoney(value) })
+      : `${value}%`;
+  });
   private readonly mode = computed(() => (this.dark() ? 'dark' : 'light'));
 
   /** The period's months on the axis: "Sep 26", with the full name in the tooltip. */
@@ -152,6 +173,16 @@ export class DoctorDetailPage {
     const series: MoneySeries[] = [
       { name: this.tr('lis.doctors.detail.billed'), values: stats.monthly.map((m) => m.billed ?? 0), slot: 1, kind: 'bar' },
       { name: this.tr('lis.doctors.detail.commission'), values: stats.monthly.map((m) => m.commission ?? 0), slot: 0, kind: 'line' },
+      ...(this.showAssistant()
+        ? [
+            {
+              name: this.tr('lis.doctors.assistant.commission'),
+              values: stats.monthly.map((m) => m.assistantCommission ?? 0),
+              slot: 3,
+              kind: 'line' as const,
+            },
+          ]
+        : []),
     ];
     return moneyOptions(this.mode(), this.axisLabels(), series);
   });
@@ -194,7 +225,7 @@ export class DoctorDetailPage {
       .subscribe((stats) => {
         this.stats.set(stats);
         this.loading.set(false);
-        if (stats) this.breadcrumb.dynamicLabel.set(stats.doctor.name);
+        if (stats) this.breadcrumb.dynamicLabel.set(doctorTitle(stats.doctor.name));
       });
 
     const referrals$ = toObservable(computed(() => ({ key: this.periodKey(), page: this.referralsPage(), reload: this.reloads() })));

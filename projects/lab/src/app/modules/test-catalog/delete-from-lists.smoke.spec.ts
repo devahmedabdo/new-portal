@@ -113,7 +113,33 @@ describe('deleting analyses', () => {
   });
 });
 
-// The owner, the same day: «وضيف المسح لقائمة المؤشرات كمان». The server refuses a
+// The owner, 2026-12-11: the box that finds an analysis by name or code types
+// English even on an Arabic keyboard — every analysis is named and coded in Latin.
+describe('searching analyses', () => {
+  const typeArabicKeys = (box: HTMLInputElement) => {
+    box.focus();
+    return [['ؤ', 'KeyC'], ['لا', 'KeyB'], ['ؤ', 'KeyC']].map(([key, code]) => {
+      const press = new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true });
+      box.dispatchEvent(press);
+      return press.defaultPrevented;
+    });
+  };
+
+  it('types the Latin of the keys pressed in the analyses’ search box', async () => {
+    const { host } = await open('/test-definitions', []);
+    const box = host.querySelector<HTMLInputElement>('app-search-item input')!;
+    expect(typeArabicKeys(box)).toEqual([true, true, true]);
+    expect(box.value).toBe('cbc');
+  });
+
+  it('leaves every other list’s search box as typed', async () => {
+    const { host } = await open('/lab-parameters', []);
+    const box = host.querySelector<HTMLInputElement>('app-search-item input')!;
+    expect(typeArabicKeys(box)).toEqual([false, false, false]);
+  });
+});
+
+// The owner, the same day as the deletes: «وضيف المسح لقائمة المؤشرات كمان». The server refuses a
 // parameter an analysis still measures, so the screen asks first and deletes the rest.
 describe('deleting parameters', () => {
   const HGB = { _id: 'p1', name: 'Haemoglobin', code: 'HGB', status: 'active', references: [] };

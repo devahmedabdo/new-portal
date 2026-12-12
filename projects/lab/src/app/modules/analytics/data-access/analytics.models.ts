@@ -13,6 +13,7 @@ export const ANALYTICS_REPORT_KEYS = [
   'insurance',
   'discounts',
   'doctors',
+  'assistants',
   'tests',
   'turnaround',
   'patients',
@@ -30,6 +31,8 @@ export interface AnalyticsQuery {
   tz: string;
   branchId?: string | null;
   groupBy: string;
+  /** One test — the tests report only (`filters: ['test']`). */
+  testId?: string | null;
 }
 
 /** A row's figures and the fields that name it; `key: 'none'` is the "no doctor / no branch" row. */
@@ -47,4 +50,6 @@ export interface AnalyticsReport {
   rows: AnalyticsRow[];
   /** The table stops at 1,000 rows; the totals still count every record. */
   truncated: boolean;
+  /** The tests report names the one test asked for (`testId`); null when none was. */
+  test?: { _id: string; name: unknown; code?: string | null } | null;
 }

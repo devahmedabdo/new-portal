@@ -5,6 +5,7 @@ import { LocalizedText } from '@space/core-translate';
 import { ToastService } from '@space/ui';
 import { ApiService } from '../services/api.service';
 import type { CopyView } from '../copy/branch-copy';
+import type { BranchServerView } from '../copy/branch-server';
 
 /**
  * Plan feature codes (API guide section 15.2, backend `Feature` enum). The only
@@ -36,9 +37,14 @@ export const FEATURE = {
   sms: 'integrations.sms',
   api: 'integrations.api',
   instruments: 'integrations.instruments',
+  /** Space Link (D38): an offline laboratory reached from phones — and from its branch servers (D40). */
+  link: 'integrations.link',
 } as const;
 
 export type FeatureCode = (typeof FEATURE)[keyof typeof FEATURE];
+
+/** What `/init` says this server is. */
+export type Deployment = 'cloud' | 'offline' | 'copy' | 'branch';
 
 /** `subscription.status` on `/init`. */
 export type SubscriptionStatus = 'trial' | 'active' | 'grace' | 'expired' | 'suspended';
@@ -53,10 +59,14 @@ export interface InitResponse {
    * 'offline': a laboratory's own server, licensed instead of subscribed.
    * 'copy': an online laboratory's BRANCH COPY on one of its PCs (D37) —
    * read-only while the cloud answers, the day's work while the branch works on it.
+   * 'branch': an offline laboratory's BRANCH SERVER (D40) — it works on its own
+   * and syncs with its main server in the background.
    */
-  deployment?: 'cloud' | 'offline' | 'copy';
+  deployment?: Deployment;
   /** On a branch copy: how it stands (`GET /copy`). */
   copy?: CopyView;
+  /** On a branch server: how it syncs (`GET /branch`). */
+  branch?: BranchServerView;
   tenant?: {
     _id: string;
     name: LocalizedText;

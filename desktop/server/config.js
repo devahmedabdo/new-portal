@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const { scheduleProblems } = require('./backup-schedule');
 const { destinationProblems } = require('./backup-targets');
+const { NO_BRANCH, branchProblems } = require('./branch');
 const { NO_COPY, copyProblems } = require('./copy');
 
 /**
@@ -29,6 +30,7 @@ const { NO_COPY, copyProblems } = require('./copy');
  *   whatsapp: { port: number, database: string },
  *   link: { enabled: boolean },
  *   copy: import('./copy').CopySettings,
+ *   branch: import('./branch').BranchSettings,
  *   programDir?: string,
  * }} ServerConfig
  */
@@ -65,6 +67,11 @@ const DEFAULTS = {
   // --copy-of only. A copy has no licence, no owner of its own and no backups:
   // the laboratory is the cloud's, and the cloud keeps it.
   copy: { ...NO_COPY },
+  // An offline laboratory's BRANCH SERVER (D40, branch.js): which laboratory,
+  // and its main server's address (through the main's Space Link). Empty on
+  // every other server; written by setup --branch-of only. Unlike a copy it
+  // holds its own licence and backs itself up.
+  branch: { ...NO_BRANCH },
 };
 
 /** Where everything lives under the data folder. Data never sits beside the program: an update replaces the program only. */
@@ -146,7 +153,8 @@ function validateServerConfig(config, io = {}) {
   }
   problems.push(...scheduleProblems(config.backup), ...destinationProblems(config.backup.destinations));
   if (typeof config.link?.enabled !== 'boolean') problems.push('link.enabled must be true or false');
-  problems.push(...copyProblems(config.copy));
+  problems.push(...copyProblems(config.copy), ...branchProblems(config.branch));
+  if (config.copy?.cloud && config.branch?.main) problems.push('copy and branch: a server is a branch copy or a branch server, never both');
   if (config.gateway.enabled) {
     if (!port(config.gateway.port)) problems.push('gateway.port is not a port');
     if ([config.api.port, config.mongod.port].includes(config.gateway.port)) problems.push('gateway.port is already the API’s or MongoDB’s');
@@ -172,6 +180,7 @@ function loadServerConfig(dataDir) {
     whatsapp: { ...DEFAULTS.whatsapp, ...stored.whatsapp },
     link: { ...DEFAULTS.link, ...stored.link },
     copy: { ...DEFAULTS.copy, ...stored.copy },
+    branch: { ...DEFAULTS.branch, ...stored.branch },
   };
 }
 

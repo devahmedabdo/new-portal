@@ -29,6 +29,18 @@
         } @else {
           <sa-badge color="neutral" data-doctor-commission-badge>{{ t('lis.doctors.commission.off') }}</sa-badge>
         }
+        <!-- His assistant, and what they earn on top of him. -->
+        @if (s.doctor.assistantName) {
+          <span class="inline-flex items-center gap-2" data-doctor-assistant>
+            <span>{{ t('lis.doctors.assistant.label') }}: <span class="text-ink">{{ s.doctor.assistantName }}</span></span>
+            @if (s.doctor.assistantPhone) {
+              <bdi>{{ s.doctor.assistantPhone }}</bdi>
+            }
+            @if (s.doctor.assistantCommissionEnabled) {
+              <sa-badge color="success" data-doctor-assistant-badge>{{ assistantTerms() }}</sa-badge>
+            }
+          </span>
+        }
       </div>
       <sa-select class="w-full sm:w-56" [ngModel]="periodKey()" (ngModelChange)="setPeriod($event)" data-doctor-period>
         @for (period of periods; track period) {
@@ -38,7 +50,7 @@
     </div>
 
     <!-- The period at a glance. Money only when the server sent it. -->
-    <div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-doctor-kpis>
+    <div class="mb-4 grid grid-cols-2 gap-3" [class]="showAssistant() ? 'lg:grid-cols-5' : 'lg:grid-cols-4'" data-doctor-kpis>
       <sa-kpi icon="calendar" color="primary" [loading]="loading()" [label]="t('lis.doctors.detail.referrals')"
         [value]="s.totals.visits" data-kpi-referrals></sa-kpi>
       <sa-kpi icon="users" color="secondary" [loading]="loading()" [label]="t('lis.doctors.detail.patients')"
@@ -48,6 +60,11 @@
           [hint]="t('lis.doctors.detail.billedHint')" [value]="formatMoney(s.totals.billed)" data-kpi-billed></sa-kpi>
         <sa-kpi icon="percent" color="success" [loading]="loading()" [label]="t('lis.doctors.detail.commission')"
           [hint]="t('lis.doctors.detail.commissionHint')" [value]="formatMoney(s.totals.commission)" data-kpi-commission></sa-kpi>
+        @if (showAssistant()) {
+          <sa-kpi icon="user" color="warning" [loading]="loading()" [label]="t('lis.doctors.assistant.commission')"
+            [hint]="t('lis.doctors.assistant.commissionHint')" [value]="formatMoney(s.totals.assistantCommission)"
+            data-kpi-assistant-commission></sa-kpi>
+        }
       }
     </div>
 
@@ -91,6 +108,9 @@
                   <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.detail.billed') }}</th>
                   <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.commission.rate') }}</th>
                   <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.detail.commission') }}</th>
+                  @if (showAssistant()) {
+                    <th class="px-3 py-2 text-end font-medium">{{ t('lis.doctors.assistant.commission') }}</th>
+                  }
                 }
               </tr>
             </thead>
@@ -109,11 +129,14 @@
                     <td class="px-3 py-2 text-end tabular-nums">{{ row.base | money }}</td>
                     <td class="px-3 py-2 text-end tabular-nums">{{ row.rate ? row.rate + '%' : '—' }}</td>
                     <td class="px-3 py-2 text-end font-medium tabular-nums" data-referral-commission>{{ row.commission | money }}</td>
+                    @if (showAssistant()) {
+                      <td class="px-3 py-2 text-end tabular-nums" data-referral-assistant>{{ row.assistantCommission | money }}</td>
+                    }
                   }
                 </tr>
               } @empty {
                 <tr>
-                  <td [attr.colspan]="r.money ? 7 : 4" class="px-3 py-10 text-center text-ink-secondary">
+                  <td [attr.colspan]="r.money ? (showAssistant() ? 8 : 7) : 4" class="px-3 py-10 text-center text-ink-secondary">
                     {{ t('lis.doctors.detail.noReferrals') }}
                   </td>
                 </tr>

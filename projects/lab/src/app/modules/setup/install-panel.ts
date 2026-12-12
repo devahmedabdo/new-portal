@@ -99,6 +99,11 @@ export class InstallPanel {
     const found = this.identified();
     return !!found?.ok && !found.offline;
   });
+  /** A BRANCH SERVER's key (D40): no owner of its own — its users are the main server's. */
+  protected readonly branchKey = computed(() => {
+    const found = this.identified();
+    return !!found?.ok && found.edition === 'offline-branch';
+  });
   /** "Laboratory: Al-Noor (alnoor) — server for the laboratory's network", or why the key names none. */
   protected readonly keyLine = computed(() => {
     const found = this.identified();
@@ -232,7 +237,8 @@ export class InstallPanel {
         this.form.patchValue({ ownerPassword: '', ownerPasswordAgain: '' });
         this.message.set('');
         this.state.adopt(result.settings);
-        this.state.finished.set({ version: result.version, recovery: result.recovery, key, activation: result.activation ?? null });
+        if (result.branch) this.state.branchFinished.set({ version: result.version, recovery: result.recovery, key: key ?? '', activation: result.activation });
+        else this.state.finished.set({ version: result.version, recovery: result.recovery, key, activation: result.activation ?? null });
         await this.state.refreshInstallInfo();
         await this.state.pollServer();
         return;

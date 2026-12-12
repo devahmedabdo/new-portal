@@ -1,0 +1,308 @@
+<ng-container *transloco="let t">
+  <sa-card classes="mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-1" data-month-switcher>
+          <sa-btn icon="right" variant="edge" [title]="t('lis.monthlyClosing.previousMonth')"
+            [attr.aria-label]="t('lis.monthlyClosing.previousMonth')" (clicked)="step(-1)" data-month-prev></sa-btn>
+          <span class="min-w-36 text-center text-lg font-semibold text-ink" data-month-label>{{ monthDate() | date: 'MMMM yyyy' }}</span>
+          <sa-btn icon="left" variant="edge" [disabled]="isLatest()" [title]="t('lis.monthlyClosing.nextMonth')"
+            [attr.aria-label]="t('lis.monthlyClosing.nextMonth')" (clicked)="step(1)" data-month-next></sa-btn>
+        </div>
+        @if (data(); as d) {
+          <sa-badge [color]="d.status === 'closed' ? 'success' : 'warning'" data-closing-status>
+            {{ t('lis.monthlyClosing.status.' + d.status) }}
+          </sa-badge>
+          @if (d.status === 'closed') {
+            @let closer = closerOf(d);
+            <span class="text-xs text-ink-secondary" data-closed-by>
+              {{ t('lis.monthlyClosing.closedBy') }}
+              <span class="text-ink">
+                @if (closer?.name; as name) {
+                  {{ $any(name) | localized }}
+                } @else {
+                  {{ closer?.username ?? '—' }}
+                }
+              </span>
+              @if (d.closedAt) {
+                · {{ d.closedAt | date: 'dd/MM/yyyy HH:mm' }}
+              }
+            </span>
+          }
+        }
+      </div>
+
+      <div class="flex gap-2">
+        <sa-btn icon="reload" (clicked)="load()">{{ t('lis.monthlyClosing.refresh') }}</sa-btn>
+        @if (data()?.canClose) {
+          <sa-btn *appHasPerm="PERM.monthlyClosingCreate" variant="primary" color="warning" icon="save"
+            (clicked)="close()" data-close-month>
+            {{ t('lis.monthlyClosing.close') }}
+          </sa-btn>
+        }
+      </div>
+    </div>
+    @if (data(); as d) {
+      @if (d.status === 'open' && !d.over) {
+        <p class="mt-3 text-xs text-ink-secondary" data-month-not-over>{{ t('lis.monthlyClosing.notOver') }}</p>
+      } @else if (d.status === 'closed') {
+        <p class="mt-3 text-xs text-ink-secondary">{{ t('lis.monthlyClosing.closedHint') }}</p>
+      }
+    }
+  </sa-card>
+
+  @if (loading() && !data()) {
+    <sa-loading></sa-loading>
+  } @else if (error(); as message) {
+    <sa-alert color="error">{{ message }}</sa-alert>
+  } @else if (data(); as d) {
+    @let f = d.figures;
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" data-month-figures>
+      <sa-card [title]="t('lis.monthlyClosing.fields.netBilled')">
+        <p class="text-2xl font-medium text-ink">{{ f.netBilled | money }}</p>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.monthlyClosing.hints.netBilled') }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.monthlyClosing.fields.collected')">
+        <p class="text-2xl font-medium text-success-700 dark:text-success-300">{{ f.collected | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.monthlyClosing.fields.expenses')">
+        <p class="text-2xl font-medium text-error-700 dark:text-error-300">{{ f.expenses | money }}</p>
+      </sa-card>
+      <sa-card [title]="t('lis.monthlyClosing.fields.profit')">
+        <p class="text-2xl font-medium" data-month-profit
+          [class]="f.profit < 0 ? 'text-error-700 dark:text-error-300' : 'text-success-700 dark:text-success-300'">{{ f.profit | money }}</p>
+        <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.monthlyClosing.hints.profit') }}</p>
+      </sa-card>
+    </div>
+
+    <div class="mt-4 grid gap-4 lg:grid-cols-3">
+      <!-- What the month billed. -->
+      <sa-card [title]="t('lis.monthlyClosing.billing')">
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.visits') }}</dt>
+            <dd class="tabular-nums">{{ f.visits }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.tests') }}</dt>
+            <dd class="tabular-nums">{{ f.tests }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.subtotal') }}</dt>
+            <dd class="tabular-nums">{{ f.subtotal | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.discount') }}</dt>
+            <dd class="tabular-nums">− {{ f.discount | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2 font-medium">
+            <dt class="text-ink">{{ t('lis.monthlyClosing.fields.netBilled') }}</dt>
+            <dd class="tabular-nums">{{ f.netBilled | money }}</dd>
+          </div>
+          @if (f.tax) {
+            <div class="flex justify-between py-2" data-month-tax>
+              <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.tax') }}</dt>
+              <dd class="tabular-nums">{{ f.tax | money }}</dd>
+            </div>
+          }
+          @if (f.insurance) {
+            <div class="flex justify-between py-2">
+              <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.insurance') }}</dt>
+              <dd class="tabular-nums">{{ f.insurance | money }}</dd>
+            </div>
+          }
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.pending') }}</dt>
+            <dd class="tabular-nums text-warning-700 dark:text-warning-300">{{ f.pending | money }}</dd>
+          </div>
+        </dl>
+      </sa-card>
+
+      <!-- The money in and out: the cash view. -->
+      <sa-card [title]="t('lis.monthlyClosing.cash')">
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.paymentMethod.cash') }}</dt>
+            <dd class="tabular-nums">{{ f.cash | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.paymentMethod.card') }}</dt>
+            <dd class="tabular-nums">{{ f.card | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.paymentMethod.bank_transfer') }}</dt>
+            <dd class="tabular-nums">{{ f.bankTransfer | money }}</dd>
+          </div>
+          @if (f.insurancePayments) {
+            <div class="flex justify-between py-2">
+              <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.insurancePayments') }}</dt>
+              <dd class="tabular-nums">{{ f.insurancePayments | money }}</dd>
+            </div>
+          }
+          <div class="flex justify-between py-2 font-medium">
+            <dt class="text-ink">{{ t('lis.monthlyClosing.fields.collected') }}</dt>
+            <dd class="tabular-nums text-success-700 dark:text-success-300">{{ f.collected | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.otherExpenses') }}</dt>
+            <dd class="tabular-nums">− {{ f.otherExpenses | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.commissionPayments') }}</dt>
+            <dd class="tabular-nums">− {{ f.commissionPayments | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2 font-medium">
+            <dt class="text-ink">{{ t('lis.monthlyClosing.fields.netCollected') }}</dt>
+            <dd class="tabular-nums" data-month-net-collected
+              [class]="f.netCollected < 0 ? 'text-error-700 dark:text-error-300' : 'text-ink'">{{ f.netCollected | money }}</dd>
+          </div>
+        </dl>
+      </sa-card>
+
+      <!-- The profit, step by step: the commissions EARNED, not paid. -->
+      <sa-card [title]="t('lis.monthlyClosing.profitTitle')">
+        <dl class="divide-y divide-edge text-sm">
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.netBilled') }}</dt>
+            <dd class="tabular-nums">{{ f.netBilled | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.otherExpenses') }}</dt>
+            <dd class="tabular-nums">− {{ f.otherExpenses | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.doctorsCommission') }}</dt>
+            <dd class="tabular-nums">− {{ f.doctorsCommission | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2">
+            <dt class="text-ink-secondary">{{ t('lis.monthlyClosing.fields.assistantsCommission') }}</dt>
+            <dd class="tabular-nums">− {{ f.assistantsCommission | money }}</dd>
+          </div>
+          <div class="flex justify-between py-2 font-medium">
+            <dt class="text-ink">{{ t('lis.monthlyClosing.fields.profit') }}</dt>
+            <dd class="tabular-nums" [class]="f.profit < 0 ? 'text-error-700 dark:text-error-300' : 'text-success-700 dark:text-success-300'">
+              {{ f.profit | money }}
+            </dd>
+          </div>
+        </dl>
+        <p class="mt-2 text-xs text-ink-secondary">{{ t('lis.monthlyClosing.profitHint') }}</p>
+      </sa-card>
+    </div>
+
+    <!-- Every doctor's month: earned, paid, left — for him and for his assistant. -->
+    <sa-card classes="mt-4" [title]="t('lis.monthlyClosing.commissions')" data-month-commissions>
+      @let totals = d.commissions.totals;
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p class="text-xs text-ink-secondary">{{ t('lis.monthlyClosing.commissionsHint') }}</p>
+        @if (totals.owed > 0) {
+          <sa-badge color="warning" data-commissions-owed>{{ t('lis.monthlyClosing.owed', { amount: (totals.owed | money) }) }}</sa-badge>
+        } @else if (rows().length) {
+          <sa-badge color="success" data-commissions-settled>{{ t('lis.monthlyClosing.allPaid') }}</sa-badge>
+        }
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[48rem] text-sm">
+          <thead class="text-xs text-ink-secondary">
+            <tr>
+              <th rowspan="2" class="px-3 py-2 text-start font-medium">{{ t('lis.monthlyClosing.columns.doctor') }}</th>
+              <th rowspan="2" class="px-3 py-2 text-end font-medium">{{ t('lis.monthlyClosing.columns.visits') }}</th>
+              <th rowspan="2" class="px-3 py-2 text-end font-medium">{{ t('lis.monthlyClosing.columns.billed') }}</th>
+              <th colspan="3" class="border-b border-edge px-3 py-1 text-center font-medium text-ink">{{ t('lis.monthlyClosing.columns.doctorCommission') }}</th>
+              @if (showAssistant()) {
+                <th colspan="3" class="border-b border-edge px-3 py-1 text-center font-medium text-ink">{{ t('lis.monthlyClosing.columns.assistantCommission') }}</th>
+              }
+            </tr>
+            <tr>
+              <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.earned') }}</th>
+              <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.paid') }}</th>
+              <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.left') }}</th>
+              @if (showAssistant()) {
+                <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.earned') }}</th>
+                <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.paid') }}</th>
+                <th class="px-3 py-1 text-end font-medium">{{ t('lis.monthlyClosing.columns.left') }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-edge">
+            @for (row of rows(); track row.doctor._id) {
+              <tr data-commission-row>
+                <td class="px-3 py-2">
+                  <a class="font-medium text-primary-600 hover:underline dark:text-primary-400"
+                    [routerLink]="['/doctors', row.doctor._id]">{{ row.doctor.name }}</a>
+                  @if (row.doctor.status === 'deleted') {
+                    <sa-badge color="neutral" class="ms-1">{{ t('lis.monthlyClosing.deleted') }}</sa-badge>
+                  }
+                  @if (row.assistantName) {
+                    <p class="text-xs text-ink-secondary" data-commission-assistant>{{ t('lis.doctors.assistant.label') }}: {{ row.assistantName }}</p>
+                  }
+                </td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ row.visits }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ row.billed | money }}</td>
+
+                <td class="px-3 py-2 text-end tabular-nums">{{ row.doctorEarned | money }}</td>
+                <td class="px-3 py-2 text-end tabular-nums text-success-700 dark:text-success-300">{{ row.doctorPaid | money }}</td>
+                <td class="px-3 py-2 text-end" data-doctor-left>
+                  <ng-container *ngTemplateOutlet="left; context: { $implicit: row, party: 'doctor', amount: row.doctorRemaining, paid: row.doctorPaid }"></ng-container>
+                </td>
+
+                @if (showAssistant()) {
+                  <td class="px-3 py-2 text-end tabular-nums">{{ row.assistantEarned | money }}</td>
+                  <td class="px-3 py-2 text-end tabular-nums text-success-700 dark:text-success-300">{{ row.assistantPaid | money }}</td>
+                  <td class="px-3 py-2 text-end" data-assistant-left>
+                    <ng-container *ngTemplateOutlet="left; context: { $implicit: row, party: 'assistant', amount: row.assistantRemaining, paid: row.assistantPaid }"></ng-container>
+                  </td>
+                }
+              </tr>
+            } @empty {
+              <tr>
+                <td [attr.colspan]="showAssistant() ? 9 : 6" class="px-3 py-10 text-center text-ink-secondary" data-no-commissions>
+                  {{ t('lis.monthlyClosing.noCommissions') }}
+                </td>
+              </tr>
+            }
+          </tbody>
+          @if (rows().length > 1) {
+            <tfoot class="border-t-2 border-edge font-medium">
+              <tr data-commission-totals>
+                <td class="px-3 py-2">{{ t('lis.monthlyClosing.total') }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ totals.visits }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ totals.billed | money }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ totals.doctorEarned | money }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ totals.doctorPaid | money }}</td>
+                <td class="px-3 py-2 text-end tabular-nums">{{ totals.doctorRemaining | money }}</td>
+                @if (showAssistant()) {
+                  <td class="px-3 py-2 text-end tabular-nums">{{ totals.assistantEarned | money }}</td>
+                  <td class="px-3 py-2 text-end tabular-nums">{{ totals.assistantPaid | money }}</td>
+                  <td class="px-3 py-2 text-end tabular-nums">{{ totals.assistantRemaining | money }}</td>
+                }
+              </tr>
+            </tfoot>
+          }
+        </table>
+      </div>
+    </sa-card>
+
+  }
+
+  <!-- What is left for one party: owed (with its payment), settled, or paid in excess. -->
+  <ng-template #left let-row let-party="party" let-amount="amount" let-paid="paid">
+    <div class="flex items-center justify-end gap-2">
+      @if (amount > 0) {
+        <span class="font-medium tabular-nums text-warning-700 dark:text-warning-300">{{ amount | money }}</span>
+      } @else if (amount < 0) {
+        <span class="tabular-nums text-error-700 dark:text-error-300" [title]="t('lis.monthlyClosing.overpaidHint')" data-overpaid>
+          {{ t('lis.monthlyClosing.overpaid', { amount: (-amount | money) }) }}
+        </span>
+      } @else {
+        <span class="tabular-nums text-ink-secondary">{{ amount | money }}</span>
+      }
+      @if (canPay && (amount > 0 || paid > 0)) {
+        <sa-btn size="sm" [variant]="amount > 0 ? 'primary' : 'edge'" [color]="amount > 0 ? 'success' : 'neutral'"
+          [icon]="amount > 0 ? 'money' : 'eye'" [title]="t(amount > 0 ? 'lis.monthlyClosing.pay' : 'lis.monthlyClosing.payments')"
+          [attr.aria-label]="t(amount > 0 ? 'lis.monthlyClosing.pay' : 'lis.monthlyClosing.payments')"
+          (clicked)="pay(row, party)" [attr.data-pay]="party"></sa-btn>
+      }
+    </div>
+  </ng-template>
+</ng-container>

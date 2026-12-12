@@ -112,7 +112,9 @@
                            page, and every reading sits in from them. -->
                       <th class="py-0.5 border pe-3 ps-6 text-start font-medium">{{ labels().test }}</th>
                       <th class="px-3 py-0.5 border text-start font-medium">{{ labels().result }}</th>
-                      <th class="px-3 py-0.5 border text-start font-medium">{{ labels().unit }}</th>
+                      @if (group.body.showUnit) {
+                        <th class="px-3 py-0.5 border text-start font-medium" data-report-unit-head>{{ labels().unit }}</th>
+                      }
                       @if (group.body.showReferenceRange) {
                         <th class="px-3 py-0.5 border text-start font-medium">{{ labels().range }}</th>
                       }
@@ -273,8 +275,8 @@
                                   <span class="text-black/60">{{ labelOf(test, parameter, body) }}@if (parameter.absolute) {&ngsp;({{ labels().relative }})}:</span>&ngsp;
                                   <span data-report-value-text [class]="body.valueBorder ? VALUE_BOX : ''" [class.font-bold]="isCritical(parameter.flag)"
                                     [style.border]="valueBorderOf(body)"><bdi>{{ parameter.value }}</bdi></span>&ngsp;
-                                  @if (parameter.unit) {
-                                    <span class="text-black/60"><bdi>{{ parameter.unit }}</bdi></span>&ngsp;
+                                  @if (group.body.showUnit && parameter.unit) {
+                                    <span class="text-black/60" data-report-unit><bdi>{{ parameter.unit }}</bdi></span>&ngsp;
                                   }
                                   @if (group.body.showReferenceRange && rangeInline(parameter); as range) {
                                     <span class="text-xs text-black/60" [style.font-size.px]="body.referenceFontSize || null" data-report-range>(<bdi>{{ range }}</bdi>)</span>&ngsp;
@@ -287,8 +289,8 @@
                                       <span class="text-black/60" data-report-pair-kind="absolute">{{ labels().absolute }}:</span>&ngsp;
                                       <span [class]="body.valueBorder ? VALUE_BOX : ''" [class.font-bold]="isCritical(pair.flag)"
                                         [style.border]="valueBorderOf(body)"><bdi>{{ pair.value }}</bdi></span>&ngsp;
-                                      @if (pair.unit) {
-                                        <span class="text-black/60"><bdi>{{ pair.unit }}</bdi></span>
+                                      @if (group.body.showUnit && pair.unit) {
+                                        <span class="text-black/60" data-report-unit><bdi>{{ pair.unit }}</bdi></span>
                                       }
                                     </span>
                                   }
@@ -372,12 +374,14 @@
                                 [class.font-bold]="isCritical(pair.flag)"><span [class]="body.valueBorder ? VALUE_BOX : ''" [style.border]="valueBorderOf(body)"><bdi>{{ pair.value }}</bdi></span></span>
                             }
                           </td>
-                          <td class="px-3 py-1">
-                            <bdi>{{ parameter.unit || '—' }}</bdi>
-                            @if (parameter.absolute; as pair) {
-                              <span class="block" data-report-absolute><bdi>{{ pair.unit || '—' }}</bdi></span>
-                            }
-                          </td>
+                          @if (group.body.showUnit) {
+                            <td class="px-3 py-1" data-report-unit>
+                              <bdi>{{ parameter.unit || '—' }}</bdi>
+                              @if (parameter.absolute; as pair) {
+                                <span class="block" data-report-absolute><bdi>{{ pair.unit || '—' }}</bdi></span>
+                              }
+                            </td>
+                          }
                           @if (group.body.showReferenceRange) {
                             <!-- Its own size, and one line per band: see `referenceFontSize`. -->
                             <td class="px-3 py-1" [style.font-size.px]="body.referenceFontSize || null" data-report-range>

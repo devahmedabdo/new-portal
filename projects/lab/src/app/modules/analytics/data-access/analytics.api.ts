@@ -13,6 +13,7 @@ export class AnalyticsApi {
   report(key: AnalyticsReportKey, query: AnalyticsQuery): Observable<AnalyticsReport> {
     const params = new URLSearchParams({ from: query.from, to: query.to, tz: query.tz, groupBy: query.groupBy });
     if (query.branchId) params.set('branchId', query.branchId);
+    if (query.testId) params.set('testId', query.testId);
     return this.api.get<AnalyticsReport>(`${AnalyticsApi.PATH}/${key}?${params}`);
   }
 }

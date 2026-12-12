@@ -84,6 +84,7 @@ function sample(column: ReportColumn, index: number): unknown {
         'lis.analytics.kinds.': 'visit',
         'lis.flag.': 'critical_high',
         'lis.alert.': 'acknowledged',
+        'lis.analytics.stages.': 'inLab',
       } as Record<string, string>)[column.enumPrefix ?? ''];
     default:
       return `text ${index}`;
@@ -133,7 +134,11 @@ function answer(definition: ReportDefinition, grouping: ReportGrouping, money = 
   };
 }
 
-async function open(definition: ReportDefinition, query = '', options: { money?: boolean; granted?: Set<string> } = {}) {
+async function open(
+  definition: ReportDefinition,
+  query = '',
+  options: { money?: boolean; granted?: Set<string>; extra?: Partial<AnalyticsReport> } = {},
+) {
   const { exporter } = configure(options.granted);
   const harness = await RouterTestingHarness.create(`/analytics/${definition.key}${query}`);
   const http = TestBed.inject(HttpTestingController);
@@ -142,7 +147,7 @@ async function open(definition: ReportDefinition, query = '', options: { money?:
     for (const request of requests) {
       const groupBy = new URL(request.request.url, 'http://x').searchParams.get('groupBy');
       const grouping = definition.groupings.find((candidate) => candidate.key === groupBy)!;
-      request.flush(answer(definition, grouping, options.money ?? true));
+      request.flush({ ...answer(definition, grouping, options.money ?? true), ...options.extra });
     }
     await harness.fixture.whenStable();
     harness.detectChanges();
@@ -224,6 +229,80 @@ describe('the reports', () => {
     // A third click lets go of the column: the server's order again.
     click();
     expect(host.querySelector('[aria-sort]')).toBeNull();
+  });
+
+  describe('the tests report drills down', () => {
+    const tests = () => ANALYTICS_REPORTS.find((report) => report.key === 'tests')!;
+    const asked = (request: TestRequest) => new URL(request.request.url, 'http://x').searchParams;
+    const settle = async (harness: RouterTestingHarness) => {
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+      await harness.fixture.whenStable();
+      harness.detectChanges();
+    };
+
+    it('from a test to the patients who had it — the period kept — and follows the URL there and back', async () => {
+      const { harness, host, flush } = await open(tests());
+      const link = host.querySelector<HTMLAnchorElement>('[data-report-row-key="r1"] [data-report-cell="label"] a')!;
+      const href = new URL(link.getAttribute('href')!, 'http://x');
+      expect(href.pathname).toBe('/analytics/tests');
+      expect(Object.fromEntries(href.searchParams)).toMatchObject({ test: 'r1', groupBy: 'visit', period: 'thisMonth' });
+      // The row of tests nobody can name has nowhere to go.
+      expect(host.querySelector('[data-report-row-key="none"] [data-report-cell="label"] a')).toBeNull();
+
+      link.click();
+      await settle(harness);
+      const [drilled] = await flush();
+      expect(asked(drilled).get('testId')).toBe('r1');
+      expect(asked(drilled).get('groupBy')).toBe('visit');
+      expect(host.querySelector('[data-report-cell="stage"]')?.textContent).toContain('lis.analytics.stages.inLab');
+
+      // Back, as the browser would: no test, by test again.
+      await harness.navigateByUrl('/analytics/tests?period=thisMonth&groupBy=test');
+      await settle(harness);
+      const [back] = await flush();
+      expect(back).toBeTruthy();
+      expect(asked(back).get('testId')).toBeNull();
+      expect(asked(back).get('groupBy')).toBe('test');
+    });
+
+    it('from a day to that day’s patients, the test picked staying picked', async () => {
+      const { host, sent } = await open(tests(), '?groupBy=period&test=T1');
+      expect(asked(sent[0]).get('testId')).toBe('T1');
+      const link = host.querySelector('[data-report-row-key="2026-09-29"] [data-report-cell="key"] a');
+      const href = new URL(link!.getAttribute('href')!, 'http://x');
+      expect(Object.fromEntries(href.searchParams)).toMatchObject({
+        period: 'custom',
+        from: '2026-09-29',
+        to: '2026-09-29',
+        groupBy: 'visit',
+        test: 'T1',
+      });
+    });
+
+    it('names the test for a role without the catalogue, and clears it in one click', async () => {
+      const { harness, host, flush } = await open(tests(), '?groupBy=visit&test=T1', {
+        extra: { test: { _id: 'T1', name: { ar: 'سكر صائم', en: 'Fasting glucose' }, code: 'FBS' } },
+      });
+      expect(host.querySelector('[data-report-test]')).toBeNull();
+      const chip = host.querySelector('[data-report-test-chip]');
+      expect(chip?.textContent).toContain('FBS');
+
+      (host.querySelector('[data-report-test-clear] button') ?? host.querySelector('[data-report-test-clear]'))!.dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await settle(harness);
+      const [cleared] = await flush();
+      expect(cleared).toBeTruthy();
+      expect(asked(cleared).get('testId')).toBeNull();
+      expect(host.querySelector('[data-report-test-chip]')).toBeNull();
+    });
+
+    it('sends no test to a report that has no such filter', async () => {
+      const revenue = ANALYTICS_REPORTS.find((report) => report.key === 'revenue')!;
+      const { sent } = await open(revenue, '?test=T1');
+      expect(asked(sent[0]).get('testId')).toBeNull();
+    });
   });
 
   it('opens the custom range picker without asking for anything until both days are picked', async () => {

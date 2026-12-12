@@ -16,7 +16,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormsModule } from '@angular/forms';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { LocalizedPipe } from '@space/core-translate';
-import { Badge, Btn, Icon, Loading } from '@space/ui';
+import { Badge, Btn, Icon, LatinKeysDirective, Loading } from '@space/ui';
 import { EMPTY, Subject, catchError, startWith, switchMap, tap } from 'rxjs';
 
 import { SampleType } from '../../../core/models/lis.enums';
@@ -40,7 +40,9 @@ const ROW_HEIGHT = 52;
  * - **Find:** type a name or code, or narrow by category. The whole active
  *   catalogue is held here (`PickerCatalogue`, kept between pickers), so the
  *   list follows every keystroke without asking the server; it is virtual, so
- *   a thousand tests draw as the dozen on screen.
+ *   a thousand tests draw as the dozen on screen. The box types English on an
+ *   Arabic keyboard too (`saLatinKeys`): reception has usually just typed the
+ *   patient's name in Arabic, and every test is named and coded in Latin.
  * - **Pick:** click a test, or move with ↑/↓ and press Enter. A pick clears the
  *   search, ready for the next test. Backspace in an empty search takes the
  *   last test back out.
@@ -65,7 +67,7 @@ const ROW_HEIGHT = 52;
   selector: 'app-test-picker',
   templateUrl: './test-picker.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ScrollingModule, TranslocoDirective, LocalizedPipe, Icon, Btn, Badge, Loading],
+  imports: [FormsModule, ScrollingModule, TranslocoDirective, LocalizedPipe, Icon, Btn, Badge, Loading, LatinKeysDirective],
 })
 export class TestPicker {
   /** The form's `tests` control — test ids. */

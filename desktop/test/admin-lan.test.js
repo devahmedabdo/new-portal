@@ -39,6 +39,17 @@ function installedForOnePc(/** @type {{ edition?: string, state?: string } | nul
 
 const quietly = ['--no-firewall', '--no-service'];
 
+test('a branch server (D40, `offline-branch`) serves the PCs of its place as a host does', async () => {
+  const { base, dataDir } = installedForOnePc({ edition: 'offline-branch', state: 'valid' });
+  try {
+    const result = await admin(['lan', `--data-dir=${dataDir}`, ...quietly]);
+    assert.deepEqual(result, { enabled: true, port: 8443, firewall: 'skipped' });
+    assert.equal(loadServerConfig(dataDir).gateway.enabled, true);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a server installed for one PC becomes the network’s: the gateway on, serving the installed lab build through current', async () => {
   const { base, dataDir, current } = installedForOnePc({ edition: 'offline-host', state: 'valid' });
   try {

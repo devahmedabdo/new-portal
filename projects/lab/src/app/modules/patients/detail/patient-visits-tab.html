@@ -39,12 +39,12 @@
                 <td class="px-4 py-3"><app-status-badge kind="visit" [value]="visit.status"></app-status-badge></td>
                 <td class="px-4 py-3 text-ink">
                   @if (doctor(visit); as doctor) {
-                    {{ doctor.name }}
+                    {{ doctor.name | doctorTitle }}
                     @if (doctor.specialty) {
                       <span class="block text-xs text-ink-secondary">{{ doctor.specialty }}</span>
                     }
                   } @else if (visit.referringDoctor) {
-                    {{ visit.referringDoctor | localized }}
+                    {{ visit.referringDoctor | localized | doctorTitle }}
                   } @else {
                     <span class="text-ink-secondary">—</span>
                   }

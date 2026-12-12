@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Space Lab</title>
+  <link rel="stylesheet" href="setup.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="brand-panel" id="brand"></aside>
+    <main class="content">
+      <header class="top">
+        <div class="mark">
+          <img src="logo.png" alt="">
+          <div>
+            <div class="name">Space Lab</div>
+            <div class="sub" id="tagline"></div>
+          </div>
+        </div>
+        <button class="lang" id="lang" type="button"></button>
+      </header>
+      <section class="screen" id="screen" aria-live="polite"></section>
+      <footer class="foot" id="foot"></footer>
+    </main>
+  </div>
+  <div id="overlay"></div>
+  <script src="setup.js"></script>
+</body>
+</html>

@@ -6,11 +6,16 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { of } from 'rxjs';
 import { Form, FormSaveBar, FormStore, FormStoreProvider, provideFormStore } from '@space/ui-form';
 import { ModalShell } from '@space/ui-modal';
-import { SaControl, Selection } from '@space/ui';
+import { Option, SaControl, Select, Selection } from '@space/ui';
 
 import { ObjectId } from '../../core/models/lis.models';
 import { DoctorsApi } from './data-access/doctors.api';
-import { DoctorPayload, DoctorRow } from './data-access/doctors.models';
+import {
+  ASSISTANT_COMMISSION_TYPES,
+  AssistantCommissionType,
+  DoctorPayload,
+  DoctorRow,
+} from './data-access/doctors.models';
 
 interface DoctorModalData {
   value: string;
@@ -24,6 +29,11 @@ interface DoctorFormValue {
   notes: string;
   commissionEnabled: boolean;
   commissionRate: number | null;
+  assistantName: string;
+  assistantPhone: string;
+  assistantCommissionEnabled: boolean;
+  assistantCommissionType: AssistantCommissionType;
+  assistantCommissionValue: number | null;
 }
 
 /**
@@ -33,7 +43,7 @@ interface DoctorFormValue {
 @Component({
   selector: 'app-doctor-form-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, TranslocoDirective, ModalShell, Form, FormSaveBar, SaControl, Selection],
+  imports: [ReactiveFormsModule, TranslocoDirective, ModalShell, Form, FormSaveBar, SaControl, Selection, Select, Option],
   template: `
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="isNew ? t('lis.doctors.add') : t('lis.doctors.edit')" size="md" variant="top">
@@ -57,6 +67,34 @@ interface DoctorFormValue {
                 data-doctor-commission-rate></sa-control>
             }
           </div>
+
+          <!-- His assistant — who sends his patients — and what the lab pays them ON TOP of him. -->
+          <div class="rounded-lg border border-edge p-3 sm:col-span-2" data-doctor-assistant>
+            <h4 class="mb-2 text-sm font-medium text-ink">{{ t('lis.doctors.assistant.title') }}</h4>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <sa-control formControlName="assistantName" [required]="assistantOn()"
+                [label]="t('lis.doctors.assistant.name')" data-assistant-name></sa-control>
+              <sa-control type="tel" formControlName="assistantPhone" [label]="t('lis.doctors.assistant.phone')"></sa-control>
+            </div>
+            <sa-selection class="mt-3 block" formControlName="assistantCommissionEnabled" type="switch" data-assistant-switch>
+              {{ t('lis.doctors.assistant.enabled') }}
+            </sa-selection>
+            <p class="mt-1 text-xs text-ink-secondary">{{ t('lis.doctors.assistant.hint') }}</p>
+            @if (assistantOn()) {
+              <div class="mt-3 grid gap-3 sm:grid-cols-2" data-assistant-commission>
+                <sa-select formControlName="assistantCommissionType" [required]="true" [label]="t('lis.doctors.assistant.type')">
+                  @for (type of assistantTypes; track type) {
+                    <sa-option [value]="type" [label]="t('lis.doctors.assistant.types.' + type)"></sa-option>
+                  }
+                </sa-select>
+                <sa-control type="number" formControlName="assistantCommissionValue" [min]="0"
+                  [max]="assistantType() === 'percent' ? 100 : null" [required]="true"
+                  [label]="t(assistantType() === 'percent' ? 'lis.doctors.assistant.rate' : 'lis.doctors.assistant.amount')"
+                  [hint]="t(assistantType() === 'percent' ? 'lis.doctors.assistant.rateHint' : 'lis.doctors.assistant.amountHint')"
+                  data-assistant-value></sa-control>
+              </div>
+            }
+          </div>
         </form>
 
         <app-form-save-bar modalFooter mode="embedded" />
@@ -75,6 +113,11 @@ interface DoctorFormValue {
           notes: fb.control(''),
           commissionEnabled: fb.control(false),
           commissionRate: fb.control<number | null>(null, [Validators.min(0), Validators.max(100)]),
+          assistantName: fb.control(''),
+          assistantPhone: fb.control(''),
+          assistantCommissionEnabled: fb.control(false),
+          assistantCommissionType: fb.control<AssistantCommissionType>('percent'),
+          assistantCommissionValue: fb.control<number | null>(null, [Validators.min(0)]),
         });
       },
       load: () => {
@@ -91,8 +134,26 @@ interface DoctorFormValue {
               notes: row.notes ?? '',
               commissionEnabled: !!row.commissionEnabled,
               commissionRate: row.commissionRate || null,
+              assistantName: row.assistantName ?? '',
+              assistantPhone: row.assistantPhone ?? '',
+              assistantCommissionEnabled: !!row.assistantCommissionEnabled,
+              assistantCommissionType: row.assistantCommissionType ?? 'percent',
+              assistantCommissionValue: row.assistantCommissionValue || null,
             }
-          : { id: null, name: '', specialty: '', phone: '', notes: '', commissionEnabled: false, commissionRate: null },
+          : {
+              id: null,
+              name: '',
+              specialty: '',
+              phone: '',
+              notes: '',
+              commissionEnabled: false,
+              commissionRate: null,
+              assistantName: '',
+              assistantPhone: '',
+              assistantCommissionEnabled: false,
+              assistantCommissionType: 'percent',
+              assistantCommissionValue: null,
+            },
       submit: (value) => {
         const v = value as DoctorFormValue;
         const api = inject(DoctorsApi);
@@ -105,6 +166,13 @@ interface DoctorFormValue {
           // On with no rate is the server's to refuse — at `commissionRate`, under the field.
           commissionEnabled: v.commissionEnabled,
           ...(v.commissionEnabled ? { commissionRate: Number(v.commissionRate) || 0 } : {}),
+          assistantName: v.assistantName.trim() || null,
+          assistantPhone: v.assistantPhone.trim() || null,
+          // On with no name or no value is the server's to refuse — under the field it names.
+          assistantCommissionEnabled: v.assistantCommissionEnabled,
+          ...(v.assistantCommissionEnabled
+            ? { assistantCommissionType: v.assistantCommissionType, assistantCommissionValue: Number(v.assistantCommissionValue) || 0 }
+            : {}),
         };
         return v.id ? api.update(v.id, body) : api.create(body);
       },
@@ -121,6 +189,16 @@ export class DoctorFormModal {
   private readonly commissionControl = this.form.get('commissionEnabled')!;
   protected readonly commissionOn = toSignal(this.commissionControl.valueChanges, {
     initialValue: !!this.commissionControl.value,
+  });
+  /** The assistant's commission asks for its type and value only while it is on. */
+  protected readonly assistantTypes = ASSISTANT_COMMISSION_TYPES;
+  private readonly assistantControl = this.form.get('assistantCommissionEnabled')!;
+  protected readonly assistantOn = toSignal(this.assistantControl.valueChanges, {
+    initialValue: !!this.assistantControl.value,
+  });
+  private readonly assistantTypeControl = this.form.get('assistantCommissionType')!;
+  protected readonly assistantType = toSignal(this.assistantTypeControl.valueChanges, {
+    initialValue: this.assistantTypeControl.value as AssistantCommissionType,
   });
 
   private readonly dialogRef = inject(DialogRef);

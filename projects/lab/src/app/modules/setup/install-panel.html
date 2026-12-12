@@ -77,7 +77,15 @@
 
       <!-- The rest only once there is a laboratory: the key names one, or the drive holds one. -->
       @if (found() || identified()?.ok) {
-        @if (!found()) {
+        @if (branchKey()) {
+          <!-- A branch server (D40): no owner — it takes the main's users, once linked with it after installing. -->
+          <sa-alert color="primary" data-branch-install>
+            <div>
+              <strong class="block">{{ t('lis.setup.install.branch.title') }}</strong>
+              <span class="block text-sm">{{ t('lis.setup.install.branch.hint') }}</span>
+            </div>
+          </sa-alert>
+        } @else if (!found()) {
           <div class="grid gap-2" data-owner>
             <p class="text-ink-secondary text-sm">{{ t('lis.setup.install.ownerHint') }}</p>
             <div class="grid gap-4 md:grid-cols-3">
@@ -114,7 +122,7 @@
             </sa-btn>
           } @else {
             <sa-btn type="submit" variant="primary" [icon]="activating() ? 'check-mark' : 'storage'" [loading]="installing()" [disabled]="!!media()?.light" data-install>
-              {{ t(activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
+              {{ t(branchKey() ? 'lis.setup.install.branch.button' : activating() ? 'lis.setup.install.activate' : 'lis.setup.install.install') }}
             </sa-btn>
           }
           @if (message()) {

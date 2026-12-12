@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="pairing"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_link"
+        android:shortcutShortLabel="@string/shortcut_settings"
+        android:shortcutLongLabel="@string/shortcut_settings_long">
+        <intent
+            android:action="dev.spacea.lab.SETTINGS"
+            android:targetPackage="dev.spacea.lab"
+            android:targetClass="dev.spacea.lab.MainActivity" />
+    </shortcut>
+</shortcuts>

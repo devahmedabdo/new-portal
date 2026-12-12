@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-i
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
+import { doctorTitle } from '@lab-shared/models';
 import { HasPermDirective, PermissionsService } from '@space/core-permissions';
 import { LangService, localize, LocalizedPipe } from '@space/core-translate';
 import { Alert, Btn, Icon, Loading, Option, Select } from '@space/ui';
@@ -495,12 +496,13 @@ export class HomePage {
     const max = Math.max(...visits.topDoctors.map((doctor) => doctor.count));
     const color = this.series()[0];
     return visits.topDoctors.map((doctor, i) => {
-      const name = doctor.name || '—';
+      const typed = doctor.name?.trim() || '';
       return {
         key: `${doctor._id ?? i}`,
-        name,
+        // «ا.د» in front where the name has no title (`doctorTitle`).
+        name: doctorTitle(typed) || '—',
         // The first letter after a title: "د. محمد" → "م".
-        initial: name.replace(/^(د\.|dr\.?)\s*/i, '').trim().charAt(0) || '—',
+        initial: typed.replace(/^(د\.|dr\.?)\s*/i, '').trim().charAt(0) || '—',
         shown: this.tr('lis.home.dash.visitsCount', { count: formatWhole(doctor.count) }),
         share: max ? doctor.count / max : 0,
         color,

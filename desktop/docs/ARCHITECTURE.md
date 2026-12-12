@@ -76,6 +76,7 @@ which does all the interpreting.
 | D37 | **An online laboratory keeps working when its internet is cut: one PC of each branch holds a copy, the branch works on it while the cloud cannot be reached, and the copy sends what was done when it can** (the owner, 2026-12-01: "offline support for those subscribed online, on the desktop — the program works completely normally and saves the data locally until the internet returns, then it is synced; what the program needs, like the report designs, is saved the first time, and any change to the prices and so on updates it — so that a branch whose internet is cut does not stop entirely"). The cloud stays the truth: while it answers, every PC works on it exactly as today and the copy follows it; only when it does not does the branch move to the copy, and back once the copy's work is sent. The copy runs the same lab app and API build (D1) as an offline server, so every rule the cloud applies is applied offline too. See *Working without internet* below. | Steps 1–3 built 2026-12-02 (`test/branch-copy.e2e.js` in the backend, the branch's other PCs through the real gateway included); 2026-12-03 the analysers to the copy, the week's lease and one copy per branch; not released; step 4's WhatsApp and portal view open |
 
 | D39 | **The laboratory's data on another drive than Windows', and found again after Windows is reinstalled** (the owner, 2026-12-07: «انا عايز البرنامج يختار مكان التثبيت مثلا علي D» — after asking what happens when a customer's Windows breaks). Only the DATA folder moves — database, uploads, backups, licence, installation key, paired PCs, WhatsApp all live under it — the program stays in `C:\Program Files`, since a reinstall replaces it anyway. The setup offers the PC's local NTFS drives (never a USB disk) and picks the other one with the most room (≥ 20 GB) → `<X>:\SpaceLab\server`; Windows' drive keeps the classic folder. `install.js` records the choice (`%ProgramData%\SpaceLab\data-location.json`, read by every script), writes it into the service definition, and cuts what the folder would inherit from the drive's root. A drive that already HOLDS a laboratory is CONTINUED (`install.js --existing` → `setup.js --existing`): the program set up over the folder as it is, nothing of the laboratory made again, no recovery sheet — the first one still opens its backups. On a reinstalled Windows the licence reads `other-machine` (D36, on purpose: a folder carried to another PC looks the same): the supplier resets the key and the setup activates it. | Built 2026-12-07 (see *The data on another drive* below); not released |
+| D40 | **An offline laboratory's BRANCHES each run their own server, always on its own, syncing with the main server in the background through Space Link — every branch server licensed by the platform** (the owner, 2026-12-11: «انا عايز الفرع يبقي مستقل يعني المزامنه تحصل في الخلفيه وتبقي معروفه ان البيانات دي تبع فرع كذا وعايز اتحكم في عدد الفروع مش عايز حد يتحايل علي النظام» … «هيدفعو علي كل نسخه اشتراك سبيسلينك» … «يكمل شغال من غير مزامنة لانه دافع تمن النسخه»). The D37 machinery, with the laboratory's MAIN offline server as the hub (`hubRole()` = `main`) and a branch server as a copy that never stops working: it takes the laboratory once, then sends its day's work and takes everyone else's every few seconds. Everything it registers is its branch's (forced server-side) and every code it gives carries the branch's code (`V-MAADI-00012`, its own sequence), so two servers numbering apart never collide. The catalogue, prices, users and settings are the main's while it syncs (402 `errors.branch: 'main-only'`). Its licence is its own — edition `offline-branch`, signed by the PLATFORM (never the main: its key sits on the customer's PC), bound to its installation and PC, with Space Link's last day; the main takes a branch only with such a licence and checks it again at every call; the platform issues no more than the main licence's `branches`, and the main holds to the same count; one server per branch (a new one REPLACES the old). When its Space Link ends the branch works ON ITS OWN — everything writable, nothing synced — because the server is paid for; renewed, it sends its day's work, a row it MADE elsewhere (a test) is taken by the main, and anything else it changed is kept on the main for a person (`copy_conflicts`, `kind: 'own'`) with the main's in force on the branch again. | Engine, platform licences and the transport over Space Link built 2026-12-11 (`test/offline-branch.e2e.js` on three real servers and the desktop's own Space Link site); the desktop setup (`install.js --branch-of`, licensed from its own PC), its steps in the setup window and *This PC → Branch*, and the relay's refusal of a branch licence built 2026-12-12. Not released |
 
 ### Why not Windows 7 or 32-bit (D2)
 
@@ -90,6 +91,87 @@ Each layer rules them out on its own:
   Windows 11 and Windows Server only. Windows 10 runs it but is outside that list — which is why
   server PCs should be Windows 11 or Windows Server. 5.0+ also requires an AVX-capable CPU.
 - **Node.js** has had no 32-bit Windows build since v23.
+
+## Branch servers (D40)
+
+An offline laboratory with branches in other places — customers who refuse the cloud — gets one server
+per branch. Each works on its own at every moment (no internet needed between them for the day's work)
+and syncs with the laboratory's MAIN server in the background.
+
+**Who is who.** `hubRole()` (`apps/lab/src/copy/copy-format.ts`): an offline server with neither
+`COPY_CLOUD_URL` nor `BRANCH_MAIN_URL` is a `main` — it serves the D37 feed and `/branch-copy-sync/*` for its
+branches; a server with `BRANCH_MAIN_URL` (plus `BRANCH_TENANT_ID` / `_CODE` / `_NAME`) is a branch
+(`apps/lab/src/offline/branch`). Both need MongoDB as a replica set (change streams with pre- and post-images).
+
+**The licence is the count.** A branch server holds an `offline-branch` licence the PLATFORM signed for its
+installation and PC, carrying Space Link's last day (`featureEnds["integrations.link"]`, required). The main
+registers a branch (`POST /branch-copies`, a person with `branch_copies:create`, the branch server's signed
+request, its licence and one of the main's branches) only with such a licence — not the main's own, not a
+standalone's, not another server's, not one whose Space Link ended (`libs/common/src/license/branch-licence.ts`)
+— and verifies the newest one at every hello: past its Space Link, 403 `link-ended`. The platform issues no
+more branch licences (or unused branch keys) than the main licence's `branches` (`apps/admin/src/modules/licences/branch-servers.ts`),
+and the main refuses one more registered server past the same number (409 `errors.copy: 'branches'`). A
+server for a branch that already has one replaces it (`revokeReason: 'replaced'`): the old one sends what is
+left and takes nothing new (402 `errors.branch: 'removed'`). Why the platform and not the main: the main's
+key is on the customer's PC, and a key there could license branches for nothing.
+
+**Working.** The first sync takes the laboratory whole (nothing may be written before: 402 `new`). From then
+on `BranchLocalChanges` watches the branch's own database and lists every row of the day's work it changes
+(`BRANCH_PUSHED` = D37's `PUSHED` + `daily_closings`) with the version it started from; the sync notes each
+version it is about to write first (`offline_branch_applied`), so the main's rows never go back as an echo. A
+round SENDS first (a row taken only where the main's is still the one the branch started from; otherwise both
+kept on the main for a person, the main's in force, and the branch takes the main's), then TAKES the feed —
+never over a change of its own not sent yet. Visits, expenses and closings are the server's branch whatever
+was sent (`setServerBranch`), and every code it gives is `<prefix>-<BRANCH>-<n>` from `offline_branch_counters`,
+started past the highest such code already there.
+
+**On its own.** Past its Space Link the branch syncs nothing and writes everything (the write gate lets all
+through). While on its own, its watcher also lists what a person changed outside the day's work, marked `own`
+(`ownChangeSent`: never the platform library, the code sequences, nor a sign-in's `lastLoginAt`). Renewed, it
+sends them: a row it MADE is taken (the visits it sent may name it) — except users, roles, branches and the
+laboratory itself, which wait for a person — and anything it changed or deleted is kept in `copy_conflicts`
+with `kind: 'own'`, the main's in force on the branch again. Never on a branch, even on its own: taking the
+platform's library and moving the laboratory to the cloud (`NEVER_ON_BRANCH`).
+
+**Through Space Link.** A branch server reaches its main at `https://<code>.link.spacea.dev/api` and is LINKED there
+exactly as a phone is (D38): a one-time code from the main's *This PC → Space Link*, typed on the branch's This PC
+(`POST /branch/link`), and the `space_link` credential the site answers is sent with every call afterwards — nothing
+new is opened on the internet, the branch counts among the main's linked devices, and removed there it is told
+`not-linked`. Both servers pay their Space Link: the relay refuses the main's tunnel past its own end too.
+
+**The relay never carries a branch's tunnel.** A branch licence names the main's laboratory code and includes
+Space Link, so a tunnel opened under it would take the main's address at the relay: `admitTunnel` refuses
+`edition: 'offline-branch'` (`reason: 'branch'`), and the supervisor never dials one (`linkOffReason()` →
+`branch`, worded on *This PC → Space Link*).
+
+**Installed from the desktop app** (2026-12-12). The setup window identifies the branch's ACTIVATION key online;
+its edition `offline-branch` takes `installBranchServer` (`src/main/main.js`): `install.js --branch-of=<main api>`
+(`https://<code>.link.spacea.dev/api`, `branchMainApi()` in `src/shared/platform.js`; `SPACE_LAB_BRANCH_MAIN` in
+development) with the laboratory's id, code and names, `--lan` — its own PCs pair with it as with a host, as many as
+its licence allows — and no owner: `setupBranch` (`server/setup.js`) makes only the backup passphrase (shown once,
+as the branch's recovery sheet), the installation key, the secrets and the MongoDB replica set, and writes
+`config.branch` (`server/branch.js`), which the supervisor turns into `BRANCH_*`. Profile `host`. A server with no
+users cannot be signed in to, so it is LICENSED FROM ITS OWN PC: `activateBranch` (`src/main/activation.js`) waits
+for `GET /branch`, takes `GET /branch/activation-request`, has the platform sign it, and installs the answer with
+`POST /branch/license` (both refused to anything but this PC). Before its first snapshot its `/health` answers 503
+— still an answer, so the supervisor does not restart it.
+
+Change-stream pre-images need `collMod`, which the API's readWrite user may not run: the SUPERVISOR, as root,
+turns them on at start for `BRANCH_PUSHED`, and at each health check for whatever `/health` lists in
+`branch.preImagesWanted` (a collection a person made while on its own).
+
+**Its steps** are the lab app's `shared/branch-server/branch-server-panel.ts`, shown by the setup window right after
+installing (`modules/setup/setup-branch.ts`, with the passphrase sheet; the shell opens that window again while the
+server does not hold the laboratory) and by *This PC → Branch*: its licence (the key again), linked with the main's
+Space Link (a code from the main's *This PC → Space Link*), the main owner's account lists the main's branches and
+registers it as the one chosen (used once, never kept), then the first sync — through the `branch:*` channels
+(`branchStatus`, `activateBranch`, `linkBranch`, `mainBranches`, `registerBranch`, `syncBranch`, on the settings
+and the lab bridges). On the main, *Branch servers* (`/branch-servers`) lists them and their conflicts — D37's
+*Working without internet* page with `data.branchServers`. Over every screen of a branch server, a banner says what
+a person must know (main unreachable and N changes waiting, on its own, not linked, licence, removed).
+
+Later: an alert in the portal when an online laboratory's copy (D37) works alone while its branch registers online
+in the same hours.
 
 ## Desktop configuration (`src/main/config/`)
 
@@ -1041,3 +1123,4 @@ is not pinned: it need not be, for the same reason.
 | D38 | Space Link: the relay (`apps/link`), the server dialling out and linking devices with a code, *This PC → Space Link*, `tools/deploy-link.sh` | Built 2026-12-02; not deployed; ships with server 1.1.19 / app 1.0.22 |
 | D37 | An online laboratory keeps working without internet: a copy on one PC per branch, the feed, moving between the two, the push, number blocks, offline sign-in, the lease — in four steps (*Working without internet*) | Steps 1–3 built 2026-12-02: backend `test/branch-copy.e2e.js` 56/56 (with the desktop's gateway), `copy-format.spec.ts` + `copy.controller.spec.ts` 12/12; desktop suite 330/330; lab `working-offline.smoke.spec.ts` 17/17. Not released; Q8–Q12 built provisionally (see each); the analysers to the copy and step 4 open |
 | D39 | The data on another drive than Windows', chosen at installation, and a laboratory found on a drive continued after a reinstall (*The data on another drive*) | Built 2026-12-07; not released. Existing laboratories stay where they are (moving one is not built) |
+| D40 | An offline laboratory's branch servers: the sync engine on the main and the branch (codes by branch, branch forced, the write gate, conflicts, on-its-own and back), `offline-branch` licences and branch keys from the portal, counted against the main licence's branches (*Branch servers* below) | Engine built 2026-12-11; e2e on three servers through the Space Link site, portal specs. `setup.js --branch-of`, the setup window's steps and *This PC → Branch* built 2026-12-12 (desktop `test/branch.test.js`, lab `branch-server.smoke.spec.ts`). Not released |

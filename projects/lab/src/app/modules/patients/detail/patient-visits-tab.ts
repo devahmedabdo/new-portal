@@ -8,6 +8,7 @@ import { LocalizedPipe } from '@space/core-translate';
 import { Btn, Loading, Option, Select } from '@space/ui';
 
 import { VISIT_STATUSES, VisitStatus } from '../../../core/models/lis.enums';
+import { DoctorTitlePipe } from '../../../shared/doctor-title/doctor-title.pipe';
 import { MoneyPipe } from '../../../shared/money/money.pipe';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { VisitDoctor, VisitRow } from '../../visits/data-access/visits.models';
@@ -33,6 +34,7 @@ type VisitInvoice = { _id: string; code?: string; status?: string; total?: numbe
     DatePipe,
     LocalizedPipe,
     MoneyPipe,
+    DoctorTitlePipe,
     Btn,
     Loading,
     Select,

@@ -17,7 +17,19 @@ export interface DoctorRow extends SoftDeletable {
   commissionEnabled?: boolean;
   /** Percent of each referred visit's invoice, after its discount and before tax; 0 while off. */
   commissionRate?: number;
+  /** His assistant — the clinic's nurse or secretary who sends his patients. */
+  assistantName?: string | null;
+  assistantPhone?: string | null;
+  /** The assistant's own commission, paid ON TOP of his — off until switched on. */
+  assistantCommissionEnabled?: boolean;
+  assistantCommissionType?: AssistantCommissionType;
+  /** The percentage (at most 100) or the amount per visit, by the type; 0 while off. */
+  assistantCommissionValue?: number;
 }
+
+/** How his assistant is paid: a percentage of the visit's invoice (his base), or a fixed amount per visit. */
+export type AssistantCommissionType = 'percent' | 'fixed';
+export const ASSISTANT_COMMISSION_TYPES: readonly AssistantCommissionType[] = ['percent', 'fixed'];
 
 /**
  * `POST /doctors`, `PATCH /doctors/:id`. `null` clears an optional field.
@@ -30,6 +42,12 @@ export interface DoctorPayload {
   notes?: string | null;
   commissionEnabled?: boolean;
   commissionRate?: number;
+  /** On needs a name (422 at `assistantName`) and a value above 0 (422 at `assistantCommissionValue`). */
+  assistantName?: string | null;
+  assistantPhone?: string | null;
+  assistantCommissionEnabled?: boolean;
+  assistantCommissionType?: AssistantCommissionType;
+  assistantCommissionValue?: number;
 }
 
 /** The period a doctor's page reads: instants, and the zone its months are cut in. */
@@ -46,6 +64,8 @@ export interface DoctorStatsMonth {
   visits: number;
   billed?: number;
   commission?: number;
+  /** What his assistant earned on the same visits. */
+  assistantCommission?: number;
 }
 
 /**
@@ -55,10 +75,23 @@ export interface DoctorStatsMonth {
  * invoice after discount and before tax; a cancelled visit counts nowhere.
  */
 export interface DoctorStats {
-  doctor: Pick<DoctorRow, '_id' | 'name' | 'specialty' | 'phone' | 'commissionEnabled' | 'commissionRate'>;
+  doctor: Pick<
+    DoctorRow,
+    | '_id'
+    | 'name'
+    | 'specialty'
+    | 'phone'
+    | 'commissionEnabled'
+    | 'commissionRate'
+    | 'assistantName'
+    | 'assistantPhone'
+    | 'assistantCommissionEnabled'
+    | 'assistantCommissionType'
+    | 'assistantCommissionValue'
+  >;
   period: DoctorPeriod;
   money: boolean;
-  totals: { visits: number; patients: number; billed?: number; commission?: number };
+  totals: { visits: number; patients: number; billed?: number; commission?: number; assistantCommission?: number };
   monthly: DoctorStatsMonth[];
   topTests: { _id: ObjectId; name: LocalizedText | null; code: string | null; count: number }[];
 }
@@ -74,6 +107,10 @@ export interface DoctorReferralRow {
   /** The invoice after its discount, before tax — what the rate is a share of. */
   base?: number;
   commission?: number;
+  /** His assistant's percentage, or fixed amount, this visit was registered at — and what it earned. */
+  assistantRate?: number;
+  assistantFee?: number;
+  assistantCommission?: number;
 }
 
 /** `GET /doctors/:id/referrals` — newest first. */

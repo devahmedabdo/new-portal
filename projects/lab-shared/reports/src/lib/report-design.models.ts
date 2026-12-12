@@ -24,6 +24,12 @@ export interface ReportFooterConfig {
 }
 
 export interface ReportBodyConfig {
+  /**
+   * The unit column, and the unit after a value in the other arranged layouts.
+   * On by default, which is how every report printed before this switch existed.
+   * A written report (`custom`) prints `{{CODE.unit}}` wherever it was typed.
+   */
+  showUnit: boolean;
   showReferenceRange: boolean;
   showFlag: boolean;
   showMethod: boolean;
@@ -289,6 +295,7 @@ export function defaultTemplateConfig(): ReportTemplateConfig {
     header: { show: true },
     footer: { show: true },
     body: {
+      showUnit: true,
       showReferenceRange: true,
       showFlag: true,
       showMethod: false,

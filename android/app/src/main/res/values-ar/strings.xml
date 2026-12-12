@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_settings">إعدادات الربط</string>
+    <string name="shortcut_settings_long">إعدادات ربط Space Lab</string>
+    <string name="choose_file">اختر ملفًا</string>
+    <string name="saved_to_downloads">حُفظ في التنزيلات: %1$s</string>
+    <string name="saved_file">حُفظ: %1$s</string>
+    <string name="save_failed">تعذّر حفظ الملف.</string>
+    <string name="open">فتح</string>
+    <string name="no_app_to_open">لا يوجد على هذا الجهاز تطبيق يفتحه.</string>
+</resources>

@@ -145,6 +145,13 @@ function recoveryCredentials(ownerUsername) {
 }
 
 /**
+ * The recovery passphrase alone, for a BRANCH SERVER (D40): it has no owner and
+ * no backup administrator of its own — its users are the main's — but keeps
+ * its own backups, which this passphrase opens. Shown once, like the rest.
+ */
+const recoveryPassphrase = () => paperCode(6);
+
+/**
  * The lab build that belongs to the server installed on this PC: the one in
  * its own bundle (`<install root>\current\lab`, beside `current\api`), so the
  * server PC's window shows exactly the screens of the API behind it — as the
@@ -165,4 +172,4 @@ function serverLabBuild(dataDir) {
   return candidates.find((dir) => typeof dir === 'string' && dir && fs.existsSync(path.join(dir, 'index.html'))) ?? null;
 }
 
-module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, serverLabBuild };
+module.exports = { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, recoveryPassphrase, serverLabBuild };

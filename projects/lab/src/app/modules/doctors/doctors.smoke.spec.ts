@@ -103,7 +103,39 @@ describe('the doctors screens', () => {
       phone: null,
       notes: null,
       commissionEnabled: false,
+      assistantName: null,
+      assistantPhone: null,
+      assistantCommissionEnabled: false,
     });
+  });
+
+  it('asks for the assistant’s terms only once their commission is on, and sends them', () => {
+    const create = vi.fn(() => of({ _id: 'd1' }));
+    configure([...dialog('new'), { provide: DoctorsApi, useValue: { create, get: () => of(null) } }]);
+    const fixture = TestBed.createComponent(DoctorFormModal);
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('[data-doctor-assistant]')).not.toBeNull();
+    expect(host.querySelector('[data-assistant-commission]')).toBeNull();
+
+    const modal = fixture.componentInstance as unknown as Modal;
+    modal.form.get('name')?.setValue('Dr. Sami');
+    modal.form.get('assistantName')?.setValue(' Mona ');
+    modal.form.get('assistantCommissionEnabled')?.setValue(true);
+    fixture.detectChanges();
+    expect(host.querySelector('[data-assistant-commission]')).not.toBeNull();
+
+    modal.form.get('assistantCommissionType')?.setValue('fixed');
+    modal.form.get('assistantCommissionValue')?.setValue(10);
+    modal.store.save();
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        assistantName: 'Mona',
+        assistantCommissionEnabled: true,
+        assistantCommissionType: 'fixed',
+        assistantCommissionValue: 10,
+      }),
+    );
   });
 
   it('asks for a rate only once the commission is on, and sends it', async () => {

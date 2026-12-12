@@ -65,8 +65,8 @@ export interface BranchCopyRow {
   revokedAt: string | null;
   lastSeenAt: string | null;
   version: string | null;
-  /** The phase it last said it was in. */
-  mode: CopyPhase | null;
+  /** The phase it last said it was in — a branch SERVER of an offline laboratory says `syncing` (D40). */
+  mode: CopyPhase | 'syncing' | null;
   pending: number | null;
   lastPushAt: string | null;
   /** How many blocks of numbers it was given. */
@@ -93,10 +93,23 @@ export interface CopyConflict {
   resolution: 'branch' | 'cloud' | null;
   cloud: Record<string, unknown> | null;
   branch: Record<string, unknown> | null;
+  /**
+   * On a MAIN server (D40): `both` — changed on both sides; `own` — changed on a branch server
+   * while it worked on its own (its Space Link ended), sent when it was renewed. Absent: `both`.
+   */
+  kind?: 'both' | 'own';
 }
 
 /** The reasons a copy's 402 gives (`errors.copy`), each worded in `lis.copy.refused.*`. */
 export const COPY_REFUSALS = ['following', 'online-only', 'no-numbers', 'lease', 'removed'] as const;
+
+/**
+ * The reasons an offline laboratory's BRANCH server (D40) gives a 402 (`errors.branch`), each
+ * worded in `lis.branchServer.refused.*`: not holding the laboratory yet, removed or replaced
+ * by another server for its branch, or a change that is the main server's (the catalogue,
+ * prices, users, settings — and, always, the platform's library and moving the laboratory).
+ */
+export const BRANCH_SERVER_REFUSALS = ['new', 'removed', 'main-only'] as const;
 
 /** The banner warns when the copy has fewer than this many hours of its week left. */
 export const LEASE_LOW_HOURS = 24;

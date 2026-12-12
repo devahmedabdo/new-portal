@@ -233,8 +233,14 @@ export function activationOf(tenant: TenantRow | null | undefined): 'live' | 'su
 
 // ── Offline licences (`apps/admin/src/modules/licences/FRONTEND.md`) ─────────────
 
-/** `offline-standalone`: one PC. `offline-host`: also serves the laboratory's other PCs. */
-export type LicenceEdition = 'offline-standalone' | 'offline-host';
+/**
+ * `offline-standalone`: one PC. `offline-host`: also serves the laboratory's other PCs.
+ * `offline-branch`: one of the laboratory's BRANCH servers (D40) — another server, in another
+ * place, that syncs with the main one through its own Space Link; issued from the panel's
+ * *Branch servers*, counted against the main licence's branches.
+ */
+export type LicenceEdition = 'offline-standalone' | 'offline-host' | 'offline-branch';
+export const BRANCH_EDITION: LicenceEdition = 'offline-branch';
 
 /** A licence issued from the portal (`GET /tenants/:id/licences`) — never with its file. */
 export interface OfflineLicence {
@@ -284,12 +290,34 @@ export interface LicenceDefaults {
   expires: string;
 }
 
+/** A branch server (D40) the platform licensed and whose licence still runs. */
+export interface BranchServerRow {
+  installation: string;
+  licenseId: string;
+  issuedAt: string;
+  expiresAt: string | null;
+  /** Its Space Link's last instant: the branch syncs only until then. */
+  linkUntil: string | null;
+  machine: string | null;
+}
+
+/** The laboratory's branch servers, as the platform counts them: no more than the main licence's `branches` (null: no limit). */
+export interface BranchServersState {
+  servers: BranchServerRow[];
+  /** Branch keys made and not used yet: each holds a place. */
+  reserved: number;
+  limit: number | null;
+  mainInstallation: string | null;
+}
+
 export interface LicencesOverview {
   /** A reservation (`hosting: 'offline'`): only then can a licence be issued. */
   offline: boolean;
   signer: LicenceSignerStatus;
   defaults: LicenceDefaults;
   licences: OfflineLicence[];
+  /** Absent from an admin API before D40. */
+  branchServers?: BranchServersState;
 }
 
 /** The file a laboratory's server downloads (lab app → Licence → Download the activation request). */

@@ -90,6 +90,17 @@ const ACCOUNTING: MenuDefinition = {
           icon: 'sales',
           permission: PERM.dailyClosingView,
         },
+        {
+          id: '/monthly-closing',
+          name: { ar: 'التقفيل الشهري', en: 'Monthly closing' },
+          description: {
+            ar: 'حسابات الشهر وصافي ربحه، وعمولات الأطباء ومساعديهم: المستحق والمدفوع والمتبقي.',
+            en: 'The month’s accounts and profit, and the doctors’ and assistants’ commissions: earned, paid and left.',
+          },
+          link: '/monthly-closing',
+          icon: 'calendar',
+          permission: PERM.monthlyClosingView,
+        },
       ],
     },
     {
@@ -455,6 +466,20 @@ const SETTINGS: MenuDefinition = {
           deployment: 'cloud',
         },
         {
+          // D40: an OFFLINE laboratory's main server — its branches' own servers, syncing through its Space Link.
+          id: '/branch-servers',
+          name: { ar: 'سيرفرات الفروع', en: 'Branch servers' },
+          description: {
+            ar: 'سيرفر في كل فرع شغال لوحده ويتزامن مع السيرفر الرئيسي ده عن طريق Space Link، والتعديلات اللي محتاجة مراجعة.',
+            en: 'A server in each branch that works on its own and syncs with this main server through Space Link — and the changes waiting for a person.',
+          },
+          link: '/branch-servers',
+          icon: 'storage',
+          permission: PERM.branchCopiesView,
+          feature: FEATURE.link,
+          deployment: 'offline',
+        },
+        {
           // The desktop app only: where its bridge to this PC exists.
           id: '/this-pc',
           name: { ar: 'هذا الجهاز', en: 'This PC' },
@@ -513,7 +538,8 @@ const SETTINGS: MenuDefinition = {
           link: '/license',
           icon: 'badge-check',
           permission: PERM.labProfileView,
-          deployment: 'offline',
+          // A branch server (D40) holds a licence of its own too.
+          deployment: ['offline', 'branch'],
         },
         {
           id: '/move-online',

@@ -106,17 +106,19 @@ function copyApiEnv(config) {
 /**
  * Turns on MongoDB's pre-images for the collections a copy sends — as the
  * database's administrator, at every start (idempotent). A collection not
- * made yet is made with them on.
+ * made yet is made with them on. A branch server (D40, branch.js) passes its
+ * own list.
  *
  * @param {{ db: (name: string) => { command: (command: object) => Promise<unknown>, createCollection: (name: string, options: object) => Promise<unknown> } }} client a root connection
  * @param {string} database
+ * @param {readonly string[]} [names]
  * @returns {Promise<string[]>} the collections it could not set, with why
  */
-async function enablePreImages(client, database) {
+async function enablePreImages(client, database, names = COPY_PUSHED) {
   const db = client.db(database);
   /** @type {string[]} */
   const failed = [];
-  for (const name of COPY_PUSHED) {
+  for (const name of names) {
     try {
       await db.command({ collMod: name, changeStreamPreAndPostImages: { enabled: true } });
     } catch (error) {

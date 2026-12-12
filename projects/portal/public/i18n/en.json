@@ -288,6 +288,7 @@
     },
     "body": {
       "columns": "Columns",
+      "showUnit": "Unit",
       "showReferenceRange": "Reference range",
       "showFlag": "Flag",
       "showMethod": "Method",
@@ -459,7 +460,8 @@
     "preview": {
       "title": "Preview",
       "hint": "Sample results — it follows every edit before you save.",
-      "printed": "Preview as printed"
+      "printed": "Preview as printed",
+      "noRoom": "The header and footer leave no room for results on the page — make them, or the page margins, smaller."
     }
   },
   "portal": {
@@ -706,7 +708,8 @@
         },
         "editions": {
           "offline-standalone": "One PC",
-          "offline-host": "Server for the laboratory’s PCs"
+          "offline-host": "Server for the laboratory’s PCs",
+          "offline-branch": "Branch server"
         },
         "ended": "Ended",
         "noEnd": "No end date",
@@ -789,6 +792,23 @@
         "resetMessage": "The same key may then activate one more server PC. The licence it already gave cannot be taken back: an offline server cannot be reached, so it runs to its end date.",
         "revokeTitle": "Revoke the activation key?",
         "revokeMessage": "The key stops working at once. A licence it already gave keeps running to its end date."
+      },
+      "branchServers": {
+        "title": "Branch servers",
+        "count": "{{n}} of {{limit}}",
+        "countNoLimit": "{{n}} — the main licence sets no limit on branches",
+        "reserved": "{{n}} by a key not used yet",
+        "createKey": "Key for a branch server",
+        "issue": "Branch licence from a request",
+        "hint": "A branch server is another server of the same laboratory, in another place: it always works on its own and syncs with the main server in the background through its own Space Link. Each branch server has its own licence and Space Link subscription, and there are no more of them than the main licence’s branches. The main server assigns each one to one of its branches.",
+        "full": "Every place the main licence allows ({{limit}}) is taken. Raise its branches (change the terms), or revoke a key first.",
+        "alone": "On its own",
+        "keyLink": "Space Link until {{date}}",
+        "none": "No branch servers yet.",
+        "termsHint": "A branch server’s licence: it syncs with the main server through Space Link and nothing else, so it needs a last day. When that passes it keeps working on its own, without syncing; renewed, it syncs again.",
+        "keyHint": "The laboratory types this key while installing the branch server; the app activates it online and is given a branch licence on these terms. A key licenses one server.",
+        "linkRequired": "Space Link is a branch server’s reason to be: without it, it never syncs with the main.",
+        "branchesHint": "Empty: no limit. Also the most branch servers the laboratory may have."
       },
       "replaceCatalogue": {
         "action": "Replace with the platform catalogue",

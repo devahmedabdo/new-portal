@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet, formatDate } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { doctorTitle } from '@lab-shared/models';
 import { code128Bars } from '@space/core-print';
 
 import { ReportBodyConfig, ReportLanguage, VisitReport } from '../../report-design.models';
@@ -197,10 +198,12 @@ export class ReportPatientBlock {
 
   /**
    * Who referred the patient — always printed: a visit no doctor referred says
-   * OP rather than leaving the line out, which read as a field forgotten.
+   * OP rather than leaving the line out, which read as a field forgotten. A name
+   * typed without a title prints with «ا.د» (`doctorTitle` — display only, the
+   * record keeps the name as typed).
    */
   protected readonly referredBy = computed(
-    () => this.report().visit.referringDoctor?.trim() || this.labels().noReferral,
+    () => doctorTitle(this.report().visit.referringDoctor) || this.labels().noReferral,
   );
 
   protected sex(gender: string): string {

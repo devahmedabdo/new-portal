@@ -22,6 +22,10 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  *   node setup.js --copy-of=<the cloud lab API> --data-dir=… --server-root=… --mongod=… [--node=…]
  *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…>
  *
+ *   node setup.js --branch-of=<the main server's lab API> --data-dir=… --server-root=… --mongod=… [--node=…]
+ *                 --tenant-id=<24 hex> --code=<serviceCode> --name-ar=<…> --name-en=<…>
+ *                 [--lan --lab-root=<lab build> [--gateway-port=8443] [--no-firewall]]
+ *
  *   node setup.js --existing --data-dir=… --server-root=… --mongod=… [--node=…] [--lab-root=…] [--no-firewall]
  *
  * --existing CONTINUES with a laboratory whose data folder is already there
@@ -36,6 +40,13 @@ const { ensureInstallationKey, ensureKeyFile, ensureSecrets } = require('./secre
  * no owner, no passwords, no backups and no laboratory set up here — the API
  * takes all of it from the cloud once the laboratory registers the copy (This
  * PC → Working without internet). Nothing listens on the network.
+ *
+ * --branch-of makes this PC a BRANCH SERVER of an offline laboratory (D40,
+ * branch.js): a server of its own — its own licence, backups and PCs — with
+ * nothing of the laboratory set up here and no owner: the API takes the whole
+ * laboratory from its main server, users and all, once the server is linked
+ * with the main's Space Link and registered there (the setup window's next
+ * steps). Only the recovery passphrase is asked (OFFLINE_BACKUP_PASSPHRASE).
  *
  * --lan makes this PC a LAN HOST: the gateway (gateway.js) serves the
  * laboratory to paired PCs over TLS, and Windows Firewall lets that one port
@@ -146,6 +157,7 @@ async function setupCopy(values, need, cloud, log) {
   const tenantId = need('tenant-id');
   const code = need('code').toLowerCase();
   const existing = fs.existsSync(where.config) ? loadServerConfig(dataDir) : null;
+  if (existing?.branch?.main) throw new Error(`This PC is a branch server of ${existing.branch.code}: it cannot also be a branch copy.`);
   if (existing && !existing.copy?.cloud) throw new Error('This PC already has a laboratory server of its own: it cannot also be a branch copy.');
   if (existing && existing.copy.tenantId !== tenantId) throw new Error(`This PC is already a branch copy of ${existing.copy.code}.`);
   const config = existing ?? newConfig(values, need);
@@ -184,6 +196,87 @@ async function setupCopy(values, need, cloud, log) {
   }
   log(`laboratory: ${code} (${tenantId}) — taken from the cloud once the laboratory registers this copy`);
   return { dataDir, config: where.config, copy: true };
+}
+
+/**
+ * A branch server (--branch-of, D40): the configuration with its main server's
+ * address, the network (--lan: the branch's own PCs pair with it), the
+ * secrets, the installation's key — what its licence is bound to and what it
+ * signs its calls to the main with — MongoDB with its users, and the backup
+ * key: a branch server backs itself up, its work being its own until the main
+ * has it (and for good while it works on its own). Nothing of the laboratory
+ * is made: the API takes it from the main. Safe to repeat, like the rest;
+ * refused over a laboratory server of its own, a branch copy, or a branch
+ * server of another laboratory.
+ *
+ * @param {Map<string, string>} values
+ * @param {(name: string) => string} need
+ * @param {string} main the main server's lab API
+ * @param {(line: string) => void} log
+ */
+async function setupBranch(values, need, main, log) {
+  const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
+  if (passphrase.length < 12) throw new Error('OFFLINE_BACKUP_PASSPHRASE must hold the recovery passphrase (at least 12 characters).');
+  const dataDir = path.resolve(need('data-dir'));
+  const where = paths(dataDir);
+  const tenantId = need('tenant-id');
+  const code = need('code').toLowerCase();
+  const existing = fs.existsSync(where.config) ? loadServerConfig(dataDir) : null;
+  if (existing?.copy?.cloud) throw new Error(`This PC is a branch copy of ${existing.copy.code}: it cannot also be a branch server.`);
+  if (existing && !existing.branch?.main) throw new Error('This PC already has a laboratory server of its own: it cannot also be a branch server.');
+  if (existing && existing.branch.tenantId !== tenantId) throw new Error(`This PC is already a branch server of ${existing.branch.code}.`);
+  const config = existing ?? newConfig(values, need);
+  config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;
+  config.branch = { main, tenantId, code, name: values.get('name-ar') || values.get('name-en') || code };
+  if (values.has('lan')) {
+    config.gateway = {
+      ...config.gateway,
+      enabled: true,
+      port: Number(values.get('gateway-port') ?? config.gateway.port),
+      labRoot: path.resolve(need('lab-root')),
+    };
+  }
+  const problems = validateServerConfig(config);
+  if (problems.length) throw new Error(`The configuration cannot be used:\n - ${problems.join('\n - ')}`);
+  writeServerConfig(dataDir, config);
+  log(`configuration: ${where.config} (a branch server of ${code}, its main at ${main})`);
+  if (config.gateway.enabled && !values.has('no-firewall')) log(`firewall: ${allowThroughFirewall(config)}`);
+
+  const secrets = ensureSecrets(where.secretsFile, log);
+  ensureKeyFile(where.keyFile, log);
+  ensureInstallationKey(where.installationKey, log);
+  const driver = require(path.join(config.serverRoot, 'node_modules', 'mongodb'));
+  const mongo = new ManagedMongo({
+    binary: config.mongod.binary,
+    dbPath: where.db,
+    port: config.mongod.port,
+    replSet: config.mongod.replSet,
+    keyFile: where.keyFile,
+    logFile: path.join(where.logs, 'mongod.log'),
+    driver,
+    secrets,
+    database: config.database,
+    log,
+  });
+  await mongo.start();
+  try {
+    await mongo.initialize();
+    const state = fs.existsSync(where.state) ? JSON.parse(fs.readFileSync(where.state, 'utf8')) : {};
+    fs.writeFileSync(where.state, JSON.stringify({ ...state, mongoInitialized: true }, null, 2));
+  } finally {
+    await mongo.stop();
+  }
+  if (!fs.existsSync(where.backupKeys)) {
+    await runNode(config.node, backupEntry(config.serverRoot), ['keys', `--out=${where.backupKeys}`], {
+      cwd: config.serverRoot,
+      env: { ...process.env, OFFLINE_BACKUP_PASSPHRASE: passphrase },
+    });
+    log('backups: key created — keep the recovery passphrase somewhere safe, away from this PC');
+  } else {
+    log('backups: key already exists — kept (the passphrase written down for it still opens every backup)');
+  }
+  log(`laboratory: ${code} (${tenantId}) — taken from its main server once this server is linked and registered there`);
+  return { dataDir, config: where.config, branch: true };
 }
 
 /**
@@ -254,13 +347,18 @@ async function setup(argv, log = console.log) {
   const copyOf = values.has('copy-of') ? cloudAddress(values.get('copy-of')) : null;
   if (values.has('copy-of') && !copyOf) throw new Error('--copy-of must be the cloud lab API’s HTTPS address.');
   if (copyOf && values.has('lan')) throw new Error('A branch copy does not serve the network yet: leave --lan out.');
+  const branchOf = values.has('branch-of') ? cloudAddress(values.get('branch-of')) : null;
+  if (values.has('branch-of') && !branchOf) throw new Error('--branch-of must be the main server’s HTTPS address.');
+  if (branchOf && copyOf) throw new Error('A server is a branch copy (--copy-of) or a branch server (--branch-of), never both.');
   if (values.has('existing')) {
     if (copyOf) throw new Error('--existing continues a laboratory server; a branch copy is installed with --copy-of alone.');
+    if (branchOf) throw new Error('--existing continues the server whose folder it is, a branch server too; leave --branch-of out.');
     return setupExisting(values, need, log);
   }
   const owner = process.env.OFFLINE_OWNER_PASSWORD ?? '';
   const passphrase = process.env.OFFLINE_BACKUP_PASSPHRASE ?? '';
   if (copyOf) return setupCopy(values, need, copyOf, log);
+  if (branchOf) return setupBranch(values, need, branchOf, log);
   if (owner.length < 8) throw new Error('OFFLINE_OWNER_PASSWORD must hold the owner’s password (at least 8 characters).');
   if (passphrase.length < 12) throw new Error('OFFLINE_BACKUP_PASSPHRASE must hold the recovery passphrase (at least 12 characters).');
   const backupUsername = values.has('backup-username') ? need('backup-username') : null;
@@ -271,6 +369,7 @@ async function setup(argv, log = console.log) {
   const where = paths(dataDir);
   const config = fs.existsSync(where.config) ? loadServerConfig(dataDir) : newConfig(values, need);
   if (config.copy?.cloud) throw new Error(`This PC is a branch copy of ${config.copy.code}: it cannot be set up as a laboratory server of its own.`);
+  if (config.branch?.main) throw new Error(`This PC is a branch server of ${config.branch.code}: it cannot be set up as a laboratory server of its own.`);
   // Through the `current` junction when the installer says so (server/versions.js): Node resolves
   // the junction in __dirname, and a version's own folder is gone once an update prunes it.
   config.programDir = values.has('program-dir') ? path.resolve(need('program-dir')) : __dirname;

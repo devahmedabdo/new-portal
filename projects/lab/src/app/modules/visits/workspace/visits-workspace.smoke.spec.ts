@@ -456,6 +456,13 @@ describe('the open visit, at a glance', () => {
     expect(host.querySelector('[data-visit-doctor-link]')).toBeNull();
   });
 
+  it('shows «ا.د» before a doctor named without a title — shown only, never the name saved', async () => {
+    const listed = await openVisit([ITEMS[0]], { doctor: { _id: 'd1', name: 'محمد عبدالله' } });
+    expect(listed.host.querySelector('[data-visit-doctor-link]')?.textContent?.trim()).toBe('ا.د محمد عبدالله');
+    const typed = await openVisit([ITEMS[0]], { referringDoctor: { ar: 'سامي علي', en: 'سامي علي' } });
+    expect(typed.host.querySelector('[data-visit-patient-facts]')!.textContent).toContain('ا.د سامي علي');
+  });
+
   it('names the branch the visit was booked at — populated, or by its id from /init', async () => {
     let view = await openVisit([ITEMS[0]], { branch: { _id: 'b1', name: { ar: 'فرع الشمال', en: 'North' } } });
     expect(view.host.querySelector('[data-visit-branch]')!.textContent).toMatch(/فرع الشمال|North/);

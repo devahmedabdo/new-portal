@@ -1,5 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { LocalizedPipe } from '@space/core-translate';
@@ -22,6 +23,12 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
  * versions side by side, the online one in force until a person chooses.
  *
  * In the desktop app it also offers keeping a copy on THIS PC (`CopyThisPc`).
+ *
+ * At `/branch-servers` (route data `branchServers`) the same page is an
+ * OFFLINE laboratory's MAIN server's (D40): the same `/branch-copies` lists its
+ * branches' own servers, which sync with it through its Space Link, and the
+ * conflicts — a row changed on both sides, or (`kind: 'own'`) one a branch
+ * changed while it worked on its own — worded for a main and its branches.
  */
 @Component({
   selector: 'app-working-offline-page',
@@ -30,9 +37,9 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
   template: `
     <ng-container *transloco="let t">
       <div class="grid gap-4" data-working-offline>
-        <p class="text-sm text-ink-secondary">{{ t('lis.copy.page.intro') }}</p>
+        <p class="text-sm text-ink-secondary">{{ t(k('page.intro')) }}</p>
 
-        @if (onDesktop) {
+        @if (onDesktop && !branchServers) {
           <app-copy-this-pc (registered)="load()" />
         }
 
@@ -47,7 +54,7 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
           </sa-alert>
         } @else {
           <!-- What an outage left changed on both sides: first, because someone must choose. -->
-          <sa-card [title]="t('lis.copy.conflicts.title')" [description]="t('lis.copy.conflicts.hint')">
+          <sa-card [title]="t(k('conflicts.title'))" [description]="t(k('conflicts.hint'))">
             <div class="grid gap-3" data-copy-conflicts>
               @for (c of conflicts(); track c._id) {
                 <div class="grid gap-3 rounded-2xl border border-warning-300 bg-panel p-4 dark:border-warning-700" data-copy-conflict [attr.data-collection]="c.collection">
@@ -55,11 +62,17 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
                     <sa-badge color="warning">{{ collectionName(c.collection) }}</sa-badge>
                     <strong class="text-ink">{{ label(c) }}</strong>
                     <span class="text-sm text-ink-secondary">{{ t('lis.copy.conflicts.from', { copy: c.copyName, at: (c.at | date: 'short') }) }}</span>
+                    @if (c.kind === 'own') {
+                      <sa-badge color="neutral" data-copy-conflict-own>{{ t('lis.branchServer.conflicts.own') }}</sa-badge>
+                    }
                   </div>
+                  @if (c.kind === 'own') {
+                    <span class="text-sm" data-copy-conflict-own-hint>{{ t('lis.branchServer.conflicts.ownHint') }}</span>
+                  }
                   @if (!c.branch) {
-                    <span class="text-sm" data-copy-conflict-deleted>{{ t('lis.copy.conflicts.deletedThere') }}</span>
+                    <span class="text-sm" data-copy-conflict-deleted>{{ t(k('conflicts.deletedThere')) }}</span>
                   } @else if (!c.cloud) {
-                    <span class="text-sm" data-copy-conflict-gone>{{ t('lis.copy.conflicts.goneOnline') }}</span>
+                    <span class="text-sm" data-copy-conflict-gone>{{ t(k('conflicts.goneOnline')) }}</span>
                   }
                   @if (fields(c).length) {
                     <div class="overflow-x-auto">
@@ -67,7 +80,7 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
                         <thead class="text-xs text-ink-secondary">
                           <tr>
                             <th class="px-3 py-2 text-start font-medium">{{ t('lis.copy.conflicts.field') }}</th>
-                            <th class="px-3 py-2 text-start font-medium">{{ t('lis.copy.conflicts.online') }}</th>
+                            <th class="px-3 py-2 text-start font-medium">{{ t(k('conflicts.online')) }}</th>
                             <th class="px-3 py-2 text-start font-medium">{{ t('lis.copy.conflicts.branch') }}</th>
                           </tr>
                         </thead>
@@ -85,8 +98,8 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
                   }
                   @if (canUpdate) {
                     <div class="flex flex-wrap gap-2">
-                      <sa-btn icon="cloud-download" [loading]="working() === c._id" (clicked)="resolve(c, 'cloud')" data-copy-keep-online>{{ t('lis.copy.conflicts.keepOnline') }}</sa-btn>
-                      <sa-btn variant="primary" icon="cloud-upload" [loading]="working() === c._id" (clicked)="resolve(c, 'branch')" data-copy-take-branch>{{ t('lis.copy.conflicts.takeBranch') }}</sa-btn>
+                      <sa-btn icon="cloud-download" [loading]="working() === c._id" (clicked)="resolve(c, 'cloud')" data-copy-keep-online>{{ t(k('conflicts.keepOnline')) }}</sa-btn>
+                      <sa-btn variant="primary" icon="cloud-upload" [loading]="working() === c._id" (clicked)="resolve(c, 'branch')" data-copy-take-branch>{{ t(k('conflicts.takeBranch')) }}</sa-btn>
                     </div>
                   }
                 </div>
@@ -96,7 +109,7 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
             </div>
           </sa-card>
 
-          <sa-card [title]="t('lis.copy.copies.title')" [description]="t('lis.copy.copies.hint')">
+          <sa-card [title]="t(k('copies.title'))" [description]="t(k('copies.hint'))">
             <div class="grid gap-3" data-copy-list>
               @if (copies().length) {
                 <div class="overflow-x-auto">
@@ -121,7 +134,7 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
                             @if (copy.revokedAt) {
                               <sa-badge color="neutral" [attr.data-reason]="copy.revokeReason">{{ t(copy.revokeReason === 'replaced' ? 'lis.copy.copies.replaced' : 'lis.copy.copies.removed') }}</sa-badge>
                             } @else if (copy.mode) {
-                              <sa-badge [color]="copy.mode === 'local' ? 'warning' : copy.mode === 'following' ? 'success' : 'neutral'">{{ t('lis.copy.phases.' + copy.mode) }}</sa-badge>
+                              <sa-badge [color]="copy.mode === 'local' ? 'warning' : copy.mode === 'following' || copy.mode === 'syncing' ? 'success' : 'neutral'">{{ t(k('phases.' + copy.mode)) }}</sa-badge>
                             } @else {
                               <span class="text-ink-secondary">{{ t('lis.copy.copies.notYet') }}</span>
                             }
@@ -142,7 +155,7 @@ const NAMED = ['patients', 'doctors', 'visits', 'visit_items', 'results', 'invoi
                   </table>
                 </div>
               } @else {
-                <span class="text-sm text-ink-secondary" data-copy-none>{{ t(onDesktop ? 'lis.copy.copies.noneHere' : 'lis.copy.copies.none') }}</span>
+                <span class="text-sm text-ink-secondary" data-copy-none>{{ t(branchServers ? 'lis.branchServer.copies.none' : onDesktop ? 'lis.copy.copies.noneHere' : 'lis.copy.copies.none') }}</span>
               }
             </div>
           </sa-card>
@@ -156,6 +169,8 @@ export class WorkingOfflinePage {
   private readonly transloco = inject(TranslocoService);
   private readonly permissions = inject(PermissionsService);
   protected readonly onDesktop = canKeepCopy(inject(DesktopService).bridge);
+  /** An offline laboratory's main server, at `/branch-servers` (D40): its branches' own servers. */
+  protected readonly branchServers = inject(ActivatedRoute).snapshot.data['branchServers'] === true;
   protected readonly canUpdate = this.permissions.has(PERM.branchCopiesUpdate);
   protected readonly canDelete = this.permissions.has(PERM.branchCopiesDelete);
 
@@ -181,6 +196,11 @@ export class WorkingOfflinePage {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** A key of the page's words: the copies' (D37), or a main server's for its branch servers (D40). */
+  protected k(key: string): string {
+    return `${this.branchServers ? 'lis.branchServer' : 'lis.copy'}.${key}`;
   }
 
   protected fields(conflict: CopyConflict): string[] {

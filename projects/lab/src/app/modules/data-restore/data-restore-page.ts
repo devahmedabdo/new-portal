@@ -18,7 +18,7 @@ const POLL_MS = 2000;
 const needsLook = (match: TestMatch) => match.review || match.decision !== 'match';
 
 /** The systems the page can say where to find the file for (`lis.dataRestore.file.hints.*`). */
-const HINTED_SYSTEMS = ['lab2k', 'reallab', 'andalus'];
+const HINTED_SYSTEMS = ['lab2k', 'reallab', 'andalus', 'biogenius'];
 
 /**
  * `/data-restore` — bringing a new laboratory's history over from the system it

@@ -24,6 +24,7 @@ import { ObjectId } from '../../../core/models/lis.models';
 import { onLabChanges } from '../../../core/realtime/live-changes';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { FEATURE, FeaturesService } from '../../../core/system/features.service';
+import { DoctorTitlePipe } from '../../../shared/doctor-title/doctor-title.pipe';
 import { MoneyPipe } from '../../../shared/money/money.pipe';
 import { StatusBadge } from '../../../shared/status-badge/status-badge';
 import { TubeChips } from '../../../shared/tube-chips/tube-chips';
@@ -143,6 +144,7 @@ interface ProgressSegment {
     LocalizedPipe,
     DatePipe,
     MoneyPipe,
+    DoctorTitlePipe,
     StatusBadge,
     TubeChips,
     RouterLink,

@@ -317,6 +317,15 @@ describe('who referred the patient', () => {
     expect(block(host).querySelector('[data-report-referred-by]')?.textContent).toContain('Dr. Sample Doctor');
   });
 
+  it('prints «ا.د» before a name typed without a title, and a titled name as typed', () => {
+    const line = (doctor: string) =>
+      block(renderWithout(undefined, doctor)).querySelector('[data-report-referred-by]')?.textContent ?? '';
+    expect(line('محمد عبدالله بدير')).toContain('ا.د محمد عبدالله بدير');
+    expect(line('د/ محمد السيد')).toContain('د/ محمد السيد');
+    expect(line('د/ محمد السيد')).not.toContain('ا.د');
+    expect(line('مستشفى النخيل')).not.toContain('ا.د');
+  });
+
   it('prints OP instead of leaving the line out', () => {
     for (const doctor of [null, '   ']) {
       const line = block(renderWithout(undefined, doctor)).querySelector('[data-report-referred-by]');
@@ -342,6 +351,24 @@ describe('the visit number in the patient block', () => {
     expect(grid.textContent).toBe('V-0001');
     const cell = block(render({ body: { patientBorder: true } })).querySelector('td[data-report-visit-code]')!;
     expect(cell.classList.contains('whitespace-nowrap')).toBe(true);
+  });
+});
+
+describe('the patient’s name in the patient block', () => {
+  it('prints on one line — in the grid and in the bordered table', () => {
+    const grid = block(render()).querySelector('[data-report-patient-name]')!;
+    expect(grid.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(grid.textContent).toBe('Sample Patient');
+    const cell = block(render({ body: { patientBorder: true } })).querySelector('td[data-report-patient-name]')!;
+    expect(cell.classList.contains('whitespace-nowrap')).toBe(true);
+    expect(cell.textContent!.trim()).toBe('Sample Patient');
+  });
+
+  it('widens its column for a long name rather than running into the visit number', () => {
+    // A name that does not wrap must have room: the first column never gets
+    // narrower than its widest line, and the second takes what is left.
+    const columns = block(render()).querySelector('[data-report-patient] > div.grid')!;
+    expect(columns.className).toContain('grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)]');
   });
 });
 

@@ -21,5 +21,8 @@ export * from './lib/letterhead/letterhead-form';
 export * from './lib/letterhead/letterhead-designer';
 export * from './lib/settings/report-settings-form';
 export * from './lib/settings/report-settings';
+export * from './lib/output/report-page-plan';
+export * from './lib/output/report-page-draw';
+export * from './lib/output/report-pages';
 export * from './lib/output/report-preview';
 export * from './lib/interpretation/interpretation-rules';

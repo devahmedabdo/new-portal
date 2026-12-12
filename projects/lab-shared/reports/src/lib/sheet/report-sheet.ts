@@ -83,6 +83,7 @@ interface ReportGroup {
 /** Whether two tests' tables can be one: the same columns, under the same header. */
 function sameTable(a: ReportBodyConfig, b: ReportBodyConfig): boolean {
   return (
+    a.showUnit === b.showUnit &&
     a.showReferenceRange === b.showReferenceRange &&
     a.showFlag === b.showFlag &&
     // A written analysis, or one with no column header, does not share a table
@@ -137,6 +138,13 @@ export class ReportSheet {
   readonly mode = input<ReportSheetMode>('screen');
   /** On screen, draw the sheet at its paper size with the margins inside. Never for print or PDF, which have real paper. */
   readonly paper = input(false);
+  /**
+   * Laid out to be cut into pages by `ReportPages`, as the PDF export cuts it:
+   * nothing stretched to a page, the signatures inside the body, no footer
+   * pinned for print. `mode` still decides what is drawn — in `print`, the
+   * header and footer the lab's paper already carries are left out.
+   */
+  readonly paged = input(false);
 
   protected readonly isCritical = isCritical;
   /** A framed value's box: wide enough for a short answer, as tall as an empty one's line. */
@@ -202,7 +210,7 @@ export class ReportSheet {
    * On paper (the preview and the printed sheet), never in the PDF export: that
    * draws the footer itself, on every page, at the page's foot already.
    */
-  protected readonly filled = computed(() => this.paper() || this.mode() === 'print');
+  protected readonly filled = computed(() => !this.paged() && (this.paper() || this.mode() === 'print'));
 
   /**
    * Whether the printed footer is PINNED to the foot of every sheet.
@@ -223,7 +231,9 @@ export class ReportSheet {
    * printed at the TOP of each page; with `bottom: 0` and under `@media print`
    * only, it does not.
    */
-  protected readonly pinFooter = computed(() => this.printing() && this.look().print.repeatHeader);
+  protected readonly pinFooter = computed(
+    () => !this.paged() && this.printing() && this.look().print.repeatHeader,
+  );
   /**
    * How tall that page is. On the preview it is the paper, which carries the
    * margins as its own padding; printing, the browser takes the margins out of
@@ -511,9 +521,9 @@ export class ReportSheet {
       : 'flex flex-col gap-1';
   }
 
-  /** Columns in a table: test, result, unit, and the two the template may hide. */
+  /** Columns in a table: test, result, and the three the template may hide — unit, range, flag. */
   protected columnsOf(body: ReportBodyConfig): number {
-    return 3 + (body.showReferenceRange ? 1 : 0) + (body.showFlag ? 1 : 0);
+    return 2 + (body.showUnit ? 1 : 0) + (body.showReferenceRange ? 1 : 0) + (body.showFlag ? 1 : 0);
   }
 
   /**

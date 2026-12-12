@@ -21,7 +21,8 @@ const SERVER_GROUPINGS: Record<string, string[]> = {
   insurance: ['company'],
   discounts: ['invoice', 'period'],
   doctors: ['doctor'],
-  tests: ['test', 'category'],
+  assistants: ['assistant', 'visit'],
+  tests: ['test', 'category', 'period', 'doctor', 'visit'],
   turnaround: ['test', 'category'],
   patients: ['age', 'gender', 'period'],
   staff: ['user'],
@@ -106,6 +107,8 @@ describe('the reports catalogue', () => {
       'lis.analytics.kinds.': ['visit', 'payment'],
       'lis.flag.': ['critical_low', 'critical_high'],
       'lis.alert.': ['pending', 'acknowledged', 'failed'],
+      // The server's TEST_STAGES (operational-reports.service.ts).
+      'lis.analytics.stages.': ['waiting', 'inLab', 'resulted', 'verified'],
     };
     const prefixes = new Set(
       ANALYTICS_REPORTS.flatMap((report) => report.groupings.flatMap((grouping) => grouping.columns))
@@ -118,6 +121,14 @@ describe('the reports catalogue', () => {
         expect(lookup(enBundle, prefix + value), `en ${prefix}${value}`).toBeTruthy();
         expect(lookup(arBundle, prefix + value), `ar ${prefix}${value}`).toBeTruthy();
       }
+    }
+  });
+
+  it('names the filters a report offers, in both languages', () => {
+    const keys = ['lis.analytics.test', 'lis.analytics.allTests', 'lis.analytics.clearTest'];
+    for (const key of keys) {
+      expect(lookup(enBundle, key), `en ${key}`).toBeTruthy();
+      expect(lookup(arBundle, key), `ar ${key}`).toBeTruthy();
     }
   });
 

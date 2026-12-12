@@ -10,7 +10,7 @@ import { ObjectId } from '../../../core/models/admin.models';
 import { CountryCode } from '../../../core/models/countries';
 import { PERM } from '../../../core/permissions/perm-keys';
 import { TenantsApi } from '../data-access/tenants.api';
-import { ActivationKeyState, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence, licenceLink } from '../data-access/tenants.models';
+import { ActivationKeyState, BRANCH_EDITION, CreatedActivation, IssuedLicence, LicencesOverview, OfflineLicence, licenceLink } from '../data-access/tenants.models';
 import { IssueLicenceData, IssueLicenceModal } from './issue-licence-modal';
 
 /** Saves `text` as a file named `fileName` — the licence the operator hands to the laboratory. */
@@ -34,6 +34,12 @@ export function saveTextFile(fileName: string, text: string): void {
  * now, and a key `SLK-…` shown this once — the laboratory types it while
  * installing its server, and the desktop app activates it online. Reset lets
  * it license one more installation (a server PC replaced); Revoke ends it.
+ *
+ * And its BRANCH servers (D40): another server of the same laboratory in
+ * another place, syncing with the main one through its own Space Link — each
+ * with a licence of its own (`offline-branch`, from a request or a branch key),
+ * no more than the main licence's branches. The main server registers each to
+ * one of its branches; the platform's count is the one that holds.
  *
  * Hidden without `licences:view` (the request answers 403) and for a customer
  * that never ran on its own server.
@@ -64,6 +70,16 @@ export class TenantLicencePanel implements OnInit {
   /** A key just made: shown this once, until the page is left. */
   protected readonly newKey = signal<string | null>(null);
   protected readonly keyBusy = signal(false);
+  /** Its branch servers' keys (D40), live; and one just made, shown this once. */
+  protected readonly branchKeys = signal<ActivationKeyState[]>([]);
+  protected readonly newBranchKey = signal<string | null>(null);
+  /** The main server's newest licence — what *Change the terms* changes; never a branch's. */
+  protected readonly mainLicence = computed(() => this.overview()?.licences.find((licence) => licence.edition !== BRANCH_EDITION) ?? null);
+  /** Every place the main licence allows is taken (servers and keys not used yet). */
+  protected readonly branchFull = computed(() => {
+    const b = this.overview()?.branchServers;
+    return !!b && b.limit !== null && b.servers.length + b.reserved >= b.limit;
+  });
   protected readonly visible = computed(() => {
     const o = this.overview();
     return !!o && (o.offline || o.licences.length > 0);
@@ -92,17 +108,21 @@ export class TenantLicencePanel implements OnInit {
       .activation(this.tenantId())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ activation }) => this.activation.set(activation),
+        next: ({ activation, branchKeys }) => {
+          this.activation.set(activation);
+          this.branchKeys.set(branchKeys ?? []);
+        },
         error: () => this.activation.set(null),
       });
   }
 
-  protected issue(): void {
+  /** A licence from a server's activation request — the main's, or (`branch`) a branch server's. */
+  protected issue(branch = false): void {
     const overview = this.overview();
     if (!overview) return;
     const ref = this.modals.open(
       IssueLicenceModal,
-      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults } satisfies IssueLicenceData },
+      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults, ...(branch ? { branch } : {}) } satisfies IssueLicenceData },
       'top',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((issued) => {
@@ -157,8 +177,16 @@ export class TenantLicencePanel implements OnInit {
    * file stays in the list below for a laboratory that is never online.
    */
   protected reissue(takePackage = false): void {
+    this.reissueFor(this.mainLicence(), takePackage);
+  }
+
+  /** New terms for one branch server — its Space Link renewed, say: it takes them from the platform by itself. */
+  protected reissueBranch(installation: string): void {
+    this.reissueFor(this.overview()?.licences.find((licence) => licence.installation === installation) ?? null);
+  }
+
+  private reissueFor(current: OfflineLicence | null, takePackage = false): void {
     const overview = this.overview();
-    const current = overview?.licences[0];
     if (!overview || !current) return;
     const ref = this.modals.open(
       IssueLicenceModal,
@@ -186,24 +214,66 @@ export class TenantLicencePanel implements OnInit {
    * A new activation key on the terms chosen — shown this once. A live one is
    * replaced, so it asks first: the old key stops working.
    */
-  protected async createKey(): Promise<void> {
+  protected async createKey(branch = false): Promise<void> {
     const overview = this.overview();
     if (!overview) return;
-    if (this.activation()) {
+    // A branch server's key is one more beside the others: nothing is replaced.
+    if (!branch && this.activation()) {
       const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.replaceTitle', messageKey: 'portal.tenants.activation.replaceMessage', color: 'warning' });
       if (!ok) return;
     }
     const ref = this.modals.open(
       IssueLicenceModal,
-      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults, mode: 'activation' } satisfies IssueLicenceData },
+      { data: { tenantId: this.tenantId(), code: this.code(), country: this.country(), defaults: overview.defaults, mode: 'activation', ...(branch ? { branch } : {}) } satisfies IssueLicenceData },
       'top',
     );
     ref.closed.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((made) => {
       const result = made as CreatedActivation | undefined;
       if (!result?.key) return;
+      if (branch) {
+        this.newBranchKey.set(result.key);
+        // The count of places changed: read it again.
+        this.load();
+        return;
+      }
       this.newKey.set(result.key);
       this.activation.set(result.activation);
     });
+  }
+
+  /** A branch server's key may license one more installation: that branch's PC was replaced. */
+  protected async resetBranchKey(key: ActivationKeyState): Promise<void> {
+    const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.resetTitle', messageKey: 'portal.tenants.activation.resetMessage', color: 'warning' });
+    if (!ok) return;
+    this.keyBusy.set(true);
+    this.api
+      .resetBranchKey(this.tenantId(), key._id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.keyBusy.set(false);
+          this.load();
+        },
+        error: () => this.keyBusy.set(false),
+      });
+  }
+
+  /** A branch server's key stops working; its place is free again. A licence it issued runs to its end. */
+  protected async revokeBranchKey(key: ActivationKeyState): Promise<void> {
+    const ok = await this.confirm.ask({ titleKey: 'portal.tenants.activation.revokeTitle', messageKey: 'portal.tenants.activation.revokeMessage', color: 'error' });
+    if (!ok) return;
+    this.keyBusy.set(true);
+    this.api
+      .revokeBranchKey(this.tenantId(), key._id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.keyBusy.set(false);
+          this.newBranchKey.set(null);
+          this.load();
+        },
+        error: () => this.keyBusy.set(false),
+      });
   }
 
   /** The key may license one more installation: the server PC was replaced. */
@@ -241,8 +311,7 @@ export class TenantLicencePanel implements OnInit {
       });
   }
 
-  protected async copyKey(): Promise<void> {
-    const key = this.newKey();
+  protected async copyKey(key: string | null): Promise<void> {
     if (!key) return;
     try {
       await navigator.clipboard.writeText(key);
@@ -265,6 +334,10 @@ export class TenantLicencePanel implements OnInit {
   /** `a1b2c3d4…` — enough to tell two servers apart at a glance. */
   protected short(fingerprint: string): string {
     return `${fingerprint.slice(0, 8)}…`;
+  }
+
+  protected past(iso: string): boolean {
+    return Date.parse(iso) <= Date.now();
   }
 
   protected ended(licence: OfflineLicence): boolean {

@@ -27,6 +27,17 @@ export interface AnalyticsWindow {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** The first and the last day a `YYYY-MM-DD` or `YYYY-MM` bucket covers, as a custom range; null for anything else. */
+export function bucketDays(key: string | null | undefined): { from: string; to: string } | null {
+  if (!key) return null;
+  if (DAY.test(key)) return { from: key, to: key };
+  const month = /^(\d{4})-(\d{2})$/.exec(key);
+  if (!month) return null;
+  // Day 0 of the next month is the last of this one.
+  const last = new Date(Number(month[1]), Number(month[2]), 0).getDate();
+  return { from: `${key}-01`, to: `${key}-${String(last).padStart(2, '0')}` };
+}
+
 export const isPeriodKey = (value: unknown): value is AnalyticsPeriodKey =>
   typeof value === 'string' && (ANALYTICS_PERIODS as readonly string[]).includes(value);
 

@@ -19,7 +19,9 @@
         <!-- Centred down the cell: a label wrapped over two lines keeps its value beside it. -->
         <th scope="row" class="px-2 py-1 text-start align-middle font-normal whitespace-nowrap text-black/60"
           [style]="labelCellStyle()">{{ entry.label }}@if (entry.second) {<span class="block text-[0.8em]" data-report-label-second>{{ entry.second }}</span>}</th>
-        <td class="px-2 py-1 align-middle" [class.whitespace-nowrap]="entry.key === 'visitCode'" [style]="valueCellStyle()" [attr.data-report-visit-code]="entry.key === 'visitCode' || null"
+        <!-- The visit number and the patient's name never wrap: the table widens their column instead. -->
+        <td class="px-2 py-1 align-middle" [class.whitespace-nowrap]="entry.key === 'visitCode' || entry.key === 'patient'" [style]="valueCellStyle()" [attr.data-report-visit-code]="entry.key === 'visitCode' || null"
+          [attr.data-report-patient-name]="entry.key === 'patient' || null"
           [attr.data-report-sex-age]="entry.key === 'sexAge' || null"
           [attr.data-report-referred-by]="entry.key === 'referringDoctor' || null">
           @if (entry.key === 'visitCode' && valueBars(); as symbol) {
@@ -41,8 +43,13 @@
     </tbody>
   </table>
   } @else {
-  <div class="grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-1">
-    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patient' }" /> {{ report().patient.name }}</p>
+  <!--
+    Two equal halves, except that the first never gets narrower than its
+    widest line: the patient's name prints on ONE line, and a name longer than
+    half the block takes its room from the second column instead of wrapping.
+  -->
+  <div class="grid min-w-0 flex-1 grid-cols-[minmax(max-content,1fr)_minmax(0,1fr)] gap-x-4 gap-y-1">
+    <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()"><ng-container *ngTemplateOutlet="label; context: { $implicit: 'patient' }" /> <bdi class="whitespace-nowrap" data-report-patient-name>{{ report().patient.name }}</bdi></p>
     <p class="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-2 " [style]="patientRowStyle()" data-report-visit-code><ng-container *ngTemplateOutlet="label; context: { $implicit: 'visitCode' }" />
       @if (valueBars(); as symbol) {
         <!-- The number and its bars on one line, read left to right in either language. -->

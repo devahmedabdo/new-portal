@@ -75,7 +75,8 @@ import { TestFormModal } from './test-form-modal';
       ],
 
       limiter: true,
-      search: { placeholder: 'lis.tests.searchPlaceholder' },
+      // Tests are named and coded in Latin: the box types Latin on an Arabic keyboard too.
+      search: { placeholder: 'lis.tests.searchPlaceholder', latinKeys: true },
       filter: { active: true, columns: ['category', 'sampleType', 'status'] },
 
       // Soft delete: the analysis leaves the catalogue with its parameters,

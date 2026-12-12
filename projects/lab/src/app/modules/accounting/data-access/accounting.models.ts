@@ -323,6 +323,14 @@ export interface ExpenseRow extends SoftDeletable {
   payee?: string | null;
   reference?: string | null;
   notes?: string | null;
+  /**
+   * A doctor's or an assistant's commission, paid from the monthly closing
+   * (`/monthly-closing`): whose, and for which month (`YYYY-MM`). Never made
+   * by `POST /expenses`.
+   */
+  commissionDoctor?: ObjectId | null;
+  commissionParty?: 'doctor' | 'assistant' | null;
+  commissionMonth?: string | null;
 }
 
 export interface ExpensePayload {

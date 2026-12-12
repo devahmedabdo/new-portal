@@ -13,7 +13,14 @@
     </app-toolbar>
 
     <ng-template #rowTpl let-row>
-      <td class="font-medium text-ink">{{ row.name }}</td>
+      <td class="font-medium text-ink">
+        {{ row.name | doctorTitle }}
+        @if (row.assistantName) {
+          <span class="block text-xs font-normal text-ink-secondary" data-doctor-assistant-cell>
+            {{ t('lis.doctors.assistant.label') }}: {{ row.assistantName }}
+          </span>
+        }
+      </td>
       <td class="text-ink-secondary">{{ row.specialty || '—' }}</td>
       <td class="text-ink-secondary">{{ row.phone || '—' }}</td>
       <td data-doctor-commission-cell>

@@ -1,6 +1,8 @@
 import { CanMatchFn } from '@angular/router';
 import { Injectable, inject } from '@angular/core';
 
+import type { BranchServerView, MainBranch } from '../copy/branch-server';
+
 /**
  * The desktop app's bridge into this page — `window.spaceDesktop`, put there
  * by the shell's preload (`desktop/src/preload/lab-preload.js`, decision D21
@@ -224,7 +226,7 @@ export const DESKTOP_DOWNLOAD_URL = 'https://portal.spacea.dev/api/desktop/downl
 export const LAB_CLOUD_URL = 'https://lab.spacea.dev';
 
 /** The bridge itself, version 1. */
-export interface SpaceDesktop {
+export interface SpaceDesktop extends Partial<BranchBridge> {
   version: number;
   settings(): Promise<DesktopSettings>;
   saveConnector(input: { serverUrl: string; key: string }): Promise<DesktopSettings & { saveProblems: DesktopProblem[]; saved: 'saved' | 'refused' | 'cancelled' }>;
@@ -615,7 +617,15 @@ export interface InstallInfo {
  * names its laboratory itself (`offline`).
  */
 export type Identified =
-  | { ok: true; laboratory: { id: string; code: string; name: { ar?: string; en?: string } }; setupKey: string; edition?: 'offline-standalone' | 'offline-host'; expires?: string | null; offline?: true }
+  | {
+      ok: true;
+      laboratory: { id: string; code: string; name: { ar?: string; en?: string } };
+      setupKey: string;
+      /** `offline-branch`: a BRANCH SERVER of an offline laboratory (D40) — no owner of its own. */
+      edition?: 'offline-standalone' | 'offline-host' | 'offline-branch';
+      expires?: string | null;
+      offline?: true;
+    }
   | { ok: false; reason: 'unknown' | 'revoked' | 'used' | 'moved' | 'unreachable' | 'invalid' | string; message?: string };
 
 /** How online activation went, after the server was installed with an activation key. */
@@ -663,13 +673,68 @@ export interface RecoverySheet {
 }
 
 /**
+ * What a BRANCH SERVER's installation made itself (D40) and shows ONCE: the
+ * recovery passphrase that opens its own backups. No owner and no backup
+ * administrator — its users are the main server's.
+ */
+export interface BranchRecovery {
+  laboratory: { id: string; code: string; name: { ar: string; en: string } };
+  passphrase: string;
+}
+
+/** A branch server licensed from its own PC (D40): its state after — or which step failed, and why. */
+export type BranchActivation =
+  | { ok: true; branch: BranchServerView }
+  | { ok: false; step: 'server' | 'request' | 'activate' | 'install'; reason: string; message?: string };
+
+/** What a branch server's calls answer through the shell: its own answer, or its refusal BY NAME (`errors.branch`). */
+export type BranchAnswer<T> = { ok: true; status: number; body: T } | { ok: false; status: number; reason: string; message?: string };
+
+/** `branchStatus()`: the branch server on this PC (D40) — none, or which laboratory and how it syncs. */
+export interface BranchOnPc {
+  installed: boolean;
+  laboratory: { id: string; code: string; name: string } | null;
+  /** Its `GET /branch`; null while it does not answer. */
+  view: BranchServerView | null;
+}
+
+/**
+ * The shell's calls for a BRANCH SERVER on this PC (D40), in the settings
+ * window and the lab window alike: how it syncs, its licence from the branch's
+ * activation key, linked with the main's Space Link (a code from the main's
+ * This PC), registered there with an account of the MAIN — used once, never
+ * kept — and a round now.
+ */
+export interface BranchBridge {
+  branchStatus(): Promise<BranchOnPc>;
+  activateBranch(key: string): Promise<BranchActivation>;
+  linkBranch(code: string): Promise<BranchAnswer<BranchServerView>>;
+  mainBranches(account: { username: string; password: string }): Promise<BranchAnswer<MainBranch[]>>;
+  registerBranch(input: { username: string; password: string; branch: string }): Promise<BranchAnswer<unknown>>;
+  syncBranch(): Promise<BranchAnswer<BranchServerView>>;
+}
+
+/** Whether this shell carries the branch server's calls; one from before has no branch steps. */
+export function canBranch(bridge: Partial<BranchBridge> | null | undefined): bridge is BranchBridge {
+  return (
+    !!bridge &&
+    typeof bridge.branchStatus === 'function' &&
+    typeof bridge.activateBranch === 'function' &&
+    typeof bridge.linkBranch === 'function' &&
+    typeof bridge.mainBranches === 'function' &&
+    typeof bridge.registerBranch === 'function' &&
+    typeof bridge.syncBranch === 'function'
+  );
+}
+
+/**
  * The SETTINGS window's bridge — `window.desktop`, from the shell's
  * `settings-preload.js` — which exists only in that window, where the shell
  * shows this app's own bundled build at `space-lab://app/setup` (D22). It is
  * the only place installing the laboratory server is offered: the first run,
  * and whatever has to work before there is a laboratory page to open.
  */
-export interface SetupBridge {
+export interface SetupBridge extends Partial<BranchBridge> {
   getSettings(): Promise<DesktopSettings>;
   /** What this PC is and the language; what it is not sent, it keeps. */
   saveSettings(input: { profile?: DesktopProfile | null; cloudUrl?: string; language?: 'ar' | 'en' }): Promise<
@@ -682,7 +747,9 @@ export interface SetupBridge {
   chooseMedia(): Promise<MediaChoice>;
   /** With an activation key in `setupKey`, the laboratory is learnt online first and licensed online after (`activation`). */
   installServer(input: InstallInput): Promise<
-    | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome; recovery: RecoverySheet }
+    | { ok: true; version: string; settings: DesktopSettings; activation?: ActivationOutcome; recovery: RecoverySheet; branch?: undefined }
+    /** A branch server's key (D40): no owner — the passphrase alone, and its licence taken from this PC. */
+    | { ok: true; version: string; settings: DesktopSettings; branch: true; activation: BranchActivation; recovery: BranchRecovery }
     | { ok: false; reason: string; keyReason?: string; message?: string; problems?: Record<string, string> }
   >;
   /** The laboratory whose data is on that drive already (D39): the program installed over it. Absent from a shell before. */

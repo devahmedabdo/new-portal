@@ -586,6 +586,55 @@ describe('This PC — Space Link (D38)', () => {
   });
 });
 
+describe('This PC — the Branch tab (D40)', () => {
+  const VIEW = {
+    enabled: true as const,
+    phase: 'syncing' as const,
+    writable: true,
+    onItsOwn: false,
+    laboratory: { id: '6a3a23fb5248934a9c821ef8', code: 'alnour' },
+    name: null,
+    branch: { id: '6a3a23fb5248934a9c821ef9', code: 'MAADI' },
+    main: { reachable: true, lastContactAt: '2026-12-12T08:00:00Z', unreachableSince: null },
+    link: { through: true, linked: true, at: '2026-12-11T10:00:00Z' },
+    licence: { state: 'valid', linkUntil: '2027-12-11T00:00:00Z', expiresAt: null, maySync: true },
+    firstSyncedAt: '2026-12-11T10:05:00Z',
+    syncedAt: '2026-12-12T08:00:00Z',
+    snapshot: null,
+    pending: 3,
+    filesWaiting: 0,
+    sent: { applied: 10, same: 0, conflict: 0, refused: 0 },
+    lastPush: null,
+    removed: null,
+    error: null,
+  };
+  const branchCalls = (installed: boolean) => ({
+    branchStatus: () => Promise.resolve({ installed, laboratory: installed ? { id: VIEW.laboratory.id, code: 'alnour', name: 'النور' } : null, view: installed ? VIEW : null }),
+    activateBranch: () => Promise.resolve({ ok: true as const, branch: VIEW }),
+    linkBranch: () => Promise.resolve({ ok: true as const, status: 200, body: VIEW }),
+    mainBranches: () => Promise.resolve({ ok: true as const, status: 200, body: [] }),
+    registerBranch: () => Promise.resolve({ ok: true as const, status: 201, body: {} }),
+    syncBranch: () => Promise.resolve({ ok: true as const, status: 200, body: VIEW }),
+  });
+
+  it('a branch server on this PC: the tab, with how it syncs — and none on a PC without one, or with a shell from before', async () => {
+    const here = fakeBridge(branchCalls(true), { ...SETTINGS, profile: 'host' }).bridge;
+    const fixture = await renderPage(here);
+    expect(text(fixture)).toContain('lis.thisPc.tabs.branch');
+    expect(text(await renderPage(fakeBridge(branchCalls(false), { ...SETTINGS, profile: 'host' }).bridge))).not.toContain('lis.thisPc.tabs.branch');
+    expect(text(await renderPage(fakeBridge({}, { ...SETTINGS, profile: 'host' }).bridge))).not.toContain('lis.thisPc.tabs.branch');
+  });
+
+  it('Space Link off on a branch server says why: it goes through the main’s', async () => {
+    const { bridge } = fakeBridge(
+      { serverStatus: () => Promise.resolve({ ...SERVER, link: { enabled: false, allowed: true, address: null, state: 'off', reason: 'branch', since: null, connectedAt: null, devices: [], maxDevices: 0 } }), switchSpaceLink: () => Promise.resolve({ ok: true }), spaceLinkAdmin: () => Promise.resolve({ ok: true }) },
+      { ...SETTINGS, profile: 'host' },
+    );
+    const { fixture } = await renderTab(SpaceLinkTab, bridge);
+    expect(text(fixture)).toContain('lis.thisPc.link.off.branch');
+  });
+});
+
 describe('This PC — the backups tab (D34)', () => {
   const REPORT: BackupReport = {
     enabled: true,

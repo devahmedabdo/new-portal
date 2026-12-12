@@ -15,3 +15,4 @@ export * from './lib/lis.models';
 export * from './lib/lis.enums';
 export * from './lib/reference-profiles.models';
 export * from './lib/parameters.models';
+export * from './lib/doctor-title';

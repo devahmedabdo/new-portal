@@ -5,7 +5,7 @@
         <h3 class="text-sm font-medium text-ink">{{ t('portal.tenants.licence.title') }}</h3>
         @if (o.offline) {
           <div class="flex flex-wrap gap-2" *appHasPerm="PERM.licencesCreate">
-            @if (o.licences.length) {
+            @if (mainLicence()) {
               <!-- New terms for the running server (a feature added): it takes them from the platform itself. -->
               <sa-btn icon="edit" [disabled]="!!blocked()" (clicked)="reissue()" data-reissue>
                 {{ t('portal.tenants.licence.reissue') }}
@@ -52,7 +52,7 @@
             <sa-alert color="warning">{{ t('portal.tenants.activation.keyOnce') }}</sa-alert>
             <div class="flex flex-wrap items-center gap-2">
               <bdi class="select-all rounded-lg border border-edge bg-panel px-3 py-2 font-mono text-base tracking-wider" dir="ltr" data-new-key>{{ k }}</bdi>
-              <sa-btn icon="check-mark" (clicked)="copyKey()">{{ t('portal.tenants.activation.copy') }}</sa-btn>
+              <sa-btn icon="check-mark" (clicked)="copyKey(k)">{{ t('portal.tenants.activation.copy') }}</sa-btn>
             </div>
           }
 
@@ -86,6 +86,100 @@
             </dl>
           } @else if (!newKey()) {
             <p class="text-sm text-ink-secondary" data-no-key>{{ t('portal.tenants.activation.none') }}</p>
+          }
+        </div>
+      }
+
+      @if (o.offline && o.branchServers; as b) {
+        <!-- The laboratory's BRANCH servers (D40): each its own licence and Space Link, no more than the main licence's branches. -->
+        <div class="mb-4 grid gap-3 rounded-lg border border-edge bg-panel-secondary p-4" data-branch-servers>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-medium text-ink">
+              {{ t('portal.tenants.branchServers.title') }}
+              <span class="ms-2 text-xs font-normal text-ink-secondary" data-branch-count>
+                {{ b.limit === null ? t('portal.tenants.branchServers.countNoLimit', { n: b.servers.length }) : t('portal.tenants.branchServers.count', { n: b.servers.length, limit: b.limit }) }}
+                @if (b.reserved) {
+                  — {{ t('portal.tenants.branchServers.reserved', { n: b.reserved }) }}
+                }
+              </span>
+            </h4>
+            <div class="flex flex-wrap gap-2" *appHasPerm="PERM.licencesCreate">
+              <sa-btn icon="plus" [disabled]="!!blocked() || branchFull()" [loading]="keyBusy()" (clicked)="createKey(true)" data-create-branch-key>{{ t('portal.tenants.branchServers.createKey') }}</sa-btn>
+              <sa-btn icon="plus" [disabled]="!!blocked() || branchFull()" (clicked)="issue(true)" data-issue-branch>{{ t('portal.tenants.branchServers.issue') }}</sa-btn>
+            </div>
+          </div>
+          <p class="text-sm text-ink-secondary">{{ t('portal.tenants.branchServers.hint') }}</p>
+          @if (branchFull()) {
+            <sa-alert color="warning" data-branch-full>{{ t('portal.tenants.branchServers.full', { limit: b.limit }) }}</sa-alert>
+          }
+
+          @if (newBranchKey(); as k) {
+            <sa-alert color="warning">{{ t('portal.tenants.activation.keyOnce') }}</sa-alert>
+            <div class="flex flex-wrap items-center gap-2">
+              <bdi class="select-all rounded-lg border border-edge bg-panel px-3 py-2 font-mono text-base tracking-wider" dir="ltr" data-new-branch-key>{{ k }}</bdi>
+              <sa-btn icon="check-mark" (clicked)="copyKey(k)">{{ t('portal.tenants.activation.copy') }}</sa-btn>
+            </div>
+          }
+
+          @if (b.servers.length) {
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-edge text-start text-xs text-ink-secondary">
+                  <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.installation') }}</th>
+                  <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.link') }}</th>
+                  <th class="py-2 text-start font-medium">{{ t('portal.tenants.licence.columns.expiresAt') }}</th>
+                  <th class="py-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (server of b.servers; track server.installation) {
+                  <tr class="border-b border-edge last:border-0" data-branch-server>
+                    <td class="py-2"><bdi class="font-mono text-xs">{{ short(server.installation) }}</bdi></td>
+                    <td class="py-2">
+                      @if (server.linkUntil) {
+                        {{ server.linkUntil | date: 'mediumDate' }}
+                        @if (past(server.linkUntil)) {
+                          <sa-badge color="warning">{{ t('portal.tenants.branchServers.alone') }}</sa-badge>
+                        }
+                      } @else {
+                        —
+                      }
+                    </td>
+                    <td class="py-2">{{ server.expiresAt ? (server.expiresAt | date: 'mediumDate') : t('portal.tenants.licence.noEnd') }}</td>
+                    <td class="py-2 text-end" *appHasPerm="PERM.licencesCreate">
+                      <sa-btn icon="edit" [disabled]="!!blocked()" (clicked)="reissueBranch(server.installation)">{{ t('portal.tenants.licence.reissue') }}</sa-btn>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+
+          @for (key of branchKeys(); track key._id) {
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-edge bg-panel p-3 text-sm" data-branch-key>
+              <div class="flex flex-wrap items-center gap-2">
+                <bdi class="font-mono" dir="ltr">SLK-…{{ key.keyHint }}</bdi>
+                @if (key.activatedAt) {
+                  <sa-badge color="success">{{ t('portal.tenants.activation.activated') }}</sa-badge>
+                  @if (key.installation) {
+                    <bdi class="font-mono text-xs">{{ short(key.installation) }}</bdi>
+                  }
+                } @else {
+                  <sa-badge color="warning">{{ t('portal.tenants.activation.waiting') }}</sa-badge>
+                }
+                <span class="text-ink-secondary">{{ key.terms.linkUntil ? t('portal.tenants.branchServers.keyLink', { date: (key.terms.linkUntil | date: 'mediumDate') }) : '' }}</span>
+              </div>
+              <div class="flex gap-2" *appHasPerm="PERM.licencesCreate">
+                @if (key.activatedAt) {
+                  <sa-btn icon="reload" [loading]="keyBusy()" (clicked)="resetBranchKey(key)">{{ t('portal.tenants.activation.reset') }}</sa-btn>
+                }
+                <sa-btn icon="delete" color="error" [loading]="keyBusy()" (clicked)="revokeBranchKey(key)">{{ t('portal.tenants.activation.revoke') }}</sa-btn>
+              </div>
+            </div>
+          }
+
+          @if (!b.servers.length && !branchKeys().length && !newBranchKey()) {
+            <p class="text-sm text-ink-secondary" data-no-branch-servers>{{ t('portal.tenants.branchServers.none') }}</p>
           }
         </div>
       }
@@ -140,7 +234,7 @@
                     }
                   </td>
                   <td class="py-2">
-                    @if (licence.edition === 'offline-host') {
+                    @if (licence.edition === 'offline-host' || licence.edition === 'offline-branch') {
                       {{ licence.limits?.maxDevices ?? t('portal.tenants.licence.noLimit') }}
                     } @else {
                       —

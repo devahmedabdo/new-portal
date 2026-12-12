@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ExportFormat, ExportRenderer } from '@space/core-export';
 import { ApiError } from '@space/core-http';
@@ -40,6 +40,7 @@ import {
   compareSortValues,
   exportCell,
   figureText,
+  localizedText,
   isNumeric,
   isSummable,
   sortValue,
@@ -71,6 +72,11 @@ interface ShownReport {
  * (`data.analyticsReport`) says what to ask for and how to draw it — headline
  * figures, a chart, and a table with its totals — over a period, a branch and a
  * grouping kept in the URL, so a report can be bookmarked or sent as a link.
+ * A report may narrow further (`filters`): the tests report to one test.
+ *
+ * The URL is also how a row drills down — a test's name opens its patients by
+ * navigating to this same page with other params — so the page follows its
+ * query string for as long as it is open, not only when it opens.
  *
  * What is DRAWN always follows the report that ARRIVED, not the grouping just
  * picked: until the new answer lands, the old figures stay under the old
@@ -122,6 +128,8 @@ export class AnalyticsReportPage {
   protected readonly canBranches = this.permissions.has(PERM.branchesView);
   /** The download menu. The file is built here from what is already on screen, so this is the only gate it has. */
   protected readonly canExport = this.permissions.has(PERM.analyticsExport);
+  /** The test picker reads the catalogue's lookup; without it a test reached by a link shows as a chip to clear. */
+  protected readonly canPickTest = this.permissions.has(PERM.testDefinitionsView);
 
   /**
    * Static per route — each report is its own route, so this page is never
@@ -129,20 +137,18 @@ export class AnalyticsReportPage {
    */
   protected readonly definition: ReportDefinition = reportDefinition(this.route.snapshot.data['analyticsReport'])!;
   protected readonly titleKey = reportTitleKey(this.definition.key);
+  protected readonly filtersByTest = !!this.definition.filters?.includes('test');
 
-  // The page is the only writer of its query string after it opens, so the
-  // first read is the only one needed; every change is written back below.
+  // The first render reads the URL it opened on; `readUrl` follows it after
+  // that (a drill-down, Back), and every change made here is written back.
   private readonly opened = this.route.snapshot.queryParamMap;
   protected readonly periodKey = signal<AnalyticsPeriodKey>(
     isPeriodKey(this.opened.get('period')) ? (this.opened.get('period') as AnalyticsPeriodKey) : this.definition.defaultPeriod,
   );
   protected readonly custom = signal<DayRange>({ from: this.opened.get('from'), to: this.opened.get('to') });
   protected readonly branch = signal<string | null>(this.opened.get('branch') || null);
-  protected readonly groupBy = signal<string>(
-    this.definition.groupings.some((grouping) => grouping.key === this.opened.get('groupBy'))
-      ? this.opened.get('groupBy')!
-      : this.definition.groupings[0].key,
-  );
+  protected readonly groupBy = signal<string>(this.groupingIn(this.opened));
+  protected readonly test = signal<string | null>(this.testIn(this.opened));
 
   protected readonly report = signal<AnalyticsReport | null>(null);
   protected readonly loading = signal(false);
@@ -157,7 +163,17 @@ export class AnalyticsReportPage {
   protected readonly window = computed(() => analyticsWindow(this.periodKey(), this.custom()));
   private readonly query = computed<AnalyticsQuery | null>(() => {
     const window = this.window();
-    return window ? { ...window, branchId: this.branch(), groupBy: this.groupBy() } : null;
+    return window
+      ? { ...window, branchId: this.branch(), groupBy: this.groupBy(), ...(this.filtersByTest ? { testId: this.test() } : {}) }
+      : null;
+  });
+
+  /** The test the report on screen was narrowed to, named by the server — the picker may not have it among its 50. */
+  protected readonly namedTest = computed<{ _id: string; label: string } | null>(() => {
+    const test = this.report()?.test;
+    if (!test || test._id !== this.test()) return null;
+    const name = localizedText(test.name, this.lang.lang() as 'ar' | 'en');
+    return { _id: test._id, label: test.code && test.code !== name ? `${name} (${test.code})` : name };
   });
 
   /** The report on screen, and the grouping it was ANSWERED for. */
@@ -294,6 +310,8 @@ export class AnalyticsReportPage {
   });
 
   constructor() {
+    this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => this.readUrl(params));
+
     toObservable(this.query)
       .pipe(
         tap(() => this.writeUrl()),
@@ -343,12 +361,48 @@ export class AnalyticsReportPage {
     this.groupBy.set(groupBy);
   }
 
+  protected setTest(test: string | null): void {
+    this.test.set(test || null);
+  }
+
+  /** The test option the picker's loaded page does not have — the one the URL names. */
+  protected missingTest(options: readonly { _id: string }[] | undefined): { _id: string; label: string } | null {
+    const named = this.namedTest();
+    return named && !options?.some((option) => option._id === named._id) ? named : null;
+  }
+
   protected periodLabel(key: AnalyticsPeriodKey): string {
     return this.transloco.translate(key === 'custom' ? 'lis.analytics.presets.custom' : `lis.home.dash.presets.${key}`);
   }
 
   /** True when a custom range was picked but cannot be asked for — incomplete, or past the server's limit. */
   protected readonly customIncomplete = computed(() => this.periodKey() === 'custom' && !this.window());
+
+  /** The grouping a URL names, if the report offers it; else the report's first. */
+  private groupingIn(params: ParamMap): string {
+    const asked = params.get('groupBy');
+    return this.definition.groupings.some((grouping) => grouping.key === asked) ? asked! : this.definition.groupings[0].key;
+  }
+
+  private testIn(params: ParamMap): string | null {
+    return this.filtersByTest ? params.get('test') || null : null;
+  }
+
+  /**
+   * The URL as it stands now, onto the filters. Setting a signal to the value it
+   * holds changes nothing, so the echo of `writeUrl` is a no-op; the custom range
+   * is an object, compared by its days.
+   */
+  private readUrl(params: ParamMap): void {
+    const period = params.get('period');
+    this.periodKey.set(isPeriodKey(period) ? period : this.definition.defaultPeriod);
+    const custom = { from: params.get('from'), to: params.get('to') };
+    if (custom.from !== this.custom().from || custom.to !== this.custom().to) this.custom.set(custom);
+    this.branch.set(params.get('branch') || null);
+    const groupBy = this.groupingIn(params);
+    if (groupBy !== this.groupBy()) this.setGroupBy(groupBy);
+    this.test.set(this.testIn(params));
+  }
 
   private writeUrl(): void {
     const custom = this.periodKey() === 'custom' ? this.custom() : null;
@@ -360,6 +414,7 @@ export class AnalyticsReportPage {
         to: custom?.to ?? null,
         branch: this.branch(),
         groupBy: this.groupBy(),
+        ...(this.filtersByTest ? { test: this.test() } : {}),
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,
@@ -462,6 +517,7 @@ export class AnalyticsReportPage {
     return {
       [t('lis.analytics.period')]: `${day(new Date(period.from))} – ${day(lastDay)}`,
       ...(branchName ? { [t('lis.analytics.branch')]: branchName } : {}),
+      ...(this.filtersByTest ? { [t('lis.analytics.test')]: this.namedTest()?.label ?? t('lis.analytics.allTests') } : {}),
       ...(this.definition.groupings.length > 1
         ? { [t('lis.analytics.groupByLabel')]: t(`lis.analytics.groupBy.${shown.grouping.key}`) }
         : {}),

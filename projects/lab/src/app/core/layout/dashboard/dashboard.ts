@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { VersionBanner } from '../components/version-banner/version-banner';
+import { BranchServerBanner } from '../../copy/branch-server-banner';
 import { CopyBanner } from '../../copy/copy-banner';
 import { RouterOutlet } from '@angular/router';
 import { Header } from './components/header/header';
@@ -13,7 +14,7 @@ import { injectNavigationInProgress } from './navigation-progress';
 
 @Component({
   selector: 'app-dashboard',
-  imports: [RouterOutlet, Header, Sidebar, NgClass, PageHead, VersionBanner, CopyBanner, Loading],
+  imports: [RouterOutlet, Header, Sidebar, NgClass, PageHead, VersionBanner, CopyBanner, BranchServerBanner, Loading],
   templateUrl: './dashboard.html',
   styleUrl: './dashboard.scss'
 })

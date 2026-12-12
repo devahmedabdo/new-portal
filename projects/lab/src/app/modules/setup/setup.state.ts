@@ -3,6 +3,9 @@ import { TranslocoService } from '@jsverse/transloco';
 
 import {
   ActivationOutcome,
+  BranchActivation,
+  BranchOnPc,
+  BranchRecovery,
   ConnectorStatus,
   DesktopProblem,
   DesktopSettings,
@@ -13,6 +16,7 @@ import {
   ServerStatus,
   SetupBridge,
   SetupService,
+  canBranch,
 } from '../../core/desktop/desktop';
 
 /** The server installed in this window's lifetime: what it showed once, and how activation went. */
@@ -22,6 +26,15 @@ export interface Finished {
   /** The activation key it was installed with — null for a setup key (licensed by hand). */
   key: string | null;
   activation: ActivationOutcome | null;
+}
+
+/** A BRANCH SERVER installed in this window's lifetime (D40): its passphrase, shown once, and how its licence went. */
+export interface BranchFinished {
+  version: string;
+  recovery: BranchRecovery;
+  /** The branch's activation key — offered again when its licence did not come at installation. */
+  key: string;
+  activation: BranchActivation;
 }
 
 /** The laboratory CONTINUED from the data found on a drive (D39), in this window's lifetime. */
@@ -66,6 +79,10 @@ export class SetupState {
   readonly finished = signal<Finished | null>(null);
   /** Set by the install panel when a laboratory found on a drive was continued: the page then shows it and its licence alone. */
   readonly continued = signal<Continued | null>(null);
+  /** Set by the install panel when a BRANCH SERVER is in (D40): the page then shows its sheet and its steps alone. */
+  readonly branchFinished = signal<BranchFinished | null>(null);
+  /** The branch server on this PC (D40) — with a shell that carries its calls, on a server PC; null otherwise. */
+  readonly branch = signal<BranchOnPc | null>(null);
 
   readonly profile = computed(() => this.settings()?.profile ?? null);
   /** A fresh install: nothing chosen yet, so the screen asks first. */
@@ -110,6 +127,7 @@ export class SetupState {
   async pollServer(): Promise<void> {
     try {
       this.server.set(this.isServer() ? await this.bridge.serverStatus() : null);
+      this.branch.set(this.isServer() && canBranch(this.bridge) ? await this.bridge.branchStatus() : null);
     } catch {
       // The next poll tries again.
     }

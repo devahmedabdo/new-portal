@@ -17,7 +17,7 @@
 
   <p class="mb-4 text-sm text-ink-secondary">{{ t('lis.analytics.reports.' + definition.key + '.description') }}</p>
 
-  <!-- The period, the branch and the grouping — kept in the URL. -->
+  <!-- The period, the branch, the test and the grouping — kept in the URL. -->
   <sa-card class="mb-4 block" data-report-filters>
     <div class="flex flex-wrap items-end gap-3">
       <sa-select class="w-full sm:w-48" [label]="t('lis.analytics.period')" [can_clear]="false"
@@ -42,6 +42,29 @@
             <sa-option [value]="option._id" [label]="option.label"></sa-option>
           }
         </sa-select>
+      }
+
+      @if (filtersByTest) {
+        @if (canPickTest) {
+          <sa-select #tests api="test-definitions" class="w-full sm:w-64" [show_search]="true" [server_search]="true"
+            [label]="t('lis.analytics.test')" [placeholder]="t('lis.analytics.allTests')" [ngModel]="test()"
+            (ngModelChange)="setTest($event)" data-report-test>
+            <sa-option value="" [label]="t('lis.analytics.allTests')"></sa-option>
+            @if (missingTest(tests.data()); as named) {
+              <sa-option [value]="named._id" [label]="named.label"></sa-option>
+            }
+            @for (option of tests.data(); track option._id) {
+              <sa-option [value]="option._id" [label]="option.label"></sa-option>
+            }
+          </sa-select>
+        } @else if (test()) {
+          <!-- Reached by a link, by a role that cannot open the catalogue's picker: named, and cleared in one click. -->
+          <div class="flex flex-col gap-1" data-report-test-chip>
+            <span class="text-xs text-ink-secondary">{{ t('lis.analytics.test') }}</span>
+            <sa-btn variant="edge" icon="x" [attr.title]="t('lis.analytics.clearTest')" (clicked)="setTest(null)"
+              data-report-test-clear>{{ namedTest()?.label ?? t('lis.analytics.test') }}</sa-btn>
+          </div>
+        }
       }
 
       @if (definition.groupings.length > 1) {
@@ -117,7 +140,7 @@
                         [attr.data-report-cell]="column.id">
                         @if (linkOf(column, row); as link) {
                           <a class="text-primary-600 hover:underline dark:text-primary-400" [routerLink]="link.commands"
-                            [queryParams]="link.queryParams">{{ cell(column, row) }}</a>
+                            [queryParams]="link.queryParams" [queryParamsHandling]="link.queryParamsHandling ?? null">{{ cell(column, row) }}</a>
                         } @else {
                           {{ cell(column, row) }}
                         }

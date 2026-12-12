@@ -112,7 +112,8 @@ const LAN_WAIT_MS = 120_000;
  * the service restarted, so the supervisor starts the gateway with a
  * certificate for this PC's addresses. No password, no database, no data.
  *
- * Only under a licence for the network (`offline-host`, usable): under a
+ * Only under a licence for the network (`offline-host`, or a branch server's
+ * `offline-branch` (D40) — the PCs of its place pair with it — usable): under a
  * one-PC licence the gateway would let no PC pair (supervisor `maxDevices`),
  * so it is refused here with the reason, before anything changes.
  *
@@ -136,7 +137,8 @@ async function serveNetwork({ dataDir, values, waitMs = LAN_WAIT_MS }) {
   }
   const license = status?.license ?? null;
   // A branch copy (D37) has no licence: the branch's other PCs reach it while the cloud cannot be reached.
-  if (!isCopy(config) && (license?.edition !== 'offline-host' || !['valid', 'grace'].includes(String(license?.state)))) {
+  const networked = license?.edition === 'offline-host' || license?.edition === 'offline-branch';
+  if (!isCopy(config) && (!networked || !['valid', 'grace'].includes(String(license?.state)))) {
     throw Object.assign(new Error(`licence: this laboratory's licence is for this PC only (${license?.edition ?? 'unknown'}, ${license?.state ?? 'unknown'}) — the platform changes it to a server for the laboratory's PCs, then Licence → Check for an update.`), { reason: 'licence' });
   }
 

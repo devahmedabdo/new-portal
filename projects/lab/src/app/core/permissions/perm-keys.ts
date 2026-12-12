@@ -151,6 +151,12 @@ export const PERM = {
   dailyClosingView: 'daily-closing:view',
   dailyClosingCreate: 'daily-closing:create',
 
+  // The month's money, and the doctors' and assistants' commissions for it. Paying
+  // one records an expense, so it needs `monthlyClosingUpdate` and `expensesCreate`.
+  monthlyClosingView: 'monthly-closing:view',
+  monthlyClosingCreate: 'monthly-closing:create',
+  monthlyClosingUpdate: 'monthly-closing:update',
+
   // Expenses and their categories share one module.
   expensesView: 'expenses:view',
   expensesCreate: 'expenses:create',

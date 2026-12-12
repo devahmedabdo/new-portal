@@ -611,3 +611,66 @@ describe('Space Link: a yearly subscription with its own last day (2026-12-04)',
     expect(cells[2]).toBe('portal.tenants.licence.linkLegacyShort');
   });
 });
+
+describe('branch servers (D40), in the portal', () => {
+  const BRANCH = {
+    ...LICENCE,
+    _id: 'l2',
+    licenseId: 'uuid-2',
+    edition: 'offline-branch',
+    installation: 'branchinstall0001',
+    issuedAt: '2026-12-11T09:00:00.000Z',
+    featureEnds: { 'integrations.link': '2027-06-30T23:59:59.999Z' },
+  } as OfflineLicence;
+  const servers = (limit: number | null, reserved = 0) => ({
+    servers: [{ installation: 'branchinstall0001', licenseId: 'uuid-2', issuedAt: BRANCH.issuedAt, expiresAt: null, linkUntil: '2027-06-30T23:59:59.999Z', machine: null }],
+    reserved,
+    limit,
+    mainInstallation: LICENCE.installation,
+  });
+  const section = (fixture: { nativeElement: HTMLElement }) => fixture.nativeElement.querySelector('[data-branch-servers]') as HTMLElement | null;
+
+  it('counts them against the main licence’s branches, each with its Space Link', () => {
+    const fixture = panel({ ...OVERVIEW, licences: [BRANCH, LICENCE], branchServers: servers(3, 1) });
+    expect(section(fixture)).not.toBeNull();
+    expect(section(fixture)?.textContent).toContain('portal.tenants.branchServers.count');
+    expect(section(fixture)?.textContent).toContain('portal.tenants.branchServers.reserved');
+    expect(section(fixture)?.querySelectorAll('[data-branch-server]').length).toBe(1);
+    expect(section(fixture)?.textContent).toContain('branchin…');
+    expect(fixture.nativeElement.querySelector('[data-branch-full]')).toBeNull();
+  });
+
+  it('every place taken: says so, and offers no more keys or licences', () => {
+    const fixture = panel({ ...OVERVIEW, licences: [BRANCH, LICENCE], branchServers: servers(1) });
+    expect(fixture.nativeElement.querySelector('[data-branch-full]')).not.toBeNull();
+    expect((fixture.nativeElement.querySelector('[data-create-branch-key] button') as HTMLButtonElement).disabled).toBe(true);
+    expect((fixture.nativeElement.querySelector('[data-issue-branch] button') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('the main’s *Change the terms* changes the main’s licence, never a newer branch’s', () => {
+    const fixture = panel({ ...OVERVIEW, licences: [BRANCH, LICENCE], branchServers: servers(3) });
+    expect((fixture.componentInstance as unknown as { mainLicence(): OfflineLicence | null }).mainLicence()?._id).toBe('l1');
+  });
+
+  it('a branch licence: its edition fixed, Space Link required with its day, PCs asked, no branches of its own, no packages', async () => {
+    const sent: unknown[] = [];
+    configure(
+      { issueLicence: (_id: string, payload: unknown) => (sent.push(payload), of({ licence: BRANCH, file: '{}', fileName: 'x.slic' })) },
+      { tenantId: ID, code: 'alnoor', defaults: { ...OVERVIEW.defaults, branches: 4 }, branch: true },
+    );
+    const fixture = TestBed.createComponent(IssueLicenceModal);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('[data-branch-edition]')).not.toBeNull();
+    expect(element.querySelector('[data-branch-terms]')).not.toBeNull();
+    expect(element.querySelector('[data-offline-package]')).toBeNull();
+    expect(element.querySelector('[data-branch-link]')).not.toBeNull();
+    const instance = fixture.componentInstance as unknown as { form: { controls: Record<string, { setValue(v: unknown): void }> }; store: { save(): void } };
+    instance.form.controls['request'].setValue(request());
+    instance.form.controls['maxDevices'].setValue(2);
+    instance.store.save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sent[0]).toMatchObject({ edition: 'offline-branch', maxDevices: 2, linkUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(sent[0]).not.toHaveProperty('branches');
+  });
+});

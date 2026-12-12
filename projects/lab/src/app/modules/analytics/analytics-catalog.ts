@@ -1,5 +1,5 @@
 import { PERM, PermKey } from '../../core/permissions/perm-keys';
-import { AnalyticsPeriodKey } from './analytics-period';
+import { AnalyticsPeriodKey, bucketDays } from './analytics-period';
 import { AnalyticsReportKey, AnalyticsRow } from './data-access/analytics.models';
 
 /**
@@ -38,8 +38,11 @@ export type CellKind =
 
 /** Where a cell leads, when it names something that has a page. */
 export interface ReportLink {
+  /** Empty for this very report — a drill-down, see `here`. */
   commands: unknown[];
   queryParams?: Record<string, string>;
+  /** 'merge' keeps the query already on screen — the period and the branch — under the params given. */
+  queryParamsHandling?: 'merge';
 }
 
 export interface ReportColumn {
@@ -58,6 +61,8 @@ export interface ReportColumn {
   total?: string | false;
   /** False when adding the rows up would be wrong — a count of DISTINCT patients. Exports sum the rest. */
   sums?: boolean;
+  /** A doctor's name: shown with «ا.د» in front where it has no title (`doctorTitle`). */
+  doctor?: boolean;
   link?: (row: AnalyticsRow) => ReportLink | null;
 }
 
@@ -91,6 +96,9 @@ export interface ReportGrouping {
   noneKey?: string;
 }
 
+/** What a report narrows to beside the period and the branch; each is a query param of the page and the API. */
+export type ReportFilter = 'test';
+
 export interface ReportDefinition {
   key: AnalyticsReportKey;
   /** For the sidebar, which names links inline — the same words as `lis.analytics.reports.<key>.title`. */
@@ -101,6 +109,8 @@ export interface ReportDefinition {
   /** ALL of them are needed: `analytics:view`, and the view of what the report reads. */
   permissions: PermKey[];
   defaultPeriod: AnalyticsPeriodKey;
+  /** The page's filters beyond the period and the branch: 'test' = one test (`?test=`, sent as `testId`). */
+  filters?: readonly ReportFilter[];
   kpis: ReportKpi[];
   groupings: ReportGrouping[];
 }
@@ -147,6 +157,22 @@ const visitOf = (row: AnalyticsRow): ReportLink | null => {
 };
 const doctorRow = (row: AnalyticsRow): ReportLink | null =>
   row.key && row.key !== 'none' ? { commands: ['/doctors', row.key] } : null;
+/** A row that names its doctor by `doctorId` (the assistants report) → his page. */
+const doctorOf = (row: AnalyticsRow): ReportLink | null => {
+  const id = row['doctorId'];
+  return id && id !== 'none' ? { commands: ['/doctors', String(id)] } : null;
+};
+
+/** This very report again, narrowed — the period and the branch on screen kept. */
+const here = (queryParams: Record<string, string>): ReportLink => ({ commands: [], queryParams, queryParamsHandling: 'merge' });
+/** A test's row → the patients who had it, in the same period. */
+const testPatients = (row: AnalyticsRow): ReportLink | null =>
+  row.key && row.key !== 'none' ? here({ test: row.key, groupBy: 'visit' }) : null;
+/** A day's (or month's) row → what was ordered on it, patient by patient; a test picked stays picked. */
+const bucketPatients = (row: AnalyticsRow): ReportLink | null => {
+  const days = bucketDays(row.key);
+  return days ? here({ period: 'custom', from: days.from, to: days.to, groupBy: 'visit' }) : null;
+};
 
 // ── shared column sets ──────────────────────────────────────────────────────
 
@@ -169,6 +195,14 @@ const METHOD_SPLIT = [
   c('card', 'money'),
   c('bankTransfer', 'money', { hideWhenZero: true }),
   c('insurance', 'money', { label: 'insurancePayments', hideWhenZero: true }),
+];
+
+/** Where the orders stand now — each in exactly one, so the four add up to `ordered`. */
+const TEST_STAGES = [
+  c('waiting', 'count'),
+  c('inLab', 'count'),
+  c('resulted', 'count', { label: 'awaitingSignOff' }),
+  c('verified', 'count', { label: 'signedOff' }),
 ];
 
 const share = (key: string) => c(key, 'share', { id: `${key}Share`, label: 'share', total: false, sums: false });
@@ -412,15 +446,62 @@ export const ANALYTICS_REPORTS: readonly ReportDefinition[] = [
         key: 'doctor',
         noneKey: 'doctor',
         columns: [
-          c('label', 'label', { label: 'doctor', link: doctorRow }),
+          c('label', 'label', { label: 'doctor', link: doctorRow, doctor: true }),
           c('specialty', 'text'),
           c('commissionRate', 'rate'),
           c('visits', 'count'),
           c('patients', 'count', { sums: false }),
           c('billed', 'money', { money: true }),
           c('commission', 'money', { money: true }),
+          // What his assistant earned on the same visits, on top of him; hidden where nobody has one.
+          c('assistantCommission', 'money', { money: true, hideWhenZero: true }),
         ],
         chart: { type: 'ranked', titleKey: 'visitsByDoctor', key: 'visits', format: 'count', top: 10 },
+      },
+    ],
+  },
+  {
+    // The doctors' assistants — the clinic's nurse or secretary, paid by the lab on top of the doctor.
+    key: 'assistants',
+    name: { ar: 'عمولات مساعدي الأطباء', en: 'Doctors’ assistants' },
+    family: 'money',
+    icon: 'user',
+    permissions: [PERM.analyticsView, PERM.doctorsView],
+    defaultPeriod: 'lastMonth',
+    kpis: [
+      k('commission', 'money', 'percent', 'success', { label: 'assistantCommission', hint: 'assistantCommission' }),
+      k('assistants', 'count', 'users', 'secondary'),
+      k('visits', 'count', 'user-card', 'primary'),
+      k('billed', 'money', 'money', 'neutral', { hint: 'referralBilled' }),
+    ],
+    groupings: [
+      {
+        key: 'assistant',
+        columns: [
+          c('label', 'label', { label: 'assistant' }),
+          c('phone', 'text'),
+          c('doctorName', 'text', { label: 'doctor', link: doctorOf, doctor: true }),
+          // His terms now: a percentage, or a fixed amount per visit — the other a dash. Never added up.
+          c('commissionRate', 'rate', { total: false, sums: false }),
+          c('commissionFee', 'money', { label: 'perVisitFee', total: false, sums: false }),
+          c('visits', 'count'),
+          c('patients', 'count', { sums: false }),
+          c('billed', 'money', { money: true }),
+          c('commission', 'money', { money: true, label: 'assistantCommission' }),
+        ],
+        chart: { type: 'ranked', titleKey: 'commissionByAssistant', key: 'commission', format: 'money', top: 10 },
+      },
+      {
+        key: 'visit',
+        columns: [
+          c('date', 'datetime'),
+          c('label', 'text', { label: 'visit', link: visitOf }),
+          c('patient.name', 'text', { label: 'patient', link: patientOf }),
+          c('doctorName', 'text', { label: 'doctor', link: doctorOf, doctor: true }),
+          c('assistant', 'text'),
+          c('billed', 'money', { money: true }),
+          c('commission', 'money', { money: true, label: 'assistantCommission' }),
+        ],
       },
     ],
   },
@@ -433,9 +514,11 @@ export const ANALYTICS_REPORTS: readonly ReportDefinition[] = [
     icon: 'flask',
     permissions: [PERM.analyticsView, PERM.visitsView],
     defaultPeriod: 'thisMonth',
+    filters: ['test'],
     kpis: [
       k('ordered', 'count', 'flask', 'primary'),
       k('tests', 'count', 'list', 'secondary'),
+      k('patients', 'count', 'users', 'neutral'),
       k('verified', 'count', 'badge-check', 'success', { label: 'signedOff' }),
       k('revenue', 'money', 'money', 'neutral', { hint: 'testRevenue' }),
     ],
@@ -444,11 +527,11 @@ export const ANALYTICS_REPORTS: readonly ReportDefinition[] = [
         key: 'test',
         noneKey: 'test',
         columns: [
-          c('label', 'label', { label: 'test' }),
+          c('label', 'label', { label: 'test', link: testPatients }),
           c('code', 'text'),
           c('category.name', 'text', { label: 'category' }),
           c('ordered', 'count'),
-          c('verified', 'count', { label: 'signedOff' }),
+          ...TEST_STAGES,
           share('ordered'),
           c('revenue', 'money', { money: true }),
           c('average', 'money', { label: 'averagePrice', money: true, total: false, sums: false }),
@@ -462,11 +545,54 @@ export const ANALYTICS_REPORTS: readonly ReportDefinition[] = [
           c('label', 'label', { label: 'category' }),
           c('tests', 'count'),
           c('ordered', 'count'),
-          c('verified', 'count', { label: 'signedOff' }),
+          ...TEST_STAGES,
           share('ordered'),
           c('revenue', 'money', { money: true }),
         ],
         chart: { type: 'ranked', titleKey: 'orderedByCategory', key: 'ordered', format: 'count' },
+      },
+      {
+        key: 'period',
+        columns: [
+          { ...BUCKET, link: bucketPatients },
+          c('ordered', 'count'),
+          ...TEST_STAGES,
+          c('revenue', 'money', { money: true }),
+        ],
+        chart: {
+          type: 'timeline',
+          titleKey: 'orderedByDay',
+          format: 'count',
+          series: [{ key: 'ordered', labelKey: COLUMN + 'ordered', kind: 'bar', slot: 0 }],
+        },
+      },
+      {
+        key: 'doctor',
+        noneKey: 'doctor',
+        columns: [
+          c('label', 'label', { label: 'doctor', doctor: true, link: doctorRow }),
+          c('specialty', 'text'),
+          // Distinct people: the total under it is the window's, not the column's sum.
+          c('patients', 'count', { sums: false }),
+          c('ordered', 'count'),
+          ...TEST_STAGES,
+          share('ordered'),
+          c('revenue', 'money', { money: true }),
+        ],
+        chart: { type: 'ranked', titleKey: 'orderedByDoctor', key: 'ordered', format: 'count', top: 10 },
+      },
+      {
+        key: 'visit',
+        columns: [
+          c('date', 'datetime', { label: 'orderedAt' }),
+          c('label', 'text', { label: 'visit', link: visitOf }),
+          c('patient.name', 'text', { label: 'patient', link: patientOf }),
+          c('doctor.name', 'text', { label: 'doctor', doctor: true }),
+          c('test.name', 'text', { label: 'test' }),
+          c('stage', 'enum', { enumPrefix: 'lis.analytics.stages.' }),
+          c('collectedAt', 'datetime'),
+          c('revenue', 'money', { money: true }),
+        ],
       },
     ],
   },

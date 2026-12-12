@@ -169,6 +169,21 @@ describe('the test picker', () => {
     expect(catalogueRequests(http)).toHaveLength(0);
   });
 
+  it('types Latin on an Arabic keyboard: the keys of «ؤلاؤ» search for cbc', async () => {
+    const { fixture, options, search } = await render();
+    search.focus();
+    for (const [key, code] of [['ؤ', 'KeyC'], ['لا', 'KeyB'], ['ؤ', 'KeyC']]) {
+      const press = new KeyboardEvent('keydown', { key, code, bubbles: true, cancelable: true });
+      search.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+    }
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(search.value).toBe('cbc');
+    expect(options().map((option) => option.textContent)).toEqual([expect.stringContaining('Complete Blood Count')]);
+  });
+
   it('puts a test whose code or name starts with what was typed first, so Enter picks it', async () => {
     const { fixture, search, type, control } = await render();
 

@@ -1,5 +1,12 @@
 import { Localized } from "@space/core-translate";
 import { PermKey } from "projects/lab/src/app/core/permissions/perm-keys";
+import type { Deployment } from "projects/lab/src/app/core/system/features.service";
+
+/** Whether an entry shown on `wanted` (one deployment, or any of a list) is shown on `at` — hidden until `/init` says. */
+export function onDeployment(wanted: Deployment | readonly Deployment[], at: Deployment | undefined): boolean {
+  if (!at) return false;
+  return typeof wanted === 'string' ? wanted === at : wanted.includes(at);
+}
 
 export interface LinkBadge {
   // id: string; // ثابت ومش بيتغير أبداً
@@ -27,7 +34,7 @@ export interface SidebarLink {
    * results online in the cloud, never on a laboratory's own server. Hidden
    * until `/init` says which.
    */
-  deployment?: 'offline' | 'cloud';
+  deployment?: Deployment | readonly Deployment[];
   /**
    * Shown in the desktop app only — where its bridge to this PC exists (D21):
    * the This PC screens. Never in a browser.

@@ -15,9 +15,11 @@ import {
   reportLook,
 } from '../report-design.models';
 import { ReportSheet } from '../sheet/report-sheet';
+import { REPORT_PAGE_BREAKS, REPORT_PDF_BREAK_AT } from './report-page-plan';
 
 /** The page-number line in the report's language. */
 const pageNumbersOf = (report: VisitReport): string => PAGE_NUMBER_LABELS[report.language ?? 'en'];
+
 
 /**
  * A report's PDF pages: its template's paper, margins and repeating — and NO
@@ -37,17 +39,8 @@ export function reportPdfOptions(report: VisitReport): PagedPdfRenderOptions {
       left: page.marginLeft,
     },
     repeat: print.repeatHeader,
-    // Between any two rows, but never straight after a test's name or a
-    // section heading — those would sit alone at the foot of a page.
-    //
-    // An analysis with PICTURES breaks only at its own end: its pictures
-    // sit in one cell spanning its rows, and a page ending between two of
-    // them would cut the photograph in half. The whole analysis moves to
-    // the next page instead.
-    breakAt:
-      'tbody:not([data-report-pictures]) > tr:not([data-keep-with-next]), tbody[data-report-pictures], section',
-    // A test whose template takes a full page starts one; the sheet marks where.
-    pageBreaks: '[data-page-break]',
+    breakAt: REPORT_PDF_BREAK_AT,
+    pageBreaks: REPORT_PAGE_BREAKS,
   };
 }
 

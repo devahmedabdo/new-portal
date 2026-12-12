@@ -166,4 +166,58 @@ async function activateInstalled(input) {
   }
 }
 
-module.exports = { PLATFORM_API, platformApi, isActivationKey, identify, activateInstalled };
+/**
+ * Licenses a BRANCH SERVER just installed on this PC (D40) — with nobody to
+ * sign in as: its users are the main's, and arrive with the laboratory once it
+ * is linked and registered. Its API answers this PC alone for its own signed
+ * request (`GET /branch/activation-request`) and for installing what the
+ * platform answers (`POST /branch/license`). Waits for the server first — its
+ * `/health` says 503 until it holds the laboratory, so `/branch` is the sign.
+ *
+ * @param {{
+ *   key: string,
+ *   localApi: string,
+ *   platform: string,
+ *   fetchImpl: Fetch,
+ *   waitMs?: number,
+ *   sleep?: (ms: number) => Promise<void>,
+ * }} input
+ * @returns {Promise<{ ok: true, branch: any } | { ok: false, step: 'server' | 'request' | 'activate' | 'install', reason: string, message?: string }>}
+ */
+async function activateBranch(input) {
+  const { key, localApi, platform, fetchImpl } = input;
+  const sleep = input.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const waitMs = input.waitMs ?? 120_000;
+
+  let up = false;
+  for (let waited = 0; waited <= waitMs && !up; waited += 2000) {
+    try {
+      up = (await call(fetchImpl, `${localApi}/branch`, { timeoutMs: 3000 })).ok;
+    } catch {
+      up = false;
+    }
+    if (!up) await sleep(2000);
+  }
+  if (!up) return { ok: false, step: 'server', reason: 'not-answering' };
+
+  try {
+    const request = await call(fetchImpl, `${localApi}/branch/activation-request`);
+    if (!request.ok || !request.body?.installation) return { ok: false, step: 'request', reason: `http-${request.status}` };
+
+    let licensed;
+    try {
+      licensed = await call(fetchImpl, `${platform}/activation/activate`, { method: 'POST', body: { key, request: request.body }, timeoutMs: 30_000 });
+    } catch (error) {
+      return { ok: false, step: 'activate', reason: 'unreachable', message: /** @type {Error} */ (error).message };
+    }
+    if (!licensed.ok || typeof licensed.body?.file !== 'string') return { ok: false, step: 'activate', reason: reasonOf(licensed), message: licensed.body?.message };
+
+    const installed = await call(fetchImpl, `${localApi}/branch/license`, { method: 'POST', body: { license: licensed.body.file } });
+    if (!installed.ok) return { ok: false, step: 'install', reason: String(installed.body?.errors?.license ?? `http-${installed.status}`), message: installed.body?.message };
+    return { ok: true, branch: installed.body };
+  } catch (error) {
+    return { ok: false, step: 'server', reason: 'error', message: /** @type {Error} */ (error).message };
+  }
+}
+
+module.exports = { PLATFORM_API, platformApi, isActivationKey, identify, activateInstalled, activateBranch };

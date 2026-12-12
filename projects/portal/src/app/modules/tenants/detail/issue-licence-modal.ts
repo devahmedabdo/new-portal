@@ -21,6 +21,7 @@ import {
   IssueLicencePayload,
   IssuedLicence,
   LicenceDefaults,
+  BRANCH_EDITION,
   LicenceEdition,
   OfflineLicence,
   SPACE_LINK,
@@ -44,6 +45,12 @@ export interface IssueLicenceData {
   mode?: 'licence' | 'activation' | 'reissue';
   /** `reissue`: the licence whose terms change (the customer's newest). Its terms fill the form. */
   current?: OfflineLicence;
+  /**
+   * A BRANCH server's licence or key (D40): the edition is `offline-branch`, Space Link is
+   * required (a branch syncs through it and nothing else), no packages and no branches of its
+   * own. A re-issue of a branch's licence is one by itself.
+   */
+  branch?: boolean;
   /**
    * `reissue` after the customer's package changed: its features, users and
    * branches come from the PACKAGE (`defaults`), not the licence being
@@ -70,9 +77,12 @@ const someFeatures = (group: AbstractControl): ValidationErrors | null => {
 function startingLink(data: IssueLicenceData) {
   const yearAhead = daysAhead(365);
   const current = data.mode === 'reissue' ? data.current : undefined;
-  if (!current) return { link: false, linkUntil: yearAhead, legacyLink: false };
+  // A branch server syncs through Space Link and nothing else: always on.
+  if (!current) return { link: !!data.branch, linkUntil: yearAhead, legacyLink: false };
   const link = licenceLink(current);
   if (link.kind === 'until' && Date.parse(link.until) > Date.now()) return { link: true, linkUntil: link.until.slice(0, 10), legacyLink: false };
+  // A branch's ended: renewed from today, a year — it is the reason the branch syncs at all.
+  if (current.edition === BRANCH_EDITION) return { link: true, linkUntil: yearAhead, legacyLink: false };
   return { link: false, linkUntil: yearAhead, legacyLink: link.kind === 'legacy' };
 }
 
@@ -111,7 +121,7 @@ function termsWithoutLink(data: IssueLicenceData) {
     };
   }
   return {
-    edition: 'offline-standalone' as LicenceEdition,
+    edition: (data.branch ? BRANCH_EDITION : 'offline-standalone') as LicenceEdition,
     maxDevices: null,
     expires: defaults.expires,
     noEnd: false,
@@ -172,8 +182,11 @@ const count = (value: unknown) => (value === null || value === undefined || valu
     <ng-container *transloco="let t">
       <sa-modal-shell [title]="t(title)" size="lg" variant="top">
         <form appForm [formGroup]="form" class="grid gap-4 sm:grid-cols-2">
+          @if (branch) {
+            <sa-alert color="primary" class="sm:col-span-2" data-branch-terms>{{ t('portal.tenants.branchServers.termsHint') }}</sa-alert>
+          }
           @if (activation) {
-            <p class="text-sm text-ink-secondary sm:col-span-2">{{ t('portal.tenants.activation.createHint') }}</p>
+            <p class="text-sm text-ink-secondary sm:col-span-2">{{ t(branch ? 'portal.tenants.branchServers.keyHint' : 'portal.tenants.activation.createHint') }}</p>
           } @else if (reissue) {
             <div class="grid gap-2 sm:col-span-2" data-reissue>
               <p class="text-sm text-ink-secondary">{{ t('portal.tenants.licence.reissueHint') }}</p>
@@ -219,7 +232,8 @@ const count = (value: unknown) => (value === null || value === undefined || valu
           </div>
           }
 
-          <!-- The offline packages (Packages, hosting offline) and the two presets: a pick fills the terms below, which stay editable. -->
+          <!-- The offline packages (Packages, hosting offline) and the two presets: a pick fills the terms below, which stay editable. A branch server's are its own. -->
+          @if (!branch) {
           <div class="grid gap-2 sm:col-span-2" data-offline-package>
             <sa-select [formControl]="package" [label]="t('portal.tenants.licence.fields.package')" [hint]="t('portal.tenants.licence.packageHint')">
               <sa-option value="" [label]="t('portal.tenants.licence.packageCustom')"></sa-option>
@@ -231,12 +245,20 @@ const count = (value: unknown) => (value === null || value === undefined || valu
               <sa-alert color="neutral" data-package-price>{{ p.price | localized }}</sa-alert>
             }
           </div>
+          }
 
-          <sa-select formControlName="edition" [required]="true" [label]="t('portal.tenants.licence.fields.edition')">
-            <sa-option value="offline-standalone" [label]="t('portal.tenants.licence.editions.offline-standalone')"></sa-option>
-            <sa-option value="offline-host" [label]="t('portal.tenants.licence.editions.offline-host')"></sa-option>
-          </sa-select>
-          @if (isHost()) {
+          @if (branch) {
+            <div class="grid content-end gap-1 pb-2" data-branch-edition>
+              <span class="text-xs text-ink-secondary">{{ t('portal.tenants.licence.fields.edition') }}</span>
+              <span class="text-sm text-ink">{{ t('portal.tenants.licence.editions.offline-branch') }}</span>
+            </div>
+          } @else {
+            <sa-select formControlName="edition" [required]="true" [label]="t('portal.tenants.licence.fields.edition')">
+              <sa-option value="offline-standalone" [label]="t('portal.tenants.licence.editions.offline-standalone')"></sa-option>
+              <sa-option value="offline-host" [label]="t('portal.tenants.licence.editions.offline-host')"></sa-option>
+            </sa-select>
+          }
+          @if (isHost() || branch) {
             <sa-control formControlName="maxDevices" type="number" [min]="1" [max]="1000" [label]="t('portal.tenants.licence.fields.maxDevices')" [hint]="t('portal.tenants.licence.noLimitHint')"></sa-control>
           } @else {
             <div></div>
@@ -298,9 +320,13 @@ const count = (value: unknown) => (value === null || value === undefined || valu
 
           <!-- Space Link: its own yearly subscription, never a package's (2026-12-04). The licence carries its last day; the relay closes it after. -->
           <div class="grid gap-3 rounded-lg border border-edge p-3 sm:col-span-2 sm:grid-cols-2" data-space-link>
+            @if (branch) {
+              <p class="text-sm text-ink sm:col-span-2" data-branch-link>{{ t('portal.tenants.branchServers.linkRequired') }}</p>
+            } @else {
             <div class="flex items-center sm:col-span-2">
               <sa-selection type="checkbox" formControlName="link">{{ t('portal.tenants.licence.link') }}</sa-selection>
             </div>
+            }
             @if (link()) {
               <sa-datepicker
                 formControlName="linkUntil"
@@ -318,7 +344,11 @@ const count = (value: unknown) => (value === null || value === undefined || valu
           </div>
 
           <sa-control formControlName="users" type="number" [min]="1" [label]="t('portal.tenants.licence.fields.users')" [hint]="t('portal.tenants.licence.noLimitHint')"></sa-control>
-          <sa-control formControlName="branches" type="number" [min]="1" [label]="t('portal.tenants.licence.fields.branches')" [hint]="t('portal.tenants.licence.noLimitHint')"></sa-control>
+          @if (branch) {
+            <div></div>
+          } @else {
+            <sa-control formControlName="branches" type="number" [min]="1" [label]="t('portal.tenants.licence.fields.branches')" [hint]="t('portal.tenants.branchServers.branchesHint')"></sa-control>
+          }
           <sa-control formControlName="graceDays" type="number" [min]="0" [max]="90" [required]="true" [label]="t('portal.tenants.licence.fields.graceDays')" [hint]="t('portal.tenants.licence.graceHint')"></sa-control>
           <sa-control formControlName="note" [label]="t('portal.tenants.licence.fields.note')" [hint]="t('portal.tenants.licence.noteHint')"></sa-control>
 
@@ -363,7 +393,9 @@ const count = (value: unknown) => (value === null || value === undefined || valu
       submit: (value) => {
         const { tenantId, defaults, mode, current } = inject<IssueLicenceData>(DIALOG_DATA);
         const v = value as Record<string, unknown>;
-        const host = v['edition'] === 'offline-host';
+        const branch = v['edition'] === BRANCH_EDITION;
+        // A LAN host, and a branch server for the PCs of its place, may pair PCs.
+        const host = v['edition'] === 'offline-host' || branch;
         const source = v['featureSource'] as FeatureSource;
         const terms: CreateActivationPayload = {
           edition: v['edition'] as LicenceEdition,
@@ -375,10 +407,10 @@ const count = (value: unknown) => (value === null || value === undefined || valu
                 ? [...((v['features'] as string[] | undefined) ?? [])].sort()
                 : 'all',
           // Always sent: null is "not included", whatever the features say (the server leaves it out of them).
-          linkUntil: v['link'] ? String(v['linkUntil']).slice(0, 10) : null,
+          linkUntil: v['link'] || branch ? String(v['linkUntil']).slice(0, 10) : null,
           ...(host && count(v['maxDevices']) !== undefined ? { maxDevices: count(v['maxDevices']) } : {}),
           ...(count(v['users']) !== undefined ? { users: count(v['users']) } : {}),
-          ...(count(v['branches']) !== undefined ? { branches: count(v['branches']) } : {}),
+          ...(!branch && count(v['branches']) !== undefined ? { branches: count(v['branches']) } : {}),
           graceDays: count(v['graceDays']) ?? 14,
           ...(String(v['note'] ?? '').trim() ? { note: String(v['note']).trim() } : {}),
         };
@@ -400,6 +432,8 @@ export class IssueLicenceModal {
   protected readonly data = inject<IssueLicenceData>(DIALOG_DATA);
   protected readonly activation = this.data.mode === 'activation';
   protected readonly reissue = this.data.mode === 'reissue';
+  /** A branch server's licence or key (D40) — asked for, or the licence being changed is one. */
+  protected readonly branch = !!this.data.branch || this.data.current?.edition === BRANCH_EDITION;
   protected readonly title = this.activation
     ? 'portal.tenants.activation.createTitle'
     : this.reissue

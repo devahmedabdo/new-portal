@@ -124,4 +124,13 @@ contextBridge.exposeInMainWorld('spaceDesktop', {
   /** This online PC paired with the PC of its branch holding the copy, with a code from that PC (step 3). */
   pairCopy: (/** @type {string} */ url, /** @type {string} */ code, /** @type {string} */ laboratory) => invoke('copy:pair', { url, code, laboratory }),
   unpairCopy: () => invoke('copy:unpair'),
+  // A BRANCH SERVER of an offline laboratory on this PC (D40): how it syncs with its main server, and its
+  // first steps — its licence from the branch's key, linked with the main's Space Link (a code from the
+  // main's This PC), registered there with the main's owner account, used once and never kept.
+  branchStatus: () => invoke('branch:status'),
+  activateBranch: (/** @type {string} */ key) => invoke('branch:activate', { key }),
+  linkBranch: (/** @type {string} */ code) => invoke('branch:link', { code }),
+  mainBranches: (/** @type {{ username: string, password: string }} */ account) => invoke('branch:main-branches', account),
+  registerBranch: (/** @type {{ username: string, password: string, branch: string }} */ input) => invoke('branch:register', input),
+  syncBranch: () => invoke('branch:sync'),
 });

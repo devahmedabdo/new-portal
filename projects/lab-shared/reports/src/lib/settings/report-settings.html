@@ -260,6 +260,7 @@
       <span class="mb-1 block text-sm font-medium text-ink">{{ t('reportDesign.body.groups.parameters') }}</span>
       <p class="mb-3 text-xs text-ink-secondary">{{ t('reportDesign.body.groups.parametersHint') }}</p>
       <div class="grid gap-3 sm:grid-cols-2">
+        <sa-selection formControlName="showUnit" type="switch" data-show-unit>{{ t('reportDesign.body.showUnit') }}</sa-selection>
         <sa-selection formControlName="showReferenceRange" type="switch">{{ t('reportDesign.body.showReferenceRange') }}</sa-selection>
         <sa-selection formControlName="showFlag" type="switch">{{ t('reportDesign.body.showFlag') }}</sa-selection>
       </div>

@@ -15,7 +15,8 @@ interface LinkLine {
 
 /** The relay's and the server's reasons this page words; any other is shown as it came. */
 const REFUSALS = ['not-included', 'expired', 'licence', 'clock', 'no-licence'];
-const OFF_REASONS = ['switched-off', 'not-included', 'damaged', 'moved', 'no-lab-build'];
+/** `branch`: a branch server (D40) — it reaches its main through the main's Space Link, and never opens one of its own. */
+const OFF_REASONS = ['switched-off', 'not-included', 'damaged', 'moved', 'no-lab-build', 'branch'];
 
 /**
  * This PC → Space Link (D38), on the server PC: the laboratory reached from a

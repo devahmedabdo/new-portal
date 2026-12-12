@@ -410,8 +410,8 @@ describe('the restore page — its words', () => {
   }
   const family = (prefix: string, names: string[]) => names.map((name) => `lis.dataRestore.${prefix}.${name}`);
   const built = [
-    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests', 'payment-not-recorded', 'result-without-order', 'reading-without-label', 'reading-not-carried', 'report-not-carried', 'visit-renumbered']),
-    ...family('file.hints', ['lab2k', 'reallab', 'andalus']),
+    ...family('problems', ['patient-without-name', 'gender-unknown', 'birth-date-estimated', 'visit-without-patient', 'visit-without-date', 'visit-without-tests', 'ordered-not-resulted', 'test-not-in-catalogue', 'money-mismatch', 'payment-over-balance', 'payment-without-visit', 'visit-date-replaced', 'patients-joined-by-name', 'age-unusable', 'result-without-visit', 'profile-not-resulted', 'profile-not-carried', 'money-without-tests', 'payment-not-recorded', 'result-without-order', 'reading-without-label', 'reading-not-carried', 'report-not-carried', 'visit-renumbered', 'test-never-resulted']),
+    ...family('file.hints', ['lab2k', 'reallab', 'andalus', 'biogenius']),
     ...family('basis', ['code', 'template', 'name', 'chosen']),
     ...family('fieldAction', ['match', 'link', 'create']),
     ...family('stages', ['reading', 'catalogue', 'doctors', 'patients', 'visits', 'prices']),

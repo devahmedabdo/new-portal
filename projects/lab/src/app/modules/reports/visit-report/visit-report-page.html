@@ -13,24 +13,7 @@
     }
   </ng-template>
 
-  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-    <div class="flex flex-wrap items-center gap-3">
-      <!--
-        Only when printing LOOKS different. The printed sheet differs from the
-        screen in one way — a template for pre-printed letterhead paper hides
-        its header or footer — and with neither hidden the two are identical, so
-        a switch here would flip and change nothing, which reads as broken.
-      -->
-      @if (printDiffers()) {
-        <sa-selection type="switch" [ngModel]="asPrinted()" (ngModelChange)="asPrinted.set($event)">
-          {{ t('lis.reports.previewPrinted') }}
-          <span selection-helper class="block text-xs font-normal text-ink-secondary">
-            {{ t('lis.reports.previewPrintedHint') }}
-          </span>
-        </sa-selection>
-      }
-    </div>
-
+  <div class="mb-4 flex flex-wrap items-center justify-end gap-3">
     <div class="flex flex-wrap items-center gap-2">
       <sa-btn icon="reload" (clicked)="load()">{{ t('common.retry') }}</sa-btn>
       <!--
@@ -128,8 +111,12 @@
         {{ t('lis.reports.tests.partial', { chosen: chosenCount(), total: testChoices().length }) }}
       </sa-alert>
     }
-    <div class="overflow-x-auto rounded-lg bg-panel p-4">
-      <lab-report-sheet [report]="r" [mode]="asPrinted() ? 'print' : 'screen'" [paper]="true"></lab-report-sheet>
+    <!--
+      Page by page, each with its header and footer, as the PDF cuts it — one
+      preview, no "as printed" switch (the owner, 2026-12-11: not needed).
+    -->
+    <div class="overflow-x-auto rounded-lg bg-panel-secondary p-4">
+      <lab-report-pages [report]="r" mode="pdf"></lab-report-pages>
     </div>
   }
 </ng-container>

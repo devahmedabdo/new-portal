@@ -114,7 +114,15 @@
           <span class="text-ink-secondary">—</span>
         }
       </td>
-      <td class="text-ink-secondary">{{ row.payee || '—' }}</td>
+      <td class="text-ink-secondary">
+        {{ row.payee || '—' }}
+        <!-- A doctor's or an assistant's commission, paid from the monthly closing. -->
+        @if (row.commissionMonth) {
+          <sa-badge color="primary" class="ms-1" data-row-commission>
+            {{ t('lis.expenses.commissionFor.' + (row.commissionParty ?? 'doctor'), { month: row.commissionMonth }) }}
+          </sa-badge>
+        }
+      </td>
       <td class="font-mono text-xs text-ink-secondary">{{ row.reference || '—' }}</td>
       <td class="text-ink-secondary">
         @if (branchOf(row); as branch) {

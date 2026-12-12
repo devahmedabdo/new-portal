@@ -109,7 +109,7 @@ export interface MergeHistoryRow {
 /** The collections a merge moves, in the order a summary lists them. */
 export const HOLDS_ORDER: Record<MergeKind, readonly string[]> = {
   patients: ['visits', 'results', 'invoices', 'insurance_claims', 'critical_value_alerts', 'lab_whatsapp_messages'],
-  doctors: ['visits'],
+  doctors: ['visits', 'expenses'],
 };
 
 /** The most records one merge folds (the server's `MAX_MERGED`). */

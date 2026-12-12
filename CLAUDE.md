@@ -32,6 +32,19 @@ engines and share previews; the 3D hero loads on idle and never blocks the page.
 the factory's move to `factory.spacea.dev` and the labs' hosts go live with `tools/deploy-site.sh`. Read
 `site/README.md`.
 
+**`android/` is not an Angular project either**: *Space Lab for Android* (2026-12-09, Kotlin + Gradle, no
+AppCompat), a tablet paired with an offline server like a PC — it finds the server by asking `/host/hello`
+across the /24, takes the 12-character code, and opens the lab app from the gateway in a WebView pinned to the
+server's key, with the `space_device` cookie. Its pairing is `desktop/server/pairing.js` in Kotlin (`Pairing.kt`,
+held to it by vectors the server's code made — change both); its own screens are local HTML in
+`app/src/main/assets/setup/`. The page's one bridge (`SpaceLabAndroid`, paired origin only) prints through
+Android, saves and opens the blobs the page makes. Its `print()` BLOCKS like a browser's, which
+`@space/core-print` relies on: WebView's own `afterprint` (sent at every preview) and the page's timers that
+come due while the dialog is open are held until it closes — else the 60 s safety net took the job away and the
+screen printed instead of the report (`tools/page-bridge.test.mjs`). Each tablet counts in the
+licence's `maxDevices`. The release key is OUTSIDE the repo (`C:\SpaceLab-release\android-signing`) — lose it
+and no tablet can update. `tools/test-gateway.js` runs the real gateway for the emulator. Read `android/README.md`.
+
 **`desktop/` is not an Angular project.** It is the laboratory's Electron app: the lab dashboard in
 a window (the lab's address online, or the bundled `dist/lab/browser` served on 127.0.0.1 offline)
 plus the **analyser connector** in the main process — serial/TCP lines, ASTM E1381/E1394 and HL7
@@ -196,6 +209,20 @@ job order (`report` kind, A4) and the invoice (`invoice` kind, paper per compute
 roll's page is as long as the receipt) live in `modules/visits/print`; *Visit history* (`GET /visits/:id/history`,
 who did each step) is `modules/visits/history`. The patient's own page never shows an unapproved result.
 
+**A referring doctor's ASSISTANT earns a commission of their own, and a month is closed on one page**
+(2026-12-11; lab API `modules/labs/doctors` and `modules/accounting/monthly-closing`, contracts in their
+`FRONTEND.md`; lab app the doctor form's assistant block, the *Doctors' assistants* report at `/analytics/assistants`,
+and `modules/accounting/monthly-closing` at `/monthly-closing`). One assistant per doctor, on the doctor's record
+(name, phone, a percent of the invoice after discount and before tax, or a fixed amount per visit that billed
+something) — paid by the laboratory ON TOP of the doctor, never taken from him; a visit snapshots the terms
+(`assistantRate` / `assistantFee`) like `referralRate`. The monthly closing shows the month's money and its PROFIT,
+which counts the commissions EARNED (paid or not) and so leaves the commission PAYMENTS out of the expenses there —
+never count both. Below it every doctor's month: earned / paid / left, for him and his assistant; a payment is an
+EXPENSE (`commissionDoctor`, `commissionParty`, `commissionMonth`; `POST /monthly-closing/payments` only), so the
+daily closing counts it on its day, and its amount may not pass what is left. A month closes only once it is over,
+snapshots what was earned, and is never reopened; what was PAID stays live. A left below 0 (paid in excess) is shown,
+never hidden. The laboratory as a whole, not a branch.
+
 **Every tube drawn has its OWN sample ID, `<visit code>-<n>`** (2026-12-02; the owner's fasting and after-meal glucose
 go on one analyser — under one barcode per visit the after-meal tube ran the visit again and wrote over the fasting
 value). Given by the server at collection (`sample.barcode`, with `sample.tube`); the collect dialog sends its `tubes`
@@ -280,6 +307,34 @@ API, made by `tools/setup-copy-lease-key.sh`, its public half in `COPY_LEASE_PUB
 copy can work offline before that key exists); past it a write is 402 `lease`. A replaced or removed copy answers
 402 `removed`.
 
+**An OFFLINE laboratory's branches each run their own server** (D40, 2026-12-11; backend `apps/lab/src/offline/branch`,
+the main's side is D37's `apps/lab/src/copy/cloud` run with `hubRole()` = `main`; contract `apps/lab/src/copy/FRONTEND.md`
+*BRANCH servers*; portal *Branch servers* in the customer's licence panel). A branch server always works on its own and
+syncs with the MAIN server in the background: its day's work goes up, everyone else's comes down, the main's row in force on a
+conflict. What it registers is its branch's whatever was sent (`setServerBranch`), and its codes carry the branch's code
+(`V-MAADI-00012`). **Every branch server holds its own licence, `offline-branch`, signed by the PLATFORM** (never the main —
+its key is on the customer's PC) with Space Link's last day; the main takes a branch only with one and re-checks it at every
+call, the platform issues no more than the main licence's `branches` (unused branch keys hold a place), and the main holds to
+the same count. Branch keys sit beside the main key and never revoke it. While it syncs, the catalogue, prices, users and
+settings are the main's (402 `errors.branch: 'main-only'`, worded from `lis.branchServer.refused.*`). **Its Space Link ended →
+it works ON ITS OWN**, everything writable, nothing synced (the owner: «يكمل شغال من غير مزامنة لانه دافع تمن النسخه»);
+renewed, a row it MADE is taken by the main (users, roles, branches excepted), anything else it changed waits for a person
+(`copy_conflicts`, `kind: 'own'`). A new day's-work collection goes into `BRANCH_PUSHED` as well as `PUSHED`. It reaches the main
+through the main's Space Link, LINKED there with a one-time code like a phone (`POST /branch/link`, the `space_link`
+cookie on every call) — nothing new opened on the internet. **The RELAY refuses a tunnel under an `offline-branch` licence**
+(`reason: 'branch'`; the supervisor never dials one either): it names the main's code, so its tunnel would take the main's
+address. **Installed from the desktop app with the branch's activation key** (2026-12-12; `install.js --branch-of=<main api>`,
+`server/branch.js`, `src/main/branch-server.js`): no owner — only the passphrase of its own backups, shown once — profile `host`,
+its PCs paired by LAN; it has no users until its first sync, so it is LICENSED FROM ITS OWN PC (`GET /branch/activation-request`
+→ platform → `POST /branch/license`, `activateBranch` in `activation.js`). The setup window then shows its steps
+(`modules/setup/setup-branch.ts` over the shared `shared/branch-server/branch-server-panel.ts`: licence → the code from the main's
+*This PC → Space Link* → the main owner's account picks the branch → first sync), and so does *This PC → Branch* — through the
+`branch:*` channels (`branchStatus`, `activateBranch`, `linkBranch`, `mainBranches`, `registerBranch`, `syncBranch` on both bridges).
+Change-stream pre-images need a root mongo user: the SUPERVISOR turns them on, at start for `BRANCH_PUSHED` and at each health
+check for what `/health` lists as `branch.preImagesWanted`. The lab app knows it by `/init`'s `deployment: 'branch'` (a banner
+over every screen, `core/copy/branch-server-banner.ts`); the main's *Branch servers* page is `/branch-servers` (Working without
+internet's page with `data.branchServers`). `test/offline-branch.e2e.js` (two real servers, a replica-set MongoDB in `E2E_MONGO`)
+is its proof.
 **A parameter's formula may read the PATIENT** (2026-12-04, for the eGFR): besides codes, numbers, `+ - * /`
 and brackets, a formula has `^`, `MIN(…)`, `MAX(…)`, `AGE` (whole years), `FEMALE` / `MALE` (1 or 0) — from the
 visit's reference context, never a parameter, never in `dependsOn` — and `EGFR(<creatinine>)`, CKD-EPI 2021 in
@@ -501,6 +556,18 @@ use; `lab-shared` keeps what is a laboratory's, and goes with the lab apps when 
   text and `{{image}}` lost its height. That allow-list is the only guard — inline styles kept;
   scripts, handlers, `position`/`transform`, `url(` and classes refused — so change it with a
   case in `report-html.spec.ts`.
+- **A report is previewed as its PAGES** (2026-12-11, the owner: the preview opens the pages as the PDF
+  or the printout will be, each with its header and footer): `ReportPages` (`lab-report-pages`) on the
+  visit report page and in every designer's `ReportPreview`. It lays a hidden `ReportSheet` out `paged`
+  at the content box's width, cuts it with `planReportPages` — `pdf` by the export's own `planPdfPages`,
+  `print` by Chromium's rules (an analysis moves whole, a table repeats its head, page numbers, the
+  signatures at the foot of a one-page printout) — and draws each page as windows onto plain-DOM copies
+  (`drawReportPages`). Checked page for page against Chromium's printout and the exported PDF. A sheet
+  laid out WIDER than its box (a letterhead or patient block that cannot shrink to a narrow page) is
+  scaled onto the page as the PDF scales its capture — drawn 1:1 it ran off the page's edge and its last
+  rows went under the footer. Change
+  how the sheet breaks (a `break-inside`, `REPORT_PDF_BREAK_AT`) and the planner with it, or the
+  preview and the paper disagree.
 - A new entry: a folder with `src/public-api.ts`, and a line in `tsconfig.json`'s `paths`.
 - Its translation keys live in the lab's and the portal's own bundles, like the apps' own.
 
@@ -818,7 +885,10 @@ anyway; do not work around it client-side.
   from the same list. Add or change a report there, beside its endpoint
   (`apps/lab/src/modules/analytics`). Not `/reports`: that path and `lis.reports.*` are the
   patient's printed result report. `analytics-catalog.spec.ts` holds every key it names to both
-  bundles and its groupings to the server's.
+  bundles and its groupings to the server's. A report may narrow beyond the period and branch
+  (`filters` — *Test volume*'s one test, `?test=` sent as `testId`), and a cell may DRILL into the
+  same report with other params (`here(...)`: a test → the patients who had it, a day → that day's
+  list, 2026-12-11) — so the page FOLLOWS its query string (`readUrl`), never only the snapshot.
 - **The lab's sidebar is short; screens live on MENU PAGES.** Daily work (patients, visits, results…)
   has its own entries; everything else is one entry per menu page — Reports (`/analytics`), Accounting,
   Catalogue — whose page shows its screens as cards (`shared/menu-page`). **Settings is the exception**
@@ -846,6 +916,18 @@ anyway; do not work around it client-side.
 - **Bilingual by default.** Names are `{ ar, en }` objects rendered with `| localized`; screen
   copy is a transloco key in `public/i18n/{ar,en}.json`. Arabic is the default language and the
   layout is RTL-first.
+- **A referring doctor's name is SHOWN through `doctorTitle()`** (`@lab-shared/models`; the lab app's
+  `doctorTitle` pipe) — «ا.د» in front where the name has no title (the owner, 2026-12-11: display only,
+  never saved). It leaves «د/», «د.», «ا.د», «ا د», «ا.م.د», «دكتور», «Dr.» alone, and a referrer that is
+  not a person («مستشفى…», «معمل…» — labs type those) or a phone number; a Latin name takes «Prof. Dr.».
+  On the report, the job order, the visit, the patient's visits, the doctors list and page, home and the
+  doctors report. Never bind it into a field that saves, nor into merge (it compares the names as typed).
+- **A field that only ever holds Latin types Latin on an Arabic keyboard** (the owner, 2026-12-11:
+  reception types the patient's name in Arabic, then «ؤلاؤ» for CBC). `saLatinKeys` (`@space/ui`) on
+  the field or its `sa-control`, or `search: { placeholder, latinKeys: true }` on a list: each key
+  pressed types its US character, by `KeyboardEvent.code`; paste, phones and shortcuts are untouched.
+  On today: the visit's test picker and the analyses list. NEVER on a field where Arabic is a value
+  someone may mean (a name, a note, an address — "always Arabic" is not "never English").
 - **Icons** come from one shared sprite, rendered with `<sa-icon icon="…">`. Its source is
   `space-libs/projects/space-ui/assets/icons/icons.svg`; it ships inside `@space/ui`, and every app
   copies it from `node_modules/@space/ui/assets` through `angular.json` assets, so an icon added

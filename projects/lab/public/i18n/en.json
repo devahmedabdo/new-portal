@@ -2068,6 +2068,7 @@
     },
     "body": {
       "columns": "Columns",
+      "showUnit": "Unit",
       "showReferenceRange": "Reference range",
       "showFlag": "Flag",
       "showMethod": "Method",
@@ -2239,7 +2240,8 @@
     "preview": {
       "title": "Preview",
       "hint": "Sample results — it follows every edit before you save.",
-      "printed": "Preview as printed"
+      "printed": "Preview as printed",
+      "noRoom": "The header and footer leave no room for results on the page — make them, or the page margins, smaller."
     }
   },
   "lis": {
@@ -3335,8 +3337,6 @@
     },
     "reports": {
       "exportPdf": "Export PDF",
-      "previewPrinted": "Preview as printed",
-      "previewPrintedHint": "Shows the report the way its template prints it on lab paper. An exported PDF keeps the header and footer.",
       "previousResults": "Previous results",
       "previousResultsHint": "Prints the patient's last 3 results for each analysis, dated by their visit, straight under it.",
       "pdfFailed": "The PDF could not be created.",
@@ -3973,7 +3973,11 @@
         "deleted": "This supplier was deleted — it stays on this expense, but once changed it can't be picked again."
       },
       "paysBill": "This expense is a payment of supplier bill {{code}} — its supplier is the bill's, and its amount cannot exceed what is left on the bill.",
-      "paysBillShort": "Pays {{code}}"
+      "paysBillShort": "Pays {{code}}",
+      "commissionFor": {
+        "doctor": "Doctor’s commission {{month}}",
+        "assistant": "Assistant’s commission {{month}}"
+      }
     },
     "expenseCategories": {
       "title": "Expense categories",
@@ -4068,6 +4072,26 @@
           "thisMonth": "This month",
           "lastMonth": "Last month"
         }
+      },
+      "assistant": {
+        "title": "The doctor’s assistant",
+        "label": "Assistant",
+        "name": "Assistant’s name",
+        "phone": "Assistant’s phone",
+        "enabled": "Assistant’s commission",
+        "hint": "The assistant earns on every visit this doctor refers — paid by the lab on top of the doctor’s commission, never taken from it. Each visit counts at the terms in force when it was registered.",
+        "type": "Worked out as",
+        "types": {
+          "percent": "A share of the invoice",
+          "fixed": "A fixed amount per visit"
+        },
+        "rate": "Rate %",
+        "rateHint": "Of the invoice after discount, before tax. For example: a 200 invoice at 2% earns 4.",
+        "amount": "Amount per visit",
+        "amountHint": "Earned on every visit whose invoice bills something.",
+        "commission": "Assistant’s commission",
+        "commissionHint": "At the terms in force when each visit was registered",
+        "perVisit": "{{amount}} per visit"
       }
     },
     "reportLanguage": {
@@ -4489,6 +4513,9 @@
       },
       "branch": "Branch",
       "allBranches": "All branches",
+      "test": "Test",
+      "allTests": "All tests",
+      "clearTest": "Clear the test",
       "groupByLabel": "Group by",
       "groupBy": {
         "period": "Day / month",
@@ -4505,7 +4532,9 @@
         "gender": "Sex",
         "user": "User",
         "record": "Record",
-        "alert": "Alert"
+        "alert": "Alert",
+        "visit": "Patient list",
+        "assistant": "Assistant"
       },
       "export": "Export",
       "total": "Total",
@@ -4533,6 +4562,12 @@
       "kinds": {
         "visit": "Visit",
         "payment": "Payment"
+      },
+      "stages": {
+        "waiting": "Awaiting sample",
+        "inLab": "In the lab",
+        "resulted": "Awaiting sign-off",
+        "verified": "Signed off"
       },
       "units": {
         "hours": "{{value}} h",
@@ -4602,6 +4637,9 @@
         "tests": "Tests",
         "ordered": "Ordered",
         "signedOff": "Signed off",
+        "waiting": "Awaiting sample",
+        "inLab": "In the lab",
+        "awaitingSignOff": "Awaiting sign-off",
         "revenue": "Revenue",
         "averagePrice": "Average price",
         "target": "Target",
@@ -4645,7 +4683,14 @@
         "alerts": "Alerts",
         "failed": "Not reached",
         "averageMinutes": "Average minutes",
-        "medianMinutes": "Median minutes"
+        "medianMinutes": "Median minutes",
+        "orderedAt": "Ordered at",
+        "stage": "Stage",
+        "collectedAt": "Sample drawn",
+        "assistant": "Assistant",
+        "assistants": "Assistants",
+        "assistantCommission": "Assistant’s commission",
+        "perVisitFee": "Per visit"
       },
       "hints": {
         "billed": "Invoices issued in the period, after discount and with tax.",
@@ -4663,7 +4708,8 @@
         "median": "Half the results took less than this.",
         "onTime": "Signed off within the test's target turnaround.",
         "newPatients": "Registered within the period.",
-        "averageMinutes": "From the alert to its acknowledgement."
+        "averageMinutes": "From the alert to its acknowledgement.",
+        "assistantCommission": "At the terms in force when each visit was registered"
       },
       "charts": {
         "billedAndPaid": "Billed and paid",
@@ -4682,7 +4728,10 @@
         "patientsByGender": "Patients by sex",
         "visitsByDay": "Visits",
         "visitsByUser": "Visits registered by user",
-        "alertsByTest": "Critical values by test"
+        "alertsByTest": "Critical values by test",
+        "orderedByDay": "Orders",
+        "orderedByDoctor": "Orders by referring doctor",
+        "commissionByAssistant": "Commission by assistant"
       },
       "reports": {
         "revenue": {
@@ -4711,7 +4760,7 @@
         },
         "tests": {
           "title": "Test volume",
-          "description": "How often each test was ordered and what it brought in, by test or by category."
+          "description": "How often each test was ordered, where those orders stand and what they brought in — by test, category, day or doctor, or as a list of patients. Click a test or a day to see its patients."
         },
         "turnaround": {
           "title": "Turnaround time",
@@ -4732,6 +4781,10 @@
         "critical": {
           "title": "Critical values",
           "description": "Critical results: who was told, by whom and how fast."
+        },
+        "assistants": {
+          "title": "Doctors’ assistants",
+          "description": "What each doctor’s assistant earned on the visits the doctor referred, by rate or fixed amount."
         }
       }
     },
@@ -5410,7 +5463,8 @@
         "printing": "Printing",
         "backups": "Backups",
         "link": "Space Link",
-        "copy": "Working without internet"
+        "copy": "Working without internet",
+        "branch": "Branch"
       },
       "recovery": {
         "backup": "The settings file could not be read, so the last good copy was restored. Check the settings and save.",
@@ -5808,7 +5862,8 @@
           "not-included": "Off: the licence does not include it",
           "damaged": "Off: the program files need repairing",
           "moved": "Off: the laboratory moved to the cloud",
-          "no-lab-build": "Off: the server’s copy of the app is incomplete — update the server"
+          "no-lab-build": "Off: the server’s copy of the app is incomplete — update the server",
+          "branch": "A branch server: it reaches the main server through the main’s Space Link, and never opens one of its own"
         },
         "since": "since {{at}}",
         "switchOn": "Switch Space Link on",
@@ -5949,7 +6004,8 @@
         "identifying": "Looking the key up…",
         "editions": {
           "offline-standalone": "one PC",
-          "offline-host": "server for the laboratory’s network"
+          "offline-host": "server for the laboratory’s network",
+          "offline-branch": "branch server"
         },
         "keyFailed": {
           "unknown": "This key is not known — check it, or ask your supplier.",
@@ -6017,6 +6073,11 @@
           "lastSeen": "Last run: {{date}}",
           "hint": "The program is installed and carries on with it as it is — patients, visits, users, passwords and backups. Nothing is made again, and the recovery sheet printed the first time still holds.",
           "button": "Continue with this laboratory"
+        },
+        "branch": {
+          "title": "A branch server of an offline laboratory",
+          "hint": "It has no owner of its own: its users are the main server’s. After installing, you link it with the main server with a code, and it takes the whole laboratory by itself.",
+          "button": "Install the branch server"
         }
       },
       "done": {
@@ -6049,6 +6110,16 @@
         "howTo": "Ask your supplier to reset the laboratory's activation key, then type it here with the owner's account. Without internet: in the laboratory, Licence — the activation request, then a licence file.",
         "password": "The owner's password",
         "activated": "Activated: the server is reading its new licence…"
+      },
+      "branch": {
+        "title": "Branch server — {{name}}",
+        "hint": "Step by step until the server holds the laboratory. Then open the laboratory and sign in with the main server’s own accounts.",
+        "sheet": {
+          "title": "Branch server recovery sheet",
+          "intro": "This passphrase opens this branch server’s backups. Print it or keep it away from this PC — it is shown only once."
+        },
+        "openAfter": "The laboratory opens after the first sync.",
+        "oldShell": "This version of the app does not know the branch server’s steps. Update the app."
       }
     },
     "buildVersion": {
@@ -6066,7 +6137,8 @@
         "hints": {
           "lab2k": "lab2k keeps everything in one .mdb file — usually in its data folder. Copy it while lab2k is closed.",
           "reallab": "realLab keeps everything in one file beside the program: Patients.mdb, or patients.mdf where it runs on SQL Server. Copy it while realLab is closed — an .mdf while SQL Server is stopped or the database is detached; SQL Server need not be installed to restore it. It keeps no list of patients: visits are joined into one patient by national ID, else by name, sex and age.",
-          "andalus": "Al-Andalus keeps everything in one data.mdb file in its program folder. Copy it while the program is closed. It recorded no payments, so every visit is restored as paid in full."
+          "andalus": "Al-Andalus keeps everything in one data.mdb file in its program folder. Copy it while the program is closed. It recorded no payments, so every visit is restored as paid in full.",
+          "biogenius": "Bio Genius makes its backup as one .accdb file named BakupData-- and its date — pick the latest, or copy its database while the program is closed. It keeps no list of patients: visits are joined into one patient by name, sex and age. On days it recorded no payments, the visits are restored as paid in full."
         },
         "reading": "Reading the file — a large one takes a minute…"
       },
@@ -6119,6 +6191,7 @@
         "reading-not-carried": "{{count}} readings in a form column whose meaning the old system does not say — not carried",
         "report-not-carried": "{{count}} results that only say “See Report” — the report was a separate document, so there is no value to carry",
         "visit-renumbered": "{{count}} visits whose old number was missing or used twice — given the next free number",
+        "test-never-resulted": "{{count}} empty rows of a name the catalogue does not know and the file never gave a value (such as an analyser’s line names under a blood count) — not carried, nor added to the catalogue",
         "expense-not-positive": "{{count}} expenses with no amount (zero or less) — not carried",
         "expense-without-date": "{{count}} expenses with no date — not carried",
         "expense-without-name": "{{count}} expenses with no name — filed under “مصروفات أخرى”"
@@ -6713,7 +6786,8 @@
         "invoices": "Invoices",
         "insurance_claims": "Insurance claims",
         "critical_value_alerts": "Critical alerts",
-        "lab_whatsapp_messages": "WhatsApp messages"
+        "lab_whatsapp_messages": "WhatsApp messages",
+        "expenses": "Commission payments"
       },
       "lastVisit": "Last visit",
       "age": "{{age}} y",
@@ -7252,6 +7326,209 @@
           "failed": "It did not work: {{why}}"
         }
       }
+    },
+    "branchServer": {
+      "refused": {
+        "new": "This branch server does not hold the laboratory yet: connect it to the main server once, and it takes everything by itself.",
+        "removed": "This branch server was removed from the laboratory, or another server keeps its branch now: what was done here is sent, and it takes nothing new.",
+        "main-only": "A branch takes the day’s work — registration, results, payments, expenses, closing the day. The catalogue, prices, users and settings are changed on the main server, and reach every branch by themselves."
+      },
+      "page": {
+        "title": "Branch servers",
+        "intro": "Each branch runs a server of its own that works on its own and syncs with this one in the background: its day’s work comes up here, and everything else goes down to it. Here: the branch servers, and what needs a choice after a sync."
+      },
+      "conflicts": {
+        "title": "Needs a choice",
+        "hint": "Rows changed both here and on a branch server at the same time. The one here stands until you choose.",
+        "deletedThere": "The branch deleted this row.",
+        "goneOnline": "This row was deleted here while the branch changed it.",
+        "online": "Here (main)",
+        "keepOnline": "Keep the one here",
+        "takeBranch": "Take the branch’s",
+        "own": "Working on its own",
+        "ownHint": "The branch changed this row while it worked on its own (its Space Link had ended). The one here stands until you choose."
+      },
+      "copies": {
+        "title": "Branch servers",
+        "hint": "One server per branch, each with its own licence and Space Link subscription.",
+        "none": "No branch server yet. Install the app on the branch’s PC with the branch’s key, and link it with a code from This PC → Space Link here."
+      },
+      "phases": {
+        "new": "Starting",
+        "snapshot": "Taking the laboratory",
+        "syncing": "Syncing",
+        "removed": "Replaced or removed"
+      },
+      "banner": {
+        "removed": "This branch server was removed from the laboratory",
+        "removedHint": "What was done here was sent to the main server, and it takes no new work. Ask the laboratory’s owner.",
+        "replacedHint": "Another server keeps this branch now. What was done here was sent, and it takes no new work.",
+        "onItsOwn": "This server works on its own",
+        "onItsOwnHint": "Its Space Link subscription ended: everything works here, but nothing syncs with the main server until it is renewed.",
+        "licence": "The branch server’s licence is not valid ({{state}})",
+        "licenceHint": "Open This PC → Branch and enter the branch’s key again, or contact support.",
+        "notLinked": "This server is not linked with the main server’s Space Link",
+        "notLinkedHint": "Get a new code from This PC → Space Link on the main server, and enter it in This PC → Branch here.",
+        "unreachable": "The main server has not answered since {{since}}",
+        "waiting": "Work goes on here as usual. {{count}} changes wait to go up as soon as it answers.",
+        "nothingWaiting": "Work goes on here as usual, and nothing waits to go up.",
+        "again": "Taking the laboratory again ({{done}} of {{total}})",
+        "againHint": "The main server asked for a full copy again. Work goes on here as usual meanwhile."
+      },
+      "panel": {
+        "hint": "This branch server always works on its own, and syncs with the main server in the background.",
+        "looking": "Looking at the branch server…",
+        "notInstalled": "This PC has no branch server.",
+        "notAnswering": "The branch server is not answering now. If it was just installed, wait a minute while it starts.",
+        "laboratory": "Laboratory",
+        "branch": "Branch",
+        "stepDone": "Done",
+        "done": "Done.",
+        "steps": {
+          "licence": "The branch’s licence",
+          "licenceHint": "The branch’s key from the supplier. The platform signs the licence, and it counts against the laboratory licence’s branches.",
+          "link": "Linked with the main server",
+          "linkHint": "On the main server open This PC → Space Link and ask for a linking code, then enter it here within ten minutes.",
+          "register": "Which branch",
+          "registerHint": "Sign in with the laboratory owner’s account on the main server, and choose the branch this server keeps. The account is used once and never kept.",
+          "sync": "First sync",
+          "syncHint": "The server takes the whole laboratory once. After that, sign in with the main server’s own accounts."
+        },
+        "licenceState": "Current licence: {{state}}",
+        "key": "The branch’s key",
+        "activate": "Activate",
+        "code": "Linking code",
+        "link": "Link",
+        "username": "Username on the main server",
+        "password": "Password",
+        "signIn": "Get the branches",
+        "chooseBranch": "Which branch does this server keep?",
+        "noBranches": "The main server has no branches in use. Add the branch in Settings → Branches there first.",
+        "register": "Register the branch",
+        "back": "Back",
+        "taking": "Taking the laboratory: {{done}} of {{total}} ({{rows}} rows)",
+        "waitingFirst": "Waiting for the main server to start the sync…",
+        "state": "State",
+        "onItsOwn": "On its own (Space Link ended)",
+        "syncedAt": "Last sync",
+        "notYet": "Not yet",
+        "pending": "Waiting to go up",
+        "filesWaiting": "{{count}} files waiting",
+        "main": "Main server",
+        "mainReachable": "Answering",
+        "mainUnreachable": "Not answering since {{since}}",
+        "linkUntil": "Space Link until",
+        "syncNow": "Sync now",
+        "error": "Last problem: {{why}}"
+      },
+      "reasons": {
+        "link-code": "The main server did not take this code. Get a new one from This PC → Space Link there and enter it within ten minutes.",
+        "device-limit": "The main server has as many linked devices as its licence allows. Remove one there first.",
+        "too-many-attempts": "Too many tries. Wait a minute and try again.",
+        "unreachable": "The main server does not answer. Check this PC’s internet, and that Space Link is on at the main server.",
+        "not-linked": "Link this server with the main server’s Space Link first.",
+        "sign-in": "The main server did not accept this account.",
+        "licence": "The branch’s licence is not valid, or not for the same laboratory.",
+        "branches": "The laboratory has as many branches as its licence allows.",
+        "branch": "The main server has no such branch.",
+        "branch-required": "Choose the branch this server keeps.",
+        "other-laboratory": "That main server is another laboratory’s.",
+        "refused": "The main server refused: {{why}}",
+        "not-branch": "The server on this PC is not a branch server.",
+        "removed": "This branch server was removed from the laboratory.",
+        "used": "This branch key was used on another PC.",
+        "revoked": "This branch key was revoked.",
+        "unknown": "The platform does not know this branch key.",
+        "not-answering": "The branch server has not started yet. Wait a minute and try again.",
+        "not-a-branch": "This key is not a branch’s.",
+        "other-installation": "This licence is for another installation.",
+        "other-machine": "This licence is for another PC.",
+        "missing": "No licence.",
+        "expired": "The licence has ended.",
+        "other": "That did not work: {{why}}"
+      }
+    },
+    "monthlyClosing": {
+      "title": "Monthly closing",
+      "close": "Close the month",
+      "closed": "The month is closed",
+      "closeTitle": "Close the month?",
+      "closeMessage": "The month’s figures and the commissions earned are kept as they are now; no later edit to its visits or invoices moves them. A closing cannot be undone.",
+      "refresh": "Refresh",
+      "previousMonth": "Previous month",
+      "nextMonth": "Next month",
+      "status": {
+        "open": "Open",
+        "closed": "Closed"
+      },
+      "closedBy": "Closed by",
+      "notOver": "The month has not ended; it can be closed from the first day of the next one. The figures are worked out up to now.",
+      "closedHint": "The month’s figures and the commissions earned come from its closing. What was paid is always counted from the expenses as they are.",
+      "billing": "Billing",
+      "cash": "Money in and out",
+      "profitTitle": "Net profit",
+      "profitHint": "The commissions here are those EARNED for the month, paid or not — so the commission payments are left out of the expenses here, or they would count twice.",
+      "fields": {
+        "visits": "Visits",
+        "tests": "Tests",
+        "subtotal": "Billed before discount",
+        "discount": "Discounts",
+        "netBilled": "Net billed",
+        "tax": "Tax",
+        "insurance": "Insurance coverage",
+        "pending": "Still owed on the invoices",
+        "insurancePayments": "Insurance payments",
+        "collected": "Collected",
+        "expenses": "Expenses",
+        "otherExpenses": "Expenses without commissions",
+        "commissionPayments": "Commission payments",
+        "netCollected": "Net cash",
+        "doctorsCommission": "Doctors’ commissions earned",
+        "assistantsCommission": "Assistants’ commissions earned",
+        "profit": "Net profit"
+      },
+      "hints": {
+        "netBilled": "After discount, before tax",
+        "profit": "Net billed less expenses and the commissions earned"
+      },
+      "commissions": "Doctors’ and assistants’ commissions",
+      "commissionsHint": "What the month’s referred visits earned, what has been paid and what is left. A payment is recorded as an expense on its day.",
+      "owed": "Left to pay: {{amount}}",
+      "allPaid": "Every commission is paid",
+      "columns": {
+        "doctor": "Doctor",
+        "visits": "Visits",
+        "billed": "Net billed",
+        "doctorCommission": "Doctor’s commission",
+        "assistantCommission": "Assistant’s commission",
+        "earned": "Earned",
+        "paid": "Paid",
+        "left": "Left"
+      },
+      "total": "Total",
+      "deleted": "Deleted",
+      "noCommissions": "No commission earned or paid for this month",
+      "overpaid": "{{amount}} over",
+      "overpaidHint": "More was paid than earned — an invoice discounted after it was paid, say, or an expense edited.",
+      "pay": "Pay the commission",
+      "payments": "Payments",
+      "payTitle": {
+        "doctor": "Paying the doctor’s commission",
+        "assistant": "Paying the assistant’s commission"
+      },
+      "assistantOf": "Assistant of {{doctor}}",
+      "amount": "Amount",
+      "leftToPay": "{{amount}} left",
+      "payHint": "The payment is recorded as an expense on its date, and the daily closing counts it on that day.",
+      "payAll": "Pay all that is left",
+      "recordPayment": "Record the payment",
+      "paid": "Payment recorded",
+      "noPayments": "Nothing paid yet",
+      "paymentsHint": "A payment is an ordinary expense: listed with the expenses, and deleting it puts the amount back on what is left.",
+      "cancelPayment": "Cancel the payment",
+      "cancelPaymentTitle": "Cancel the payment?",
+      "cancelPaymentMessage": "The expense that recorded it is deleted and the amount is owed again. It can be restored from the deleted expenses.",
+      "paymentCancelled": "Payment cancelled"
     }
   },
   "notification": {

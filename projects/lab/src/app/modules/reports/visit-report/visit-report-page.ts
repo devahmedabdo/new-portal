@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { ApiError } from '@space/core-http';
 import { PermissionsService } from '@space/core-permissions';
-import { ReportOutput, ReportSheet, ReportTest, VisitReport, reportLook } from '@lab-shared/reports';
+import { ReportOutput, ReportPages, ReportTest, VisitReport } from '@lab-shared/reports';
 import { Alert, Btn, Loading, MenuItem, PageHeadActions, Popup, Selection, ToastService } from '@space/ui';
 
 import { VisitStatus } from '../../../core/models/lis.enums';
@@ -23,11 +23,10 @@ import { copyText } from '../../patient-access/shared/copy-text';
 /**
  * A visit's result report (`/reports/visits/:visitId`) — API guide section 5.9.
  *
- * The API assembles the data; the page is `ReportSheet`, the component the
- * template designer previews with, drawn at its paper size. Print and PDF go
- * through `ReportOutput`: printing follows the template's print settings for
- * the lab's own paper, a PDF keeps the header and footer. The switch shows the
- * printed look before printing.
+ * The API assembles the data; the page shows it as its PAGES (`ReportPages`),
+ * each with its header and footer, cut where the PDF cuts it.
+ * Print and PDF go through `ReportOutput`: printing follows the template's
+ * print settings for the lab's own paper, a PDF keeps the header and footer.
  */
 /**
  * What identifies a test inside one visit's report: its code, else its name.
@@ -50,7 +49,7 @@ export const reportTestKey = (test: Pick<ReportTest, 'code' | 'name'>): string =
     Popup,
     MenuItem,
     PageHeadActions,
-    ReportSheet,
+    ReportPages,
     VisitWhatsappTrail,
   ],
 })
@@ -119,24 +118,9 @@ export class VisitReportPage {
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  /** Show the sheet as it prints on the lab's paper, rather than in full. */
-  protected readonly asPrinted = signal(false);
-
   /** The visit this report belongs to — what the back button returns to. */
   protected readonly visitId = signal<string | null>(this.route.snapshot.paramMap.get('visitId'));
 
-  /**
-   * Whether the printed sheet would differ from the screen at all. It does in
-   * one case only: the template prints on pre-printed letterhead paper and
-   * hides its header or footer. Otherwise the "as printed" switch has nothing
-   * to show.
-   */
-  protected readonly printDiffers = computed(() => {
-    const report = this.report();
-    if (!report) return false;
-    const { print } = reportLook(report);
-    return print.hideHeader || print.hideFooter;
-  });
   protected readonly exporting = signal(false);
 
   /**
@@ -175,8 +159,6 @@ export class VisitReportPage {
 
   constructor() {
     this.loadVisitStatus();
-    // Older links still carry `?printMode=true`; it now only picks the preview.
-    this.asPrinted.set(this.route.snapshot.queryParamMap.get('printMode') === 'true');
     // Opened from result entry's "print with previous results".
     this.withPrevious.set(this.route.snapshot.queryParamMap.has('previous'));
     // Opened from the cultures page: one culture, reported before its result.

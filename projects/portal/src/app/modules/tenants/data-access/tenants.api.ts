@@ -145,9 +145,9 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
     return this.api.get<{ file: string; fileName: string }>(`${this.path}/${id}/licences/${licenceId}/file`);
   }
 
-  /** The laboratory's live activation key — never the key itself — or null. */
-  activation(id: ObjectId): Observable<{ activation: ActivationKeyState | null }> {
-    return this.api.get<{ activation: ActivationKeyState | null }>(`${this.path}/${id}/activation`);
+  /** The laboratory's live activation key for its main server — never the key itself — or null; and its branch servers' keys (D40). */
+  activation(id: ObjectId): Observable<{ activation: ActivationKeyState | null; branchKeys?: ActivationKeyState[] }> {
+    return this.api.get<{ activation: ActivationKeyState | null; branchKeys?: ActivationKeyState[] }>(`${this.path}/${id}/activation`);
   }
 
   /** A new activation key with these terms — returned this once; the last one is revoked. */
@@ -163,5 +163,15 @@ export class TenantsApi extends AdminResource<TenantRow, TenantPayload> {
   /** The key stops working. A licence it already issued runs to its end date. */
   revokeActivation(id: ObjectId): Observable<{ activation: null }> {
     return this.api.delete<{ activation: null }>(`${this.path}/${id}/activation`);
+  }
+
+  /** A branch server's key (D40) may license one more installation: that branch's PC was replaced. */
+  resetBranchKey(id: ObjectId, keyId: ObjectId): Observable<{ activation: ActivationKeyState }> {
+    return this.api.post<{ activation: ActivationKeyState }>(`${this.path}/${id}/activation/branch-keys/${keyId}/reset`, {});
+  }
+
+  /** A branch server's key stops working; its place among the branches is free again. */
+  revokeBranchKey(id: ObjectId, keyId: ObjectId): Observable<{ activation: null }> {
+    return this.api.delete<{ activation: null }>(`${this.path}/${id}/activation/branch-keys/${keyId}`);
   }
 }

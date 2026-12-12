@@ -24,12 +24,14 @@ const { grantAndStartScript, serviceSddl, serviceState, startService } = require
 const { pairWithHost } = require('../../server/pairing-client');
 const { trustedKeys, verifyBundle } = require('../../server/bundle');
 const { canApply } = require('../../server/versions');
-const { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, serverLabBuild } = require('./server-install');
+const { decodeSetupKey, findBundle, installedMongods, installProblems, isLightBundle, recoveryCredentials, recoveryPassphrase, serverLabBuild } = require('./server-install');
+const { branchCall, branchChoice, branchHoldsLaboratory, branchInstallProblems, isBranchEdition, linkCode, mainAccount, readBranchSettings } = require('./branch-server');
+const { branchMainApi } = require('../shared/platform');
 const { connectionState, describe: describeConnection, notices: connectionNotices, say } = require('./lab-connection');
 const { spkiFingerprint } = require('../../server/cert');
 const { pinDecision } = require('./security/pinning');
 const { appPageUrl, registerAppScheme, serveAppPages } = require('./app-protocol');
-const { activateInstalled, identify: identifyActivation, isActivationKey, platformApi } = require('./activation');
+const { activateBranch, activateInstalled, identify: identifyActivation, isActivationKey, platformApi } = require('./activation');
 const { INSTALLER_ARGS, Updater, compareVersions } = require('./updates');
 const { cleanPrinters, describePrinters, printOptions, route } = require('./printing');
 const { installedServer, lastLogLine, serverUpdateAvailable, serverUpdateCommand, serverUpdateOutcome } = require('./server-update');
@@ -662,6 +664,12 @@ async function openDashboard() {
   }
   if (!url && !failure) {
     // Nothing to open yet: the first run starts at the settings.
+    openSettings();
+    return;
+  }
+  // A branch server (D40) that holds nothing yet: nobody can sign in there until its first snapshot
+  // brings the main's users — the setup window, where it is linked and registered, is where to go.
+  if (!failure && (await branchWaitingForMain())) {
     openSettings();
     return;
   }
@@ -1663,6 +1671,8 @@ answer('server:install', async (_event, given) => {
     input.setupKey = /** @type {{ setupKey: string }} */ (known).setupKey;
     // The licence says which edition: a server for the laboratory's network, or for this PC alone.
     const edition = /** @type {{ edition?: string }} */ (known).edition;
+    // A branch server of an offline laboratory (D40): no owner of its own — its own path.
+    if (isBranchEdition(edition)) return installBranchServer(input, /** @type {any} */ (known), activationKey, { platform, fetchImpl });
     if (edition) input.lan = edition === 'offline-host';
   }
   const recovery = recoveryCredentials(String(input.username ?? '').trim().toLowerCase());
@@ -1837,6 +1847,178 @@ answer('server:continue', async (_event, given) => {
   startConnector();
   return { ok: true, version: result.version, settings: publicSettings(), laboratory: place.found, at: startedAt };
 });
+
+/**
+ * Installs this PC as a BRANCH SERVER of an offline laboratory (D40), for an
+ * activation key the platform says is a branch's: the media's server, every
+ * file checked, elevated (Windows asks) — `install.js --branch-of` with the
+ * main server's address through its Space Link, serving the branch's own PCs.
+ * No owner and no backup administrator: its users are the main's, and arrive
+ * with the laboratory. Only the recovery passphrase that opens its own backups
+ * is made here, and shown once. Then it is licensed from this PC
+ * (`activateBranch`); linking it with the main and registering it there are
+ * the setup window's next steps (`branch:*`).
+ *
+ * @param {Record<string, any>} input what the page sent
+ * @param {{ laboratory: { id: string, code: string, name: { ar: string, en: string } }, setupKey: string }} known the platform's identify
+ * @param {string} activationKey
+ * @param {{ platform: string, fetchImpl: import('./activation').Fetch }} where
+ */
+async function installBranchServer(input, known, activationKey, { platform, fetchImpl }) {
+  if (!chosenMedia) return { ok: false, reason: 'no-media' };
+  const media = chosenMedia;
+  const problems = branchInstallProblems(input, { bundledMongo: !!media.mongodb });
+  if (Object.keys(problems).length) return { ok: false, reason: 'invalid', problems };
+  const place = input.drive === undefined ? null : await chosenDataPlace(input.drive);
+  if (input.drive !== undefined && !place) return { ok: false, reason: 'drive' };
+  if (place?.found) return { ok: false, reason: 'data-found' };
+  const lab = decodeSetupKey(known.setupKey);
+  const main = lab ? branchMainApi(lab.code, { packaged: PACKAGED }) : null;
+  if (!lab || !main) return { ok: false, reason: 'invalid', problems: { setupKey: 'invalid' } };
+  const before = structuredClone(store.config.deployment);
+  const target = { ...before, profile: /** @type {'host'} */ ('host') };
+  if (before.profile !== null && !(await confirmDeploymentChange(before, target))) return { ok: false, reason: 'cancelled' };
+
+  // Every file: the bundle's node.exe and install.js are about to run with administrator rights.
+  const checked = await verifyBundle(media.bundle, { allowUnsigned: allowUnsignedMedia(), keys: selfTestKeys });
+  if (!checked.ok) return { ok: false, reason: 'refused', message: checked.detail ? `${checked.reason}: ${checked.detail}` : checked.reason };
+
+  const passphrase = recoveryPassphrase();
+  const temp = app.getPath('temp');
+  const id = randomUUID();
+  const secretsFile = path.join(temp, `space-lab-install-${id}.json`);
+  const out = path.join(temp, `space-lab-install-${id}.out.json`);
+  installLog = path.join(temp, `space-lab-install-${id}.log`);
+  fs.writeFileSync(secretsFile, JSON.stringify({ backupPassphrase: passphrase }), { mode: 0o600 });
+  const code = await runElevated(path.join(media.bundle, 'node', 'node.exe'), [
+    path.join(media.bundle, 'server', 'install.js'),
+    `--bundle=${media.bundle}`,
+    `--winsw=${media.winsw}`,
+    `--secrets-file=${secretsFile}`,
+    `--out=${out}`,
+    `--log=${installLog}`,
+    ...(place ? [`--data-dir=${place.folder}`] : []),
+    ...(media.mongodb ? [] : [`--mongod=${input.mongod}`]),
+    `--branch-of=${main}`,
+    `--tenant-id=${lab.id}`,
+    `--code=${lab.code}`,
+    `--name-ar=${lab.name.ar}`,
+    `--name-en=${lab.name.en}`,
+    // The branch's own PCs pair with it, as many as its licence allows.
+    '--lan',
+  ]);
+  fs.rmSync(secretsFile, { force: true });
+  let result;
+  try {
+    result = JSON.parse(fs.readFileSync(out, 'utf8'));
+  } catch {
+    return { ok: false, reason: code === 1223 ? 'cancelled' : 'failed' };
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+  if (result.error) return { ok: false, reason: 'failed', message: result.error };
+  try {
+    store.changeDeployment({ profile: target.profile });
+  } catch (error) {
+    if (error instanceof ConfigError) return { ok: false, reason: 'invalid', problems: error.problems };
+    throw error;
+  }
+  await syncDeviceCookie();
+  startConnector();
+  const activation = await activateBranch({ key: activationKey, localApi: LOCAL_API, platform, fetchImpl });
+  return {
+    ok: true,
+    version: result.version,
+    settings: publicSettings(),
+    branch: true,
+    activation,
+    recovery: { laboratory: lab, passphrase },
+  };
+}
+
+// ── a branch server on this PC (D40) ────────────────────────────────────────
+
+/** Whether this PC's server is a branch server. */
+const branchHere = () => serverInstalled() && readBranchSettings(serverDataDir()) !== null;
+
+/** A branch server here that does not hold the laboratory yet: nothing to sign in to. */
+async function branchWaitingForMain() {
+  if (!branchHere()) return false;
+  const view = await branchCall({ localApi: LOCAL_API }, 'GET', '', undefined, 5000);
+  // A server that does not answer is the lab window's to say (it starts it, or explains).
+  return view.ok && !branchHoldsLaboratory(view.body);
+}
+
+/**
+ * The branch server on this PC, for the setup window and *This PC → Branch*:
+ * whether this PC has one, which laboratory, and the server's own account of
+ * how it syncs (`GET /branch`, null while it does not answer).
+ */
+answer('branch:status', async () => {
+  const settings = branchHere() ? readBranchSettings(serverDataDir()) : null;
+  if (!settings) return { installed: false, laboratory: null, view: null };
+  const view = await branchCall({ localApi: LOCAL_API }, 'GET', '', undefined, 10_000);
+  return { installed: true, laboratory: { id: settings.tenantId, code: settings.code, name: settings.name }, view: view.ok ? view.body : null };
+}, { lab: true });
+
+/**
+ * Links this branch server with its main server's Space Link, with a one-time
+ * code from the MAIN's *This PC → Space Link* — as a phone links. The main
+ * lists it among its linked devices by this PC's name.
+ */
+answer('branch:link', async (_event, input) => {
+  if (!branchHere()) return { ok: false, status: 0, reason: 'not-branch' };
+  const code = linkCode(input?.code);
+  if (!code) return { ok: false, status: 0, reason: 'link-code' };
+  const name = `${t('سيرفر فرع', 'Branch server')} — ${os.hostname()}`.slice(0, 80);
+  return branchCall({ localApi: LOCAL_API }, 'POST', '/link', { code, name });
+}, { lab: true });
+
+/** The main server's branches, to choose this server's from — an account of the MAIN's, used once and never kept. */
+answer('branch:main-branches', async (_event, input) => {
+  if (!branchHere()) return { ok: false, status: 0, reason: 'not-branch' };
+  const account = mainAccount(input);
+  if (!account) return { ok: false, status: 0, reason: 'sign-in' };
+  return branchCall({ localApi: LOCAL_API }, 'POST', '/main-branches', account);
+}, { lab: true });
+
+/**
+ * Registers this server on the main as the branch chosen — the main's owner's
+ * account again, used once. The first sync starts at once: the whole
+ * laboratory, users and all, comes down.
+ */
+answer('branch:register', async (_event, input) => {
+  if (!branchHere()) return { ok: false, status: 0, reason: 'not-branch' };
+  const account = mainAccount(input);
+  const branch = branchChoice(input?.branch);
+  if (!account) return { ok: false, status: 0, reason: 'sign-in' };
+  if (!branch) return { ok: false, status: 0, reason: 'branch' };
+  return branchCall({ localApi: LOCAL_API }, 'POST', '/register', { ...account, branch, name: os.hostname().slice(0, 80) }, 60_000);
+}, { lab: true });
+
+/** A round with the main now (*Sync now*). */
+answer('branch:sync', async () => {
+  if (!branchHere()) return { ok: false, status: 0, reason: 'not-branch' };
+  return branchCall({ localApi: LOCAL_API }, 'POST', '/sync', undefined, 90_000);
+}, { lab: true });
+
+/**
+ * The branch server's licence from its activation key again — when the
+ * platform could not be reached at installation, or the supplier reset the
+ * key for another PC. Nobody signs in: its API takes this from this PC only.
+ */
+answer('branch:activate', async (_event, input) => {
+  if (!branchHere()) return { ok: false, step: 'server', reason: 'not-branch' };
+  const key = String(input?.key ?? '').trim();
+  if (!isActivationKey(key)) return { ok: false, step: 'activate', reason: 'invalid' };
+  return activateBranch({
+    key,
+    localApi: LOCAL_API,
+    platform: platformApi({ packaged: PACKAGED }),
+    fetchImpl: /** @type {import('./activation').Fetch} */ ((url, init) => net.fetch(url, init)),
+    waitMs: 20_000,
+  });
+}, { lab: true });
 
 /**
  * Online activation again, for a server installed while the platform could

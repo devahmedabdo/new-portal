@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 
-const { PLATFORM_API, activateInstalled, identify, isActivationKey, platformApi } = require('../src/main/activation');
+const { PLATFORM_API, activateBranch, activateInstalled, identify, isActivationKey, platformApi } = require('../src/main/activation');
 
 const PLATFORM = 'https://platform.test/api';
 const LOCAL = 'http://127.0.0.1:5000';
@@ -130,4 +130,40 @@ test('activate: says which step failed, and why — the platform’s reason by n
   assert.equal(unreachable.ok === false && unreachable.step + ':' + unreachable.reason, 'activate:unreachable');
   const badLogin = fakeFetch({ ...routes, [`POST ${LOCAL}/auth/login`]: () => ({ status: 401, json: {} }) });
   assert.deepEqual(await activate(badLogin.fetchImpl), { ok: false, step: 'sign-in', reason: 'http-401' });
+});
+
+// ── a BRANCH server (D40): licensed with nobody to sign in as ───────────────
+
+test('a branch server: waits for /branch, sends ITS OWN request with the key, installs the answer from this PC — never a sign-in', async () => {
+  const request = { installation: 'inst-branch', laboratory: { id: '6a3a23fb5248934a9c821ef8', code: 'alnoor' }, signature: 'sig' };
+  let asked = 0;
+  const { fetchImpl, calls } = fakeFetch({
+    // 503 from /health until the laboratory is there: /branch is what answers.
+    [`GET ${LOCAL}/branch`]: () => (++asked < 2 ? new TypeError('ECONNREFUSED') : { status: 200, json: { enabled: true, phase: 'new' } }),
+    [`GET ${LOCAL}/branch/activation-request`]: () => ({ status: 200, json: request }),
+    [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 200, json: { file: 'LICENCE' } }),
+    [`POST ${LOCAL}/branch/license`]: () => ({ status: 200, json: { phase: 'new', licence: { state: 'valid' } } }),
+  });
+  const result = await activateBranch({ key: KEY, localApi: LOCAL, platform: PLATFORM, fetchImpl, sleep: async () => {} });
+  assert.deepEqual(result, { ok: true, branch: { phase: 'new', licence: { state: 'valid' } } });
+  assert.deepEqual(calls.find((c) => c.url.endsWith('/activation/activate'))?.body, { key: KEY, request });
+  assert.deepEqual(calls.find((c) => c.url.endsWith('/branch/license'))?.body, { license: 'LICENCE' });
+  assert.ok(calls.every((c) => !c.url.includes('/auth/') && !c.auth), 'nothing signs in');
+});
+
+test('a branch server: says which step failed — the platform’s reason, or the server’s refusal of the licence', async () => {
+  const request = { installation: 'inst-branch', signature: 'sig' };
+  const up = { [`GET ${LOCAL}/branch`]: () => ({ status: 200, json: {} }), [`GET ${LOCAL}/branch/activation-request`]: () => ({ status: 200, json: request }) };
+  const full = fakeFetch({ ...up, [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 409, json: { errors: { key: 'branches' } } }) });
+  assert.deepEqual(await activateBranch({ key: KEY, localApi: LOCAL, platform: PLATFORM, fetchImpl: full.fetchImpl }), { ok: false, step: 'activate', reason: 'branches', message: undefined });
+  const offline = fakeFetch({ ...up, [`POST ${PLATFORM}/activation/activate`]: () => new TypeError('fetch failed') });
+  assert.equal((await activateBranch({ key: KEY, localApi: LOCAL, platform: PLATFORM, fetchImpl: offline.fetchImpl })).reason, 'unreachable');
+  const refused = fakeFetch({
+    ...up,
+    [`POST ${PLATFORM}/activation/activate`]: () => ({ status: 200, json: { file: 'LICENCE' } }),
+    [`POST ${LOCAL}/branch/license`]: () => ({ status: 422, json: { message: 'The licence was refused: not-a-branch', errors: { license: 'not-a-branch' } } }),
+  });
+  assert.deepEqual(await activateBranch({ key: KEY, localApi: LOCAL, platform: PLATFORM, fetchImpl: refused.fetchImpl }), { ok: false, step: 'install', reason: 'not-a-branch', message: 'The licence was refused: not-a-branch' });
+  const down = fakeFetch({});
+  assert.deepEqual(await activateBranch({ key: KEY, localApi: LOCAL, platform: PLATFORM, fetchImpl: down.fetchImpl, waitMs: 2000, sleep: async () => {} }), { ok: false, step: 'server', reason: 'not-answering' });
 });

@@ -15,6 +15,7 @@
             [ngModelOptions]="{ standalone: true }"
             (ngModelChange)="typed($event)"
             (keydown)="onKey($event)"
+            saLatinKeys
             data-picker-search
           />
         </label>

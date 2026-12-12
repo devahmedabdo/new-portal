@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing in clear text. The laboratory server's certificate is checked by its PINNED key (LabScreen, ServerClient), never by a certificate authority. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>

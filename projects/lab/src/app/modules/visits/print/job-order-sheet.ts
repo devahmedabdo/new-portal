@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { tube as tubeByCode } from '@lab-shared/catalogue';
+import { doctorTitle } from '@lab-shared/models';
 import { code128Bars } from '@space/core-print';
 import { LangService, LocalizedPipe, localize } from '@space/core-translate';
 
@@ -89,7 +90,7 @@ function dueAt(from: string | undefined, hours: number | null | undefined): stri
             <div><dt>{{ t('lis.visitPrint.jobOrder.patientNo') }}</dt><dd dir="ltr" class="job__start">{{ patient()?.code || '—' }}</dd></div>
             <div><dt>{{ t('lis.visitPrint.jobOrder.patientName') }}</dt><dd class="job__name">{{ patient()?.name }}</dd></div>
             <div><dt>{{ t('lis.visitPrint.jobOrder.contract') }}</dt><dd>{{ (contract() | localized) || '—' }}</dd></div>
-            <div><dt>{{ t('lis.visits.fields.doctor') }}</dt><dd>{{ doctor() || (visit().referringDoctor | localized) || '—' }}</dd></div>
+            <div><dt>{{ t('lis.visits.fields.doctor') }}</dt><dd>{{ doctor() || '—' }}</dd></div>
             <div><dt>{{ t('lis.visitPrint.jobOrder.sex') }}</dt><dd>{{ patient()?.gender ? t('lis.results.context.' + patient()!.gender) : '—' }}</dd></div>
           </dl>
           <dl>
@@ -462,9 +463,17 @@ export class JobOrderSheet {
     return { by: name, at: first?.collectedAt ?? null };
   });
 
+  /** Its listed doctor, else an older visit's free text — with «ا.د» where it has no title (`doctorTitle`). */
   protected readonly doctor = computed(() => {
-    const doctor = this.visit().doctor;
-    return doctor && typeof doctor !== 'string' ? doctor.name : null;
+    const visit = this.visit();
+    const doctor = visit.doctor;
+    const name =
+      doctor && typeof doctor !== 'string'
+        ? doctor.name
+        : visit.referringDoctor
+          ? localize(visit.referringDoctor, this.langService.lang() as 'ar' | 'en')
+          : '';
+    return doctorTitle(name) || null;
   });
   protected readonly branch = computed(() => {
     const branch = this.visit().branch;

@@ -3,7 +3,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoDirective, TranslocoService } from '@jsverse/transloco';
 import { Alert, Btn, Tab, TabContent, Tabs } from '@space/ui';
 
-import { canKeepCopy, canManageBackups, canSpaceLink } from '../../core/desktop/desktop';
+import { canBranch, canKeepCopy, canManageBackups, canSpaceLink } from '../../core/desktop/desktop';
+import { BranchServerPanel } from '../../shared/branch-server/branch-server-panel';
 import { CopyThisPc } from '../working-offline/copy-this-pc';
 import { BackupsTab } from './backups-tab';
 import { ConnectorTab } from './connector-tab';
@@ -29,7 +30,7 @@ import { ThisPcState } from './this-pc.state';
  */
 @Component({
   selector: 'app-this-pc-page',
-  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, BackupsTab, SpaceLinkTab, NetworkTab, SettingsTab, PrintingTab, UpdatesTab, CopyThisPc],
+  imports: [TranslocoDirective, Alert, Btn, Tabs, Tab, TabContent, ConnectorTab, ServerTab, BackupsTab, SpaceLinkTab, NetworkTab, SettingsTab, PrintingTab, UpdatesTab, CopyThisPc, BranchServerPanel],
   templateUrl: './this-pc-page.html',
   providers: [ThisPcState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -91,6 +92,17 @@ export class ThisPcPage {
     const link = this.state.server()?.link;
     return !!link?.enabled && (link.state === 'refused' || link.state === 'unreachable');
   });
+
+  /** A BRANCH SERVER on this PC (D40), with a shell that carries its calls: the Branch tab. */
+  protected readonly branchBridge = canBranch(this.state.bridge) ? this.state.bridge : null;
+  protected readonly branchInstalled = signal(false);
+
+  constructor() {
+    void this.branchBridge?.branchStatus().then(
+      (pc) => this.branchInstalled.set(pc.installed),
+      () => undefined,
+    );
+  }
 
   protected readonly movedCompleted = computed(() => {
     const moved = this.state.moved();

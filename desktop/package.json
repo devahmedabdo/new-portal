@@ -41,6 +41,7 @@
       "package.json",
       "server/backup-schedule.js",
       "server/backup-targets.js",
+      "server/branch.js",
       "server/cert.js",
       "server/config.js",
       "server/copy.js",

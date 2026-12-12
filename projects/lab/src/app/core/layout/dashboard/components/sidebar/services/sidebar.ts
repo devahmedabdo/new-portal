@@ -4,6 +4,7 @@ import {
   CustomSidebarItem,
   CustomSidebarSection,
   MergedSidebarLink,
+  onDeployment,
   ResolvedSidebarLink,
   SidebarLink,
   SidebarSection,
@@ -129,7 +130,7 @@ export class SidebarServices {
         if (item.hiddenByUser) return null;
         // Before the submenu: a feature on a parent hides everything under it.
         if (!this.hasFeature(item.feature)) return null;
-        if (item.deployment && this.features.init()?.deployment !== item.deployment) return null;
+        if (item.deployment && !onDeployment(item.deployment, this.features.init()?.deployment)) return null;
         if (item.desktop && !this.desktop.present) return null;
 
         if (item.submenu?.length) {

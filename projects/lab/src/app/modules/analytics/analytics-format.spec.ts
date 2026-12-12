@@ -11,7 +11,7 @@ import {
   sortValue,
   totalText,
 } from './analytics-format';
-import { analyticsWindow, presetDays } from './analytics-period';
+import { analyticsWindow, bucketDays, presetDays } from './analytics-period';
 
 /** How a report's cells and totals are written, and the windows it asks for. */
 
@@ -66,6 +66,12 @@ describe('report cells', () => {
     expect(cellText(column('key', 'enum', { enumPrefix: 'lis.gender.' }), { key: 'none' }, ctx)).toBe('No referring doctor');
   });
 
+  it('titles a doctor named in a list cell as it does a doctor row', () => {
+    const doctor = column('doctor.name', 'text', { doctor: true });
+    expect(cellText(doctor, { key: 'i1', doctor: { name: { ar: 'سامي', en: 'Sami' } } }, { ...ctx, lang: 'ar' })).toBe('ا.د سامي');
+    expect(cellText(doctor, { key: 'i1', doctor: null }, ctx)).toBe('—');
+  });
+
   it('writes a day bucket as a date, and a month as a month', () => {
     expect(cellText(column('key', 'bucket'), { key: '2026-09-29' }, ctx)).toContain('29 Sept');
     expect(cellText(column('key', 'bucket'), { key: '2026-09' }, { ...ctx, bucket: 'month' })).toBe('September 2026');
@@ -115,6 +121,13 @@ describe('a report’s window', () => {
   it('asks for nothing until both days are picked, or past the 400 days the server answers', () => {
     expect(analyticsWindow('custom', { from: '2026-09-01', to: null }, now)).toBeNull();
     expect(analyticsWindow('custom', { from: '2024-01-01', to: '2026-01-01' }, now)).toBeNull();
+  });
+
+  it('turns a day or a month row into the custom range it covers', () => {
+    expect(bucketDays('2026-09-29')).toEqual({ from: '2026-09-29', to: '2026-09-29' });
+    expect(bucketDays('2026-02')).toEqual({ from: '2026-02-01', to: '2026-02-28' });
+    expect(bucketDays('2028-02')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(bucketDays('none')).toBeNull();
   });
 
   it('opens a custom range on the days the preset covered', () => {

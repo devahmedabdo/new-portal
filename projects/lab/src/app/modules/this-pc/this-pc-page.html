@@ -60,6 +60,16 @@
             <ng-template tabContent><app-this-pc-space-link /></ng-template>
           </tab>
         }
+        @if (branchBridge && branchInstalled()) {
+          <tab [label]="t('lis.thisPc.tabs.branch')" url="branch">
+            <ng-template tabContent>
+              <div class="grid gap-3">
+                <p class="text-ink-secondary text-sm">{{ t('lis.branchServer.panel.hint') }}</p>
+                <app-branch-server-panel [bridge]="branchBridge" />
+              </div>
+            </ng-template>
+          </tab>
+        }
         @if (copySupported && state.profile() === 'online') {
           <tab [label]="t('lis.thisPc.tabs.copy')" url="copy">
             <ng-template tabContent><app-copy-this-pc /></ng-template>

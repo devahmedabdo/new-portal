@@ -37,6 +37,7 @@ export function reportSettingsControls(fb: NonNullableFormBuilder): {
   const defaults = defaultTemplateConfig();
   return {
     body: fb.group({
+      showUnit: fb.control(defaults.body.showUnit),
       showReferenceRange: fb.control(defaults.body.showReferenceRange),
       showFlag: fb.control(defaults.body.showFlag),
       showMethod: fb.control(defaults.body.showMethod),

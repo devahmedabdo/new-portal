@@ -9,7 +9,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTransloco, Translation, TranslocoLoader } from '@jsverse/transloco';
 import { PermissionsService } from '@space/core-permissions';
 import { printPageCss } from '@space/core-print';
-import { Letterhead, ReportPreview, letterheadPreset, reportFileName, sampleReport } from '@lab-shared/reports';
+import { Letterhead, PX_PER_MM, ReportPreview, letterheadPreset, reportFileName, sampleReport } from '@lab-shared/reports';
 import { EXPORT_API_CLIENT } from '@space/ui-entity';
 import { EMPTY, of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -164,8 +164,10 @@ describe('the template designer', () => {
 
     expect(part(host, 'header')).toBeNull();
     expect(part(host, 'footer')).not.toBeNull();
-    const sheet = host.querySelector('lab-report-sheet') as HTMLElement;
-    expect((sheet.firstElementChild as HTMLElement).style.width).toBe('297mm');
+    // The preview cuts pages from a sheet laid out at the content box's width:
+    // a landscape A4 less its two 10 mm margins.
+    const sheet = host.querySelector('lab-report-pages lab-report-sheet') as HTMLElement;
+    expect((sheet.parentElement as HTMLElement).style.width).toBe(`${Math.round((297 - 10 - 10) * PX_PER_MM)}px`);
   });
 
   it('previews the printed look from the print settings', async () => {

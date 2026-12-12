@@ -12,7 +12,7 @@ import {
 
 import { FeaturesService } from '../system/features.service';
 import { PATIENT_CALL } from './patient-call';
-import { COPY_REFUSALS } from '../copy/branch-copy';
+import { BRANCH_SERVER_REFUSALS, COPY_REFUSALS } from '../copy/branch-copy';
 
 /**
  * Unwraps the LIS error envelope into the typed errors the rest of the app
@@ -59,10 +59,14 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       const payload = typeof body === 'string' ? null : body;
       // A branch copy's refusal (D37) is worded here: the server says it in English only.
       const copyReason = error.status === 402 || error.status === 409 ? payload?.errors?.['copy'] : undefined;
+      // An offline laboratory's branch server's (D40), the same way — a 402 only: `errors.branch` is a form field's name elsewhere.
+      const branchReason = error.status === 402 ? payload?.errors?.['branch'] : undefined;
       const message =
         (copyReason && (COPY_REFUSALS as readonly string[]).includes(copyReason)
           ? String(transloco.translate(`lis.copy.refused.${copyReason}`))
-          : '') ||
+          : branchReason && (BRANCH_SERVER_REFUSALS as readonly string[]).includes(branchReason)
+            ? String(transloco.translate(`lis.branchServer.refused.${branchReason}`))
+            : '') ||
         payload?.message?.trim() ||
         String(transloco.translate(error.status === 0 ? 'errors.network' : 'common.error'));
 

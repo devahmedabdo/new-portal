@@ -1,0 +1,143 @@
+<ng-container *transloco="let t">
+  <div class="grid gap-4" data-branch-panel [attr.data-step]="step()">
+    @if (!pc()) {
+      <p class="text-ink-secondary text-sm">{{ t('lis.branchServer.panel.looking') }}</p>
+    } @else if (!pc()!.installed) {
+      <sa-alert color="neutral" data-branch-none>{{ t('lis.branchServer.panel.notInstalled') }}</sa-alert>
+    } @else if (!view()) {
+      <sa-alert color="warning" data-branch-not-answering>{{ t('lis.branchServer.panel.notAnswering') }}</sa-alert>
+    } @else {
+      @let v = view()!;
+      <p class="text-sm">
+        <span class="text-ink-secondary">{{ t('lis.branchServer.panel.laboratory') }}:</span>
+        <strong class="ms-1">{{ pc()!.laboratory?.name || v.laboratory.code }}</strong>
+        (<bdi>{{ v.laboratory.code }}</bdi>)
+        @if (v.branch) {
+          <span class="text-ink-secondary"> · {{ t('lis.branchServer.panel.branch') }}:</span>
+          <strong class="ms-1"><bdi>{{ v.branch.code }}</bdi></strong>
+        }
+      </p>
+
+      @if (step() !== 'working') {
+        <!-- The steps, each offered only while it is the one missing. -->
+        <ol class="grid gap-3" data-branch-steps>
+          @for (s of steps; track s; let i = $index) {
+            <li class="grid gap-2 rounded-lg border p-3" [class.border-primary-500]="stepState(s) === 'current'" [class.border-edge]="stepState(s) !== 'current'"
+              [attr.data-branch-step]="s" [attr.data-state]="stepState(s)">
+              <div class="flex flex-wrap items-center gap-2">
+                <strong>{{ i + 1 }}. {{ t('lis.branchServer.panel.steps.' + s) }}</strong>
+                @if (stepState(s) === 'done') {
+                  <sa-badge color="success">{{ t('lis.branchServer.panel.stepDone') }}</sa-badge>
+                }
+              </div>
+              @if (stepState(s) === 'current') {
+                <p class="text-ink-secondary text-sm">{{ t('lis.branchServer.panel.steps.' + s + 'Hint') }}</p>
+                @switch (s) {
+                  @case ('licence') {
+                    @if (v.licence.state !== 'missing') {
+                      <span class="text-sm text-error-600" data-branch-licence-state>{{ t('lis.branchServer.panel.licenceState', { state: v.licence.state }) }}</span>
+                    }
+                    <form [formGroup]="keyForm" class="flex flex-wrap items-end gap-3" (ngSubmit)="activate()" data-branch-activate>
+                      <sa-control formControlName="key" [label]="t('lis.branchServer.panel.key')" placeholder="SLK-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"></sa-control>
+                      <sa-btn type="submit" variant="primary" icon="check-mark" [loading]="busy() === 'activate'">{{ t('lis.branchServer.panel.activate') }}</sa-btn>
+                    </form>
+                  }
+                  @case ('link') {
+                    <form [formGroup]="linkForm" class="flex flex-wrap items-end gap-3" (ngSubmit)="link()" data-branch-link>
+                      <sa-control formControlName="code" [label]="t('lis.branchServer.panel.code')" placeholder="XXXX-XXXX-XXXX"></sa-control>
+                      <sa-btn type="submit" variant="primary" icon="link" [loading]="busy() === 'link'">{{ t('lis.branchServer.panel.link') }}</sa-btn>
+                    </form>
+                  }
+                  @case ('register') {
+                    @if (branches() === null) {
+                      <form [formGroup]="accountForm" class="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end" (ngSubmit)="signIn()" data-branch-sign-in>
+                        <sa-control formControlName="username" [label]="t('lis.branchServer.panel.username')"></sa-control>
+                        <sa-control type="password" formControlName="password" [label]="t('lis.branchServer.panel.password')"></sa-control>
+                        <sa-btn type="submit" variant="primary" icon="login" [loading]="busy() === 'sign-in'">{{ t('lis.branchServer.panel.signIn') }}</sa-btn>
+                      </form>
+                    } @else {
+                      <form [formGroup]="branchForm" class="grid gap-2" (ngSubmit)="register()" data-branch-register>
+                        <span class="text-sm font-medium">{{ t('lis.branchServer.panel.chooseBranch') }}</span>
+                        @for (b of branches(); track b._id; let last = $last) {
+                          <sa-selection type="radio" formControlName="branch" [radio]="b._id" [show_error]="last" [attr.data-branch-option]="b.code">
+                            {{ branchName(b) }} (<bdi>{{ b.code }}</bdi>)
+                          </sa-selection>
+                        } @empty {
+                          <sa-alert color="warning">{{ t('lis.branchServer.panel.noBranches') }}</sa-alert>
+                        }
+                        <div class="flex flex-wrap gap-3">
+                          <sa-btn type="submit" variant="primary" icon="link" [loading]="busy() === 'register'" [disabled]="!branches()!.length">{{ t('lis.branchServer.panel.register') }}</sa-btn>
+                          <sa-btn icon="arrow-right" (clicked)="branches.set(null)">{{ t('lis.branchServer.panel.back') }}</sa-btn>
+                        </div>
+                      </form>
+                    }
+                  }
+                  @case ('sync') {
+                    @if (v.snapshot; as snap) {
+                      <div class="grid gap-1" data-branch-taking>
+                        <span class="text-sm">{{ t('lis.branchServer.panel.taking', { done: snap.done, total: snap.total, rows: snap.rows }) }}</span>
+                        <div class="h-2 overflow-hidden rounded bg-panel-secondary">
+                          <div class="h-full bg-primary-500 transition-all" [style.width.%]="snapshotPercent()"></div>
+                        </div>
+                      </div>
+                    } @else {
+                      <span class="text-sm" data-branch-waiting-first>{{ t('lis.branchServer.panel.waitingFirst') }}</span>
+                    }
+                  }
+                }
+              }
+            </li>
+          }
+        </ol>
+      } @else {
+        <!-- It holds the laboratory: how it syncs. -->
+        <div class="grid gap-2 text-sm sm:grid-cols-2" data-branch-state [attr.data-phase]="v.phase">
+          <div>
+            <span class="text-ink-secondary">{{ t('lis.branchServer.panel.state') }}:</span>
+            <strong class="ms-1">{{ v.onItsOwn ? t('lis.branchServer.panel.onItsOwn') : t('lis.branchServer.phases.' + v.phase) }}</strong>
+          </div>
+          <div>
+            <span class="text-ink-secondary">{{ t('lis.branchServer.panel.syncedAt') }}:</span>
+            <span class="ms-1">{{ v.syncedAt ? (v.syncedAt | date: 'short') : t('lis.branchServer.panel.notYet') }}</span>
+          </div>
+          <div>
+            <span class="text-ink-secondary">{{ t('lis.branchServer.panel.pending') }}:</span>
+            <strong class="ms-1" data-branch-pending>{{ v.pending }}</strong>
+            @if (v.filesWaiting) {
+              <span class="text-ink-secondary"> · {{ t('lis.branchServer.panel.filesWaiting', { count: v.filesWaiting }) }}</span>
+            }
+          </div>
+          <div>
+            <span class="text-ink-secondary">{{ t('lis.branchServer.panel.main') }}:</span>
+            <span class="ms-1">
+              {{ v.main.unreachableSince ? t('lis.branchServer.panel.mainUnreachable', { since: (v.main.unreachableSince | date: 'short') }) : t('lis.branchServer.panel.mainReachable') }}
+            </span>
+          </div>
+          <div class="sm:col-span-2">
+            <span class="text-ink-secondary">{{ t('lis.branchServer.panel.linkUntil') }}:</span>
+            <span class="ms-1">{{ v.licence.linkUntil ? (v.licence.linkUntil | date: 'mediumDate') : '—' }}</span>
+          </div>
+          @if (v.snapshot; as snap) {
+            <div class="sm:col-span-2" data-branch-taking>{{ t('lis.branchServer.panel.taking', { done: snap.done, total: snap.total, rows: snap.rows }) }}</div>
+          }
+          @if (v.removed; as gone) {
+            <div class="sm:col-span-2 font-medium text-warning-600 dark:text-warning-400" data-branch-removed>
+              {{ t(gone.reason === 'replaced' ? 'lis.branchServer.banner.replacedHint' : 'lis.branchServer.banner.removedHint') }}
+            </div>
+          }
+        </div>
+        <div>
+          <sa-btn icon="reload" [loading]="busy() === 'sync'" [disabled]="v.onItsOwn || v.phase === 'removed'" (clicked)="syncNow()" data-branch-sync>{{ t('lis.branchServer.panel.syncNow') }}</sa-btn>
+        </div>
+      }
+
+      @if (v.error && v.error.reason !== 'not-linked') {
+        <sa-alert color="warning" data-branch-error>{{ t('lis.branchServer.panel.error', { why: v.error.message }) }}</sa-alert>
+      }
+    }
+
+    @if (message(); as m) {
+      <sa-alert [color]="m.tone" data-branch-message>{{ m.text }}</sa-alert>
+    }
+  </div>
+</ng-container>

@@ -49,9 +49,9 @@
                   @if (facts.age || facts.gender) { <span aria-hidden="true">·</span> }
                   <span>{{ t('lis.visits.fields.doctor') }}:
                     @if (facts.doctorLink; as link) {
-                      <a [routerLink]="link" class="text-ink hover:text-brand hover:underline" data-visit-doctor-link>{{ facts.doctor }}</a>
+                      <a [routerLink]="link" class="text-ink hover:text-brand hover:underline" data-visit-doctor-link>{{ facts.doctor | doctorTitle }}</a>
                     } @else {
-                      {{ facts.doctor ?? (facts.referring | localized) }}
+                      {{ (facts.doctor ?? (facts.referring | localized)) | doctorTitle }}
                     }
                   </span>
                 }

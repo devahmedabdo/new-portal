@@ -542,6 +542,16 @@ export const routes: Routes = withMenuCrumbs([
           import('./modules/accounting/daily-closing/daily-closing-page').then((m) => m.DailyClosingPage),
       },
       {
+        // The month's money and the doctors' and assistants' commissions for it.
+        path: 'monthly-closing',
+        canMatch: [permissionGuard(PERM.monthlyClosingView)],
+        data: pageHead({
+          crumbs: [{ labelKey: 'lis.monthlyClosing.title', link: ['/monthly-closing'] }],
+        }),
+        loadComponent: () =>
+          import('./modules/accounting/monthly-closing/monthly-closing-page').then((m) => m.MonthlyClosingPage),
+      },
+      {
         // What the lab pays out — set against the day's takings in the closing.
         path: 'expenses',
         canMatch: [permissionGuard(PERM.expensesView)],
@@ -809,6 +819,13 @@ export const routes: Routes = withMenuCrumbs([
         path: 'working-offline',
         canMatch: [permissionGuard(PERM.branchCopiesView)],
         data: pageHead({ crumbs: [{ labelKey: 'lis.copy.page.title', link: ['/working-offline'] }] }),
+        loadComponent: () => import('./modules/working-offline/working-offline-page').then((m) => m.WorkingOfflinePage),
+      },
+      {
+        // D40: an offline laboratory's main server — the same `/branch-copies`, its branches' own servers.
+        path: 'branch-servers',
+        canMatch: [permissionGuard(PERM.branchCopiesView)],
+        data: { ...pageHead({ crumbs: [{ labelKey: 'lis.branchServer.page.title', link: ['/branch-servers'] }] }), branchServers: true },
         loadComponent: () => import('./modules/working-offline/working-offline-page').then((m) => m.WorkingOfflinePage),
       },
       // Analyser connection. The plan feature is not a route guard (see WhatsApp above).

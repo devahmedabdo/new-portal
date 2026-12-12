@@ -1,7 +1,12 @@
 <ng-container *transloco="let t">
   <!-- The viewer takes the width its paper needs; the settings card takes whatever is left. -->
+  <!--
+    Two panes on a wide screen, each scrolling ON ITS OWN (the owner, 2026-12-12): the settings run
+    long, and the preview stays where it is while they are scrolled, so what is being changed is
+    always in view. `7.75rem` is the shell's header and padding. One column below 2xl, as before.
+  -->
   <div class="grid items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_max-content]">
-    <sa-card class="min-w-0">
+    <sa-card class="min-w-0 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable]" data-designer-pane="settings">
       <form appForm [formGroup]="form">
         <sa-tabs>
           <tab [label]="t('portal.catalogue.reportDesigns.tabs.general')">
@@ -92,7 +97,7 @@
       </form>
     </sa-card>
 
-    <sa-card class="min-w-0 2xl:sticky 2xl:top-0" [title]="t('reportDesign.preview.title')">
+    <sa-card class="min-w-0 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable]" data-designer-pane="preview" [title]="t('reportDesign.preview.title')">
       <!--
         What the look is judged OVER. A design meant for a urine analysis is
         judged over a urine analysis: the picked ones bring their real columns,

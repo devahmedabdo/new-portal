@@ -485,6 +485,8 @@ export type SigningElementType = (typeof SIGNING_ELEMENT_TYPES)[number];
 /** Which of the signing elements a block places anywhere in its rows. */
 export function signingElementsOf(block: LetterheadBlock): Set<SigningElementType> {
   const found = new Set<SigningElementType>();
+  // A ready picture stands in for the rows, and whatever they place does not print.
+  if (block.image) return found;
   for (const row of block.rows) {
     for (const element of [...row.start, ...row.center, ...row.end]) {
       if ((SIGNING_ELEMENT_TYPES as readonly string[]).includes(element.type)) {
@@ -633,6 +635,14 @@ export interface LetterheadRow {
 
 export interface LetterheadBlock {
   rows: LetterheadRow[];
+  /**
+   * A READY header or footer as one picture (the owner, 2026-12-12) — the
+   * lab's printed letterhead, scanned or exported by its designer. Set, the
+   * block draws this picture across the page's width at its own proportions
+   * and nothing else: not its rows, background, padding, height or line. The
+   * rows stay in the form and the record, and draw again once it is removed.
+   */
+  image?: string;
   bgColor: string;
   textColor: string;
   /** px — and the blank kept when printing on letterhead paper hides the block. */

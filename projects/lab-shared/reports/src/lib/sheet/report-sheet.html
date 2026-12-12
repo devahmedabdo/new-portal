@@ -43,7 +43,14 @@
               </header>
             } @else if (headerReserved()) {
               <!-- The paper already carries the letterhead; keep its room. -->
-              <div data-report-part="header-space" [style.height.px]="head().header.minHeight"></div>
+              @if (head().header.image) {
+                <!-- A ready picture's own height, kept blank: paper printed from the same picture lines up. -->
+                <div data-report-part="header-space" class="invisible" aria-hidden="true">
+                  <lab-letterhead-block [block]="head().header" part="header"></lab-letterhead-block>
+                </div>
+              } @else {
+                <div data-report-part="header-space" [style.height.px]="head().header.minHeight"></div>
+              }
             }
 
             <!--
@@ -698,6 +705,11 @@
               <footer data-report-part="footer" [class]="pinFooter() ? 'print:invisible' : ''">
                 <lab-letterhead-block [block]="head().footer" [lab]="letterheadLab()" part="footer"></lab-letterhead-block>
               </footer>
+            } @else if (head().footer.image) {
+              <!-- A ready picture's own height, kept blank, as the header's. -->
+              <div data-report-part="footer-space" class="invisible" aria-hidden="true">
+                <lab-letterhead-block [block]="head().footer" part="footer"></lab-letterhead-block>
+              </div>
             } @else {
               <div data-report-part="footer-space" [style.height.px]="head().footer.minHeight"></div>
             }

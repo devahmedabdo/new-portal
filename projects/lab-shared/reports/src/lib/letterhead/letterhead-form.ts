@@ -127,6 +127,8 @@ export function letterheadBlockGroup(
   const value = { ...defaultLetterheadBlock(part), ...block };
   return fb.group({
     rows: fb.array((value.rows ?? []).map((row) => letterheadRowGroup(fb, row))),
+    // A ready picture drawn in place of the rows: a data URL once stored, a File while it is read.
+    image: fb.control<string | File>(value.image ?? ''),
     bgColor: fb.control(value.bgColor, [Validators.required, Validators.pattern(HEX)]),
     textColor: fb.control(value.textColor, [Validators.required, Validators.pattern(HEX)]),
     minHeight: fb.control(value.minHeight, [Validators.required, ...within('minHeight')]),
@@ -169,7 +171,8 @@ export function setLetterhead(
       continue;
     }
     const { rows, ...style } = value[part];
-    block.patchValue(style);
+    // A letterhead with no picture of its own takes away the one on screen: a layout is a whole letterhead.
+    block.patchValue({ image: '', ...style });
     const array = block.get('rows') as FormArray<FormGroup>;
     array.clear();
     for (const row of rows) array.push(letterheadRowGroup(fb, row));
@@ -235,6 +238,8 @@ export function letterheadPayload(value: any): Letterhead {
     const defaults = defaultLetterheadBlock(part);
     return {
       rows: (raw?.rows ?? []).map(row),
+      // Only a stored picture: one still being read counts as none.
+      ...(typeof raw?.image === 'string' && raw.image ? { image: raw.image } : {}),
       bgColor: raw?.bgColor || defaults.bgColor,
       textColor: raw?.textColor || defaults.textColor,
       minHeight: number(raw?.minHeight) ?? defaults.minHeight,

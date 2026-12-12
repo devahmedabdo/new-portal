@@ -1,7 +1,12 @@
 <ng-container *transloco="let t">
-  <!-- `pb-20`: room under the last card for the floating save bar. -->
-  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content]">
-    <sa-card class="min-w-0">
+  <!--
+    Two panes on a wide screen, each scrolling ON ITS OWN (the owner, 2026-12-12): the settings run
+    long, and the preview stays where it is while they are scrolled, so what is being changed is
+    always in view. `7.75rem` is the shell's header and padding. One column below 2xl, as before;
+    `pb-20` (inside each pane on a wide screen) is room for the floating save bar.
+  -->
+  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content] 2xl:pb-0">
+    <sa-card class="min-w-0 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable] 2xl:pb-20" data-designer-pane="settings">
       <form appForm [formGroup]="form" class="grid gap-4">
         <sa-alert color="neutral">{{ t('lis.letterhead.hint') }}</sa-alert>
         @if (!saved()) {
@@ -36,7 +41,7 @@
       </form>
     </sa-card>
 
-    <sa-card class="min-w-0 2xl:sticky 2xl:top-0" [title]="t('reportDesign.preview.title')">
+    <sa-card class="min-w-0 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable] 2xl:pb-20" data-designer-pane="preview" [title]="t('reportDesign.preview.title')">
       <lab-report-preview [report]="sample()" [chrome]="signing()" [letterhead]="letterhead()"></lab-report-preview>
     </sa-card>
   </div>

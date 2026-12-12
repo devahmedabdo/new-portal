@@ -832,6 +832,10 @@ anyway; do not work around it client-side.
   the footer they print on every page, and `ReportSheet` then leaves them out of the block after
   the last analysis (`endSignatures` / `endStamp`) — unless that footer is not drawn (letterhead
   paper), and never where the template's `showSignatures` / `showStamp` is off.
+  **A block may be ONE ready picture** (`block.image`, 2026-12-12 — a header designed elsewhere): drawn
+  across the width at its own proportions INSTEAD of the rows, background, padding, height and line; the
+  rows stay stored for when it is removed, and what they place (signatures, a stamp) does not print.
+  Letterhead paper keeps the picture's own height blank (an invisible copy), not `minHeight`.
 - **The portal previews with a SAMPLE laboratory, because it has none.** Any portal screen
   drawing something a lab owns feeds `PLATFORM_SAMPLE_LAB` to `sampleReport()` and
   `PLATFORM_SAMPLE_CUSTOM_FIELDS` to `<lab-letterhead-designer [customFields]>` (both from

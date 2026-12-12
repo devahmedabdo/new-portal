@@ -1964,6 +1964,15 @@
       "bilingual": "Bilingual",
       "minimal": "Minimal"
     },
+    "readyImage": {
+      "title": {
+        "header": "Ready-made header (picture)",
+        "footer": "Ready-made footer (picture)"
+      },
+      "hint": "Already have a designed letterhead? Upload it as a picture (PNG or JPG): it prints across the whole page width at its own proportions, in place of the rows and style below. A picture as wide as the paper works best.",
+      "pick": "Picture",
+      "kept": "Only the picture prints. The rows are kept as they are, and print again if the picture is removed."
+    },
     "style": {
       "title": "Style",
       "bgColor": "Background",

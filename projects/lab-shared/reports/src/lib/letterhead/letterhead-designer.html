@@ -26,6 +26,28 @@
          rebuilt: switching used to re-create every row, editor and uploader at once. -->
     @for (item of parts; track item) {
     <div class="grid gap-5" [style.display]="part() === item ? null : 'none'" [attr.data-letterhead-part]="item">
+    <!--
+      ----- a ready picture in place of the rows (the owner, 2026-12-12) ---------
+      A lab whose letterhead was designed elsewhere uploads it whole. Open while
+      there is one — or while a pick was refused, so its reason stays in view.
+    -->
+    <details class="rounded-lg border border-edge" [open]="hasImage(item) || !!blockOf(item).get('image')?.invalid"
+      data-letterhead-ready-image>
+      <summary class="cursor-pointer px-3 py-2 text-sm font-medium text-ink">{{ t('reportDesign.readyImage.title.' + item) }}</summary>
+      <div [formGroup]="blockOf(item)" class="grid gap-3 border-t border-edge p-3">
+        <p class="text-xs text-ink-secondary">{{ t('reportDesign.readyImage.hint') }}</p>
+        <sa-uploader formControlName="image" accept="image/*" [max_size]="MAX_IMAGE_MB"
+          [existing]="storedImage(blockOf(item).get('image')?.value)" [allow_remove_existing]="true"
+          [preview_on_white]="true" (removeExisting)="clear(blockOf(item).get('image'))"
+          [label]="t('reportDesign.readyImage.pick')"></sa-uploader>
+        @if (hasImage(item)) {
+          <p class="text-xs font-medium text-ink" data-ready-image-kept>{{ t('reportDesign.readyImage.kept') }}</p>
+        }
+      </div>
+    </details>
+
+    <!-- What the picture stands in for: hidden while there is one, never torn down, so nothing typed is lost. -->
+    <div class="grid gap-5" [style.display]="hasImage(item) ? 'none' : null" data-letterhead-drawn>
     <!-- ----- the block's style ------------------------------------------------ -->
     <details class="rounded-lg border border-edge" open>
       <summary class="cursor-pointer px-3 py-2 text-sm font-medium text-ink">{{ t('reportDesign.style.title') }}</summary>
@@ -292,6 +314,7 @@
       <sa-btn icon="plus" variant="edge" class="justify-self-start" (clicked)="addRow(item)">
         {{ t('reportDesign.rows.add') }}
       </sa-btn>
+    </div>
     </div>
     </div>
     }

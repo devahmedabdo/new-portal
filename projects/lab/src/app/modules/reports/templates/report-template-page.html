@@ -1,8 +1,13 @@
 <ng-container *transloco="let t">
-  <!-- `pb-20`: room under the last card for the floating save bar. -->
-  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content]">
+  <!--
+    Two panes on a wide screen, each scrolling ON ITS OWN (the owner, 2026-12-12): the settings run
+    long, and the preview stays where it is while they are scrolled, so what is being changed is
+    always in view. `7.75rem` is the shell's header and padding. One column below 2xl, as before;
+    `pb-20` (inside each pane on a wide screen) is room for the floating save bar.
+  -->
+  <div class="grid items-start gap-4 pb-20 2xl:grid-cols-[minmax(0,1fr)_max-content] 2xl:pb-0">
     <!-- ----- settings ----------------------------------------------------- -->
-    <div class="grid min-w-0 gap-4">
+    <div class="grid min-w-0 content-start gap-4 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable] 2xl:pb-20" data-designer-pane="settings">
       <sa-card class="min-w-0">
         <form appForm [formGroup]="form">
           <sa-tabs>
@@ -120,7 +125,7 @@
     </div>
 
     <!-- ----- live preview ----------------------------------------------------- -->
-    <sa-card class="min-w-0 xl:sticky xl:top-0" [title]="t('reportDesign.preview.title')">
+    <sa-card class="min-w-0 2xl:max-h-[calc(100dvh-7.75rem)] 2xl:overflow-y-auto 2xl:[scrollbar-gutter:stable] 2xl:pb-20" data-designer-pane="preview" [title]="t('reportDesign.preview.title')">
       <!--
         Drawn over the analyses this template prints, so what is on screen is
         this template's own report — sample readings, real columns.

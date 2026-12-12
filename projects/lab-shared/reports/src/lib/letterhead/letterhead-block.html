@@ -1,3 +1,12 @@
+<!--
+  A ready picture IS the block (the owner, 2026-12-12): across the page's width
+  at its own proportions, and nothing else of the block — its rows, background,
+  padding, height and line belong to a letterhead drawn here, not to one drawn
+  elsewhere.
+-->
+@if (block().image; as image) {
+  <img [src]="image" alt="" class="block h-auto w-full" data-letterhead-image />
+} @else {
 <div
   class="flex flex-col justify-center gap-2"
   [style.background-color]="block().bgColor"
@@ -43,6 +52,7 @@
     </div>
   }
 </div>
+}
 
 <ng-template #elements let-list>
   @for (element of list; track $index) {

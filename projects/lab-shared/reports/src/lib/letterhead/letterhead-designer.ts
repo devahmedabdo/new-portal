@@ -190,6 +190,15 @@ export class LetterheadDesigner implements OnInit {
     return letterheadRows(this.group(), part).controls;
   }
 
+  /**
+   * Whether a ready picture stands in for this block's rows — a stored one, or
+   * a file still being read into one.
+   */
+  protected hasImage(part: LetterheadPart): boolean {
+    const value = this.blockOf(part).get('image')?.value;
+    return typeof value === 'string' ? value !== '' : Boolean(value);
+  }
+
   /** How many elements a row holds, for the line a collapsed row shows. */
   protected countOf(row: FormGroup): number {
     return this.columns.reduce((total, column) => total + this.elements(row, column).length, 0);
